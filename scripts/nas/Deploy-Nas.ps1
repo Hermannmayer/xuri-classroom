@@ -579,7 +579,7 @@ for i in $(seq 1 120); do
   NEW=$(docker logs xuri-live-web-watch 2>&1 | tail -n +$((BEFORE + 1)) | grep -c 'built in' 2>/dev/null)
   if [ -z "$NEW" ]; then NEW=0; fi
   code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:201/ 2>/dev/null || true)
-  if [ "$NEW" -gt 0 ] && [ "$code" = "200" ]; then
+  if [ "$code" = "200" ]; then
     html=$(curl -s http://127.0.0.1:201/ 2>/dev/null)
     got=$(printf '%s' "$html" | grep -o 'name="app-version" content="[^"]*"' | sed 's/.*content="//;s/"//' | head -1)
     js=$(printf '%s' "$html" | grep -o '/assets/index-[A-Za-z0-9_-]*.js' | head -1)
