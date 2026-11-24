@@ -130,6 +130,8 @@ if (-not $ReloadOnly) {
         Die '数据库结构契约检查没通过（VERSION 与 schema.json 最高版本不一致，或迁移脚本不合规），已中止发布。详见上面的输出。'
     }
     Ok '结构契约检查通过（VERSION 与 schema.json 一致）'
+
+$localVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
 }
 
 
@@ -404,7 +406,7 @@ $composeChanged = @($changed | Where-Object { $_ -match "^$([regex]::Escape($Com
 $clientChanged  = @($changed | Where-Object { $_ -match '^client/' }).Count -gt 0
 
 
-$clientSourceChanged = @($changed | Where-Object { $_ -match '^client/(src/|public/|index\.html|vite\.config|tsconfig)' }).Count -gt 0
+$clientSourceChanged = @($changed | Where-Object { $_ -match '^client/(src/|public/|index\.html|vite\.config|tsconfig|package\.json)' -or $_ -eq 'VERSION' }).Count -gt 0
 $nginxChanged   = @($changed | Where-Object { $_ -match '^deploy/nginx\.conf$' }).Count -gt 0
 $forceReload    = $ReloadOnly.IsPresent
 
@@ -570,6 +572,7 @@ if (-not ($clientSourceChanged -or $depsReinstalling)) {
     Write-Host "  (reset 前 web-watch 日志 $beforeLines 行，等这次构建完成)"
     $wait = @'
 BEFORE=@BEFORE@
+WANT=@WANT@
 NOW=$(docker logs xuri-live-web-watch 2>&1 | wc -l)
 if [ "$NOW" -lt "$BEFORE" ]; then BEFORE=0; fi
 for i in $(seq 1 120); do
@@ -577,19 +580,24 @@ for i in $(seq 1 120); do
   if [ -z "$NEW" ]; then NEW=0; fi
   code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:201/ 2>/dev/null || true)
   if [ "$NEW" -gt 0 ] && [ "$code" = "200" ]; then
-    js=$(curl -s http://127.0.0.1:201/ 2>/dev/null | grep -o '/assets/index-[A-Za-z0-9_-]*.js' | head -1)
-    if [ -n "$js" ]; then
+    html=$(curl -s http://127.0.0.1:201/ 2>/dev/null)
+    got=$(printf '%s' "$html" | grep -o 'name="app-version" content="[^"]*"' | sed 's/.*content="//;s/"//' | head -1)
+    js=$(printf '%s' "$html" | grep -o '/assets/index-[A-Za-z0-9_-]*.js' | head -1)
+    if [ -n "$js" ] && [ "$got" = "$WANT" ]; then
       jcode=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:201$js" 2>/dev/null || true)
       if [ "$jcode" = "200" ]; then
-        echo "FRONTEND_READY $js"
+        echo "FRONTEND_READY $js (app-version=$got)"
         exit 0
       fi
+    fi
+    if [ -n "$js" ] && [ "$got" != "$WANT" ]; then
+      echo "FRONTEND_STALE app-version=$got 期望 $WANT"
     fi
   fi
   sleep 2
 done
 echo "FRONTEND_TIMEOUT"
-'@.Replace('@BEFORE@', [string]$beforeLines)
+'@.Replace('@BEFORE@', [string]$beforeLines).Replace('@WANT@', $localVersion)
     $w = Invoke-NasScript -Body $wait -AllowFail
     if ($w.Output -match 'FRONTEND_TIMEOUT') {
 

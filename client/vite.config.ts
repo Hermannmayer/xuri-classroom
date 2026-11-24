@@ -11,14 +11,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** 版本优先取仓库根 VERSION；容器里只挂 client 目录时退回 package.json */
 function detectVersion(): string {
-  try {
-    return readFileSync(resolve(here, '../VERSION'), 'utf8').trim();
-  } catch {
+  const candidates = [resolve(here, '../VERSION'), resolve(here, 'VERSION')];
+  for (const file of candidates) {
     try {
-      return String(JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8')).version || '');
+      const value = readFileSync(file, 'utf8').trim();
+      if (value) return value;
     } catch {
-      return '';
+      // 继续尝试下一个来源
     }
+  }
+  try {
+    return String(JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8')).version || '');
+  } catch {
+    return '';
   }
 }
 
@@ -62,6 +67,11 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    // vite build --watch 默认只监听 src 下的模块；VERSION / package.json 变了不会重建，
+    // 导致常驻的 web-watch 容器升版后仍输出旧 app-version（前后端版本比对就会误报）。
+    watch: {
+      include: ['src/**', 'index.html', 'vite.config.ts', 'package.json', '../VERSION', 'VERSION'],
+    },
     // 生产用 web-watch 常驻 vite build --watch，nginx 直接读 dist。
     // 默认 emptyOutDir=true 会在每次构建开始时清空目录：一旦构建失败（例如依赖还没装好、
     // 或某次改动有语法错误），线上首页立刻 403，而且旧产物也没了。
