@@ -21,6 +21,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$localVersion = (Get-Content (Join-Path $repoRoot 'VERSION') -Raw).Trim()
 Set-Location $repoRoot
 
 function Say($msg)  { Write-Host "`n──── $msg ────" -ForegroundColor Cyan }
@@ -131,7 +132,6 @@ if (-not $ReloadOnly) {
     }
     Ok '结构契约检查通过（VERSION 与 schema.json 一致）'
 
-$localVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
 }
 
 
