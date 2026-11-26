@@ -16,6 +16,8 @@ keywords:
   - embedded
   - 入口重定向
   - 分类树
+  - 模式过滤
+  - mode 过滤
   - ProjectTree
   - 项目分类
   - 未分类
@@ -115,8 +117,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-24
-verified_against: 3800d1cfd7e127d3049b9bc26f7b1163b5917b0f
+last_verified: 2026-11-26
+verified_against: 03615d8c828f4c46ba159d18993ca14d6fe0d6f2
 ---
 
 # 考试与问卷（项目）
@@ -198,6 +200,7 @@ verified_against: 3800d1cfd7e127d3049b9bc26f7b1163b5917b0f
 ### 0.1 双栏列表与文件夹树（P5）
 
 - **树接口**：`GET /api/project/tree`（`project:list` 或 admin），返回 `List<ProjectTreeNode>`。节点字段：`id / name / parentId / mode / count / children`；`mode` 仍是 `folder|survey|exam`，`count` 是该节点子树里**非 folder** 的项目数（folder 自身不计，叶子项目计 1）。
+- **按页面类型过滤**：`/api/project/tree` 与 `/api/project/categories` 都支持可选 `mode=survey|exam`。传了就只统计该类型，且 `count=0` 的文件夹整体剪掉；空值/非法值按「不过滤」处理。问卷页（`SurveyList`）与试卷页通过 `ProjectTree`/`ProjectCategoryTree` 的 `mode` prop 传当前类型，左侧计数因此和右侧 `mode` 过滤后的列表同口径——不会再出现「问卷页左边显示 20 个、右边只列出 1 个」。
 - **树可见性**：管理员全量；其余人看 `create_by=当前用户`、`t_project_partner` 里 `user_id/组链` 且 `type IN (1,2)` 的项目，以及**父文件夹或祖父文件夹被授权（type 1/2/3）的子项目**。自身授权不认 `type=3 RESPONDENT`，也不认 `t_class_resource` 的按班分配（学生端不用树，老师端以自己创建/协作为主）；文件夹授权是例外。父文件夹不可见/不存在时，子项目直接作为根返回，不丢项目。
 - **前端树**：`ProjectTree` 只渲染 folder 节点（叶子考试/问卷在右侧列表），根固定「全部」，标题旁显示 `count`；选中文件夹通过路径回传面包屑，右侧列表用 `parentId` 只查该层。新建/重命名/删除后父组件递增 `refreshToken`，树重新拉 counts；改名时同步更新面包屑。
 - **新建文件夹（P11）**：树标题旁 `+`（有 `project:create` 才显示）打开弹窗；提交 `createProject({name, mode:'folder', parentId:当前选中文件夹})`。前端只校验「同一父级下不能同名 folder」，后端不会因重名拒绝；成功后 `load()` + `treeToken`/列表刷新，若当前按分类筛选则清空分类（新文件夹是根级，否则右侧看不到）。
@@ -211,7 +214,7 @@ verified_against: 3800d1cfd7e127d3049b9bc26f7b1163b5917b0f
 
 - **字段**：`t_project.category varchar(64)`（`name` 后，`NULL`/空串=未分类），迁移 `scripts/nas/migrate/34-project-category.sql`（幂等加列）。`Project` / `ProjectView` / `ProjectRequest` 都有 `category`；`ProjectQuery.category` 用于筛选。
 - **筛选**：`GET /api/project/list?category=` 普通值按 `category` 精确匹配（先 trim）；`__UNCATEGORIZED__`（`ProjectQuery.UNCATEGORIZED`）翻译成 `category IS NULL OR category = ''`；不传/空串不过滤。**分类筛选跨文件夹**：`categoryActive` 时不再套「根目录 parent_id IS NULL/0」限制，而是全层级找；同时 `.ne(mode, folder)` 把文件夹排除，避免文件夹行混进分类结果。
-- **分类列表**：`GET /api/project/categories`（`project:list` 或 admin）返回 `List<ProjectCategoryView>`，元素 `{name,count}`；空/空白分类归「未分类」，按 count 降序、name 升序。**文件夹不参与分类**：查询显式 `.ne(mode, folder)`，所以文件夹既不进分类统计，也不进「未分类」；`count` 只统计非 folder 的可见项目（含父/祖父文件夹授权可见的子项目）。可见性自身仍只认创建者/partner `type IN (1,2)`，不含 type3/班级分配。
+- **分类列表**：`GET /api/project/categories`（`project:list` 或 admin）返回 `List<ProjectCategoryView>`，元素 `{name,count}`；空/空白分类归「未分类」，按 count 降序、name 升序。**文件夹不参与分类**：查询显式 `.ne(mode, folder)`，所以文件夹既不进分类统计，也不进「未分类」；`count` 只统计非 folder 的可见项目（含父/祖父文件夹授权可见的子项目）。可选 `mode=survey|exam` 再叠一层类型过滤（问卷页左侧只显示问卷的分类与数量）。可见性自身仍只认创建者/partner `type IN (1,2)`，不含 type3/班级分配。
 - **前端分类树**：`ProjectCategoryTree` 调 `/api/project/categories`，根「全部分类」+ 各分类 count；与文件夹树**互斥**：选分类时清空 `parentId`/面包屑，选文件夹或根「全部」时清空分类。分类筛选与文件夹筛选不会叠加成两个条件。窗口重新获得焦点/`visibilitychange` 时静默刷新（1s 节流），从设置页返回能看到新分类/新 count；批量改分类成功后父组件也递增 `treeToken`。
 - **新建/编辑**：新建弹窗与重命名弹窗都用 `AutoComplete` 填分类（候选取自 `/api/project/categories`，也可自由输入；留空=未分类）；新建时若当前正按某分类筛选，默认沿用该分类。从题库组卷创建的项目，分类与文件夹随组卷抽屉一起带过去，创建时直接写入。
 - **列表列与操作**：列表新增「分类」列（文件夹显示「—」）；操作列改为一级链接，按权限渲染设置/编辑/数据/复制链接/开启关闭/授权/重命名/删除；不再有「更多」下拉。文件夹行只显示授权/重命名/删除（授权要 `project:partner`）。

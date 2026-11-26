@@ -22,11 +22,11 @@ public interface ProjectService {
 
 	PaginationResponse<ProjectView> listProject(ProjectQuery filter);
 
-	/** 考试/问卷分类树（文件夹 + 叶子项目） */
-	List<ProjectTreeNode> tree();
+	/** 考试/问卷分类树（文件夹 + 叶子项目）；mode 为空时统计全部类型 */
+	List<ProjectTreeNode> tree(String mode);
 
-	/** 分类列表（分类名 + 该项目数），只统计当前用户可见的项目 */
-	List<ProjectCategoryView> listCategories();
+	/** 分类列表（分类名 + 该项目数），只统计当前用户可见的项目；mode 为空时统计全部类型 */
+	List<ProjectCategoryView> listCategories(String mode);
 
 	@Cacheable(value = CacheConsts.projectCache, key = "#id", condition = "#p0!=null", unless = "#result == null")
 	ProjectView getProject(String id);

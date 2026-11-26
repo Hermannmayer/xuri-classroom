@@ -746,6 +746,7 @@ function ManagerProjectList({
             selectedId={parentId}
             selectedCategory={category}
             refreshToken={treeToken}
+            mode={mode}
             onSelect={(_id, path) => {
               setCrumbs(path);
               setPage(1);

@@ -54,15 +54,15 @@ public class ProjectApi {
 	/** 考试/问卷分类列表（分类名 + 数量），用于列表页的分类筛选 */
 	@GetMapping("/categories")
 	@PreAuthorize("hasAuthority('project:list') or hasRole('admin')")
-	public List<ProjectCategoryView> categories() {
-		return projectService.listCategories();
+	public List<ProjectCategoryView> categories(@RequestParam(required = false) String mode) {
+		return projectService.listCategories(mode);
 	}
 
 	/** 考试/问卷分类树：文件夹 + 其下的考试/问卷，count 是子树里的项目数 */
 	@GetMapping("/tree")
 	@PreAuthorize("hasAuthority('project:list') or hasRole('admin')")
-	public List<ProjectTreeNode> tree() {
-		return projectService.tree();
+	public List<ProjectTreeNode> tree(@RequestParam(required = false) String mode) {
+		return projectService.tree(mode);
 	}
 
 

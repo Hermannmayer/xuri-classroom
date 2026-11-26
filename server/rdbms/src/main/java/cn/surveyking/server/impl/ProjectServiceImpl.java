@@ -176,7 +176,8 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 	/** 考试/问卷分类树：可见性与 #listProject(ProjectQuery) 同一口径，一次查出、内存组树 */
 	@Override
-	public List<ProjectTreeNode> tree() {
+	public List<ProjectTreeNode> tree(String mode) {
+		ProjectModeEnum filterMode = parseMode(mode);
 		String userId = SecurityContextUtils.getUserId();
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Project> wrapper = Wrappers
 				.<Project>lambdaQuery().select(Project::getId, Project::getName, Project::getParentId, Project::getMode,
@@ -222,17 +223,22 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 			nodes.get(parent.getId()).getChildren().add(node);
 		}
 
-		roots.forEach(this::fillTreeNodeCount);
+		roots.forEach(node -> fillTreeNodeCount(node, filterMode));
+		if (filterMode != null) {
+			roots.removeIf(node -> node.getCount() == null || node.getCount() == 0);
+		}
 		return roots;
 	}
 
 	@Override
-	public List<ProjectCategoryView> listCategories() {
+	public List<ProjectCategoryView> listCategories(String mode) {
+		ProjectModeEnum filterMode = parseMode(mode);
 		String userId = SecurityContextUtils.getUserId();
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Project> wrapper = Wrappers
 				.<Project>lambdaQuery().select(Project::getId, Project::getCategory)
 
-				.ne(Project::getMode, ProjectModeEnum.folder);
+				.ne(Project::getMode, ProjectModeEnum.folder)
+				.eq(filterMode != null, Project::getMode, filterMode);
 
 		if (!SecurityContextUtils.isAdmin()) {
 
@@ -282,16 +288,35 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		return trimmed.isEmpty() ? null : trimmed;
 	}
 
-	/** 递归回填 count，返回该子树里的非 folder 项目数 */
-	private int fillTreeNodeCount(ProjectTreeNode node) {
-		int total = ProjectModeEnum.folder.equals(node.getMode()) ? 0 : 1;
+	/** 递归回填 count，返回该子树里的非 folder 项目数；mode 非空时只数该类型，并剪掉变空的文件夹 */
+	private int fillTreeNodeCount(ProjectTreeNode node, ProjectModeEnum mode) {
+		int total = 0;
+		if (!ProjectModeEnum.folder.equals(node.getMode())) {
+			total = mode == null || mode.equals(node.getMode()) ? 1 : 0;
+		}
 		if (node.getChildren() != null) {
 			for (ProjectTreeNode child : node.getChildren()) {
-				total += fillTreeNodeCount(child);
+				total += fillTreeNodeCount(child, mode);
+			}
+			if (mode != null) {
+				node.getChildren().removeIf(child -> Integer.valueOf(0).equals(child.getCount()));
 			}
 		}
 		node.setCount(total);
 		return total;
+	}
+
+	/** 解析分类树/分类列表的 mode 过滤参数；空值或非法值都按「不过滤」处理 */
+	private static ProjectModeEnum parseMode(String mode) {
+		if (isBlank(mode)) {
+			return null;
+		}
+		try {
+			return ProjectModeEnum.valueOf(mode.trim().toLowerCase());
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public ProjectView getProject(String id) {

@@ -64,6 +64,7 @@ export default function ProjectTree({
   onFolderCreated,
   canCreate = false,
   refreshToken = 0,
+  mode,
 }: {
   selectedId?: string;
   selectedCategory?: string;
@@ -75,6 +76,8 @@ export default function ProjectTree({
   canCreate?: boolean;
 
   refreshToken?: number;
+
+  mode?: 'exam' | 'survey';
 }) {
   const [nodes, setNodes] = useState<ProjectTreeNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +88,7 @@ export default function ProjectTree({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await get<ProjectTreeNode[]>('/api/project/tree');
+      const list = await get<ProjectTreeNode[]>('/api/project/tree', mode ? { mode } : undefined);
       setNodes(Array.isArray(list) ? list : []);
     } catch (e) {
       message.error((e as Error).message || '读取分类树失败');
@@ -93,7 +96,7 @@ export default function ProjectTree({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     void load();
@@ -182,6 +185,7 @@ export default function ProjectTree({
       <ProjectCategoryTree
         selectedCategory={selectedCategory}
         refreshToken={refreshToken}
+        mode={mode}
         onSelect={(category) => {
 
           onSelectCategory(category);

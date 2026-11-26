@@ -30,11 +30,14 @@ export default function ProjectCategoryTree({
   selectedCategory,
   onSelect,
   refreshToken = 0,
+  mode,
 }: {
   selectedCategory?: string;
   onSelect: (category?: string) => void;
 
   refreshToken?: number;
+
+  mode?: 'exam' | 'survey';
 }) {
   const [rows, setRows] = useState<CategoryCount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +46,7 @@ export default function ProjectCategoryTree({
 
     if (!silent) setLoading(true);
     try {
-      const list = await get<CategoryCount[]>('/api/project/categories');
+      const list = await get<CategoryCount[]>('/api/project/categories', mode ? { mode } : undefined);
       setRows(Array.isArray(list) ? list : []);
     } catch (e) {
 
@@ -54,7 +57,7 @@ export default function ProjectCategoryTree({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     void load();
