@@ -1,0 +1,161 @@
+package cn.surveyking.server.impl;
+
+import cn.surveyking.server.domain.model.FileFolder;
+import cn.surveyking.server.mapper.FileFolderMapper;
+import cn.surveyking.server.service.FileCatalogService;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+
+/** 系统预设分类目录：owner_type=system + owner_id=catalog，按文件来源落位，表里缺目录时自动补齐 */
+@Service
+@Transactional(rollbackFor = Exception.class)
+@RequiredArgsConstructor
+public class FileCatalogServiceImpl implements FileCatalogService {
+
+	private static final String OWNER_TYPE = "system";
+
+	private static final String OWNER_ID = "catalog";
+
+	private static final String ROOT_PARENT_ID = "0";
+
+	private static final String ROOT_NAME = "系统分类";
+
+	private static final int ROOT_DEPTH = 1;
+
+	private static final int CHILD_DEPTH = 2;
+
+	private static final int ROOT_SORT_CODE = -1;
+
+	private static final List<String> CATEGORY_NAMES = List.of("考试附件", "题目图片", "试卷与题库", "课程资料", "系统资源", "导入产物",
+			"其它");
+
+	private final FileFolderMapper fileFolderMapper;
+
+	@Override
+	public String systemOwnerId() {
+		return ensureRoot().getId();
+	}
+
+	@Override
+	public String folderIdFor(String origin) {
+		FileFolder root = ensureRoot();
+		String name = nameOf(origin);
+		FileFolder folder = find(root.getId(), name);
+		return folder != null ? folder.getId() : createChild(root, name).getId();
+	}
+
+	@Override
+	public LinkedHashMap<String, String> catalog() {
+		FileFolder root = ensureRoot();
+		List<FileFolder> children = selectChildren(root.getId());
+		Set<String> present = new HashSet<>();
+		children.forEach(folder -> present.add(folder.getName()));
+		boolean created = false;
+		for (String name : CATEGORY_NAMES) {
+			if (!present.contains(name)) {
+				createChild(root, name);
+				created = true;
+			}
+		}
+		if (created) {
+			children = selectChildren(root.getId());
+		}
+		LinkedHashMap<String, String> catalog = new LinkedHashMap<>();
+		children.forEach(folder -> catalog.put(folder.getId(), folder.getName()));
+		return catalog;
+	}
+
+	private FileFolder ensureRoot() {
+		FileFolder root = fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE).eq(FileFolder::getOwnerId, OWNER_ID)
+				.eq(FileFolder::getParentId, ROOT_PARENT_ID).eq(FileFolder::getName, ROOT_NAME).last("LIMIT 1"));
+		if (root != null) {
+			return root;
+		}
+		String id = IdWorker.getIdStr();
+		FileFolder folder = new FileFolder();
+		folder.setId(id);
+		folder.setParentId(ROOT_PARENT_ID);
+		folder.setName(ROOT_NAME);
+		folder.setPath("/" + id);
+		folder.setDepth(ROOT_DEPTH);
+		folder.setSortCode(ROOT_SORT_CODE);
+		folder.setOwnerType(OWNER_TYPE);
+		folder.setOwnerId(OWNER_ID);
+		try {
+			fileFolderMapper.insert(folder);
+			return folder;
+		}
+		catch (DuplicateKeyException ex) {
+			FileFolder concurrent = find(ROOT_PARENT_ID, ROOT_NAME);
+			if (concurrent == null) {
+				throw ex;
+			}
+			return concurrent;
+		}
+	}
+
+	private FileFolder find(String parentId, String name) {
+		return fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE).eq(FileFolder::getOwnerId, OWNER_ID)
+				.eq(FileFolder::getParentId, parentId).eq(FileFolder::getName, name).last("LIMIT 1"));
+	}
+
+	private FileFolder createChild(FileFolder root, String name) {
+		String id = IdWorker.getIdStr();
+		FileFolder folder = new FileFolder();
+		folder.setId(id);
+		folder.setParentId(root.getId());
+		folder.setName(name);
+		folder.setPath(root.getPath() + "/" + id);
+		folder.setDepth(CHILD_DEPTH);
+		folder.setSortCode(sortCodeOf(name));
+		folder.setOwnerType(OWNER_TYPE);
+		folder.setOwnerId(OWNER_ID);
+		try {
+			fileFolderMapper.insert(folder);
+			return folder;
+		}
+		catch (DuplicateKeyException ex) {
+			FileFolder concurrent = find(root.getId(), name);
+			if (concurrent == null) {
+				throw ex;
+			}
+			return concurrent;
+		}
+	}
+
+	private List<FileFolder> selectChildren(String parentId) {
+		return fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE).eq(FileFolder::getOwnerId, OWNER_ID)
+				.eq(FileFolder::getParentId, parentId)
+				.orderByAsc(FileFolder::getSortCode, FileFolder::getName));
+	}
+
+	private static String nameOf(String origin) {
+		return switch (origin == null ? "" : origin.trim()) {
+			case "answer" -> "考试附件";
+			case "question" -> "题目图片";
+			case "project" -> "试卷与题库";
+			case "course" -> "课程资料";
+			case "logo", "theme" -> "系统资源";
+			case "imported" -> "导入产物";
+			default -> "其它";
+		};
+	}
+
+	private static int sortCodeOf(String name) {
+		int index = CATEGORY_NAMES.indexOf(name);
+		return index < 0 ? CATEGORY_NAMES.size() : index + 1;
+	}
+
+}

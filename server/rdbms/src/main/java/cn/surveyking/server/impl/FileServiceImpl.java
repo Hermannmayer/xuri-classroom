@@ -16,6 +16,7 @@ import cn.surveyking.server.domain.model.FileShare;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
+import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FileRefService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectService;
@@ -126,6 +127,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final FileShareMapper fileShareMapper;
 
 	private final FileFolderMapper fileFolderMapper;
+
+	private final FileCatalogService fileCatalogService;
 
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
@@ -333,7 +336,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			candidates.add(file);
 		}
-		purgeBatch(candidates);
+		trashBatch(candidates);
 	}
 
 	@Override
@@ -345,7 +348,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 		List<File> files = list(Wrappers.<File>lambdaQuery().in(File::getAnswerId, answerIds)
 				.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
-		purgeBatch(files);
+		trashBatch(files);
 		log.info("清理答卷附件：答卷 {} 份，文件 {} 个", answerIds.size(), files.size());
 	}
 
@@ -358,7 +361,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 
 		List<File> files = list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, projectId));
-		purgeBatch(files);
+		trashBatch(files);
 		log.info("清理项目全部文件：projectId={}，文件 {} 个", projectId, files.size());
 	}
 
@@ -392,7 +395,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			candidates.add(file);
 		}
-		purgeBatch(candidates);
+		trashBatch(candidates);
 	}
 
 	private void removeFileAndPhysical(File file) {
@@ -424,47 +427,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		getBaseMapper().deletePhysically(file.getId());
 	}
 
-	private void purgeBatch(List<File> files) {
+	private void trashBatch(List<File> files) {
 		if (CollectionUtils.isEmpty(files)) {
 			return;
 		}
-		List<File> purgeable = new ArrayList<>(files.size());
 		for (File file : files) {
 			if (ORIGIN_MANAGED.equals(file.getOrigin())) {
-				fileRefService.deleteByFile(file.getId());
+				continue;
 			}
-			else {
-				purgeable.add(file);
-			}
-		}
-		if (purgeable.isEmpty()) {
-			return;
-		}
-		List<String> ids = new ArrayList<>(purgeable.size());
-		Set<String> paths = new LinkedHashSet<>();
-		for (File file : purgeable) {
-			ids.add(file.getId());
-			if (StringUtils.isNotBlank(file.getFilePath())) {
-				paths.add(file.getFilePath());
-			}
-			if (StringUtils.isNotBlank(file.getThumbFilePath())) {
-				paths.add(file.getThumbFilePath());
-			}
-		}
-		Set<String> referenced = paths.isEmpty() ? Collections.emptySet()
-				: getBaseMapper().selectReferencedPaths(paths, ids);
-		for (File file : purgeable) {
-			List<String> filePaths = new ArrayList<>(2);
-			if (StringUtils.isNotBlank(file.getFilePath())) {
-				filePaths.add(file.getFilePath());
-			}
-			if (StringUtils.isNotBlank(file.getThumbFilePath())) {
-				filePaths.add(file.getThumbFilePath());
-			}
-			deleteUnreferencedBlobs(filePaths, referenced, platformOf(file));
-			fileRefService.deleteByFile(file.getId());
-			fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
-			getBaseMapper().deletePhysically(file.getId());
+			softDelete(file.getId());
 		}
 	}
 
@@ -474,6 +445,33 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				storageService.deleteFile(platform, path);
 			}
 		}
+	}
+
+	private boolean isWritableFolder(FileFolder folder) {
+		if ("system".equals(folder.getOwnerType())) {
+			return true;
+		}
+		return "user".equals(folder.getOwnerType())
+				&& Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId());
+	}
+
+	private void fillRefCount(List<FileView> views) {
+		if (CollectionUtils.isEmpty(views)) {
+			return;
+		}
+		List<String> ids = views.stream().map(FileView::getId).filter(StringUtils::isNotBlank).toList();
+		if (ids.isEmpty()) {
+			return;
+		}
+		Map<String, Long> counts = new HashMap<>();
+		for (Map<String, Object> row : getBaseMapper().selectRefCounts(ids)) {
+			Object fileId = row.get("fileId");
+			Object refCount = row.get("refCount");
+			if (fileId != null && refCount instanceof Number number) {
+				counts.put(fileId.toString(), number.longValue());
+			}
+		}
+		views.forEach(view -> view.setRefCount(counts.getOrDefault(view.getId(), 0L)));
 	}
 
 	private String platformOf(File file) {
@@ -580,7 +578,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setVisibility(publicRead ? 1 : 0);
 		file.setOrigin(resolveOrigin(request, uploadSchema));
 		file.setMimeType(uploadFile.getContentType());
-		file.setFolderId(resolveFolderId(request.getFolderId()));
+		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin()));
 		file.setStoragePlatform(storageProperties.getDefaultPlatform());
 		boolean projectOwner = "project".equals(request.getOwnerType());
 		file.setProjectId(Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
@@ -727,17 +725,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return Arrays.stream(FileUtils.ALLOWED_EXTENSIONS).anyMatch(ext -> ext.equalsIgnoreCase(extName));
 	}
 
-	private String resolveFolderId(String folderId) {
+	private String resolveFolderId(String folderId, String origin) {
 		String target = StringUtils.trimToNull(folderId);
 		if (target == null) {
-			return null;
+			return fileCatalogService.folderIdFor(origin);
 		}
 		FileFolder folder = fileFolderMapper.selectById(target);
 		if (folder == null) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
-		if (!"user".equals(folder.getOwnerType())
-				|| !Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId())) {
+		if (!isWritableFolder(folder)) {
 			throw new AccessDeniedException("无权限上传到该目录");
 		}
 		return target;
@@ -1018,6 +1015,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	@Override
+	public boolean canRead(String fileId) {
+		if (StringUtils.isBlank(fileId)) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		File file = getById(fileId);
+		if (file == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		return filePermissionEvaluator.canRead(file);
+	}
+
+	@Override
 	public PaginationResponse<FileView> listPage(FileQuery query) {
 		boolean adminScope = "admin".equals(query.getScope());
 		if (adminScope && !SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
@@ -1052,16 +1061,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			var trashed = getBaseMapper().selectTrashedPage(page,
 					adminScope ? null : SecurityContextUtils.getUserId(), keyword);
+			List<FileView> trashedViews = fileViewMapper.toView(trashed.getRecords());
+			fillRefCount(trashedViews);
 			PaginationResponse<FileView> trashedResponse = new PaginationResponse<>(trashed.getTotal(),
-					fileViewMapper.toView(trashed.getRecords()));
+					trashedViews);
 			trashedResponse.setCurrent((int) trashed.getCurrent());
 			trashedResponse.setPageSize((int) trashed.getSize());
 			return trashedResponse;
 		}
 		wrapper.orderByDesc(File::getCreateAt);
 		var result = getBaseMapper().selectPage(page, wrapper);
-		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(),
-				fileViewMapper.toView(result.getRecords()));
+		List<FileView> views = fileViewMapper.toView(result.getRecords());
+		fillRefCount(views);
+		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(), views);
 		response.setCurrent((int) result.getCurrent());
 		response.setPageSize((int) result.getSize());
 		return response;
@@ -1086,8 +1098,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			if (folder == null) {
 				throw new ErrorCodeException(ErrorCode.FileNotExists);
 			}
-			if (!"user".equals(folder.getOwnerType())
-					|| !Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId())) {
+			if (!isWritableFolder(folder)) {
 				throw new AccessDeniedException("无权限移动到该目录");
 			}
 		}

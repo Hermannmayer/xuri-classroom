@@ -43,6 +43,11 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileIngestServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java
   - server/api/src/main/java/cn/surveyking/server/api/FileFolderApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/FileRefApi.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileCatalogServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/SlideHtmlRenderer.java
+  - server/shared/src/main/java/cn/surveyking/server/service/FileCatalogService.java
+  - server/shared/src/main/java/cn/surveyking/server/domain/dto/FileRefView.java
   - server/api/src/main/java/cn/surveyking/server/api/PreviewApi.java
   - server/shared/src/main/java/cn/surveyking/server/preview/**
   - server/shared/src/main/java/cn/surveyking/server/service/FileFolderService.java
@@ -92,6 +97,8 @@ apis:
   - POST /api/file/ingest
   - GET /api/file/preview/{id}
   - GET /api/file/preview/{id}/html
+  - GET /api/file/preview/{id}/slide/{index}
+  - GET /api/file/{id}/refs
   - GET /api/public/share/{token}
   - GET /api/file/downloadTemplate
   - POST /api/public/upload
@@ -211,7 +218,39 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 | `client` | docx | 前端 `fetch` 取 arrayBuffer → `docx-preview.renderAsync` |
 | `download` | pptx / ppt / doc / odt 等 | 明确提示「该格式暂不支持在线预览」+ 下载按钮 |
 
-pptx 要在线预览，接 kkFileView 是成本最低的路径（一个容器 + 反代校验），接的时候必须做：只允许它访问白名单内网地址、`url` 参数不允许外指、给它单独的 ingress 且不暴露到公网。
+**pptx 不需要容器**：用已有的 POI（`XMLSlideShow` + `slide.draw(Graphics2D)`）在进程内把每页渲染成 PNG，`/api/file/preview/{id}/html` 返回一页带若干 `<img src=".../slide/{n}">` 的 HTML，`/api/file/preview/{id}/slide/{n}` 出图。零新增依赖、零新增服务、零 SSRF 面。代价是版式保真度不如 LibreOffice（字体与复杂图表可能有差异），但对课件够用。
+只有当将来要支持 **旧版 .doc/.ppt 或需要编辑** 时，才考虑 kkFileView/OnlyOffice；接的时候必须做：只允许访问白名单内网地址、`url` 参数不允许外指、单独 ingress 且不暴露公网。
+
+### 3.2 分类、出处与引用（文件与业务的双向绑定）
+
+**自动分类**：每个文件上传后由 `FileCatalogService` 按 `origin` 落到预设的系统目录（`owner_type='system'`、`owner_id='catalog'`，用户只读）：
+
+| 系统目录 | origin |
+|---|---|
+| 考试附件 | answer |
+| 题目图片 | question |
+| 试卷与题库 | project |
+| 课程资料 | course（预留） |
+| 系统资源 | logo / theme |
+| 导入产物 | imported |
+| 其它 | 空或未识别 |
+
+目录**首次使用时自动创建**，不依赖任何初始化脚本；用户手动选目录时以用户选择为准，没选才落默认分类。系统目录不能改名/移动/删除。
+
+**出处**：文件行上的 `origin`（来源类型）+ `create_by`（谁传的）+ `create_at`，页面「出处」列直接展示，解决「这个文件哪来的」。
+
+**引用**：`t_file_ref` 是唯一的引用事实来源（`owner_type` = project / repo / answer，未来加 course）。`GET /api/file/{id}/refs` 返回被哪些考试/题库/答卷引用、被引用的题目、以及主体是否已被删除（`exists=false`）；列表里的「引用」列显示引用数，0 显示「无引用」。
+
+**删除联动**（重要，改过一次）：考试/题库/答卷被删除时，**文件一律进回收站，不物理删除**：
+
+| 触发 | 行为 |
+|---|---|
+| 逻辑删除考试/题库 | 只删 `t_file_ref`，文件保留、引用数归零 |
+| 彻底删除考试、物理删答卷 | 关联文件进回收站（`deleted_by` 记录操作人），30 天内可还原 |
+| 编辑器里删掉某张图 | 该图进回收站，不再物理删 |
+| `origin='managed'`（文件柜） | 以上路径一律跳过，只删引用，物理对象永不连带删除 |
+
+回收站到期由 04:17 的任务物理清理。这条语义意味着「删考试不会立刻少磁盘」，但对学校场景更安全——误删可还原。
 
 ### 4. 删除
 

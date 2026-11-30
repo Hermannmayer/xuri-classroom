@@ -42,6 +42,9 @@ public interface FileMapper extends BaseMapper<File> {
 	Set<String> selectReferencedPaths(@Param("paths") Collection<String> paths,
 			@Param("excludeIds") Collection<String> excludeIds);
 
+	/** 每个文件被多少个业务对象引用；没有引用记录的文件不会出现在结果里 */
+	List<java.util.Map<String, Object>> selectRefCounts(@Param("fileIds") Collection<String> fileIds);
+
 	Set<String> selectExistingPaths(@Param("platform") String platform,
 			@Param("paths") Collection<String> paths);
 

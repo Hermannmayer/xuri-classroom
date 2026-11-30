@@ -26,6 +26,9 @@ public interface FileService {
 
 	List<FileView> listFiles(FileQuery query);
 
+	/** 当前用户能否读这个文件；不存在时抛 FileNotExists，无权限返回 false */
+	boolean canRead(String fileId);
+
 	/** 文件页列表：分页 + 目录 + 前缀搜索；scope=admin 需 file:manage */
 	PaginationResponse<FileView> listPage(FileQuery query);
 

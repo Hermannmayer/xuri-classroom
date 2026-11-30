@@ -11,6 +11,8 @@ export interface FileItem {
   storagePlatform?: string;
   createAt?: string;
   deletedAt?: string;
+  refCount?: number;
+  createBy?: string;
 }
 
 export interface FileFolderItem {
@@ -20,6 +22,8 @@ export interface FileFolderItem {
   path: string;
   depth: number;
   sortCode: number;
+  ownerType?: string;
+  ownerId?: string;
 }
 
 export interface FilePage {
@@ -109,3 +113,17 @@ export const previewInfo = (id: string) => get<PreviewInfo>('/api/file/preview/'
 /** 表格类文件的服务端渲染地址，直接放进 iframe */
 export const previewHtmlUrl = (id: string) =>
   '/api/file/preview/' + encodeURIComponent(id) + '/html';
+
+export interface FileRefItem {
+  ownerType: string;
+  ownerId: string;
+  name?: string;
+  questionId?: string;
+  questionTitle?: string;
+  exists: boolean;
+  createAt?: string;
+}
+
+/** 这个文件被哪些考试/题库/答卷引用 */
+export const listFileRefs = (id: string) =>
+  get<FileRefItem[]>('/api/file/' + encodeURIComponent(id) + '/refs');

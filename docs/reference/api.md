@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 287 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 289 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -83,6 +83,7 @@
 | PUT | `${api.prefix}/file/folder/update` | `FileFolderApi#update` | `hasAuthority('file:folder')` | — |
 | POST | `${api.prefix}/file/folder/move` | `FileFolderApi#move` | `hasAuthority('file:folder')` | — |
 | POST | `${api.prefix}/file/folder/delete` | `FileFolderApi#delete` | `hasAuthority('file:folder')` | — |
+| GET | `${api.prefix}/file/{id}/refs` | `FileRefApi#listRefs` | `hasAuthority('file:detail')` | — |
 | POST | `${api.prefix}/import/parse` | `ImportApi#parse` | `hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/import/ai/parse` | `ImportApi#parseByAi` | `hasAuthority('ai:use') and (hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin'))` | — |
 | POST | `${api.prefix}/import/record` | `ImportApi#record` | `hasAnyAuthority('project:update') or hasRole('admin')` | 是 |
@@ -107,6 +108,7 @@
 | GET | `${api.prefix}/paper/{id}/docx` | `PaperExportApi#docx` | `hasAuthority('project:detail') or hasRole('admin')` | — |
 | GET | `${api.prefix}/file/preview/{id}` | `PreviewApi#describe` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/preview/{id}/html` | `PreviewApi#renderHtml` | `hasAuthority('file:detail')` | — |
+| GET | `${api.prefix}/file/preview/{id}/slide/{index}` | `PreviewApi#renderSlide` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/project/list` | `ProjectApi#listProject` | `hasAuthority('project:list') or hasAuthority('exercise:list')` | — |
 | GET | `${api.prefix}/project/categories` | `ProjectApi#categories` | `hasAuthority('project:list') or hasRole('admin')` | — |
 | GET | `${api.prefix}/project/tree` | `ProjectApi#tree` | `hasAuthority('project:list') or hasRole('admin')` | — |

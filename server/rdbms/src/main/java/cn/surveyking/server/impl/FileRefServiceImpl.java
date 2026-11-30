@@ -1,7 +1,16 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.core.uitls.SchemaHelper;
+import cn.surveyking.server.domain.dto.FileRefView;
+import cn.surveyking.server.domain.dto.SurveySchema;
+import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.FileRef;
+import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.Repo;
+import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.FileRefMapper;
+import cn.surveyking.server.mapper.ProjectMapper;
+import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.service.FileRefService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +22,7 @@ import org.springframework.util.StringUtils;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,9 +34,29 @@ public class FileRefServiceImpl implements FileRefService {
 
 	private static final Pattern PREVIEW = Pattern.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
 
-	private static final Set<String> OWNER_TYPES = Set.of("project", "repo", "answer");
+	private static final String OWNER_PROJECT = "project";
+
+	private static final String OWNER_REPO = "repo";
+
+	private static final String OWNER_ANSWER = "answer";
+
+	private static final String PROJECT_DELETED = "考试（已删除）";
+
+	private static final String REPO_DELETED = "题库（已删除）";
+
+	private static final String ANSWER_DELETED = "答卷（已删除）";
+
+	private static final int SHORT_ID_LENGTH = 8;
+
+	private static final Set<String> OWNER_TYPES = Set.of(OWNER_PROJECT, OWNER_REPO, OWNER_ANSWER);
 
 	private final FileRefMapper fileRefMapper;
+
+	private final ProjectMapper projectMapper;
+
+	private final RepoMapper repoMapper;
+
+	private final AnswerMapper answerMapper;
 
 	@Override
 	public void bind(String fileId, String ownerType, String ownerId, String questionId) {
@@ -134,6 +164,85 @@ public class FileRefServiceImpl implements FileRefService {
 			return 0;
 		}
 		return fileRefMapper.selectCount(Wrappers.<FileRef>lambdaQuery().eq(FileRef::getFileId, fileId));
+	}
+
+	@Override
+	public List<FileRefView> listRefs(String fileId) {
+		if (!StringUtils.hasText(fileId)) {
+			return Collections.emptyList();
+		}
+		List<FileRef> refs = fileRefMapper.selectList(Wrappers.<FileRef>lambdaQuery()
+				.eq(FileRef::getFileId, fileId).orderByDesc(FileRef::getCreateAt));
+		return refs.stream().map(this::toView).toList();
+	}
+
+	private FileRefView toView(FileRef ref) {
+		FileRefView view = new FileRefView();
+		view.setOwnerType(ref.getOwnerType());
+		view.setOwnerId(ref.getOwnerId());
+		view.setQuestionId(ref.getQuestionId());
+		view.setCreateAt(ref.getCreateAt());
+		String ownerType = ref.getOwnerType() == null ? "" : ref.getOwnerType().trim();
+		if (OWNER_PROJECT.equals(ownerType)) {
+			fillProject(view, ref);
+		}
+		else if (OWNER_REPO.equals(ownerType)) {
+			fillRepo(view, ref);
+		}
+		else if (OWNER_ANSWER.equals(ownerType)) {
+			fillAnswer(view, ref);
+		}
+		else {
+			view.setName(ownerType);
+		}
+		return view;
+	}
+
+	private void fillProject(FileRefView view, FileRef ref) {
+		Project project = projectMapper.selectById(ref.getOwnerId());
+		if (project == null) {
+			view.setName(PROJECT_DELETED);
+			return;
+		}
+		view.setExists(true);
+		view.setName(project.getName());
+		view.setQuestionTitle(titleOf(project.getSurvey(), ref.getQuestionId()));
+	}
+
+	private void fillRepo(FileRefView view, FileRef ref) {
+		Repo repo = repoMapper.selectById(ref.getOwnerId());
+		if (repo == null) {
+			view.setName(REPO_DELETED);
+			return;
+		}
+		view.setExists(true);
+		view.setName(repo.getName());
+	}
+
+	private void fillAnswer(FileRefView view, FileRef ref) {
+		Answer answer = answerMapper.selectById(ref.getOwnerId());
+		if (answer == null) {
+			view.setName(ANSWER_DELETED);
+			return;
+		}
+		view.setExists(true);
+		view.setName(StringUtils.hasText(answer.getAnswererName()) ? answer.getAnswererName()
+				: shortId(ref.getOwnerId()));
+		view.setQuestionTitle(titleOf(answer.getSurvey(), ref.getQuestionId()));
+	}
+
+	private static String shortId(String id) {
+		String value = id == null ? "" : id.trim();
+		return value.length() > SHORT_ID_LENGTH ? value.substring(0, SHORT_ID_LENGTH) : value;
+	}
+
+	private static String titleOf(SurveySchema schema, String questionId) {
+		if (schema == null || !StringUtils.hasText(questionId)) {
+			return null;
+		}
+		return SchemaHelper.flatSurveySchema(schema).stream()
+				.filter(question -> questionId.equals(question.getId())).map(SurveySchema::getTitle)
+				.filter(StringUtils::hasText).findFirst().orElse(null);
 	}
 
 }

@@ -22,7 +22,7 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.Set;
 
-/** 预览的实现：按扩展名决定每类文件怎么给前端看，表格类文件交给 OfficeHtmlRenderer 服务端渲染成 HTML */
+/** 预览的实现：按扩展名决定每类文件怎么给前端看，表格交给 OfficeHtmlRenderer、幻灯片交给 SlideHtmlRenderer 服务端渲染 */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -38,6 +38,8 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	private static final String DOCX_EXTENSION = "docx";
 
+	private static final String SLIDE_EXTENSION = "pptx";
+
 	private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp");
 
 	private static final Set<String> INLINE_EXTENSIONS = Set.of("pdf", "txt", "log", "md", "mp3", "wav", "aac",
@@ -51,13 +53,15 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	private final OfficeHtmlRenderer officeHtmlRenderer;
 
+	private final SlideHtmlRenderer slideHtmlRenderer;
+
 	private final PreviewProperties previewProperties;
 
 	private final StorageService storageService;
 
 	private final StorageProperties storageProperties;
 
-	/** 预览是内置能力，不依赖 sidecar；sidecar 未接入只影响 pptx 等格式，那些格式走下载 */
+	/** 预览是内置能力，不依赖 sidecar；启用与否只看实现自身 */
 	@Override
 	public boolean isEnabled() {
 		return true;
@@ -81,7 +85,7 @@ public class FilePreviewServiceImpl implements PreviewService {
 		if (INLINE_EXTENSIONS.contains(extension)) {
 			return withMode(view, MODE_INLINE, inlineUrl(fileId));
 		}
-		if (SHEET_EXTENSIONS.contains(extension)) {
+		if (SHEET_EXTENSIONS.contains(extension) || SLIDE_EXTENSION.equals(extension)) {
 			return withMode(view, MODE_HTML, htmlUrl(fileId));
 		}
 		if (DOCX_EXTENSION.equals(extension)) {
@@ -94,7 +98,7 @@ public class FilePreviewServiceImpl implements PreviewService {
 	public String renderHtml(String fileId) {
 		File file = requireReadable(fileId);
 		String extension = extensionOf(file.getOriginalName());
-		if (!SHEET_EXTENSIONS.contains(extension)) {
+		if (!SHEET_EXTENSIONS.contains(extension) && !SLIDE_EXTENSION.equals(extension)) {
 			return null;
 		}
 		if (isOversized(file)) {
@@ -105,11 +109,32 @@ public class FilePreviewServiceImpl implements PreviewService {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
+			if (SLIDE_EXTENSION.equals(extension)) {
+				return slideHtmlRenderer.renderHtml(file.getOriginalName(), stream, slideBaseUrl(fileId));
+			}
 			return officeHtmlRenderer.render(extension, stream);
 		}
 		catch (IOException e) {
-			log.warn("表格预览渲染失败 fileId={}", fileId, e);
-			return officeHtmlRenderer.message("表格解析失败，请下载后查看");
+			log.warn("预览渲染失败 fileId={}", fileId, e);
+			return officeHtmlRenderer.message("文件解析失败，请下载后查看");
+		}
+	}
+
+	/** 取幻灯片第 index 页（从 1 开始）的 png；不是 pptx、页码越界或渲染失败返回 null */
+	public byte[] renderSlide(String fileId, int index) {
+		File file = requireReadable(fileId);
+		if (!SLIDE_EXTENSION.equals(extensionOf(file.getOriginalName())) || isOversized(file)) {
+			return null;
+		}
+		if (StringUtils.isBlank(file.getFilePath())) {
+			return null;
+		}
+		try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
+			return slideHtmlRenderer.renderSlide(stream, index);
+		}
+		catch (IOException | RuntimeException e) {
+			log.warn("幻灯片预览渲染失败 fileId={} index={}", fileId, index, e);
+			return null;
 		}
 	}
 
@@ -164,6 +189,10 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	private String htmlUrl(String fileId) {
 		return "/api/file/preview/" + fileId + "/html";
+	}
+
+	private String slideBaseUrl(String fileId) {
+		return "/api/file/preview/" + fileId + "/slide/";
 	}
 
 	private String downloadUrl(String fileId) {

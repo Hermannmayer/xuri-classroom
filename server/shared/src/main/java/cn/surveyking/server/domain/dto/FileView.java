@@ -44,6 +44,12 @@ public class FileView {
 
 	private java.util.Date deletedAt;
 
+	/** 被多少个业务对象引用；0 表示当前无引用（可能是导入或来源已删除） */
+	private Long refCount;
+
+	/** 创建人 id，用于「出处」展示 */
+	private String createBy;
+
 
 
 

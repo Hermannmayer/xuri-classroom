@@ -1,4 +1,4 @@
-// 文件管理页：左侧目录树 + 附件列表，含上传、建目录、批量移动 / 删除、分享与回收站入口
+// 文件管理页：左侧目录树 + 附件列表，含出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -33,6 +33,7 @@ import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../repo/table';
 import FolderTree from './FolderTree';
 import FilePreview from './FilePreview';
+import RefDrawer from './RefDrawer';
 import ShareModal from './ShareModal';
 import TrashPanel from './TrashPanel';
 
@@ -69,6 +70,22 @@ function fileKind(file: FileItem): { label: string; color?: string } {
   return { label: '文件' };
 }
 
+type FileRow = FileItem & { refCount?: number };
+
+type FolderNode = FileFolderItem & { ownerType?: string };
+
+const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
+  answer: { text: '答卷附件', color: 'blue' },
+  question: { text: '题目图片', color: 'cyan' },
+  project: { text: '试卷与题库', color: 'geekblue' },
+  course: { text: '课程资料', color: 'purple' },
+  logo: { text: '站点图片', color: 'gold' },
+  theme: { text: '主题图片', color: 'magenta' },
+  managed: { text: '文件柜', color: 'green' },
+  imported: { text: '导入或纳管', color: 'orange' },
+  legacy: { text: '历史遗留', color: 'default' },
+};
+
 export default function FileManager() {
   const [authorities, setAuthorities] = useState<string[]>([]);
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
@@ -85,6 +102,7 @@ export default function FileManager() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<FileItem>();
   const [shareId, setShareId] = useState<string>();
+  const [refFile, setRefFile] = useState<FileItem>();
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveIds, setMoveIds] = useState<string[]>([]);
   const [moveTarget, setMoveTarget] = useState<string>();
@@ -101,6 +119,8 @@ export default function FileManager() {
   const canShare = can(authorities, PERMISSION_CODES.fileShare);
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
+  const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
+  const canManageFolder = canFolder && selectedFolder?.ownerType !== 'system';
 
   const loadFolderList = useCallback(async () => {
     setFolderLoading(true);
@@ -310,7 +330,7 @@ export default function FileManager() {
               folders={folders}
               selectedId={folderId}
               loading={folderLoading}
-              canManage={canFolder}
+              canManage={canManageFolder}
               onSelect={(next) => {
                 setFolderId(next);
                 setSelectedIds([]);
@@ -364,12 +384,12 @@ export default function FileManager() {
                   </Button>
                 </Upload>
               )}
-              {canFolder && (
+              {canManageFolder && (
                 <Button icon={<FolderAddOutlined />} onClick={() => openCreateFolder(folderId)}>
                   新建文件夹
                 </Button>
               )}
-              {canFolder && (
+              {canManageFolder && (
                 <Button
                   icon={<EditOutlined />}
                   disabled={!folderId}
@@ -486,6 +506,30 @@ export default function FileManager() {
                   },
                 },
                 {
+                  title: '出处',
+                  dataIndex: 'origin',
+                  width: 120,
+                  render: (value?: string) => {
+                    if (!value) return '—';
+                    const tag = ORIGIN_TAGS[value];
+                    return tag ? <Tag color={tag.color}>{tag.text}</Tag> : <Tag>{value}</Tag>;
+                  },
+                },
+                {
+                  title: '引用',
+                  key: 'refCount',
+                  width: 90,
+                  render: (_: unknown, row: FileItem) => {
+                    const count = Number((row as FileRow).refCount) || 0;
+                    if (count <= 0) return <span style={{ color: 'var(--bp-text-soft)' }}>无引用</span>;
+                    return (
+                      <LinkAction title="查看被引用位置" onClick={() => setRefFile(row)}>
+                        {count}
+                      </LinkAction>
+                    );
+                  },
+                },
+                {
                   title: '创建时间',
                   dataIndex: 'createAt',
                   width: 180,
@@ -568,6 +612,12 @@ export default function FileManager() {
 
       <TrashPanel open={trashOpen} onClose={() => setTrashOpen(false)} onChanged={() => void loadFiles()} />
       <ShareModal open={Boolean(shareId)} fileId={shareId} onClose={() => setShareId(undefined)} />
+      <RefDrawer
+        open={Boolean(refFile)}
+        fileId={refFile?.id}
+        fileName={refFile?.originalName}
+        onClose={() => setRefFile(undefined)}
+      />
       <FilePreview open={Boolean(previewFile)} file={previewFile} onClose={() => setPreviewFile(undefined)} />
     </div>
   );

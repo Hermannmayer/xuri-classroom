@@ -7,6 +7,7 @@ import cn.surveyking.server.domain.dto.FileFolderRequest;
 import cn.surveyking.server.domain.dto.FileFolderView;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.mapper.FileFolderMapper;
+import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FileFolderService;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -18,13 +19,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** 文件柜目录：邻接表 + id 链 path，移动只改子树前缀；全部操作限定在当前登录用户自己的目录 */
+/** 文件柜目录：邻接表 + id 链 path，移动只改子树前缀；增删改移限定在当前登录用户自己的目录，树里附带只读的系统分类 */
 @Service
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
@@ -44,12 +48,19 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private final FileFolderMapper fileFolderMapper;
 
+	private final FileCatalogService fileCatalogService;
+
 	@Override
 	public List<FileFolderView> tree() {
-		List<FileFolder> folders = fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+		Set<String> catalogIds = new LinkedHashSet<>(fileCatalogService.catalog().keySet());
+		catalogIds.add(fileCatalogService.systemOwnerId());
+		List<FileFolder> folders = new ArrayList<>(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+				.in(FileFolder::getId, catalogIds)
+				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
 				.eq(FileFolder::getOwnerId, SecurityContextUtils.getUserId())
-				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName));
+				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		return folders.stream().map(FileFolderServiceImpl::toView).collect(Collectors.toList());
 	}
 

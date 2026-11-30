@@ -32,4 +32,7 @@ public interface FileRefService {
 	/** 一个文件还剩多少引用 */
 	long countByFile(String fileId);
 
+	/** 这个文件被哪些考试/题库/答卷引用；主体已删除的也会返回，exists=false */
+	java.util.List<cn.surveyking.server.domain.dto.FileRefView> listRefs(String fileId);
+
 }

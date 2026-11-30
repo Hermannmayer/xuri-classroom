@@ -12,6 +12,13 @@
         select coalesce(sum(file_size), 0) from t_file where project_id is not null and is_deleted = 0
     </select>
 
+    <select id="selectRefCounts" resultType="java.util.Map">
+        select file_id as fileId, count(*) as refCount from t_file_ref
+        where file_id in
+        <foreach collection="fileIds" item="fileId" open="(" separator="," close=")">#{fileId}</foreach>
+        group by file_id
+    </select>
+
     <select id="selectExistingPaths" resultType="java.lang.String">
         select file_path as p from t_file
         where storage_platform = #{platform}
