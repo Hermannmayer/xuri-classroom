@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 290 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 292 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -178,6 +178,8 @@
 | POST | `${api.prefix}/public/tempSaveAnswer` | `SurveyApi#tempSaveAnswer` | — | — |
 | POST | `${api.prefix}/public/upload` | `SurveyApi#upload` | — | — |
 | GET | `${api.prefix}/public/preview/{attachmentId}` | `SurveyApi#preview` | — | — |
+| GET | `${api.prefix}/public/preview/{attachmentId}/html` | `SurveyApi#previewHtml` | — | — |
+| GET | `${api.prefix}/public/preview/{attachmentId}/slide/{index}` | `SurveyApi#previewSlide` | — | — |
 | GET | `${api.prefix}/public/share/{token}` | `SurveyApi#shareDownload` | — | — |
 | POST | `${api.prefix}/public/loadQuery` | `SurveyApi#loadQuery` | — | — |
 | POST | `${api.prefix}/public/getQueryResult` | `SurveyApi#getQueryResult` | — | — |

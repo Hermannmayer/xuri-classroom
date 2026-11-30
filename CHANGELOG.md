@@ -22,6 +22,14 @@
 - `FileFolder` 的 `dept` 归属目录对老师可写，班级资料才能自动落位。
 - 班级资料上传不再带 `publicRead`：否则文件会变成全站可读，与「只给本班」冲突。
 
+### 修复（v2.5.0 上线后反馈）
+
+- **资料题不再需要点「预览」**：图片、PDF、视频、音频、文本直接铺开显示，Excel/PPT 用服务端渲染 iframe，Word 用 docx-preview 就地渲染——原来全部塞进弹窗、匿名还因为 `/api/file/preview` 要登录而一律显示「无法预览」。
+- **匿名也能看 Office**：新增 `GET /api/public/preview/{id}/html` 与 `/{id}/slide/{n}`，只对公开可读文件开放，学员不必登录也能查看表格/幻灯片/旧版 doc。
+- **下载拿到错误内容**：下载改为 fetch + blob + 从 `Content-Disposition` 取真实文件名，失败给提示；不再出现「下载 doc 得到一个 js」。
+- **内联响应缺文件名**：`Content-Disposition` 的 inline 分支补上 filename，匿名时资料名不再显示成「文件 UFp5Ierx」。
+- **PDF 预览**：按 `application/pdf` 内联返回并用 iframe 直接呈现（浏览器自带阅读器）。
+
 ### 已知限制
 
 - 匿名问卷「同一份卷多批次」目前只能靠提交时间区分，尚无批次/场次标签（下一步做「分发入口=批次」）。
