@@ -779,6 +779,49 @@ export default function PublicAnswer() {
   const currentIndex = Math.min(page, Math.max(total - 1, 0));
   const currentQuestion = visibleQuestions[currentIndex];
 
+  const jumpCutId =
+    jumpEndId && visibleQuestions.some((question) => question.id === jumpEndId) ? jumpEndId : undefined;
+
+  const visibleFlowSchemas = useMemo(() => {
+    const visibleIds = new Set(visibleQuestions.map((question) => question.id));
+    const schemas: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') {
+        schemas.push(node.schema);
+        continue;
+      }
+      if (visibleIds.has(node.question.id)) {
+        const schema = questionCache[node.question.id];
+        if (schema) schemas.push(schema);
+      }
+      if (jumpCutId && node.question.id === jumpCutId) break;
+    }
+    return schemas;
+  }, [flowNodes, jumpCutId, questionCache, visibleQuestions]);
+
+  const materialsForCurrent = useMemo<SurveySchema[]>(() => {
+    if (!onePage || !currentQuestion) return [];
+    const materials: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') {
+        materials.push(node.schema);
+        continue;
+      }
+      if (node.question.id === currentQuestion.id) break;
+      materials.length = 0;
+    }
+    return materials;
+  }, [currentQuestion, flowNodes, onePage]);
+
+  const trailingMaterials = useMemo<SurveySchema[]>(() => {
+    const materials: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') materials.push(node.schema);
+      else materials.length = 0;
+    }
+    return materials;
+  }, [flowNodes]);
+
   const orderOf = useMemo(() => new Map(flatQuestions.map((q, index) => [q.id, index])), [flatQuestions]);
 
   const ruleTitles = useMemo(() => {
@@ -1582,49 +1625,6 @@ export default function PublicAnswer() {
       </div>
     );
   }
-
-  const jumpCutId =
-    jumpEndId && visibleQuestions.some((question) => question.id === jumpEndId) ? jumpEndId : undefined;
-
-  const visibleFlowSchemas = useMemo(() => {
-    const visibleIds = new Set(visibleQuestions.map((question) => question.id));
-    const schemas: SurveySchema[] = [];
-    for (const node of flowNodes) {
-      if (node.kind === 'material') {
-        schemas.push(node.schema);
-        continue;
-      }
-      if (visibleIds.has(node.question.id)) {
-        const schema = questionCache[node.question.id];
-        if (schema) schemas.push(schema);
-      }
-      if (jumpCutId && node.question.id === jumpCutId) break;
-    }
-    return schemas;
-  }, [flowNodes, jumpCutId, questionCache, visibleQuestions]);
-
-  const materialsForCurrent = useMemo<SurveySchema[]>(() => {
-    if (!onePage || !currentQuestion) return [];
-    const materials: SurveySchema[] = [];
-    for (const node of flowNodes) {
-      if (node.kind === 'material') {
-        materials.push(node.schema);
-        continue;
-      }
-      if (node.question.id === currentQuestion.id) break;
-      materials.length = 0;
-    }
-    return materials;
-  }, [currentQuestion, flowNodes, onePage]);
-
-  const trailingMaterials = useMemo<SurveySchema[]>(() => {
-    const materials: SurveySchema[] = [];
-    for (const node of flowNodes) {
-      if (node.kind === 'material') materials.push(node.schema);
-      else materials.length = 0;
-    }
-    return materials;
-  }, [flowNodes]);
 
   const currentSchema = currentQuestion ? questionCache[currentQuestion.id] : undefined;
   const pageMaterials = onePage
