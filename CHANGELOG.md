@@ -4,6 +4,41 @@
 
 <!-- version list -->
 
+## v2.4.6 (2026-11-30)
+
+功能版：文件管理落地「能用的第一版」——目录树、文件页、回收站与分享的界面，加上存储抽象、存量纳管、备份加固与两个前瞻契约。
+
+### 新增
+
+- **文件管理页**（`/file`）：左侧目录树 + 右侧文件列表，支持上传（含进度）、新建/改名/移动/删除目录、批量删除、移动到、关键字前缀搜索、固定分页；导航加「文件」入口，需 `file:list`。
+- **目录树**：`t_file_folder` 落地，`path` 存 id 链、层级上限 8；移动整棵子树用**一条** UPDATE 改 `path`/`depth`；删除前校验子树里没有子目录与文件。
+- **回收站与分享界面**：抽屉式回收站（还原 / 彻底删除，带二次确认）、分享弹窗（7 天有效、复制链接、撤销即失效）。
+- **存量纳管**：`POST /api/file/ingest` 按 marker 分页扫存储平台，把还没有 `t_file` 行的对象登记进来；按 `(storage_platform, file_path)` 幂等，排除 `update/`、`export/`、`logs/`、`backup/`、`temp/`，单次上限可配。
+- **存储抽象**：`StorageService` 所有方法带平台维度，无平台参数的旧签名降级到默认平台（既有调用方零改动）；新增基于 x-file-storage 的 `XFileStorageAdapter`（本地/S3/OSS 一套 API），由 `file-storage.provider=local|xfile` 切换，**默认 local**，行为与之前一致。
+- **预览契约**：`GET /api/file/preview/{id}` 返回 `{enabled,url}`，sidecar 未部署时回退下载；sidecar 接入只需实现 `PreviewService`。
+- **课程资料契约**：`CourseFileService` 与两个 DTO，课程实体落地前只留接口，不建表、不写 `t_file_ref`。
+
+### 变更
+
+- **备份加固**：备份排除 `update/`、`export/`、`logs/`、`backup/`；`manifest.json` 增 `storagePlatforms`；备份与恢复共用同一个体积上限，且备份前预检体积，超限直接拒绝而不是留半个 zip；打包改为流式，不再先把全部路径 `sorted()` 堆进内存。
+
+### 修复
+
+- **同名目录软删两次会撞唯一键**：`uk_folder_name` 含 `is_deleted`，删除时把 name 改写成 `原名~目录id` 再软删，避免 500。
+- **删目录留下孤儿文件**：子树里还有未删除文件时直接拒绝，不再把文件挂到已删目录下。
+- **前端文件页的类型契约**：`FilePageParams` 改为类型别名，否则 `get()` 的 `Record<string, unknown>` 参数会报 TS2345、阻塞 `npm run build`。
+
+### 迁移
+
+无数据库结构变更（复用 2.4.5 的三张表）。`VERSION` 升到 2.4.6，无新增迁移脚本。
+
+### 已知限制
+
+- 上传进度是「文件粒度数」而不是字节级（走 fetch 拿不到流式进度）。
+- 移动端没有「文件」tab（`MobileTabBar` 未改），只能用 URL 进。
+- 老师按「答卷归属」看学员附件的判定仍未接入（属 P3 剩余项）。
+- 匿名访问仍按 `shared=1`/`canRead` 放行，未收紧到只认分享 token。
+
 ## v2.4.5 (2026-11-30)
 
 补丁版：文件管理的 P-1「止血与地基」。改的是文件基础设施（数据模型、可见性求值、删除语义、上传管线），不新增页面。

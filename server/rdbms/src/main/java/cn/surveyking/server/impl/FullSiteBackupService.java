@@ -14,7 +14,6 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +30,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -46,16 +46,28 @@ public class FullSiteBackupService {
 
 	private static final char TICK = 96;
 
+	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "export", "logs", "backup");
+
+	private static final String LOCAL_STORAGE_PLATFORM = "local-1";
+
 	private final DataSource dataSource;
 
 	@Value("${file-storage.local.root-path:./files}")
 	private String fileRootPath;
 
+	@Value("${sk.backup.max-size-bytes:2147483648}")
+	private long maxBackupSize;
+
 	public Path createBackup() throws IOException {
+		Path root = Paths.get(fileRootPath).toAbsolutePath().normalize();
+		long pending = pendingFileBytes(root);
+		if (pending > maxBackupSize) {
+			throw new IOException("本地附件共 " + humanSize(pending) + "，超过整站备份上限 " + humanSize(maxBackupSize));
+		}
 		Path zipFile = Files.createTempFile("xuri-classroom-backup-", ".zip");
 		try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipFile))) {
 			int tables = writeDatabase(zip);
-			int files = writeFiles(zip);
+			int files = writeFiles(zip, root);
 			writeManifest(zip, tables, files);
 		}
 		catch (Exception e) {
@@ -135,17 +147,21 @@ public class FullSiteBackupService {
 		return columns;
 	}
 
-	private int writeFiles(ZipOutputStream zip) throws IOException {
+	private int writeFiles(ZipOutputStream zip, Path root) throws IOException {
 		zip.putNextEntry(new ZipEntry("files/"));
 		zip.closeEntry();
-		Path root = Paths.get(fileRootPath).toAbsolutePath().normalize();
 		if (!Files.isDirectory(root)) {
 			log.info("整站备份：附件目录不存在，跳过 {}", root);
 			return 0;
 		}
 		int count = 0;
 		try (var paths = Files.walk(root)) {
-			for (Path path : paths.filter(Files::isRegularFile).sorted().toList()) {
+			var iterator = paths.filter(Files::isRegularFile).iterator();
+			while (iterator.hasNext()) {
+				Path path = iterator.next();
+				if (isExcluded(root, path)) {
+					continue;
+				}
 				String name = root.relativize(path).toString().replace('\\', '/');
 				zip.putNextEntry(new ZipEntry("files/" + name));
 				Files.copy(path, zip);
@@ -157,11 +173,34 @@ public class FullSiteBackupService {
 		return count;
 	}
 
+	private static long pendingFileBytes(Path root) throws IOException {
+		if (!Files.isDirectory(root)) {
+			return 0;
+		}
+		long total = 0;
+		try (var paths = Files.walk(root)) {
+			var iterator = paths.filter(Files::isRegularFile).iterator();
+			while (iterator.hasNext()) {
+				Path path = iterator.next();
+				if (!isExcluded(root, path)) {
+					total += Files.size(path);
+				}
+			}
+		}
+		return total;
+	}
+
+	private static boolean isExcluded(Path root, Path path) {
+		Path relative = root.relativize(path);
+		return relative.getNameCount() > 1 && EXCLUDED_TOP_DIRECTORIES.contains(relative.getName(0).toString());
+	}
+
 	private void writeManifest(ZipOutputStream zip, int tables, int files) throws IOException {
 		zip.putNextEntry(new ZipEntry("manifest.json"));
 		String manifest = "{\n  \"format\": \"xuri-full-backup\",\n  \"version\": 1,\n"
 				+ "  \"generatedAt\": \"" + OffsetDateTime.now().format(TIME) + "\",\n"
-				+ "  \"tables\": " + tables + ",\n  \"files\": " + files + "\n}\n";
+				+ "  \"tables\": " + tables + ",\n  \"files\": " + files + ",\n"
+				+ "  \"storagePlatforms\": [\"" + LOCAL_STORAGE_PLATFORM + "\"]\n}\n";
 		zip.write(manifest.getBytes(StandardCharsets.UTF_8));
 		zip.closeEntry();
 	}
@@ -171,17 +210,14 @@ public class FullSiteBackupService {
 		return tick + value.replace(tick, tick + tick) + tick;
 	}
 
-
-	private static final long MAX_RESTORE_SIZE = 2L * 1024 * 1024 * 1024;
-
 	private final AtomicBoolean restoring = new AtomicBoolean(false);
 
 	public Map<String, Object> restoreBackup(MultipartFile upload) throws IOException {
 		if (upload == null || upload.isEmpty()) {
 			throw new IOException("请上传整站备份 ZIP");
 		}
-		if (upload.getSize() > MAX_RESTORE_SIZE) {
-			throw new IOException("备份文件超过 2GB 限制");
+		if (upload.getSize() > maxBackupSize) {
+			throw new IOException("备份文件超过 " + humanSize(maxBackupSize) + " 限制");
 		}
 		if (!restoring.compareAndSet(false, true)) {
 			throw new IOException("已有恢复任务在进行，请稍后再试");
@@ -200,6 +236,7 @@ public class FullSiteBackupService {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("tables", manifest.path("tables").asInt(0));
 			result.put("files", files);
+			result.put("storagePlatforms", storagePlatforms(manifest));
 			result.put("restartRequired", true);
 			log.info("整站恢复完成：表 {} 张，附件 {} 个", result.get("tables"), files);
 			return result;
@@ -210,6 +247,18 @@ public class FullSiteBackupService {
 			}
 			restoring.set(false);
 		}
+	}
+
+	private static List<String> storagePlatforms(JsonNode manifest) {
+		List<String> platforms = new ArrayList<>();
+		JsonNode node = manifest.path("storagePlatforms");
+		if (!node.isArray()) {
+			return platforms;
+		}
+		for (JsonNode platform : node) {
+			platforms.add(platform.asText());
+		}
+		return platforms;
 	}
 
 	private ExtractResult extract(MultipartFile upload, Path work) throws IOException {
@@ -234,7 +283,7 @@ public class FullSiteBackupService {
 					continue;
 				}
 				if (name.equals("database.sql")) {
-					total += copyLimited(zip, database, MAX_RESTORE_SIZE - total);
+					total = copyLimited(zip, database, total, maxBackupSize);
 					continue;
 				}
 				if (name.startsWith("files/")) {
@@ -248,7 +297,7 @@ public class FullSiteBackupService {
 						throw new IOException("备份包含非法附件路径：" + name);
 					}
 					Files.createDirectories(target.getParent());
-					total += copyLimited(zip, target, MAX_RESTORE_SIZE - total);
+					total = copyLimited(zip, target, total, maxBackupSize);
 					continue;
 				}
 				throw new IOException("备份包含未知文件：" + name);
@@ -262,24 +311,24 @@ public class FullSiteBackupService {
 
 	private static String readLimited(InputStream input, long max) throws IOException {
 		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-		copyLimited(input, out, max);
+		copyLimited(input, out, 0, max);
 		return out.toString(StandardCharsets.UTF_8);
 	}
 
-	private static long copyLimited(InputStream input, Path target, long max) throws IOException {
+	private static long copyLimited(InputStream input, Path target, long used, long limit) throws IOException {
 		try (OutputStream out = Files.newOutputStream(target)) {
-			return copyLimited(input, out, max);
+			return copyLimited(input, out, used, limit);
 		}
 	}
 
-	private static long copyLimited(InputStream input, OutputStream output, long max) throws IOException {
+	private static long copyLimited(InputStream input, OutputStream output, long used, long limit) throws IOException {
 		byte[] buffer = new byte[8192];
-		long total = 0;
+		long total = used;
 		int read;
 		while ((read = input.read(buffer)) != -1) {
 			total += read;
-			if (total > max) {
-				throw new IOException("备份解压后超过 2GB 限制");
+			if (total > limit) {
+				throw new IOException("备份解压后超过 " + humanSize(limit) + " 限制");
 			}
 			output.write(buffer, 0, read);
 		}
@@ -454,6 +503,17 @@ public class FullSiteBackupService {
 		}
 		catch (IOException ignored) {
 		}
+	}
+
+	private static String humanSize(long bytes) {
+		String[] units = { "B", "KB", "MB", "GB", "TB" };
+		double value = bytes;
+		int unit = 0;
+		while (value >= 1024 && unit < units.length - 1) {
+			value /= 1024;
+			unit++;
+		}
+		return unit == 0 ? bytes + "B" : String.format(java.util.Locale.ROOT, "%.1f%s", value, units[unit]);
 	}
 
 	private record ExtractResult(String manifest, Path database) {

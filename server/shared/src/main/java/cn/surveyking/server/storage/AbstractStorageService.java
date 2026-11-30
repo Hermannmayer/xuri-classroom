@@ -34,11 +34,29 @@ public abstract class AbstractStorageService implements StorageService {
 	}
 
 	@Override
-	public String getThumbImageFilePath(String filePath) {
+	public String defaultPlatform() {
+		return storageConfig.getDefaultPlatform();
+	}
+
+	@Override
+	public String getThumbImageFilePath(String platform, String filePath) {
+		assertPlatform(platform);
 		StringBuilder buff = new StringBuilder(filePath);
 		int index = buff.lastIndexOf(".");
 		buff.insert(index, getThumbPrefixName());
 		return buff.toString();
+	}
+
+	/** 平台为空按默认平台处理，子类可覆写以支持自己注册的平台 */
+	protected boolean supportsPlatform(String platform) {
+		return platform == null || platform.isBlank() || platform.equals(defaultPlatform());
+	}
+
+	/** 平台未配置时抛出，避免把文件读写到别的平台 */
+	protected void assertPlatform(String platform) {
+		if (!supportsPlatform(platform)) {
+			throw new IllegalArgumentException("未配置的存储平台: " + platform);
+		}
 	}
 
 	@Override

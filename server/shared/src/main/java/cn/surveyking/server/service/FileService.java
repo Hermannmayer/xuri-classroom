@@ -1,5 +1,6 @@
 package cn.surveyking.server.service;
 
+import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.FileShareView;
@@ -25,6 +26,12 @@ public interface FileService {
 
 	List<FileView> listFiles(FileQuery query);
 
+	/** 文件页列表：分页 + 目录 + 前缀搜索；scope=admin 需 file:manage */
+	PaginationResponse<FileView> listPage(FileQuery query);
+
+	/** 把一批文件移动到指定目录；folderId 为空表示移出到根目录 */
+	void moveToFolder(java.util.Collection<String> fileIds, String folderId);
+
 	ResponseEntity<Resource> loadFile(FileQuery query);
 
 	ResponseEntity<Resource> loadPublicFile(FileQuery query);
@@ -38,6 +45,9 @@ public interface FileService {
 
 	/** 管理员跨用户删除：需 file:manage，直接进回收站 */
 	void trashAsManager(String fileId);
+
+	/** 批量进回收站：只处理本人上传的文件，其余静默跳过；单批上限 max-list-ids */
+	int trashAll(java.util.Collection<String> fileIds);
 
 	/** 从回收站还原；软删行用原生 SQL 绕过逻辑删除 */
 	void restore(String fileId);

@@ -1,0 +1,25 @@
+package cn.surveyking.server.domain.dto;
+
+import lombok.Data;
+
+/** 文件柜目录的对外视图：path 存 id 链（/id1/id2），前端按 parentId 组树，depth 是层级 */
+@Data
+public class FileFolderView {
+
+	private String id;
+
+	private String parentId;
+
+	private String name;
+
+	private String path;
+
+	private Integer depth;
+
+	private Integer sortCode;
+
+	private String ownerType;
+
+	private String ownerId;
+
+}

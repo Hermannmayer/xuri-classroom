@@ -54,6 +54,7 @@ spring:
     deserialization:
       FAIL_ON_UNKNOWN_PROPERTIES: false
 file-storage:
+  provider: local
 
 
 
@@ -132,3 +133,15 @@ surveyking:
         - display-name: "Llama-3.1-70B-Instruct"
           value: "meta-llama/Meta-Llama-3.1-70B-Instruct"
           description: "Llama 3.1 70B 指令模型"
+
+dromara:
+  x-file-storage:
+    default-platform: local-1
+    enable-local-file-wrapper: false
+    enable-access: false
+    local-plus:
+      - platform: local-1
+        enable-storage: true
+        enable-access: false
+        base-path: ./files/
+        storage-path: ./files/

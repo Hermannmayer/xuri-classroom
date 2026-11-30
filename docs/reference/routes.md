@@ -19,6 +19,7 @@
 | `/tasks` | `TaskCenter` | `project:answer` |
 | `/project` | `ProjectEntry` | `project:list` |
 | `/project/trash` | `ProjectTrash` | `project:list` |
+| `/file` | `FileManager` | `file:list` |
 | `/project/:id` | `Placeholder` | 公开/仅登录 |
 | `/exercise` | `ExerciseList` | `exercise:list` |
 | `/exercise/practice/:repoId` | `Practice` | `exercise:list` |

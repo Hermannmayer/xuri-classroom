@@ -37,7 +37,8 @@ public class LocalStorageService extends AbstractStorageService {
 	}
 
 	@Override
-	public void uploadFile(InputStream file, String path) {
+	public void uploadFile(String platform, InputStream file, String path) {
+		assertPlatform(platform);
 		Path destinationFile = resolvePath(path);
 
 		try (InputStream inputStream = file) {
@@ -66,7 +67,8 @@ public class LocalStorageService extends AbstractStorageService {
 	}
 
 	@Override
-	public InputStream downloadAsStream(String filePath) {
+	public InputStream downloadAsStream(String platform, String filePath) {
+		assertPlatform(platform);
 		try {
 			return Files.newInputStream(resolvePath(filePath));
 		}
@@ -76,10 +78,11 @@ public class LocalStorageService extends AbstractStorageService {
 	}
 
 	@Override
-	public void deleteFile(String filePath) {
+	public void deleteFile(String platform, String filePath) {
 		if (filePath == null) {
 			return;
 		}
+		assertPlatform(platform);
 		try {
 			Files.deleteIfExists(resolvePath(filePath));
 		}

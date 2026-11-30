@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Dropdown, Layout, Menu, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, FileTextOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { get, getCurrentUser, getSystem, logout } from '../api';
 import type { SystemInfo, UserInfo } from '../api';
@@ -150,6 +150,10 @@ export default function BasicLayout() {
     }
     if (allow(PERMISSION_CODES.repoBook)) {
       menu.push({ key: '/repo/book', icon: <ReadOutlined />, label: t('menu.repo.book', '练习册') });
+    }
+
+    if (allow(PERMISSION_CODES.fileList)) {
+      menu.push({ key: '/file', icon: <FolderOpenOutlined />, label: '文件' });
     }
 
 

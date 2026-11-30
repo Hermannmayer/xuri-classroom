@@ -12,6 +12,28 @@
         select coalesce(sum(file_size), 0) from t_file where project_id is not null and is_deleted = 0
     </select>
 
+    <select id="selectExistingPaths" resultType="java.lang.String">
+        select file_path from t_file
+        where storage_platform = #{platform}
+        and file_path in
+        <foreach collection="paths" item="path" open="(" separator="," close=")">#{path}</foreach>
+    </select>
+
+    <select id="selectTrashedPage" resultType="cn.surveyking.server.domain.model.File">
+        select id, original_name, file_name, file_path, thumb_file_path, storage_type, storage_platform,
+               origin, file_size, mime_type, folder_id, shared, visibility, project_id, question_id, answer_id,
+               create_at, create_by, deleted_at, deleted_by
+        from t_file
+        where is_deleted = 1
+        <if test="createBy != null and createBy != ''">
+            and create_by = #{createBy}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and original_name like concat(#{keyword}, '%')
+        </if>
+        order by deleted_at desc, id desc
+    </select>
+
     <select id="selectReferencedPaths" resultType="java.lang.String">
         select distinct ref.p from (
             select file_path as p from t_file

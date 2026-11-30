@@ -1,5 +1,6 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.LocalStorageNameStrategyEnum;
@@ -10,7 +11,9 @@ import cn.surveyking.server.core.uitls.*;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.FileViewMapper;
 import cn.surveyking.server.domain.model.File;
+import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileShare;
+import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
 import cn.surveyking.server.service.FileRefService;
@@ -122,6 +125,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final FileShareMapper fileShareMapper;
 
+	private final FileFolderMapper fileFolderMapper;
+
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
@@ -168,6 +173,26 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 		softDelete(fileId);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public int trashAll(Collection<String> fileIds) {
+		if (CollectionUtils.isEmpty(fileIds)) {
+			return 0;
+		}
+		List<String> ids = fileIds.stream().filter(StringUtils::isNotBlank).map(String::trim).distinct().toList();
+		if (ids.isEmpty()) {
+			return 0;
+		}
+		if (ids.size() > storageProperties.getMaxListIds()) {
+			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+		String userId = SecurityContextUtils.getUserId();
+		int updated = getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.eq(File::getCreateBy, userId).set(File::getDeleted, true).set(File::getDeletedAt, new Date())
+				.set(File::getDeletedBy, userId));
+		return updated;
 	}
 
 	@Override
@@ -393,7 +418,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		Set<String> referenced = paths.isEmpty() ? Collections.emptySet()
 				: getBaseMapper().selectReferencedPaths(paths, Collections.singletonList(file.getId()));
-		deleteUnreferencedBlobs(paths, referenced);
+		deleteUnreferencedBlobs(paths, referenced, platformOf(file));
 		fileRefService.deleteByFile(file.getId());
 		fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
 		getBaseMapper().deletePhysically(file.getId());
@@ -436,19 +461,24 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			if (StringUtils.isNotBlank(file.getThumbFilePath())) {
 				filePaths.add(file.getThumbFilePath());
 			}
-			deleteUnreferencedBlobs(filePaths, referenced);
+			deleteUnreferencedBlobs(filePaths, referenced, platformOf(file));
 			fileRefService.deleteByFile(file.getId());
 			fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
 			getBaseMapper().deletePhysically(file.getId());
 		}
 	}
 
-	private void deleteUnreferencedBlobs(List<String> paths, Set<String> referenced) {
+	private void deleteUnreferencedBlobs(List<String> paths, Set<String> referenced, String platform) {
 		for (String path : paths) {
 			if (!referenced.contains(path)) {
-				storageService.deleteFile(path);
+				storageService.deleteFile(platform, path);
 			}
 		}
+	}
+
+	private String platformOf(File file) {
+		return StringUtils.isNotBlank(file.getStoragePlatform()) ? file.getStoragePlatform()
+				: storageProperties.getDefaultPlatform();
 	}
 
 	private String newShareToken() {
@@ -550,6 +580,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setVisibility(publicRead ? 1 : 0);
 		file.setOrigin(resolveOrigin(request, uploadSchema));
 		file.setMimeType(uploadFile.getContentType());
+		file.setFolderId(resolveFolderId(request.getFolderId()));
 		file.setStoragePlatform(storageProperties.getDefaultPlatform());
 		boolean projectOwner = "project".equals(request.getOwnerType());
 		file.setProjectId(Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
@@ -557,6 +588,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
 
+		String platform = storageProperties.getDefaultPlatform();
 		String barcodeContent = null;
 		String thumbImagePath = null;
 		try {
@@ -564,13 +596,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				barcodeContent = BarcodeReader.readBarcode(uploadFile.getInputStream());
 			}
 			if (isSupportImage(originalName)) {
-				thumbImagePath = storageService.getThumbImageFilePath(filePath);
+				thumbImagePath = storageService.getThumbImageFilePath(platform, filePath);
 				try (InputStream inputStream = uploadFile.getInputStream()) {
-					storageService.uploadFile(storageService.generateThumbImage(inputStream), thumbImagePath);
+					storageService.uploadFile(platform, storageService.generateThumbImage(inputStream), thumbImagePath);
 					file.setThumbFilePath(thumbImagePath);
 				}
 			}
-			storageService.uploadFile(uploadFile.getInputStream(), filePath);
+			storageService.uploadFile(platform, uploadFile.getInputStream(), filePath);
 			save(file);
 			if (StringUtils.isNotBlank(request.getOwnerType()) && StringUtils.isNotBlank(request.getOwnerId())) {
 				fileRefService.bind(fileId, request.getOwnerType(), request.getOwnerId(), request.getQuestionId());
@@ -581,8 +613,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return fileView;
 		}
 		catch (Exception e) {
-			storageService.deleteFile(filePath);
-			storageService.deleteFile(thumbImagePath);
+			storageService.deleteFile(platform, filePath);
+			storageService.deleteFile(platform, thumbImagePath);
 			if (e instanceof RuntimeException) {
 				throw (RuntimeException) e;
 			}
@@ -693,6 +725,22 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private boolean isAllowedExtension(String extName) {
 		return Arrays.stream(FileUtils.ALLOWED_EXTENSIONS).anyMatch(ext -> ext.equalsIgnoreCase(extName));
+	}
+
+	private String resolveFolderId(String folderId) {
+		String target = StringUtils.trimToNull(folderId);
+		if (target == null) {
+			return null;
+		}
+		FileFolder folder = fileFolderMapper.selectById(target);
+		if (folder == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		if (!"user".equals(folder.getOwnerType())
+				|| !Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId())) {
+			throw new AccessDeniedException("无权限上传到该目录");
+		}
+		return target;
 	}
 
 	private String resolveOrigin(UploadFileRequest request, SurveySchema uploadSchema) {
@@ -970,6 +1018,84 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	@Override
+	public PaginationResponse<FileView> listPage(FileQuery query) {
+		boolean adminScope = "admin".equals(query.getScope());
+		if (adminScope && !SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			throw new AccessDeniedException("无权限查看全站文件");
+		}
+		boolean trash = Boolean.TRUE.equals(query.getTrash());
+		if (trash && !SecurityContextUtils.hasAuthority("file:restore")) {
+			throw new AccessDeniedException("无权限查看回收站");
+		}
+		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
+				Math.max(query.getCurrent(), 1), size);
+		String folderId = StringUtils.trimToNull(query.getFolderId());
+		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
+				query.getType());
+		if (folderId == null) {
+			wrapper.isNull(File::getFolderId);
+		}
+		else {
+			wrapper.eq(File::getFolderId, folderId);
+		}
+		if (!adminScope) {
+			wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
+		}
+		String keyword = StringUtils.trimToNull(query.getKeyword());
+		if (keyword != null) {
+			wrapper.likeRight(File::getOriginalName, keyword);
+		}
+		if (trash) {
+			if (!adminScope) {
+				wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
+			}
+			var trashed = getBaseMapper().selectTrashedPage(page,
+					adminScope ? null : SecurityContextUtils.getUserId(), keyword);
+			PaginationResponse<FileView> trashedResponse = new PaginationResponse<>(trashed.getTotal(),
+					fileViewMapper.toView(trashed.getRecords()));
+			trashedResponse.setCurrent((int) trashed.getCurrent());
+			trashedResponse.setPageSize((int) trashed.getSize());
+			return trashedResponse;
+		}
+		wrapper.orderByDesc(File::getCreateAt);
+		var result = getBaseMapper().selectPage(page, wrapper);
+		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(),
+				fileViewMapper.toView(result.getRecords()));
+		response.setCurrent((int) result.getCurrent());
+		response.setPageSize((int) result.getSize());
+		return response;
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void moveToFolder(Collection<String> fileIds, String folderId) {
+		if (CollectionUtils.isEmpty(fileIds)) {
+			return;
+		}
+		List<String> ids = fileIds.stream().filter(StringUtils::isNotBlank).map(String::trim).distinct().toList();
+		if (ids.isEmpty()) {
+			return;
+		}
+		if (ids.size() > storageProperties.getMaxListIds()) {
+			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+		String targetFolderId = StringUtils.trimToNull(folderId);
+		if (targetFolderId != null) {
+			FileFolder folder = fileFolderMapper.selectById(targetFolderId);
+			if (folder == null) {
+				throw new ErrorCodeException(ErrorCode.FileNotExists);
+			}
+			if (!"user".equals(folder.getOwnerType())
+					|| !Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId())) {
+				throw new AccessDeniedException("无权限移动到该目录");
+			}
+		}
+		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.eq(File::getCreateBy, SecurityContextUtils.getUserId()).set(File::getFolderId, targetFolderId));
+	}
+
+	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void validateAndBindAnswerFiles(String projectId, String answerId, SurveySchema survey,
 			LinkedHashMap<String, Object> answer, LinkedHashMap<String, Object> previousAnswer) {
@@ -1157,7 +1283,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 		return ResponseEntity.ok().contentType(responseMediaType).headers(headers)
 				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
-				.body(new InputStreamResource(storageService.downloadAsStream(filePath)));
+				.body(new InputStreamResource(storageService.downloadAsStream(platformOf(file), filePath)));
 	}
 
 	private boolean isSafeInline(File file) {

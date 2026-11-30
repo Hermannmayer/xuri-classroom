@@ -185,6 +185,11 @@
         "table:t_file_acl",
         "table:t_file_share"
       ]
+    },
+    {
+      "_comment": "2.4.6 无数据库结构变更；新增文件页、目录树接口、存储抽象与存量纳管，沿用 2.4.5 的三张表与索引",
+      "version": "2.4.6",
+      "requires": []
     }
   ]
 }

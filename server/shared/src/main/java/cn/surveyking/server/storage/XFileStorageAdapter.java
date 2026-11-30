@@ -1,0 +1,184 @@
+package cn.surveyking.server.storage;
+
+import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.exception.ErrorCodeException;
+import org.dromara.x.file.storage.core.FileInfo;
+import org.dromara.x.file.storage.core.FileStorageService;
+import org.dromara.x.file.storage.core.get.ListFilesPretreatment;
+import org.dromara.x.file.storage.core.get.ListFilesResult;
+import org.dromara.x.file.storage.core.get.ListFilesSupportInfo;
+import org.dromara.x.file.storage.core.get.RemoteFileInfo;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/** 本文件用 x-file-storage 实现平台化存储：path 视为存储根下的相对 key，负责分隔符归一化与越界拦截 */
+public class XFileStorageAdapter extends AbstractStorageService {
+
+	private final FileStorageService fileStorageService;
+
+	public XFileStorageAdapter(StorageProperties storageConfig, FileStorageService fileStorageService) {
+		super(storageConfig);
+		this.fileStorageService = fileStorageService;
+	}
+
+	@Override
+	public void uploadFile(String platform, InputStream file, String path) {
+		String resolvedPlatform = resolvePlatform(platform);
+		String key = normalizeKey(path);
+		FileInfo info = fileStorageService.of(file).setPlatform(resolvedPlatform).setPath(parentPath(key))
+				.setOriginalFilename(fileName(key)).setSaveFilename(fileName(key)).upload();
+		if (info == null) {
+			throw new ErrorCodeException(ErrorCode.FileUploadError);
+		}
+	}
+
+	@Override
+	public InputStream downloadAsStream(String platform, String filePath) {
+		FileInfo fileInfo = toFileInfo(platform, filePath);
+		try {
+			return new ByteArrayInputStream(fileStorageService.download(fileInfo).bytes());
+		}
+		catch (RuntimeException e) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists, ErrorCode.FileNotExists.message, e);
+		}
+	}
+
+	@Override
+	public void deleteFile(String platform, String filePath) {
+		if (filePath == null) {
+			return;
+		}
+		FileInfo fileInfo = toFileInfo(platform, filePath);
+		try {
+			fileStorageService.delete(fileInfo);
+		}
+		catch (RuntimeException e) {
+			throw new ErrorCodeException(ErrorCode.FileUploadError, ErrorCode.FileUploadError.message, e);
+		}
+	}
+
+	@Override
+	public boolean supportsListing(String platform) {
+		String resolvedPlatform = resolvePlatform(platform);
+		ListFilesSupportInfo supportInfo = fileStorageService.isSupportListFiles(resolvedPlatform);
+		return supportInfo != null && Boolean.TRUE.equals(supportInfo.getIsSupport());
+	}
+
+	@Override
+	public List<StorageObject> listObjects(String platform, String prefix, String marker, int size) {
+		if (!supportsListing(platform)) {
+			throw new UnsupportedOperationException("当前存储平台不支持列举: " + platform);
+		}
+		String resolvedPlatform = resolvePlatform(platform);
+		ListFilesResult result = new ListFilesPretreatment().setFileStorageService(fileStorageService)
+				.setPlatform(resolvedPlatform).setPath(listPath(prefix)).setMarker(marker)
+				.setMaxFiles(size > 0 ? size : Integer.MAX_VALUE).listFiles();
+		List<StorageObject> objects = new ArrayList<>();
+		for (RemoteFileInfo file : result.getFileList()) {
+			StorageObject object = new StorageObject();
+			object.setKey(objectKey(file));
+			if (file.getSize() != null) {
+				object.setSize(file.getSize());
+			}
+			object.setLastModified(file.getLastModified());
+			object.setEtag(file.getETag());
+			objects.add(object);
+		}
+		return objects;
+	}
+
+	@Override
+	public boolean move(String platform, String fromPath, String toPath) {
+		String resolvedPlatform = resolvePlatform(platform);
+		if (!fileStorageService.isSupportSameMove(resolvedPlatform)) {
+			return false;
+		}
+		FileInfo source = toFileInfo(resolvedPlatform, fromPath);
+		String targetKey = normalizeKey(toPath);
+		fileStorageService.move(source).setPlatform(resolvedPlatform).setPath(parentPath(targetKey))
+				.setFilename(fileName(targetKey)).move();
+		return true;
+	}
+
+	@Override
+	protected boolean supportsPlatform(String platform) {
+		String resolvedPlatform = platform == null || platform.isBlank() ? defaultPlatform() : platform;
+		return resolvedPlatform != null && !resolvedPlatform.isBlank()
+				&& fileStorageService.getFileStorage(resolvedPlatform) != null;
+	}
+
+	/** 平台为空换成默认平台，并确认该平台已在 x-file-storage 配置里注册 */
+	private String resolvePlatform(String platform) {
+		assertPlatform(platform);
+		return platform == null || platform.isBlank() ? defaultPlatform() : platform;
+	}
+
+	private FileInfo toFileInfo(String platform, String filePath) {
+		String resolvedPlatform = resolvePlatform(platform);
+		String key = normalizeKey(filePath);
+		return new FileInfo().setPlatform(resolvedPlatform).setPath(parentPath(key)).setFilename(fileName(key));
+	}
+
+	/** 归一化成 "/" 分隔的相对 key：拒绝空路径、绝对路径和 ".." 段，拼到存储根后不会越界 */
+	private String normalizeKey(String path) {
+		if (path == null || path.isBlank()) {
+			throw new IllegalArgumentException("文件路径不能为空");
+		}
+		String candidate = path.trim().replace('\\', '/');
+		if (candidate.startsWith("/") || (candidate.length() > 1 && candidate.charAt(1) == ':')) {
+			throw new IllegalArgumentException("不允许使用绝对路径: " + path);
+		}
+		List<String> segments = new ArrayList<>();
+		for (String segment : candidate.split("/")) {
+			if (segment.isEmpty() || ".".equals(segment)) {
+				continue;
+			}
+			if (isParentSegment(segment)) {
+				throw new IllegalArgumentException("文件路径不能包含 .. 段: " + path);
+			}
+			segments.add(segment);
+		}
+		if (segments.isEmpty()) {
+			throw new IllegalArgumentException("文件路径不能为空: " + path);
+		}
+		return String.join("/", segments);
+	}
+
+	/** Windows 会吞掉路径段末尾的空格和点，".. " 之类的段会被还原成 ".."，这里一并拦掉 */
+	private boolean isParentSegment(String segment) {
+		int end = segment.length();
+		while (end > 0 && (segment.charAt(end - 1) == ' ' || segment.charAt(end - 1) == '.')) {
+			end--;
+		}
+		return "..".equals(segment.substring(0, end));
+	}
+
+	private String listPath(String prefix) {
+		if (prefix == null || prefix.isBlank()) {
+			return "";
+		}
+		return normalizeKey(prefix) + "/";
+	}
+
+	private String objectKey(RemoteFileInfo file) {
+		String path = file.getPath() == null ? "" : file.getPath();
+		String key = path + file.getFilename();
+		while (key.startsWith("/")) {
+			key = key.substring(1);
+		}
+		return key;
+	}
+
+	private String parentPath(String key) {
+		int index = key.lastIndexOf('/');
+		return index < 0 ? "" : key.substring(0, index + 1);
+	}
+
+	private String fileName(String key) {
+		return key.substring(key.lastIndexOf('/') + 1);
+	}
+
+}

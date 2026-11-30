@@ -39,7 +39,17 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/File.java
   - server/rdbms/src/main/java/cn/surveyking/server/mapper/FileMapper.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileFolderServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileIngestServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java
+  - server/api/src/main/java/cn/surveyking/server/api/FileFolderApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/PreviewApi.java
+  - server/shared/src/main/java/cn/surveyking/server/preview/**
+  - server/shared/src/main/java/cn/surveyking/server/service/FileFolderService.java
+  - server/shared/src/main/java/cn/surveyking/server/service/FileIngestService.java
+  - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
+  - client/src/api/file.ts
+  - client/src/pages/file/**
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
@@ -71,6 +81,16 @@ apis:
   - POST /api/file/share
   - DELETE /api/file/share/{id}
   - POST /api/file/manageDelete
+  - GET /api/file/page
+  - POST /api/file/move
+  - POST /api/file/deleteBatch
+  - GET /api/file/folder/tree
+  - POST /api/file/folder/create
+  - PUT /api/file/folder/update
+  - POST /api/file/folder/move
+  - POST /api/file/folder/delete
+  - POST /api/file/ingest
+  - GET /api/file/preview/{id}
   - GET /api/public/share/{token}
   - GET /api/file/downloadTemplate
   - POST /api/public/upload
@@ -90,8 +110,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-22
-verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
+last_verified: 2026-11-30
+verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 ---
 
 # 文件、附件与导入模板
@@ -119,6 +139,11 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 | 业务实现 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java` | 校验、命名、路径、缩略图、图片净化、条码、配额、绑定、读取、回收站三段删除、分享 token |
 | 可见性求值 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java` | 唯一 `canRead` 入口：归属 → `file:manage` → 答卷作答人 → `visibility` → ACL；匿名分支保持 `shared=1` 与答卷附件可回看 |
 | 回收站清理 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java` | 每天 04:17 物理清理超期回收站行（`purgeExpiredTrash`，每批 200、最多 50 轮） |
+| 目录树 | `server/api/src/main/java/cn/surveyking/server/api/FileFolderApi.java`、`server/rdbms/src/main/java/cn/surveyking/server/impl/FileFolderServiceImpl.java` | `/api/file/folder/**`：建/改名/移动/删；`path` 存 id 链，移动子树一条 UPDATE |
+| 存量纳管 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileIngestServiceImpl.java` | 按 marker 分页扫平台对象，按 `(platform, path)` 幂等登记；排除 `update/`/`export/`/`logs/`/`backup/`/`temp/` |
+| 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService` 全方法带平台维度；`file-storage.provider=local\|xfile` 选择实现，默认 local |
+| 预览契约 | `server/api/src/main/java/cn/surveyking/server/api/PreviewApi.java`、`server/shared/src/main/java/cn/surveyking/server/preview/` | `GET /api/file/preview/{id}` 返回 `{enabled, url}`；sidecar 未部署时 `enabled=false`，前端回退下载 |
+| 课程契约 | `server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java` | 课程资料接口与 DTO；课程实体落地前不建表、不写 `t_file_ref` |
 | 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService`、`AbstractStorageService`、`LocalStorageService`、`StorageProperties`、`StorageAutoConfiguration` |
 | 请求/查询 DTO | `server/shared/src/main/java/cn/surveyking/server/domain/dto/UploadFileRequest.java`、`FileQuery.java` | `UploadFileRequest.publicUpload` 标了 `@JsonIgnore`；`ownerType`/`ownerId` 标富文本图片的归属（project/repo）；`FileQuery.id` 带 `@` 时读缩略图 |
 | 常量 | `StorageTypeEnum`、`AttachmentNameVariableEnum`、`FileUtils.ALLOWED_EXTENSIONS` | 存储类型 1~5、导出命名变量、默认扩展名白名单 |
@@ -292,6 +317,12 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 - **`listFiles` 的 `ids` 现在有上限**：默认 200（`file-storage.max-list-ids`），超了返回 400 `FileReferenceInvalid`，不会再整表捞出。任何按 id 批量取文件的调用方都要分批。
 - **上传并发闸门默认 8**（`file-storage.max-concurrent-uploads`）：超过直接抛 `FileUploadRateExceeded`（429）。压测或批量导入时调大，别只看 CPU。
 - **`origin` 回填只在首次加列时执行一次**：`V2.4.5` 用 `information_schema` 判断列是否已存在，重复跑不会把新写入的 `answer` 误改成 `question`。手工把 `origin` 改坏后，重跑迁移不会自愈，需要自己修数据。
+- **目录名重复的唯一键有坑**：`uk_folder_name` 含 `is_deleted`，同名目录软删两次会撞唯一键；所以删除目录时会把 name 改写成 `原名~目录id`（截断到 64 字符内）再软删，名字在删除后没有展示面，不要指望从库里还原原始目录名。
+- **删除目录前必须清空**：子树里还有未删除文件时后端直接拒绝（「目录下还有 N 个文件」），不会把文件留在已删目录下变孤儿；调 `countFilesInSubtree` 判断。
+- **`file-storage.provider` 默认 local**：只有显式改成 `xfile` 才启用 x-file-storage 适配器；切过去之前必须确认 `dromara.x-file-storage.default-platform` 与 `file-storage.default-platform` 同名，否则运行时报「没有找到对应的存储平台」。`enable-access` 必须保持 `false`，Boot 4 下为 `true` 会因 path pattern 缺失直接启动失败。
+- **存量纳管是同步且有上限的**：`POST /api/file/ingest` 单次最多扫 `max-ingest-objects`（默认 5000）个对象，超了返回 `truncated=true`；对象多于上限要分批（用 `prefix` 收窄）。幂等判据是 `(storage_platform, file_path)`，含已进回收站的行，所以不会把用户删掉的文件又"恢复"出来。
+- **预览是可选组件**：`file-preview.enabled` 默认 false，`GET /api/file/preview/{id}` 返回 `{enabled:false}`，前端必须回退到 `fileUrl(id)` 下载。`NoopPreviewService` 是普通 `@Service` 兜底，将来加真实实现时要先把它改成 `@Bean @ConditionalOnMissingBean`，否则会出现两个 `PreviewService` bean 启动失败。
+- **课程资料只有契约**：`CourseFileService` 没有实现类，课程实体落地前不要注入它；`t_file_ref` 里不允许出现 `owner_type='course'`。
 - **加表/加列必须三处同源**：`init-mysql.sql`（空库建库）+ `db/migration/V<版本>__*.sql`（幂等增量）+ `db/schema.json`（探针契约），并且 `VERSION` 不能低于迁移脚本版本——否则 `SchemaUpgradeService` 会以「发现版本高于当前程序的迁移脚本」拒绝启动。
 
 ## 验证

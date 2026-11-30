@@ -3,9 +3,13 @@ package cn.surveyking.server.api;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.FileShareRequest;
 import cn.surveyking.server.domain.dto.FileShareView;
+import cn.surveyking.server.domain.dto.FileIngestResult;
 import cn.surveyking.server.domain.dto.FileView;
+import cn.surveyking.server.domain.dto.MoveFileRequest;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
+import cn.surveyking.server.service.FileIngestService;
 import cn.surveyking.server.service.FileService;
+import cn.surveyking.server.core.common.PaginationResponse;
 import lombok.AllArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +28,8 @@ import java.util.List;
 public class FileApi {
 
 	private final FileService fileService;
+
+	private final FileIngestService fileIngestService;
 
 
 
@@ -47,6 +53,18 @@ public class FileApi {
 		return fileService.listFiles(query);
 	}
 
+	@GetMapping("/page")
+	@PreAuthorize("hasAuthority('file:list')")
+	public PaginationResponse<FileView> pageFiles(FileQuery query) {
+		return fileService.listPage(query);
+	}
+
+	@PostMapping("/move")
+	@PreAuthorize("hasAuthority('file:folder')")
+	public void moveFiles(@RequestBody MoveFileRequest request) {
+		fileService.moveToFolder(request.getIds(), request.getFolderId());
+	}
+
 	/** 添加文件（上传附件 / 图片）；返回 文件信息 */
 	@PostMapping("/create")
 	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
@@ -62,6 +80,12 @@ public class FileApi {
 	@PreAuthorize("hasAuthority('file:delete')")
 	public void deleteImage(@RequestBody UploadFileRequest request) {
 		fileService.deleteFile(request.getId());
+	}
+
+	@PostMapping("/deleteBatch")
+	@PreAuthorize("hasAuthority('file:delete')")
+	public int deleteBatch(@RequestBody MoveFileRequest request) {
+		return fileService.trashAll(request.getIds());
 	}
 
 	@PostMapping("/restore")
@@ -98,6 +122,13 @@ public class FileApi {
 
 
 
+
+	@PostMapping("/ingest")
+	@PreAuthorize("hasAuthority('file:manage')")
+	public FileIngestResult ingest(@RequestParam(value = "platform", required = false) String platform,
+			@RequestParam(value = "prefix", required = false) String prefix) {
+		return fileIngestService.ingest(platform, prefix);
+	}
 
 	@GetMapping("/downloadTemplate")
 	// 下载导入模板：凡是「能导入」的角色都应该能拿到模板（附件导入 / 题目导入 / 题库导入）

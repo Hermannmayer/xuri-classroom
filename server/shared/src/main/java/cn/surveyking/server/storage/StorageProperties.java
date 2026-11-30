@@ -86,8 +86,19 @@ public class StorageProperties {
 	private String defaultPlatform = "local-1";
 
 
+	private String provider = "local";
+
+
 	/** 按 id 批量查询的硬上限，防止一次请求把整张表捞进内存 */
 	private int maxListIds = 200;
+
+
+	/** 文件页单页硬上限，pageSize=-1 不给放行 */
+	private int maxPageSize = 200;
+
+
+	/** 单次存量纳管最多扫描的对象数，防止一次请求把桶扫穿 */
+	private int maxIngestObjects = 5000;
 
 	@Data
 	public class ThumbImage {

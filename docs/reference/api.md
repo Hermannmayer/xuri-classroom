@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 276 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 286 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -66,14 +66,23 @@
 | POST | `${api.prefix}/exercise/delete` | `ExerciseApi#deleteExercise` | `hasAuthority('exercise:list')` | — |
 | GET | `${api.prefix}/file` | `FileApi#getFile` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/list` | `FileApi#listFiles` | `hasAuthority('file:list')` | — |
+| GET | `${api.prefix}/file/page` | `FileApi#pageFiles` | `hasAuthority('file:list')` | — |
+| POST | `${api.prefix}/file/move` | `FileApi#moveFiles` | `hasAuthority('file:folder')` | — |
 | POST | `${api.prefix}/file/create` | `FileApi#upload` | `hasAnyAuthority('file:upload','file:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/file/delete` | `FileApi#deleteImage` | `hasAuthority('file:delete')` | — |
+| POST | `${api.prefix}/file/deleteBatch` | `FileApi#deleteBatch` | `hasAuthority('file:delete')` | — |
 | POST | `${api.prefix}/file/restore` | `FileApi#restore` | `hasAuthority('file:restore')` | — |
 | POST | `${api.prefix}/file/purge` | `FileApi#purge` | `hasAuthority('file:restore')` | — |
 | POST | `${api.prefix}/file/share` | `FileApi#createShare` | `hasAuthority('file:share')` | — |
 | DELETE | `${api.prefix}/file/share/{id}` | `FileApi#revokeShare` | `hasAuthority('file:share')` | — |
 | POST | `${api.prefix}/file/manageDelete` | `FileApi#manageDelete` | `hasAuthority('file:manage')` | — |
+| POST | `${api.prefix}/file/ingest` | `FileApi#ingest` | `hasAuthority('file:manage')` | — |
 | GET | `${api.prefix}/file/downloadTemplate` | `FileApi#downloadTemplate` | `hasAnyAuthority('file:import','template:import') or hasRole('admin')` | — |
+| GET | `${api.prefix}/file/folder/tree` | `FileFolderApi#tree` | `hasAuthority('file:list')` | — |
+| POST | `${api.prefix}/file/folder/create` | `FileFolderApi#create` | `hasAuthority('file:folder')` | — |
+| PUT | `${api.prefix}/file/folder/update` | `FileFolderApi#update` | `hasAuthority('file:folder')` | — |
+| POST | `${api.prefix}/file/folder/move` | `FileFolderApi#move` | `hasAuthority('file:folder')` | — |
+| POST | `${api.prefix}/file/folder/delete` | `FileFolderApi#delete` | `hasAuthority('file:folder')` | — |
 | POST | `${api.prefix}/import/parse` | `ImportApi#parse` | `hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/import/ai/parse` | `ImportApi#parseByAi` | `hasAuthority('ai:use') and (hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin'))` | — |
 | POST | `${api.prefix}/import/record` | `ImportApi#record` | `hasAnyAuthority('project:update') or hasRole('admin')` | 是 |
@@ -96,6 +105,7 @@
 | GET | `${api.prefix}/oauth/bindings` | `OAuthApi#bindings` | `isAuthenticated()` | — |
 | DELETE | `${api.prefix}/oauth/bindings/{bindingId}` | `OAuthApi#unbind` | `isAuthenticated()` | — |
 | GET | `${api.prefix}/paper/{id}/docx` | `PaperExportApi#docx` | `hasAuthority('project:detail') or hasRole('admin')` | — |
+| GET | `${api.prefix}/file/preview/{id}` | `PreviewApi#preview` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/project/list` | `ProjectApi#listProject` | `hasAuthority('project:list') or hasAuthority('exercise:list')` | — |
 | GET | `${api.prefix}/project/categories` | `ProjectApi#categories` | `hasAuthority('project:list') or hasRole('admin')` | — |
 | GET | `${api.prefix}/project/tree` | `ProjectApi#tree` | `hasAuthority('project:list') or hasRole('admin')` | — |

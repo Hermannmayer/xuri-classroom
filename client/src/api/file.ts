@@ -1,0 +1,92 @@
+import { get, http, post } from './request';
+
+export interface FileItem {
+  id: string;
+  originalName: string;
+  fileSize?: number;
+  storageType?: number;
+  mimeType?: string;
+  origin?: string;
+  folderId?: string;
+  storagePlatform?: string;
+  createAt?: string;
+  deletedAt?: string;
+}
+
+export interface FileFolderItem {
+  id: string;
+  parentId: string;
+  name: string;
+  path: string;
+  depth: number;
+  sortCode: number;
+}
+
+export interface FilePage {
+  total: number;
+  list: FileItem[];
+  current?: number;
+  pageSize?: number;
+}
+
+export type FilePageParams = {
+  current?: number;
+  pageSize?: number;
+  folderId?: string;
+  keyword?: string;
+  type?: number;
+  scope?: 'mine' | 'admin';
+  trash?: boolean;
+};
+
+export const listFilePage = (params: FilePageParams) => get<FilePage>('/api/file/page', params);
+
+export const listTrashPage = (params: FilePageParams) =>
+  get<FilePage>('/api/file/page', { ...params, trash: true });
+
+export const listFolders = () => get<FileFolderItem[]>('/api/file/folder/tree');
+
+export const createFolder = (data: { parentId?: string; name: string }) =>
+  post<FileFolderItem>('/api/file/folder/create', data);
+
+export const updateFolder = (data: { id: string; name?: string; sortCode?: number }) =>
+  http<FileFolderItem>('PUT', '/api/file/folder/update', data);
+
+const q = (params: Record<string, string | undefined>) => {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== '') sp.append(k, v);
+  });
+  const s = sp.toString();
+  return s ? '?' + s : '';
+};
+
+export const moveFolder = (id: string, newParentId: string) =>
+  post<null>('/api/file/folder/move' + q({ id, newParentId: newParentId || undefined }));
+
+export const deleteFolder = (id: string) => post<null>('/api/file/folder/delete' + q({ id }));
+
+export const moveFiles = (ids: string[], folderId?: string) => post<null>('/api/file/move', { ids, folderId });
+
+export const deleteFiles = (ids: string[]) => post<number>('/api/file/deleteBatch', { ids });
+
+export const deleteFile = (id: string) => post<null>('/api/file/delete', { id });
+
+export const restoreFile = (id: string) => post<null>('/api/file/restore' + q({ id }));
+
+export const purgeFile = (id: string) => post<null>('/api/file/purge' + q({ id }));
+
+export const shareFile = (id: string, days?: number) =>
+  post<{ token: string; url: string }>('/api/file/share', { id, days });
+
+export const revokeShare = (shareId: string) => http<null>('DELETE', '/api/file/share/' + shareId);
+
+export const uploadFile = (file: File, extra: { folderId?: string; publicRead?: boolean } = {}) => {
+  const form = new FormData();
+  form.append('file', file);
+  if (extra.folderId) form.append('folderId', extra.folderId);
+  if (extra.publicRead) form.append('publicRead', 'true');
+  return post<FileItem>('/api/file/create', form);
+};
+
+export const fileUrl = (id: string) => '/api/file?id=' + encodeURIComponent(id);

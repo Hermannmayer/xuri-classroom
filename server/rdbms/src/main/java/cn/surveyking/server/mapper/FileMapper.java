@@ -42,4 +42,11 @@ public interface FileMapper extends BaseMapper<File> {
 	Set<String> selectReferencedPaths(@Param("paths") Collection<String> paths,
 			@Param("excludeIds") Collection<String> excludeIds);
 
+	Set<String> selectExistingPaths(@Param("platform") String platform,
+			@Param("paths") Collection<String> paths);
+
+	com.baomidou.mybatisplus.core.metadata.IPage<File> selectTrashedPage(
+			com.baomidou.mybatisplus.core.metadata.IPage<File> page, @Param("createBy") String createBy,
+			@Param("keyword") String keyword);
+
 }

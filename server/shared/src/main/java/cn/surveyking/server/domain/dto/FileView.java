@@ -28,6 +28,22 @@ public class FileView {
 	@JsonIgnore
 	private String filePath;
 
+	private Long fileSize;
+
+	private Integer storageType;
+
+	private String mimeType;
+
+	private String origin;
+
+	private String folderId;
+
+	private String storagePlatform;
+
+	private java.util.Date createAt;
+
+	private java.util.Date deletedAt;
+
 
 
 

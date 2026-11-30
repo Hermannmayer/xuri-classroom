@@ -31,6 +31,8 @@ public class UploadFileRequest {
 
 	private String questionId;
 
+	private String folderId;
+
 
 
 

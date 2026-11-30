@@ -19,6 +19,7 @@ const TaskCenter = lazy(() => import('./pages/tasks/TaskCenter'));
 const TeachingHome = lazy(() => import('./pages/teaching/TeachingHome'));
 const SurveyList = lazy(() => import('./pages/survey/SurveyList'));
 const ProjectTrash = lazy(() => import('./pages/project/Trash'));
+const FileManager = lazy(() => import('./pages/file/FileManager'));
 const SurveyEditor = lazy(() => import('./pages/survey/Editor'));
 const SurveyPrint = lazy(() => import('./pages/survey/Print'));
 const SurveySetting = lazy(() => import('./pages/survey/Setting'));
@@ -99,6 +100,7 @@ export const router = createBrowserRouter([
 
       { path: 'project', element: guard(PERMISSION_CODES.projectList, <ProjectEntry />) },
       { path: 'project/trash', element: guard(PERMISSION_CODES.projectList, <ProjectTrash />) },
+      { path: 'file', element: guard(PERMISSION_CODES.fileList, <FileManager />) },
       { path: 'project/:id', element: <Placeholder title="项目详情" /> },
       { path: 'exercise', element: guard(PERMISSION_CODES.exerciseList, <ExerciseList />) },
       { path: 'exercise/practice/:repoId', element: guard(PERMISSION_CODES.exerciseList, <Practice />) },
