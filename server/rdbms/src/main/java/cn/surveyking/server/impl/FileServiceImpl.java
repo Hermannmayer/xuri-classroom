@@ -479,6 +479,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	private void softDelete(String fileId) {
+		log.info("文件进回收站：fileId={}，operator={}", fileId, SecurityContextUtils.getUserId());
 		update(Wrappers.<File>lambdaUpdate().eq(File::getId, fileId).set(File::getDeleted, true)
 				.set(File::getDeletedAt, new Date()).set(File::getDeletedBy, SecurityContextUtils.getUserId()));
 	}
