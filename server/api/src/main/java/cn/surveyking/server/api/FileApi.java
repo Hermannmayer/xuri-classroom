@@ -59,6 +59,13 @@ public class FileApi {
 		return fileService.listPage(query);
 	}
 
+	/** 文件库选择：挑一个全站可读的已有文件，供资料题与富文本复用；不要求 file:manage */
+	@GetMapping("/picker")
+	@PreAuthorize("hasAuthority('file:detail')")
+	public PaginationResponse<FileView> pickerFiles(FileQuery query) {
+		return fileService.pickerPage(query);
+	}
+
 	@PostMapping("/move")
 	@PreAuthorize("hasAuthority('file:folder')")
 	public void moveFiles(@RequestBody MoveFileRequest request) {

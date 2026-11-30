@@ -63,7 +63,9 @@ CREATE TABLE `t_answer` (
   `grade_status` varchar(16) NOT NULL DEFAULT 'none' COMMENT '批改状态：none 无需批改 / pending 待批改 / graded 已批改',
   `graded_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '最近一次批改人（t_user.id）',
   `graded_at` datetime DEFAULT NULL COMMENT '最近一次批改时间',
+  `session_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属场次',
   PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_answer_session` (`session_id`) USING BTREE,
   KEY `key_answer_pid` (`project_id`) USING BTREE,
   KEY `key_answer_pid_user_time` (`project_id`,`create_by`,`create_at`) USING BTREE,
   KEY `idx_answer_class` (`class_id`) USING BTREE,
@@ -75,6 +77,27 @@ CREATE TABLE `t_answer` (
 
 
 
+
+DROP TABLE IF EXISTS `t_project_session`;
+CREATE TABLE `t_project_session` (
+  `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属考试/问卷',
+  `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '场次名',
+  `token` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '分发链接 token',
+  `start_at` datetime DEFAULT NULL COMMENT '开始时间，空表示不限',
+  `end_at` datetime DEFAULT NULL COMMENT '结束时间，空表示不限',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1 开放 0 关闭',
+  `class_ids` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '关联班级 id，逗号分隔',
+  `is_default` tinyint(1) NOT NULL DEFAULT '0' COMMENT '未显式建场次时的兜底场次',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否删除',
+  `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `create_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `update_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_session_token` (`token`) USING BTREE,
+  KEY `idx_session_project` (`project_id`,`create_at`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='考试场次：一次实际发放，答卷归属到它';
 
 DROP TABLE IF EXISTS `t_anonymous_subject`;
 CREATE TABLE `t_anonymous_subject` (

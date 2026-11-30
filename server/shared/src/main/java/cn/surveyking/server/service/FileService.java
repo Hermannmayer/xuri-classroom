@@ -41,6 +41,9 @@ public interface FileService {
 	/** 文件页列表：分页 + 目录 + 前缀搜索；scope=admin 需 file:manage */
 	PaginationResponse<FileView> listPage(FileQuery query);
 
+	/** 文件库选择：只列全站可读（visibility=1）的文件，keyword 按文件名包含匹配；供资料题与富文本复用已有文件 */
+	PaginationResponse<FileView> pickerPage(FileQuery query);
+
 	/** 把一批文件移动到指定目录；folderId 为空表示移出到根目录 */
 	void moveToFolder(java.util.Collection<String> fileIds, String folderId);
 

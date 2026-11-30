@@ -9,6 +9,7 @@ import {
   ClearOutlined,
   CodeOutlined,
   FontColorsOutlined,
+  FolderOpenOutlined,
   ItalicOutlined,
   LinkOutlined,
   OrderedListOutlined,
@@ -31,6 +32,8 @@ import Color from '@tiptap/extension-color';
 import { Extension, mergeAttributes, Node } from '@tiptap/core';
 import DOMPurify from 'dompurify';
 import { post } from '../api';
+import { publicFileUrl } from '../api/file';
+import FilePickerModal from './FilePickerModal';
 import 'katex/dist/katex.min.css';
 
 export interface RichTextEditorProps {
@@ -163,6 +166,7 @@ export default function RichTextEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const colorRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const editor = useEditor({
 
 
@@ -238,6 +242,14 @@ export default function RichTextEditor({
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
+  };
+
+  const insertLibraryImage = (ids: string[]) => {
+    const id = ids[0];
+    if (!editor || !id) return;
+    editor.chain().focus().setImage({ src: publicFileUrl(id), alt: '' }).run();
+    message.success('图片已插入');
+    setPickerOpen(false);
   };
 
   const setLink = () => {
@@ -344,6 +356,8 @@ export default function RichTextEditor({
         <span className="rt-sep" />
         {tool('link', '插入链接', <LinkOutlined />, setLink, editor.isActive('link'))}
         {tool('image', uploading ? '图片上传中' : '插入图片', <PictureOutlined />, () => fileRef.current?.click(), false, uploading)}
+        {mode !== 'answer' &&
+          tool('library-image', '插入已有图片', <FolderOpenOutlined />, () => setPickerOpen(true))}
         {tool('code', '代码块', <CodeOutlined />, () => editor.chain().focus().toggleCodeBlock().run(), editor.isActive('codeBlock'))}
         <button type="button" className="rt-btn rt-text-btn" title="插入公式" onMouseDown={(event) => event.preventDefault()} onClick={insertFormula}>fx</button>
         <button type="button" className="rt-btn rt-text-btn" title="题目引用" onMouseDown={(event) => event.preventDefault()} onClick={insertQuestionRef}>题</button>
@@ -370,6 +384,15 @@ export default function RichTextEditor({
         style={{ display: 'none' }}
         onChange={(event) => editor.chain().focus().setColor(event.target.value).run()}
       />
+      {mode !== 'answer' && (
+        <FilePickerModal
+          open={pickerOpen}
+          multiple={false}
+          accept="image/*,png,jpg,jpeg,gif,webp,bmp,svg,ico"
+          onCancel={() => setPickerOpen(false)}
+          onOk={insertLibraryImage}
+        />
+      )}
     </div>
   );
 }

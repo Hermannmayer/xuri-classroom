@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 292 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 293 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -68,6 +68,7 @@
 | GET | `${api.prefix}/file` | `FileApi#getFile` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/list` | `FileApi#listFiles` | `hasAuthority('file:list')` | — |
 | GET | `${api.prefix}/file/page` | `FileApi#pageFiles` | `hasAuthority('file:list')` | — |
+| GET | `${api.prefix}/file/picker` | `FileApi#pickerFiles` | `hasAuthority('file:detail')` | — |
 | POST | `${api.prefix}/file/move` | `FileApi#moveFiles` | `hasAuthority('file:folder')` | — |
 | POST | `${api.prefix}/file/create` | `FileApi#upload` | `hasAnyAuthority('file:upload','file:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/file/delete` | `FileApi#deleteImage` | `hasAuthority('file:delete')` | — |

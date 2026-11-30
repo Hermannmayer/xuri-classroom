@@ -199,3 +199,13 @@ export async function downloadFileByUrl(url: string, fallbackName: string): Prom
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
+
+export type FilePickerParams = {
+  keyword?: string;
+  folderId?: string;
+  current?: number;
+  pageSize?: number;
+};
+
+/** 文件库选择器数据源：只返回全局可读（visibility=1）的文件 */
+export const listPickerFiles = (params: FilePickerParams) => get<FilePage>('/api/file/picker', params);

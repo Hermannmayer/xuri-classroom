@@ -1162,19 +1162,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
 		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
 				Math.max(query.getCurrent(), 1), size);
-		String folderId = StringUtils.trimToNull(query.getFolderId());
-		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
-				query.getType());
-		if (folderId != null) {
-			wrapper.eq(File::getFolderId, folderId);
-		}
-		if (!adminScope) {
-			wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
-		}
+		var wrapper = pageWrapper(query, !adminScope, false);
 		String keyword = StringUtils.trimToNull(query.getKeyword());
-		if (keyword != null) {
-			wrapper.likeRight(File::getOriginalName, keyword);
-		}
 		if (trash) {
 			if (!adminScope) {
 				wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
@@ -1197,6 +1186,45 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		response.setCurrent((int) result.getCurrent());
 		response.setPageSize((int) result.getSize());
 		return response;
+	}
+
+	@Override
+	public PaginationResponse<FileView> pickerPage(FileQuery query) {
+		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
+				Math.max(query.getCurrent(), 1), size);
+		var wrapper = pageWrapper(query, false, true);
+		wrapper.eq(File::getVisibility, 1).eq(File::getDeleted, false).orderByDesc(File::getCreateAt);
+		var result = getBaseMapper().selectPage(page, wrapper);
+		List<FileView> views = fileViewMapper.toView(result.getRecords());
+		fillRefCount(views);
+		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(), views);
+		response.setCurrent((int) result.getCurrent());
+		response.setPageSize((int) result.getSize());
+		return response;
+	}
+
+	private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> pageWrapper(FileQuery query,
+			boolean mineOnly, boolean containsKeyword) {
+		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
+				query.getType());
+		String folderId = StringUtils.trimToNull(query.getFolderId());
+		if (folderId != null) {
+			wrapper.eq(File::getFolderId, folderId);
+		}
+		if (mineOnly) {
+			wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
+		}
+		String keyword = StringUtils.trimToNull(query.getKeyword());
+		if (keyword != null) {
+			if (containsKeyword) {
+				wrapper.like(File::getOriginalName, keyword);
+			}
+			else {
+				wrapper.likeRight(File::getOriginalName, keyword);
+			}
+		}
+		return wrapper;
 	}
 
 	@Override

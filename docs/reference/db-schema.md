@@ -12,6 +12,7 @@
 |---|---|
 | `t_account` | id:varchar(64)<br>user_type:varchar(100)<br>user_id:varchar(64)<br>auth_type:varchar(20)<br>auth_account:varchar(100)<br>auth_secret:varchar(64)<br>secret_salt:varchar(32)<br>status:int<br>is_deleted:tinyint(1)<br>oauth_identity_key:varchar(220)<br>create_at:timestamp<br>create_by:varchar(256) |
 | `t_answer` | id:varchar(64)<br>project_id:varchar(64)<br>temp_answer:text<br>survey:longtext<br>answer:text<br>attachment:varchar(1024)<br>meta_info:text<br>temp_save:int<br>exam_info:text<br>exam_exercise_type:varchar(4)<br>exam_score:float<br>is_deleted:tinyint(1) |
+| `t_project_session` | id:varchar(64)<br>project_id:varchar(64)<br>name:varchar(128)<br>token:varchar(64)<br>start_at:datetime<br>end_at:datetime<br>status:tinyint<br>class_ids:varchar(1024)<br>is_default:tinyint(1)<br>is_deleted:tinyint(1)<br>create_at:timestamp<br>create_by:varchar(256) |
 | `t_anonymous_subject` | id:varchar(64)<br>token_hash:varchar(128)<br>create_at:timestamp<br>last_seen_at:timestamp<br>expires_at:timestamp |
 | `t_answer_item` | id:varchar(64)<br>answer_id:varchar(64)<br>project_id:varchar(64)<br>question_id:varchar(64)<br>question_type:varchar(32)<br>option_id:varchar(64)<br>value_json:text<br>value_key:varchar(64)<br>score:double<br>create_at:timestamp |
 | `t_answer_grade` | id:varchar(64)<br>answer_id:varchar(64)<br>project_id:varchar(64)<br>question_id:varchar(64)<br>score:double<br>comment:varchar(512)<br>grader:varchar(256)<br>source:varchar(8)<br>create_at:timestamp<br>update_at:datetime |
@@ -68,6 +69,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.3.4__repo_report_perm.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.3.5__default_light_theme.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.4.5__file_management.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.5.1__project_session.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

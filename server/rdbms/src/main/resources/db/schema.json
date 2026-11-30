@@ -210,6 +210,15 @@
       "_comment": "2.5.0 无数据库结构变更；班级专属资料（复用 t_class_resource.resource_type=file）、按考试自动建目录、导出产物手动存档",
       "version": "2.5.0",
       "requires": []
+    },
+    {
+      "_comment": "2.5.1 考试场次地基：新建 t_project_session，t_answer 增 session_id 与索引；另含文件库选择接口",
+      "version": "2.5.1",
+      "requires": [
+        "table:t_project_session",
+        "column:t_answer.session_id",
+        "index:t_answer.idx_answer_session"
+      ]
     }
   ]
 }

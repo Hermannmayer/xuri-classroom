@@ -10,6 +10,7 @@ import {
   DownOutlined,
   EditOutlined,
   EyeOutlined,
+  FolderOpenOutlined,
   ImportOutlined,
   PrinterOutlined,
   RedoOutlined,
@@ -42,6 +43,7 @@ import { cloneNode, findNode, findParent, flattenOutline, insertNode, moveBefore
 import { useHistoryState } from '../../designer/useHistory';
 import ImportWizard, { type ImportSubmitPayload } from '../import/ImportWizard';
 import RichTextEditor from '../../components/RichTextEditor';
+import FilePickerModal from '../../components/FilePickerModal';
 import BankPickModal from './BankPickModal';
 import AiPaperCheckDrawer from './ai/AiPaperCheckDrawer';
 import AiPaperModal from './ai/AiPaperModal';
@@ -1993,6 +1995,7 @@ function FileQuestionEditor({
   const idKey = fileIds.join('|');
   const [names, setNames] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -2046,11 +2049,16 @@ function FileQuestionEditor({
   return (
     <div style={{ border: '1px solid var(--bp-line)', padding: 10, margin: '12px 0' }}>
       <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>文件资料</div>
-      <Upload {...uploadProps}>
-        <Button size="small" icon={<UploadOutlined />} loading={uploading > 0}>
-          上传资料
+      <Space size={8} wrap>
+        <Upload {...uploadProps}>
+          <Button size="small" icon={<UploadOutlined />} loading={uploading > 0}>
+            上传资料
+          </Button>
+        </Upload>
+        <Button size="small" icon={<FolderOpenOutlined />} onClick={() => setPickerOpen(true)}>
+          从文件库选择
         </Button>
-      </Upload>
+      </Space>
       {fileIds.length ? (
         <ul
           style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}
@@ -2100,6 +2108,23 @@ function FileQuestionEditor({
       <div style={{ fontSize: 10, color: 'var(--bp-hint)', marginTop: 6, lineHeight: 1.7 }}>
         学员端只读，不会有作答框；资料随本试卷一起清理。
       </div>
+      <FilePickerModal
+        open={pickerOpen}
+        onCancel={() => setPickerOpen(false)}
+        onOk={(ids, files) => {
+          onFileIdsChange((current) => {
+            const merged = [...current];
+            for (const id of ids) if (!merged.includes(id)) merged.push(id);
+            return merged;
+          });
+          setNames((previous) => {
+            const next = { ...previous };
+            for (const file of files) if (file.originalName) next[file.id] = file.originalName;
+            return next;
+          });
+          setPickerOpen(false);
+        }}
+      />
     </div>
   );
 }
