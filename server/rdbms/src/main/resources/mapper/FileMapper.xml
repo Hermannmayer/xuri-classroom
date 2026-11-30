@@ -13,9 +13,14 @@
     </select>
 
     <select id="selectExistingPaths" resultType="java.lang.String">
-        select file_path from t_file
+        select file_path as p from t_file
         where storage_platform = #{platform}
         and file_path in
+        <foreach collection="paths" item="path" open="(" separator="," close=")">#{path}</foreach>
+        union
+        select thumb_file_path as p from t_file
+        where storage_platform = #{platform}
+        and thumb_file_path in
         <foreach collection="paths" item="path" open="(" separator="," close=")">#{path}</foreach>
     </select>
 
