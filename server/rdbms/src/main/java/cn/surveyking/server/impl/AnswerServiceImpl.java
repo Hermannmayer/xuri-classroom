@@ -23,6 +23,7 @@ import cn.surveyking.server.service.AnswerPdfJobService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.AnswerService;
 import cn.surveyking.server.service.ClassResourceService;
+import cn.surveyking.server.service.ProjectSessionService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -99,6 +100,9 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	private final AnonymousIdentityService anonymousIdentityService;
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private ProjectSessionService projectSessionService;
+
 
 	private static final int ANSWERER_NAME_MAX = 64;
 
@@ -122,6 +126,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				.eq(Answer::getProjectId, query.getProjectId())
 
 				.eq(Answer::getClassId, query.getClassId())
+				.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
 
 				.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
 				.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
@@ -242,6 +247,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				.eq(!includeAnonymous, Answer::getIsAnonymous, false)
 
 				.eq(StringUtils.hasText(query.getClassId()), Answer::getClassId, query.getClassId())
+				.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
 				.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
 				.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
 				.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
@@ -422,6 +428,9 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		else {
 			answer.setClassId(actor == null ? null : classResourceService.resolveForStudent(answer.getProjectId(), actor));
 		}
+		ProjectSessionView session = projectSessionService.resolveForAnswer(answer.getProjectId(),
+				request.getSession());
+		answer.setSessionId(session == null ? null : session.getId());
 		Answer scored = answerScoringService.beforeSaveAnswer(answer, previousAnswerFor(answer));
 		try {
 			save(scored);
@@ -532,6 +541,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			answer.setGradeStatus(previous.getGradeStatus());
 			answer.setGradedBy(previous.getGradedBy());
 			answer.setGradedAt(previous.getGradedAt());
+			answer.setSessionId(previous.getSessionId());
 
 			if (!StringUtils.hasText(previous.getClassId())) {
 				String tokenClassId = classResourceService.resolveShareToken(previous.getProjectId(), request.getClassToken());

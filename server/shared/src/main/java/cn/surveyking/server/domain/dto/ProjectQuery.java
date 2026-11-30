@@ -44,6 +44,8 @@ public class ProjectQuery extends PageQuery {
 
 	private String classToken;
 
+	private String session;
+
 
 	private Boolean flat;
 

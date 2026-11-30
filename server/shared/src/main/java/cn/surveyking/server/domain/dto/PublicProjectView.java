@@ -57,4 +57,10 @@ public class PublicProjectView {
 
 	private AnswerMetaInfo metaInfo;
 
+	private String sessionId;
+
+	private String sessionName;
+
+	private String sessionEndAt;
+
 }

@@ -50,8 +50,13 @@ public class FileView {
 	/** 创建人 id，用于「出处」展示 */
 	private String createBy;
 
+	private String answerId;
 
+	private String answererName;
 
+	private java.util.Date answerCreateAt;
+
+	private String sessionName;
 
 	private String content;
 

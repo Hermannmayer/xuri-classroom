@@ -50,6 +50,8 @@ public class AnswerRequest {
 
 	private String classToken;
 
+	private String session;
+
 
 
 

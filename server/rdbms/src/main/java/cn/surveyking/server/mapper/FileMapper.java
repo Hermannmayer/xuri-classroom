@@ -50,6 +50,7 @@ public interface FileMapper extends BaseMapper<File> {
 
 	com.baomidou.mybatisplus.core.metadata.IPage<File> selectTrashedPage(
 			com.baomidou.mybatisplus.core.metadata.IPage<File> page, @Param("createBy") String createBy,
-			@Param("keyword") String keyword);
+			@Param("keyword") String keyword, @Param("deletedFrom") Date deletedFrom,
+			@Param("deletedTo") Date deletedTo);
 
 }

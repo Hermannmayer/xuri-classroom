@@ -43,6 +43,12 @@
         <if test="keyword != null and keyword != ''">
             and original_name like concat(#{keyword}, '%')
         </if>
+        <if test="deletedFrom != null">
+            and deleted_at &gt;= #{deletedFrom}
+        </if>
+        <if test="deletedTo != null">
+            and deleted_at &lt;= #{deletedTo}
+        </if>
         order by deleted_at desc, id desc
     </select>
 

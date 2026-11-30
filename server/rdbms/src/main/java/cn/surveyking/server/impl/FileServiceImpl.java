@@ -10,10 +10,12 @@ import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.*;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.FileViewMapper;
+import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileShare;
 import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
@@ -56,6 +58,7 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ValidationException;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -65,7 +68,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -105,6 +110,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final int MAX_TRASH_ROUNDS = 50;
 
+	private static final DateTimeFormatter TRASH_TIME_FORMAT = DateTimeFormatter
+			.ofPattern("yyyy-MM-dd HH:mm:ss");
+
 	private static final String SHARE_URL_PREFIX = "/api/public/share/";
 
 	private static final String ORIGIN_ANSWER = "answer";
@@ -118,6 +126,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private static final String ORIGIN_IMPORTED = "imported";
 
 	private static final String ORIGIN_MANAGED = "managed";
+
+	private static final String ANONYMOUS_ANSWERER = "匿名";
 
 	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
 			.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
@@ -142,6 +152,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final cn.surveyking.server.mapper.ProjectMapper projectMapper;
 
 	private final FilePermissionEvaluator filePermissionEvaluator;
+
+	private final AnswerMapper answerMapper;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
 
@@ -225,6 +237,26 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public Map<String, Integer> restoreAll(Collection<String> fileIds) {
+		int restored = 0;
+		int failed = 0;
+		for (String fileId : batchTrashIds(fileIds)) {
+			try {
+				restore(fileId);
+				restored += 1;
+			}
+			catch (RuntimeException e) {
+				failed += 1;
+			}
+		}
+		Map<String, Integer> result = new LinkedHashMap<>();
+		result.put("restored", restored);
+		result.put("failed", failed);
+		return result;
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void purgeFromTrash(String fileId) {
 		if (StringUtils.isBlank(fileId)) {
 			return;
@@ -235,6 +267,26 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		assertTrashAccess(trashed);
 		purgeRow(trashed);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public Map<String, Integer> purgeAllFromTrash(Collection<String> fileIds) {
+		int deleted = 0;
+		int failed = 0;
+		for (String fileId : batchTrashIds(fileIds)) {
+			try {
+				purgeFromTrash(fileId);
+				deleted += 1;
+			}
+			catch (RuntimeException e) {
+				failed += 1;
+			}
+		}
+		Map<String, Integer> result = new LinkedHashMap<>();
+		result.put("deleted", deleted);
+		result.put("failed", failed);
+		return result;
 	}
 
 	@Override
@@ -461,6 +513,47 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
+	private List<String> batchTrashIds(Collection<String> fileIds) {
+		if (CollectionUtils.isEmpty(fileIds)) {
+			return Collections.emptyList();
+		}
+		List<String> ids = fileIds.stream().filter(StringUtils::isNotBlank).map(String::trim).distinct().toList();
+		if (ids.size() > storageProperties.getMaxListIds()) {
+			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+		return ids;
+	}
+
+	/** 回收站时间筛选参数：支持 yyyy-MM-dd、yyyy-MM-dd HH:mm、yyyy-MM-dd HH:mm:ss 与 ISO-8601；只有日期时上限取当天 23:59:59 */
+	private Date parseTrashBound(String text, boolean upper) {
+		String value = StringUtils.trimToNull(text);
+		if (value == null) {
+			return null;
+		}
+		String normalized = value.replace('T', ' ');
+		if (normalized.length() > 19) {
+			normalized = normalized.substring(0, 19);
+		}
+		boolean dateOnly = normalized.length() == 10;
+		LocalDateTime time;
+		try {
+			if (dateOnly) {
+				time = LocalDate.parse(normalized).atStartOfDay();
+			}
+			else {
+				time = LocalDateTime.parse(normalized.length() == 16 ? normalized + ":00" : normalized,
+						TRASH_TIME_FORMAT);
+			}
+		}
+		catch (DateTimeParseException e) {
+			throw new ValidationException("进回收站时间格式不正确：" + value);
+		}
+		if (upper && dateOnly) {
+			time = time.plusDays(1).minusSeconds(1);
+		}
+		return DateUtils.localDateTime2date(time);
+	}
+
 	private void deleteUnreferencedBlobs(List<String> paths, Set<String> referenced, String platform) {
 		for (String path : paths) {
 			if (!referenced.contains(path)) {
@@ -497,6 +590,45 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 		}
 		views.forEach(view -> view.setRefCount(counts.getOrDefault(view.getId(), 0L)));
+	}
+
+	private void fillAnswerOwner(List<FileView> views) {
+		if (CollectionUtils.isEmpty(views)) {
+			return;
+		}
+		List<String> answerIds = views.stream()
+			.map(FileView::getAnswerId)
+			.filter(StringUtils::isNotBlank)
+			.distinct()
+			.toList();
+		if (answerIds.isEmpty()) {
+			return;
+		}
+		Map<String, Map<String, Object>> owners = new HashMap<>();
+		for (Map<String, Object> row : answerMapper.selectMaps(Wrappers.<Answer>query()
+			.select("id", "answerer_name", "create_at", "is_anonymous",
+					"(select s.name from t_project_session s where s.id = t_answer.session_id) as session_name")
+			.in("id", answerIds))) {
+			if (row.get("id") != null) {
+				owners.put(String.valueOf(row.get("id")), row);
+			}
+		}
+		views.forEach(view -> {
+			Map<String, Object> row = StringUtils.isBlank(view.getAnswerId()) ? null : owners.get(view.getAnswerId());
+			if (row == null) {
+				return;
+			}
+			Object anonymous = row.get("is_anonymous");
+			boolean hidden = anonymous instanceof Boolean flag ? flag
+					: anonymous != null && ((Number) anonymous).intValue() == 1;
+			Object answererName = row.get("answerer_name");
+			view.setAnswererName(
+					hidden ? ANONYMOUS_ANSWERER : (answererName == null ? null : String.valueOf(answererName)));
+			Object createAt = row.get("create_at");
+			view.setAnswerCreateAt(createAt instanceof Date date ? date : null);
+			Object sessionName = row.get("session_name");
+			view.setSessionName(sessionName == null ? null : String.valueOf(sessionName));
+		});
 	}
 
 	private String platformOf(File file) {
@@ -1169,9 +1301,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
 			}
 			var trashed = getBaseMapper().selectTrashedPage(page,
-					adminScope ? null : SecurityContextUtils.getUserId(), keyword);
+					adminScope ? null : SecurityContextUtils.getUserId(), keyword,
+					parseTrashBound(query.getDeletedFrom(), false), parseTrashBound(query.getDeletedTo(), true));
 			List<FileView> trashedViews = fileViewMapper.toView(trashed.getRecords());
 			fillRefCount(trashedViews);
+			fillAnswerOwner(trashedViews);
 			PaginationResponse<FileView> trashedResponse = new PaginationResponse<>(trashed.getTotal(),
 					trashedViews);
 			trashedResponse.setCurrent((int) trashed.getCurrent());
@@ -1182,6 +1316,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		var result = getBaseMapper().selectPage(page, wrapper);
 		List<FileView> views = fileViewMapper.toView(result.getRecords());
 		fillRefCount(views);
+		fillAnswerOwner(views);
 		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(), views);
 		response.setCurrent((int) result.getCurrent());
 		response.setPageSize((int) result.getSize());

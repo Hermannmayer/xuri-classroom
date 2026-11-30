@@ -24,6 +24,8 @@ public class ProjectApi {
 
 	private final ProjectService projectService;
 
+	private final ProjectSessionService projectSessionService;
+
 	private final ProjectPartnerService projectPartnerService;
 
 	private final UserService userService;
@@ -75,6 +77,42 @@ public class ProjectApi {
 	@EnableDataPerm(key = "#id")
 	public ProjectView getProject(String id) {
 		return projectService.getProject(id);
+	}
+
+	/** 场次列表；返回 该试卷的全部场次（默认场次排最前），缺默认场次会自动补一个 */
+	@GetMapping("/{id}/sessions")
+	@PreAuthorize("hasAuthority('project:detail')")
+	@EnableDataPerm(key = "#id")
+	public List<ProjectSessionView> listProjectSessions(@PathVariable("id") String id) {
+		return projectSessionService.list(id);
+	}
+
+	/** 新建场次；返回 新建的场次（带 24 位分发 token，链接形如 /s/{projectId}?s={token}） */
+	@PostMapping("/{id}/sessions")
+	@PreAuthorize("hasAuthority('project:update')")
+	@EnableDataPerm(key = "#id")
+	public ProjectSessionView createProjectSession(@PathVariable("id") String id,
+			@RequestBody ProjectSessionRequest request) {
+		request.setProjectId(id);
+		return projectSessionService.create(request);
+	}
+
+	/** 修改场次；body 里的 id 必填，token 与默认标记不变 */
+	@PutMapping("/{id}/sessions")
+	@PreAuthorize("hasAuthority('project:update')")
+	@EnableDataPerm(key = "#id")
+	public ProjectSessionView updateProjectSession(@PathVariable("id") String id,
+			@RequestBody ProjectSessionRequest request) {
+		request.setProjectId(id);
+		return projectSessionService.update(request);
+	}
+
+	/** 删除场次；默认场次不允许删除 */
+	@DeleteMapping("/{id}/sessions/{sessionId}")
+	@PreAuthorize("hasAuthority('project:update')")
+	@EnableDataPerm(key = "#id")
+	public void deleteProjectSession(@PathVariable("id") String id, @PathVariable("sessionId") String sessionId) {
+		projectSessionService.delete(id, sessionId);
 	}
 
 	/** 总面板：匿名答卷总量 + 按班级拆分（公开链接匿名无班级归入 unassignedAnonymous） */

@@ -67,8 +67,14 @@ public interface FileService {
 	/** 从回收站还原；软删行用原生 SQL 绕过逻辑删除 */
 	void restore(String fileId);
 
+	/** 批量从回收站还原：语义同 restore，单个失败不影响其它；返回 restored / failed */
+	java.util.Map<String, Integer> restoreAll(java.util.Collection<String> fileIds);
+
 	/** 回收站内彻底删除：物理删对象、删引用、删行 */
 	void purgeFromTrash(String fileId);
+
+	/** 批量彻底删除回收站文件：语义同 purgeFromTrash，单个失败不影响其它；返回 deleted / failed */
+	java.util.Map<String, Integer> purgeAllFromTrash(java.util.Collection<String> fileIds);
 
 	/** 清理超过保留期的回收站文件；返回清理条数 */
 	int purgeExpiredTrash();

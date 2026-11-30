@@ -10,6 +10,7 @@ import cn.surveyking.server.domain.dto.AnswerQuery;
 import cn.surveyking.server.domain.dto.AnswerView;
 import cn.surveyking.server.domain.dto.ExerciseProjectTemplate;
 import cn.surveyking.server.domain.dto.ProjectQuery;
+import cn.surveyking.server.domain.dto.ProjectSessionView;
 import cn.surveyking.server.domain.dto.ProjectSetting;
 import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.domain.dto.PublicProjectView;
@@ -25,6 +26,7 @@ import cn.surveyking.server.domain.model.UserBook;
 import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.service.ClassResourceService;
 import cn.surveyking.server.service.ProjectService;
+import cn.surveyking.server.service.ProjectSessionService;
 import cn.surveyking.server.service.RepoPartnerService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +58,8 @@ import java.util.stream.Collectors;
 public class PublicProjectLoader {
 
 	private final ProjectService projectService;
+
+	private final ProjectSessionService projectSessionService;
 
 
 	private final cn.surveyking.server.service.ProjectPartnerService projectPartnerService;
@@ -99,6 +103,7 @@ public class PublicProjectLoader {
 			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
 		}
 		PublicProjectView projectView = projectViewMapper.toPublicProjectView(project);
+		applySession(projectView, query);
 		if (StringUtils.isNotBlank(query.getClassToken())) {
 
 			projectView.setClassId(classResourceService.resolveShareToken(project.getId(), query.getClassToken()));
@@ -454,6 +459,20 @@ public class PublicProjectLoader {
 			return latest.getAnswer();
 		}
 		return null;
+	}
+
+	/** 把 ?s= 场次算到公开视图上：不传 session 落默认场次，非法 token 报中文错，已关闭或超时窗留到交卷时再拦 */
+	private void applySession(PublicProjectView projectView, ProjectQuery query) {
+		if (projectView == null || query == null || StringUtils.isNotBlank(query.getRepoId())) {
+			return;
+		}
+		ProjectSessionView session = projectSessionService.resolveForView(projectView.getId(), query.getSession());
+		if (session == null) {
+			return;
+		}
+		projectView.setSessionId(session.getId());
+		projectView.setSessionName(session.getName());
+		projectView.setSessionEndAt(session.getEndAt());
 	}
 
 	private String i18n(String key, Object... args) {

@@ -8,6 +8,7 @@ import {
   message,
   Popconfirm,
   Segmented,
+  Select,
   Space,
   Spin,
   Table,
@@ -63,6 +64,7 @@ import {
   questionHeader,
 } from './data/format';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
+import { listProjectSessions, type ProjectSessionView } from '../../api/project';
 
 const MOBILE_QUERY = '(max-width: 767.98px)';
 
@@ -101,6 +103,8 @@ export default function SurveyData() {
 
   const classId = searchParams.get('classId') || undefined;
 
+  const sessionId = searchParams.get('sessionId') || undefined;
+
   const [batchOpen, setBatchOpen] = useState(false);
 
   const [project, setProject] = useState<Project>();
@@ -131,6 +135,8 @@ export default function SurveyData() {
 
 
   const [classOptions, setClassOptions] = useState<ClassOption[]>([]);
+
+  const [sessions, setSessions] = useState<ProjectSessionView[]>([]);
 
   const [detail, setDetail] = useState<Answer>();
 
@@ -227,6 +233,21 @@ export default function SurveyData() {
     [setSearchParams],
   );
 
+  const setSessionFilter = useCallback(
+    (next?: string) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next) params.set('sessionId', next);
+          else params.delete('sessionId');
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
   const patchFilters = useCallback((patch: Partial<FilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -237,7 +258,8 @@ export default function SurveyData() {
     setNameInput('');
     setNameQuery('');
     setClassFilter(undefined);
-  }, [setClassFilter]);
+    setSessionFilter(undefined);
+  }, [setClassFilter, setSessionFilter]);
 
 
   useEffect(() => {
@@ -257,6 +279,18 @@ export default function SurveyData() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void listProjectSessions(id)
+      .then((list) => {
+        if (alive) setSessions(Array.isArray(list) ? list : []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id]);
 
   /** URL 里的班级不在候选里（换班 / 权限变了 / 树没拉到）：补一项出来，别让人看不到当前筛的是哪个班 */
   const classSelectOptions = useMemo<ClassOption[]>(() => {
@@ -283,11 +317,12 @@ export default function SurveyData() {
         current: 1,
         pageSize: -1,
         ...rest,
+        sessionId,
         startTime: withTime ? startTime : undefined,
         endTime: withTime ? endTime : undefined,
       });
     },
-    [id, filterParams],
+    [id, filterParams, sessionId],
   );
 
   const load = useCallback(async () => {
@@ -334,7 +369,7 @@ export default function SurveyData() {
   useEffect(() => {
     setPage(1);
     setSelected([]);
-  }, [filterParams]);
+  }, [filterParams, sessionId]);
 
 
   const survey = project?.survey ?? rows[0]?.survey;
@@ -389,7 +424,7 @@ export default function SurveyData() {
 
   const unsubmittedMode = filters.submitStatus === 'unsubmitted';
 
-  const filtering = hasActiveFilter(filters, classId, nameInput);
+  const filtering = hasActiveFilter(filters, classId, nameInput) || Boolean(sessionId);
 
   const aiEmptyText = '「AI 待复核」只显示已由 AI 预批改、等待人工复核的答卷，可先用「批量 AI 批改」生成';
 
@@ -707,6 +742,25 @@ export default function SurveyData() {
       </div>
 
       <Card className="bp-corners bp-card">
+
+        {(sessions.length > 0 || Boolean(sessionId)) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>场次</span>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="全部场次"
+              value={sessionId}
+              onChange={(next?: string) => setSessionFilter(next || undefined)}
+              options={sessions.map((item) => ({
+                value: item.id,
+                label: item.isDefault ? (item.name || '默认场次') + '（默认）' : item.name || item.id.slice(0, 8),
+              }))}
+              style={{ width: mobile ? '100%' : 210 }}
+            />
+          </div>
+        )}
 
         <FilterBar
           mobile={mobile}

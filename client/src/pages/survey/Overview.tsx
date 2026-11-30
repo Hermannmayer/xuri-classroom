@@ -40,6 +40,7 @@ import type {
   SubmittedSetting,
 } from '../../schema/project';
 import PartnerPanel from './PartnerPanel';
+import SessionsPanel from './SessionsPanel';
 import WhitelistPanel from './WhitelistPanel';
 import type { SurveySchema } from '../../schema/types';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -1090,6 +1091,16 @@ export default function SurveyOverview() {
             </Card>
           </Col>
 
+          <Col span={24}>
+            <Card
+              className="bp-corners bp-card"
+              title={cardTitle('SESSIONS', '考试场次')}
+              style={{ height: '100%' }}
+              styles={{ body: { padding: 16 } }}
+            >
+              <SessionsPanel projectId={id} canManage={canEdit} canViewAnswers={canViewAnswers} />
+            </Card>
+          </Col>
 
           <Col span={24}>
             <Card

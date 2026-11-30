@@ -20,5 +20,5 @@
 | `module-permissions` | 2026-11-22 | `35bbc98c9bead384064e644a82b21e40802537e8` | 111 |
 | `module-project` | 2026-11-26 | `03615d8c828f4c46ba159d18993ca14d6fe0d6f2` | 34 |
 | `module-repo` | 2026-11-22 | `51510c763d13894ebb216ea00f83f6d02568b7d9` | 34 |
-| `module-survey` | 2026-11-24 | `bc2dc48b1fceff09d6e249f5e093edd63a0eeb78` | 87 |
+| `module-survey` | 2026-11-24 | `bc2dc48b1fceff09d6e249f5e093edd63a0eeb78` | 88 |
 | `module-teaching` | 2026-11-22 | `7b7086daa4a6bfc540cc56ef7cd80519ffaecc2a` | 42 |

@@ -298,6 +298,18 @@ verified_against: 03615d8c828f4c46ba159d18993ca14d6fe0d6f2
 - 项目列表与树直接用展开后的可见集合过滤，不再用「父/祖父两级」的 SQL（原来套两层文件夹就看不见）；
 - 取消文件夹授权会连带回收子项目的可见性（集合重新计算），不需要逐个项目清。
 
+## 考试场次（2026-12）
+
+一份试卷可以反复发放多次，每次发放是一个**场次**：`t_project_session` 存 名称 / 分发 token / 时间窗 / 关联班级 / 开放状态 / 是否默认。
+
+- 接口：`GET|POST|PUT /api/project/{id}/sessions`、`DELETE /api/project/{id}/sessions/{sessionId}`（`project:detail` 读、`project:update` 写）。
+  View 字段 `{ id, projectId, name, token, startAt, endAt, status, classIds[], isDefault, answerCount }`。
+- 分发链接 `/s/{projectId}?s={token}`；作答页把 `s` 透传到 `/api/public/projectOutline`、`/api/public/loadProject`、`/api/public/saveAnswer`（字段名统一 `session`）。
+- **不建场次也能用**：不传 token 时答卷自动归「默认场次」（按日期命名），老链接行为不变；默认场次禁止删除。
+- 带 token 时校验：token 不存在 / 场次已关闭 / 不在开放时间窗内都返回中文 400。加载侧只回显信息不拦，避免学员交完卷刷新看不到成绩页。
+- 答卷落库写 `t_answer.session_id`；续答沿用原场次；答卷列表 `AnswerQuery.sessionId` 可按场次筛选。
+- 前端：试卷概述页「考试场次」卡片（`SessionsPanel`），答卷数据页顶部「场次」下拉。
+
 ## 班级级数据权限（2026-11）
 
 `ProjectPartnerService#getProjectPerms` 仍是「我可见的项目」缓存（所有者/协作者，含按组）；另外新增

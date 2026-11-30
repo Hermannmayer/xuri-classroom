@@ -37,6 +37,8 @@ public class Answer extends BaseModel {
 
 	private String classId;
 
+	private String sessionId;
+
 
 
 

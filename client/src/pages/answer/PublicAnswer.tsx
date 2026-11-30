@@ -3,7 +3,9 @@ import { Alert, App, Button, Drawer, Input, message, Slider, Spin } from 'antd';
 import { ArrowLeftOutlined, FileTextOutlined, FlagFilled, FlagOutlined, MenuOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
+import dayjs from 'dayjs';
 import { ApiError, get, post } from '../../api';
+import type { PublicSessionFields } from '../../api/project';
 import { COPY_PROTECT_EVENT } from '../../components/CopyGuard';
 import type { AnswerValue } from '../../renderer/types';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
@@ -240,6 +242,8 @@ export default function PublicAnswer() {
 
   const classToken = searchParams.get('classToken') || undefined;
 
+  const sessionToken = searchParams.get('s') || undefined;
+
   const freshAttempt = searchParams.get('fresh') === '1';
   const { modal } = App.useApp();
   const [loading, setLoading] = useState(true);
@@ -282,6 +286,7 @@ export default function PublicAnswer() {
   const [answersOpen, setAnswersOpen] = useState(false);
   const [nearBottom, setNearBottom] = useState(false);
   const [remainMs, setRemainMs] = useState<number>();
+  const [sessionLeftMs, setSessionLeftMs] = useState<number>();
   const [switchCount, setSwitchCount] = useState(0);
 
   const [startedAt, setStartedAt] = useState<number>();
@@ -384,6 +389,7 @@ export default function PublicAnswer() {
           id,
           answerId: savedId,
           classToken,
+          session: sessionToken,
           preview: previewMode,
         }),
       );
@@ -392,7 +398,7 @@ export default function PublicAnswer() {
     } finally {
       setLoading(false);
     }
-  }, [id, routeAnswerId, applyProject, freshAttempt, classToken, previewMode]);
+  }, [id, routeAnswerId, applyProject, freshAttempt, classToken, sessionToken, previewMode]);
 
 
   useEffect(() => {
@@ -636,8 +642,9 @@ export default function PublicAnswer() {
   /** 从「我的答卷」里选一条：考试走现有成绩单路由，问卷走答题页的 answerId 路由 */
   const openPickedAnswer = (pickedId: string) => {
     setAnswersOpen(false);
-    if (project?.mode === 'exam') navigate(`/s/${id}/exam-result/${pickedId}`);
-    else navigate(`/s/${id}/${pickedId}`);
+    const sessionQuery = sessionToken ? '?s=' + encodeURIComponent(sessionToken) : '';
+    if (project?.mode === 'exam') navigate(`/s/${id}/exam-result/${pickedId}${sessionQuery}`);
+    else navigate(`/s/${id}/${pickedId}${sessionQuery}`);
   };
   const flowNodes = useMemo<AnswerFlowNode[]>(() => {
     if (project?.survey?.children?.length) {
@@ -1013,13 +1020,18 @@ export default function PublicAnswer() {
       return { ...shell, children: cached };
     }
     try {
-      const full = await post<PublicProjectView>('/api/public/loadProject', { id, answerId, classToken });
+      const full = await post<PublicProjectView>('/api/public/loadProject', {
+        id,
+        answerId,
+        classToken,
+        session: sessionToken,
+      });
       if (full?.survey?.children?.length) return full.survey;
     } catch {
       // 拿不到整卷就退回缓存，交卷本身不受影响
     }
     return { ...shell, children: cached };
-  }, [answerId, flatQuestions, id, project]);
+  }, [answerId, flatQuestions, id, project, sessionToken]);
 
   /** 提交答卷 */
   const doSubmit = async (mode: 'manual' | 'auto') => {
@@ -1055,6 +1067,7 @@ export default function PublicAnswer() {
       const res = await post<PublicAnswerView>('/api/public/saveAnswer', {
         projectId: id,
         classToken,
+        session: sessionToken,
         id: answerId,
 
 
@@ -1111,6 +1124,26 @@ export default function PublicAnswer() {
     doSubmitRef.current = doSubmit;
   });
 
+
+  const publicSession = project as (PublicProjectView & PublicSessionFields) | undefined;
+  const sessionName = publicSession?.sessionName;
+  const sessionEndAt = publicSession?.sessionEndAt;
+
+  useEffect(() => {
+    if (!sessionEndAt) {
+      setSessionLeftMs(undefined);
+      return;
+    }
+    const end = dayjs(sessionEndAt).valueOf();
+    if (!Number.isFinite(end)) {
+      setSessionLeftMs(undefined);
+      return;
+    }
+    const tick = () => setSessionLeftMs(end - Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [sessionEndAt]);
 
   const minSubmitMinutes = project?.setting?.examSetting?.minSubmitMinutes;
 
@@ -1471,8 +1504,11 @@ export default function PublicAnswer() {
     const retry = (keepClassToken: boolean) => {
       removeAnswerId(id);
       removeDraft(id);
-      const base = keepClassToken && classToken ? `/s/` + id + `?classToken=` + encodeURIComponent(classToken) + `&fresh=1` : `/s/` + id + `?fresh=1`;
-      navigate(base, { replace: true });
+      const params = new URLSearchParams();
+      if (keepClassToken && classToken) params.set('classToken', classToken);
+      if (sessionToken) params.set('s', sessionToken);
+      params.set('fresh', '1');
+      navigate('/s/' + id + '?' + params.toString(), { replace: true });
     };
     return (
       <div style={{ maxWidth: 480, margin: '80px auto', padding: 16 }}>
@@ -1728,6 +1764,20 @@ export default function PublicAnswer() {
           >
             {project.name}
           </div>
+          {sessionName && (
+            <div
+              title="当前场次"
+              style={{
+                fontSize: 11,
+                color: 'var(--bp-orange)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              场次：{sessionName}
+            </div>
+          )}
         </div>
         <Button
           size="small"
@@ -1753,6 +1803,25 @@ export default function PublicAnswer() {
               const total = Math.max(0, Math.floor(remainMs / 1000));
               return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
             })()}
+          </span>
+        )}
+        {sessionLeftMs !== undefined && (
+          <span
+            title="本场次剩余时间"
+            style={{
+              fontSize: 13,
+              fontVariantNumeric: 'tabular-nums',
+              color: sessionLeftMs < 60_000 ? 'var(--bp-orange)' : 'var(--bp-text-soft)',
+              letterSpacing: '0.05em',
+            }}
+          >
+            场次{' '}
+            {sessionLeftMs <= 0
+              ? '已结束'
+              : (() => {
+                  const total = Math.max(0, Math.floor(sessionLeftMs / 1000));
+                  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+                })()}
           </span>
         )}
         {switchCount > 0 && (

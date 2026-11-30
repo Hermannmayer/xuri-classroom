@@ -17,6 +17,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 
 
@@ -105,6 +106,18 @@ public class FileApi {
 	@PreAuthorize("hasAuthority('file:restore')")
 	public void purge(@RequestParam("id") String id) {
 		fileService.purgeFromTrash(id);
+	}
+
+	@PostMapping("/restore/batch")
+	@PreAuthorize("hasAuthority('file:restore')")
+	public Map<String, Integer> restoreBatch(@RequestBody MoveFileRequest request) {
+		return fileService.restoreAll(request.getIds());
+	}
+
+	@PostMapping("/purge/batch")
+	@PreAuthorize("hasAuthority('file:restore')")
+	public Map<String, Integer> purgeBatch(@RequestBody MoveFileRequest request) {
+		return fileService.purgeAllFromTrash(request.getIds());
 	}
 
 	@PostMapping("/share")

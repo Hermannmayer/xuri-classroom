@@ -46,6 +46,18 @@ function formatSize(bytes?: number): string {
   return (size / 1024 / 1024 / 1024).toFixed(1) + ' GB';
 }
 
+function formatAnswerAt(value?: string): string {
+  if (!value) return '';
+  const matched = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value);
+  if (matched) return matched[2] + '-' + matched[3] + ' ' + matched[4] + ':' + matched[5];
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+  );
+}
+
 function fileKind(file: FileItem): { label: string; color?: string } {
   const mime = (file.mimeType || '').toLowerCase();
   const ext = (file.originalName || '').split('.').pop()?.toLowerCase() || '';
@@ -513,6 +525,21 @@ export default function FileManager() {
                     if (!value) return '—';
                     const tag = ORIGIN_TAGS[value];
                     return tag ? <Tag color={tag.color}>{tag.text}</Tag> : <Tag>{value}</Tag>;
+                  },
+                },
+                {
+                  title: '答卷',
+                  key: 'answerOwner',
+                  width: 150,
+                  render: (_: unknown, row: FileItem) => {
+                    if (!row.answererName) return '—';
+                    const time = formatAnswerAt(row.answerCreateAt);
+                    return (
+                      <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.35 }}>
+                        <span>{row.answererName}</span>
+                        {time && <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{time}</span>}
+                      </span>
+                    );
                   },
                 },
                 {

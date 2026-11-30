@@ -13,6 +13,10 @@ export interface FileItem {
   deletedAt?: string;
   refCount?: number;
   createBy?: string;
+  answerId?: string;
+  answererName?: string;
+  answerCreateAt?: string;
+  sessionName?: string;
 }
 
 export interface FileFolderItem {
@@ -41,6 +45,8 @@ export type FilePageParams = {
   type?: number;
   scope?: 'mine' | 'admin';
   trash?: boolean;
+  deletedFrom?: string;
+  deletedTo?: string;
 };
 
 export const listFilePage = (params: FilePageParams) => get<FilePage>('/api/file/page', params);
@@ -209,3 +215,9 @@ export type FilePickerParams = {
 
 /** 文件库选择器数据源：只返回全局可读（visibility=1）的文件 */
 export const listPickerFiles = (params: FilePickerParams) => get<FilePage>('/api/file/picker', params);
+
+export const restoreFiles = (ids: string[]) =>
+  post<{ restored: number; failed: number }>('/api/file/restore/batch', { ids });
+
+export const purgeFiles = (ids: string[]) =>
+  post<{ deleted: number; failed: number }>('/api/file/purge/batch', { ids });

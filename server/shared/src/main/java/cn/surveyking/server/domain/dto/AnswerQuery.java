@@ -41,6 +41,8 @@ public class AnswerQuery extends PageQuery {
 
 	private String classId;
 
+	private String sessionId;
+
 
 
 

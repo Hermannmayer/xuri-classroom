@@ -68,12 +68,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 		if (!expandableDrawers.isEmpty()) {
 			folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 					.in(FileFolder::getParentId, expandableDrawers)
+					.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
 					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		}
-		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
-				.eq(FileFolder::getOwnerType, OWNER_TYPE_DEPT)
-				.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
-				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
 				.eq(FileFolder::getOwnerId, SecurityContextUtils.getUserId())

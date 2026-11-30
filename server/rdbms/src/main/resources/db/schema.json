@@ -219,6 +219,11 @@
         "column:t_answer.session_id",
         "index:t_answer.idx_answer_session"
       ]
+    },
+    {
+      "_comment": "2.5.2 无数据库结构变更；场次业务逻辑（服务/API/答卷归属）、场次管理界面、文件列表答卷列",
+      "version": "2.5.2",
+      "requires": []
     }
   ]
 }

@@ -45,4 +45,8 @@ public class FileQuery extends PageQuery {
 	/** true 时查回收站（需 file:restore） */
 	Boolean trash;
 
+	String deletedFrom;
+
+	String deletedTo;
+
 }
