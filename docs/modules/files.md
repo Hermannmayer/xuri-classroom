@@ -320,7 +320,8 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 - **目录名重复的唯一键有坑**：`uk_folder_name` 含 `is_deleted`，同名目录软删两次会撞唯一键；所以删除目录时会把 name 改写成 `原名~目录id`（截断到 64 字符内）再软删，名字在删除后没有展示面，不要指望从库里还原原始目录名。
 - **删除目录前必须清空**：子树里还有未删除文件时后端直接拒绝（「目录下还有 N 个文件」），不会把文件留在已删目录下变孤儿；调 `countFilesInSubtree` 判断。
 - **`file-storage.provider` 默认 local**：只有显式改成 `xfile` 才启用 x-file-storage 适配器；切过去之前必须确认 `dromara.x-file-storage.default-platform` 与 `file-storage.default-platform` 同名，否则运行时报「没有找到对应的存储平台」。`enable-access` 必须保持 `false`，Boot 4 下为 `true` 会因 path pattern 缺失直接启动失败。
-- **存量纳管是同步且有上限的**：`POST /api/file/ingest` 单次最多扫 `max-ingest-objects`（默认 5000）个对象，超了返回 `truncated=true`；对象多于上限要分批（用 `prefix` 收窄）。幂等判据是 `(storage_platform, file_path)`，含已进回收站的行，所以不会把用户删掉的文件又"恢复"出来。
+- **存量纳管是同步且有上限的**：`POST /api/file/ingest` 单次最多扫 `max-ingest-objects`（默认 5000）个对象，超了返回 `truncated=true`；对象多于上限要分批（用 `prefix` 收窄）。幂等判据是 `(storage_platform, file_path)`，同时把 `thumb_file_path` 算作已存在的对象（否则 `_640x480` 缩略图会被登记成独立文件），并且包含已进回收站的行，所以不会把用户删掉的文件又「恢复」出来。
+- **两个平台的列举语义不一致**：当地实现是「整棵树按 key 排序后 marker 翻页」，能扫全量；x-file-storage 适配器的 `listFiles` 对 local-plus 是目录单层、对 S3 是 `delimiter("/")` 单层，而且 marker 的语义也不同（local-plus 是文件名、S3 是 continuation token）。所以 `provider=xfile` 时纳管目前只能扫到给定 prefix 的下一层，接真实 OSS 前必须改造成「分目录递归 + 平台原生 nextMarker」，否则会误判为「扫完了」。
 - **预览是可选组件**：`file-preview.enabled` 默认 false，`GET /api/file/preview/{id}` 返回 `{enabled:false}`，前端必须回退到 `fileUrl(id)` 下载。`NoopPreviewService` 是普通 `@Service` 兜底，将来加真实实现时要先把它改成 `@Bean @ConditionalOnMissingBean`，否则会出现两个 `PreviewService` bean 启动失败。
 - **课程资料只有契约**：`CourseFileService` 没有实现类，课程实体落地前不要注入它；`t_file_ref` 里不允许出现 `owner_type='course'`。
 - **加表/加列必须三处同源**：`init-mysql.sql`（空库建库）+ `db/migration/V<版本>__*.sql`（幂等增量）+ `db/schema.json`（探针契约），并且 `VERSION` 不能低于迁移脚本版本——否则 `SchemaUpgradeService` 会以「发现版本高于当前程序的迁移脚本」拒绝启动。
