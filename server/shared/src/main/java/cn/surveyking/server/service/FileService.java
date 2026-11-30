@@ -26,6 +26,9 @@ public interface FileService {
 
 	List<FileView> listFiles(FileQuery query);
 
+	/** 公开可读校验：只判权限，不打开文件流，供公开渲染接口使用 */
+	void assertPublicReadable(String fileId);
+
 	/** 把导出产物存档进文件库：私有、落在「导出产物」目录、引用到该项目 */
 	FileView archiveExport(String originalName, java.io.InputStream content, long size, String projectId);
 

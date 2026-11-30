@@ -50,7 +50,7 @@ public class SlideHtmlRenderer {
 		}
 		StringBuilder body = new StringBuilder();
 		for (Page page : rendered.pages()) {
-			body.append("<img src=\"").append(imageBaseUrl).append(page.number()).append(".png\" alt=\"第 ")
+			body.append("<img src=\"").append(imageBaseUrl).append(page.number()).append("\" alt=\"第 ")
 					.append(page.number()).append(" 页\">");
 		}
 		appendNote(body, rendered.notes());

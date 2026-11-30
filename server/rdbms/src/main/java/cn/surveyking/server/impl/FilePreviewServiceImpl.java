@@ -109,7 +109,15 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	@Override
 	public String renderHtml(String fileId) {
-		File file = requireReadable(fileId);
+		return renderHtmlInternal(fileId, slideBaseUrl(fileId), requireReadable(fileId));
+	}
+
+	/** 公开渲染：调用方已校验过公开可读，这里不再走登录态判定，幻灯片地址也换成公开前缀 */
+	public String renderHtmlPublic(String fileId, String slideBaseUrl) {
+		return renderHtmlInternal(fileId, slideBaseUrl, requireFile(fileId));
+	}
+
+	private String renderHtmlInternal(String fileId, String slideBaseUrl, File file) {
 		String extension = extensionOf(file.getOriginalName());
 		if (!SHEET_EXTENSIONS.contains(extension) && !SLIDE_EXTENSIONS.contains(extension)
 				&& !DOC_EXTENSION.equals(extension)) {
@@ -124,7 +132,7 @@ public class FilePreviewServiceImpl implements PreviewService {
 		}
 		try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
 			if (SLIDE_EXTENSIONS.contains(extension)) {
-				return slideHtmlRenderer.renderHtml(file.getOriginalName(), stream, slideBaseUrl(fileId));
+				return slideHtmlRenderer.renderHtml(file.getOriginalName(), stream, slideBaseUrl);
 			}
 			if (DOC_EXTENSION.equals(extension)) {
 				return renderLegacyWord(stream);
@@ -139,7 +147,15 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	/** 取幻灯片第 index 页（从 1 开始）的 png；不是 ppt/pptx、页码越界或渲染失败返回 null */
 	public byte[] renderSlide(String fileId, int index) {
-		File file = requireReadable(fileId);
+		return renderSlideInternal(fileId, index, requireReadable(fileId));
+	}
+
+	/** 公开取图：调用方已校验公开可读 */
+	public byte[] renderSlidePublic(String fileId, int index) {
+		return renderSlideInternal(fileId, index, requireFile(fileId));
+	}
+
+	private byte[] renderSlideInternal(String fileId, int index, File file) {
 		if (!SLIDE_EXTENSIONS.contains(extensionOf(file.getOriginalName())) || isOversized(file)) {
 			return null;
 		}
@@ -188,6 +204,18 @@ public class FilePreviewServiceImpl implements PreviewService {
 	}
 
 	/** 取文件并统一走 canRead 求值：不存在抛 4040，无权限抛 403 */
+	private File requireFile(String fileId) {
+		if (StringUtils.isBlank(fileId)) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		File file = fileMapper.selectById(fileId);
+		if (file == null) {
+			log.error("未找到对应的文件 {}", fileId);
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		return file;
+	}
+
 	private File requireReadable(String fileId) {
 		if (StringUtils.isBlank(fileId)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);

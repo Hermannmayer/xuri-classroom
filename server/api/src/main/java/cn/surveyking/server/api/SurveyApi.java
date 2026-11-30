@@ -117,8 +117,9 @@ public class SurveyApi {
 	/** 公开文件的服务端渲染 HTML：只对公开可读的文件开放，供匿名学员查看 Excel/PPT/旧版 doc */
 	@GetMapping("/preview/{attachmentId}/html")
 	public ResponseEntity<Resource> previewHtml(@PathVariable("attachmentId") String attachmentId) {
-		fileService.loadPublicFile(new FileQuery(attachmentId));
-		String html = previewService.renderHtml(attachmentId);
+		fileService.assertPublicReadable(attachmentId);
+		String html = filePreviewServiceImpl.renderHtmlPublic(attachmentId,
+				"/api/public/preview/" + attachmentId + "/slide/");
 		if (html == null) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
@@ -132,8 +133,8 @@ public class SurveyApi {
 	@GetMapping("/preview/{attachmentId}/slide/{index}")
 	public ResponseEntity<Resource> previewSlide(@PathVariable("attachmentId") String attachmentId,
 			@PathVariable("index") int index) {
-		fileService.loadPublicFile(new FileQuery(attachmentId));
-		byte[] png = filePreviewServiceImpl.renderSlide(attachmentId, index);
+		fileService.assertPublicReadable(attachmentId);
+		byte[] png = filePreviewServiceImpl.renderSlidePublic(attachmentId, index);
 		if (png == null || png.length == 0) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}

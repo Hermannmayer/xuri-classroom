@@ -86,7 +86,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final Set<String> SAFE_INLINE_EXTENSIONS = Collections
 			.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "ico",
-					"svg", "pdf", "txt", "csv", "mp3", "wav", "aac", "ogg", "mp4", "webm")));
+					"svg", "pdf", "txt", "csv", "md", "json", "xml", "log", "mp3", "wav", "aac", "ogg", "mp4",
+					"webm")));
 
 	private static final Map<String, String> EXTRA_MEDIA_TYPES = Map.ofEntries(Map.entry("ico", "image/x-icon"),
 			Map.entry("svg", "image/svg+xml"), Map.entry("webp", "image/webp"), Map.entry("tif", "image/tiff"),
@@ -1331,6 +1332,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	public ResponseEntity<Resource> loadFile(FileQuery query) {
 		File file = getFileByQuery(query);
 		return buildFileResponse(query, file);
+	}
+
+	@Override
+	public void assertPublicReadable(String fileId) {
+		assertCanRead(getFileByQuery(new FileQuery(fileId)));
 	}
 
 	@Override
