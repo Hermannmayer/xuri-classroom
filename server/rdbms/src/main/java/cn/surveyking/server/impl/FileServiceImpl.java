@@ -69,6 +69,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -112,6 +113,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final DateTimeFormatter TRASH_TIME_FORMAT = DateTimeFormatter
 			.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+	private static final ZoneId TRASH_ZONE = ZoneId.of("GMT+8");
 
 	private static final String SHARE_URL_PREFIX = "/api/public/share/";
 
@@ -551,7 +554,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (upper && dateOnly) {
 			time = time.plusDays(1).minusSeconds(1);
 		}
-		return DateUtils.localDateTime2date(time);
+		return Date.from(time.atZone(TRASH_ZONE).toInstant());
 	}
 
 	private void deleteUnreferencedBlobs(List<String> paths, Set<String> referenced, String platform) {

@@ -160,7 +160,9 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		if (!StringUtils.hasText(token)) {
 			return toView(ensureDefaultEntity(projectId), null);
 		}
-		return toView(findByToken(projectId, token), null);
+		ProjectSession session = findByToken(projectId, token);
+		assertOpen(session);
+		return toView(session, null);
 	}
 
 	/** 练习题库这类虚拟试卷不参与场次 */
