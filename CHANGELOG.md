@@ -4,6 +4,30 @@
 
 <!-- version list -->
 
+## v2.4.7 (2026-11-30)
+
+功能版：文件在线预览，以及老师批改时能看到学员的答卷附件。
+
+### 新增
+
+- **文件预览**：文件页点文件名即可预览，不再一律下载。
+  - 图片 / PDF / 纯文本 / 音频 / 视频：浏览器原生内联（`inline`）。
+  - xlsx / xls / csv：后端用 Apache POI 渲染成自包含 HTML 表格（`html`），单元格全量转义、最多 200 行 × 50 列、CSV 按 UTF-8→GB18030 回退解码。
+  - docx：前端用 `docx-preview` 还原排版（`client`），保留样式、表格与图片。
+  - pptx / doc 等：明确提示不支持并给下载入口。
+  - 超过 `file-preview.max-file-size-mb`（默认 200）的文件，除图片外一律降级下载，避免把大文件拉进浏览器。
+- **老师读学员答卷附件**：`canRead` 增加一条判定——同时具备 `answer:grade` 且 `AnswerAccessGuard#canReadProject` 判定能读该答卷所属项目/班级。学员没有 `answer:grade`，仍只能读自己的。
+
+### 变更
+
+- `/api/file/preview/{id}` 从「契约占位」变成真实能力，返回 `mode`（inline/html/client/download）与地址；新增 `/api/file/preview/{id}/html`，响应带 `Content-Security-Policy` 与 `X-Content-Type-Options: nosniff`。
+- 新增前端依赖 `docx-preview@0.4.1`（Apache-2.0，仅依赖 jszip）；后端在 rdbms 模块补 `org.apache.poi:poi-ooxml:6.0.0`，POI 本来就在依赖图与运行时镜像里，这次只是补模块可见性。
+
+### 已知限制
+
+- pptx 与 Office 旧二进制格式（doc/xls 之外的 ppt）暂不支持在线预览；要支持需接 kkFileView 之类 sidecar（选型对比与接入要求见 `docs/modules/files.md`）。
+- 匿名访问仍未收紧到只认分享 token：答卷里的图片 URL 在上传时就写进了 HTML，要收紧必须改成服务端渲染时重写为签名地址，属于独立设计改动。
+
 ## v2.4.6 (2026-11-30)
 
 功能版：文件管理落地「能用的第一版」——目录树、文件页、回收站与分享的界面，加上存储抽象、存量纳管、备份加固与两个前瞻契约。

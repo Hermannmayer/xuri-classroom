@@ -32,6 +32,7 @@ import {
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../repo/table';
 import FolderTree from './FolderTree';
+import FilePreview from './FilePreview';
 import ShareModal from './ShareModal';
 import TrashPanel from './TrashPanel';
 
@@ -82,6 +83,7 @@ export default function FileManager() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [previewFile, setPreviewFile] = useState<FileItem>();
   const [shareId, setShareId] = useState<string>();
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveIds, setMoveIds] = useState<string[]>([]);
@@ -464,7 +466,9 @@ export default function FileManager() {
                   title: '名称',
                   dataIndex: 'originalName',
                   ellipsis: true,
-                  render: (value?: string) => value || '(未命名)',
+                  render: (value: string | undefined, row: FileItem) => (
+                    <LinkAction onClick={() => setPreviewFile(row)}>{value || '(未命名)'}</LinkAction>
+                  ),
                 },
                 {
                   title: '大小',
@@ -564,6 +568,7 @@ export default function FileManager() {
 
       <TrashPanel open={trashOpen} onClose={() => setTrashOpen(false)} onChanged={() => void loadFiles()} />
       <ShareModal open={Boolean(shareId)} fileId={shareId} onClose={() => setShareId(undefined)} />
+      <FilePreview open={Boolean(previewFile)} file={previewFile} onClose={() => setPreviewFile(undefined)} />
     </div>
   );
 }

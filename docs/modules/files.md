@@ -49,7 +49,8 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/service/FileIngestService.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - client/src/api/file.ts
-  - client/src/pages/file/**
+  - client/src/pages/file/
+  - client/src/pages/file/FilePreview.tsx**
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
@@ -91,6 +92,7 @@ apis:
   - POST /api/file/folder/delete
   - POST /api/file/ingest
   - GET /api/file/preview/{id}
+  - GET /api/file/preview/{id}/html
   - GET /api/public/share/{token}
   - GET /api/file/downloadTemplate
   - POST /api/public/upload
@@ -182,11 +184,35 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 
 ### 3. 读取与预览
 
-1. `GET /api/file` 与 `GET /api/public/preview/{id}` 都走 `FilePermissionEvaluator#canRead`，判定顺序：本人上传 → 有 `file:manage` → 是该答卷的作答人 → `visibility=1` → `visibility=2` 且 `t_file_acl` 命中（`subject_type=user`，未过期）。任一命中即可读，否则 403。
+1. `GET /api/file` 与 `GET /api/public/preview/{id}` 都走 `FilePermissionEvaluator#canRead`，判定顺序：本人上传 → 有 `file:manage` → 是该答卷的作答人 → **有 `answer:grade` 且 `AnswerAccessGuard#canReadProject` 判定能读该答卷所属项目/班级（老师批改口径）** → `visibility=1` → `visibility=2` 且 `t_file_acl` 命中（`subject_type=user`，未过期）。任一命中即可读，否则 403。学员没有 `answer:grade`，所以只能读自己的附件。
 2. 匿名分支（`canReadAnonymously`）保持改造前语义：`shared=1` 的公开资源可读，答卷附件（`storage_type=4` 且有 `project_id`）可回看。登录页 Logo、题目图片、答题页刚上传的预览都依赖它。把这支收紧到「必须带分享 token」会打断答题页与成绩单的 `<img>`（浏览器不会给图片请求带 JWT），所以留到前端统一签名 URL 之后再做。
 3. 分享下载走 `/api/public/share/{token}`：`t_file_share` 里 token 未撤销、未过期、未超次数才放行，下载计数用条件更新原子递增，响应带 `Cache-Control: private, no-store`。
 3. `buildFileResponse`：只有 `SAFE_INLINE_EXTENSIONS`（图片、pdf、txt、音视频等）且请求 `dispositionType=inline` 才按原 MIME 内联，其余一律 `application/octet-stream` + `attachment`；统一加 `X-Content-Type-Options: nosniff`，图片内联时再加 `Content-Security-Policy: default-src 'none'; sandbox`（PDF/下载不加 CSP，避免影响内置阅读器）。
 4. `FileQuery.id` 带 `@` 后缀时取 `thumb_file_path`（前端用缩略图 id 约定），找不到路径按「文件不存在」处理。
+
+### 3.1 预览（2026-11 选型）
+
+需求：学员/老师点文件名就能看，不下载；优先覆盖 pdf、图片、docx、xlsx、csv，其次是 pptx。
+
+| 方案 | 覆盖 | 代价 | 结论 |
+|---|---|---|---|
+| 浏览器原生（图片/pdf/文本/音视频） | 图片、pdf、txt、csv、mp3、mp4 | 0 | **采用** |
+| 前端渲染 docx（`docx-preview` 0.4.1，Apache-2.0） | docx 排版保真（样式/表格/图片） | 一个新前端依赖（+jszip） | **采用** |
+| 服务端 POI 渲染 xlsx/xls/csv → HTML | 表格类 | 0（POI 已是后端依赖） | **采用** |
+| kkFileView sidecar | pptx、doc、xls、压缩包等全格式 | 多一个容器 + LibreOffice；`onlinePreview?url=` 是 SSRF 面，必须网络隔离 | 未接入，留作升级路径 |
+| OnlyOffice / Collabora | 全格式 + 在线编辑 | 容器大（≥2GB）、要 HTTPS/WOPI、授权复杂 | 不采用 |
+| 服务端 LibreOffice 转 PDF | 全格式 | 应用镜像 +400MB，或再加容器；首次转换 1–3 秒 | 备选 |
+
+**落地分档**（`GET /api/file/preview/{id}` 返回的 `mode`）：
+
+| mode | 触发 | 前端怎么渲染 |
+|---|---|---|
+| `inline` | 图片 / pdf / 文本 / 音视频 | `<img>` / `<video>` / `<iframe>`，地址是 `/api/file?id=..&dispositionType=inline` |
+| `html` | xlsx / xls / csv | `<iframe sandbox src="/api/file/preview/{id}/html">`，表格由后端 POI 渲染并转义 |
+| `client` | docx | 前端 `fetch` 取 arrayBuffer → `docx-preview.renderAsync` |
+| `download` | pptx / ppt / doc / odt 等 | 明确提示「该格式暂不支持在线预览」+ 下载按钮 |
+
+pptx 要在线预览，接 kkFileView 是成本最低的路径（一个容器 + 反代校验），接的时候必须做：只允许它访问白名单内网地址、`url` 参数不允许外指、给它单独的 ingress 且不暴露到公网。
 
 ### 4. 删除
 
@@ -275,7 +301,9 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 |---|---|---|
 | `POST /api/file/create` | `file:upload` 或 `file:import`（或 admin） | 白名单按入口分档：`publicRead=true` 只收图片，其余按 `FileUtils.ALLOWED_EXTENSIONS`；单文件上限 `max-file-size-mb`（默认 200） |
 | `GET /api/file/list` | `file:list` | **始终叠加 `create_by=当前用户`**（有 `file:manage` 才放开）；`ids` 先 trim/去重/丢空，超过 `max-list-ids`（默认 200）直接 400；越权 id 静默丢弃 |
-| `GET /api/file` | `file:detail` | 走 `canRead`（本人 / `file:manage` / 答卷作答人 / `visibility=1` / ACL） |
+| `GET /api/file` | `file:detail` | 走 `canRead`（本人 / `file:manage` / 答卷作答人 / 有 `answer:grade` 且能读该项目 / `visibility=1` / ACL） |
+| `GET /api/file/preview/{id}` | `file:detail` | 同上，返回 `mode`；文件超过 `max-file-size-mb` 时除图片外一律降级 `download` |
+| `GET /api/file/preview/{id}/html` | `file:detail` | xlsx/xls/csv 的服务端渲染；响应带 CSP 与 nosniff |
 | `POST /api/file/delete` | `file:delete` | 仅本人上传的文件，**只进回收站**；老师可删自己传的，删不了别人的 |
 | `POST /api/file/manageDelete` | `file:manage` | 跨用户删除，进回收站；只给管理员 |
 | `POST /api/file/restore` | `file:restore` | 从回收站还原，需本人或 `file:manage` |

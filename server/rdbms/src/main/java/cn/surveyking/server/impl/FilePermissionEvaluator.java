@@ -26,9 +26,13 @@ public class FilePermissionEvaluator {
 
 	private static final String PERMISSION_READ = "read";
 
+	private static final String ANSWER_GRADE = "answer:grade";
+
 	private final AnswerMapper answerMapper;
 
 	private final FileAclMapper fileAclMapper;
+
+	private final AnswerAccessGuard answerAccessGuard;
 
 	/** 读权限求值：匿名走匿名分支，登录用户走归属/权限/可见性/ACL 四级判定 */
 	public boolean canRead(File file) {
@@ -59,7 +63,11 @@ public class FilePermissionEvaluator {
 		if (SecurityContextUtils.hasAuthority(FILE_MANAGE)) {
 			return true;
 		}
-		if (isOwnAnswerAttachment(file, userId)) {
+		Answer answer = loadAnswer(file);
+		if (isOwnAnswerAttachment(answer, userId)) {
+			return true;
+		}
+		if (canGradeAnswerAttachment(file, answer)) {
 			return true;
 		}
 		Integer visibility = file.getVisibility();
@@ -74,13 +82,26 @@ public class FilePermissionEvaluator {
 				&& StringUtils.isNotBlank(file.getProjectId());
 	}
 
-	private boolean isOwnAnswerAttachment(File file, String userId) {
+	/** 取文件绑定的答卷；非答卷附件、未绑定答卷或答卷不存在时返回 null */
+	private Answer loadAnswer(File file) {
 		if (!Objects.equals(file.getStorageType(), StorageTypeEnum.ANSWER_ATTACHMENT.getType())
 				|| StringUtils.isBlank(file.getAnswerId())) {
+			return null;
+		}
+		return answerMapper.selectById(file.getAnswerId());
+	}
+
+	private boolean isOwnAnswerAttachment(Answer answer, String userId) {
+		return answer != null && Objects.equals(answer.getCreateBy(), userId);
+	}
+
+	/** 老师读学员答卷附件：必须同时具备 answer:grade 与该项目（含班级分配）的读权限，学员没有 answer:grade 所以进不来 */
+	private boolean canGradeAnswerAttachment(File file, Answer answer) {
+		if (answer == null || !SecurityContextUtils.hasAuthority(ANSWER_GRADE)) {
 			return false;
 		}
-		Answer answer = answerMapper.selectById(file.getAnswerId());
-		return answer != null && Objects.equals(answer.getCreateBy(), userId);
+		String projectId = StringUtils.isNotBlank(answer.getProjectId()) ? answer.getProjectId() : file.getProjectId();
+		return answerAccessGuard.canReadProject(projectId);
 	}
 
 	private boolean matchesAcl(File file, String userId) {

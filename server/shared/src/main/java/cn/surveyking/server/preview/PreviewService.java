@@ -1,12 +1,16 @@
 package cn.surveyking.server.preview;
 
-/** 预览地址契约：返回 null 表示调用方应回退到原下载接口 */
+import cn.surveyking.server.domain.dto.PreviewView;
+
+/** 预览入口：由实现决定每种文件用哪种方式渲染，未实现时一律回退下载 */
 public interface PreviewService {
 
-	/** 生成 sidecar 预览地址；返回 null 表示当前不可预览 */
-	String buildPreviewUrl(String fileId, String originalName, String mimeType);
-
-	/** sidecar 是否启用；false 时调用方直接走原下载接口 */
 	boolean isEnabled();
+
+	/** 返回该文件的预览方式；文件不存在或无权限时抛异常，不要返回 null */
+	PreviewView describe(String fileId);
+
+	/** 把表格类文件（xlsx/csv）渲染成可直接放进 iframe 的 HTML；不支持返回 null */
+	String renderHtml(String fileId);
 
 }

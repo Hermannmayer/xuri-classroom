@@ -90,3 +90,22 @@ export const uploadFile = (file: File, extra: { folderId?: string; publicRead?: 
 };
 
 export const fileUrl = (id: string) => '/api/file?id=' + encodeURIComponent(id);
+
+/** 内联查看地址：后端会把 pdf/图片/文本/音视频按原 MIME 内联返回 */
+export const inlineFileUrl = (id: string) =>
+  '/api/file?id=' + encodeURIComponent(id) + '&dispositionType=inline';
+
+export interface PreviewInfo {
+  enabled: boolean;
+  mode?: 'inline' | 'html' | 'client' | 'download';
+  url?: string;
+  name?: string;
+  mimeType?: string;
+  fileSize?: number;
+}
+
+export const previewInfo = (id: string) => get<PreviewInfo>('/api/file/preview/' + encodeURIComponent(id));
+
+/** 表格类文件的服务端渲染地址，直接放进 iframe */
+export const previewHtmlUrl = (id: string) =>
+  '/api/file/preview/' + encodeURIComponent(id) + '/html';
