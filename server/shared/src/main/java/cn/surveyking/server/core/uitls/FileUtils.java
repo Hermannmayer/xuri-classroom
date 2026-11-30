@@ -23,7 +23,7 @@ public class FileUtils {
 			"mp4", "mov", "wmv", "avi", "mkv",
 
 
-			"csv", "json", "xml",
+			"csv", "json", "xml", "md", "log",
 
 
 			"zip", "rar", "7z", "gz", "tar" };
