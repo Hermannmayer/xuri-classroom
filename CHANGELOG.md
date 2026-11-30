@@ -22,6 +22,15 @@
 - 文件被引用列表里，题库引用现在能带出**题目名**（`t_template.name`），不再只显示题库名。
 - 上传白名单增加 `webp/ico/svg/tif/tiff/zip/rar/7z/gz/tar`，授课资料不必再改名后缀。
 
+### 修复（发布前验收发现）
+
+- **建不了试卷**：`replaceOwnerRefs` / `deleteByOwner` 在空集合上调批量查询，MyBatis-Plus 生成 `id IN ( )` 语法错误，事务被标记 rollback-only，`POST /api/project/create` 直接 500。已加空集合短路。
+- **公开答题页白屏**：文件题相关的几个 `useMemo` 被放在组件提前 `return` 之后，hooks 数量不一致触发 React #310。已移到提前 return 之前。
+- **文件题绑定空转**：`flatSurveySchema` 只返回数据类题型，`File` 属 voidType 取不到；改为自写递归遍历。
+- **公开上传被迫改名后缀**：`publicRead` 上传要求「必须是可解码图片」，导致 ico/svg/pdf/zip 这类资料传不上去；现在只校验扩展名白名单。
+- **引用列表题目名为空**：取题干同样走了 `flatSurveySchema`，改为按 id 递归查找。
+- **级联删除无痕迹**：文件被「引用消失」链路送进回收站时没有任何日志，已补 `info` 记录 id 与文件名；`syncOwnerRefs` 的 `catch (Exception ignored)` 改为 `log.warn` 带堆栈。
+
 ### 已知限制
 
 - 匿名学员拿不到 office/pptx 渲染（渲染接口要求登录），只能下载；要放开需要给公开文件做签名 URL。
