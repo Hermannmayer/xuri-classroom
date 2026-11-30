@@ -331,6 +331,11 @@ public class PublicProjectLoader {
 				item.setNumber(++number);
 			}
 			item.setRequired(question.getAttribute() != null && Boolean.TRUE.equals(question.getAttribute().getRequired()));
+			if (SurveySchema.QuestionType.File.equals(question.getType()) && question.getAttribute() != null) {
+				item.setFileIds(question.getAttribute().getFileIds());
+				item.setFileTitle(question.getAttribute().getFileTitle());
+				item.setFileDisplay(question.getAttribute().getFileDisplay());
+			}
 			outline.add(item);
 		}
 		view.setOutline(outline);

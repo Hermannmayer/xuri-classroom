@@ -14,4 +14,11 @@ public class PublicQuestionOutline {
 
 	private Boolean required;
 
+	/** 文件资料题的附件（其它题型为 null），省得前端再为每道题多跑一次请求 */
+	private java.util.List<String> fileIds;
+
+	private String fileTitle;
+
+	private String fileDisplay;
+
 }

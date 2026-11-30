@@ -231,7 +231,10 @@ export default function FileQuestion(props: QuestionComponentProps) {
         </div>
       );
     }
-    return <iframe title={previewName} src={src} style={FRAME_STYLE} />;
+    if (previewMeta.kind === 'document' || previewMeta.mode === 'inline') {
+      return <iframe title={previewName} src={src} style={FRAME_STYLE} />;
+    }
+    return downloadTip;
   })();
 
   return (

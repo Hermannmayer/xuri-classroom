@@ -662,8 +662,10 @@ export default function PublicAnswer() {
       walk(project.survey);
       return nodes;
     }
-    return (project?.outline ?? []).map((item: AnswerOutlineItem, index) => {
-      if (item.type === 'File') return { kind: 'material', schema: materialSchemaFromOutline(item) };
+    return (project?.outline ?? []).map<AnswerFlowNode>((item: AnswerOutlineItem, index) => {
+      if (item.type === 'File') {
+        return { kind: 'material', schema: questionCache[item.id] ?? materialSchemaFromOutline(item) };
+      }
       const schema: SurveySchema =
         questionCache[item.id] ?? {
           id: item.id,
@@ -813,6 +815,41 @@ export default function PublicAnswer() {
       await loadQuestion(questionId);
     });
   }, [project, result, onePage, currentIndex, visibleQuestions, questionErrors, loadQuestion]);
+
+  useEffect(() => {
+    if (!project || result) return;
+    const ids = (project.outline ?? [])
+      .filter(
+        (item) =>
+          item.type === 'File' &&
+          !Array.isArray((item as AnswerOutlineItem).fileIds) &&
+          !questionCacheRef.current[item.id],
+      )
+      .map((item) => item.id);
+    if (!ids.length) return;
+    let alive = true;
+    void Promise.all(
+      ids.map(async (questionId) => {
+        try {
+          const schema = await post<SurveySchema>('/api/public/question', {
+            id,
+            answerId,
+            questionId,
+            classToken,
+            preview: previewMode,
+          });
+          if (!alive || !schema?.id) return;
+          questionCacheRef.current = { ...questionCacheRef.current, [schema.id]: schema };
+          setQuestionCache(questionCacheRef.current);
+        } catch {
+          return;
+        }
+      }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, answerId, classToken, previewMode, project, result, questionCache]);
 
   /** 标记数量只按当前可见题算：被规则隐藏的题不显示在答题卡上，也不该计数 */
   const markedCount = useMemo(
@@ -1936,7 +1973,7 @@ export default function PublicAnswer() {
 
             <QuestionFavoriteContext.Provider value={favoriteApi}>
             <QuestionMarkContext.Provider value={onePage ? null : markApi}>
-              {(onePage ? schemaForCanvas.children : visibleFlowSchemas).map((schema, index) => {
+              {(onePage ? (schemaForCanvas.children ?? []) : visibleFlowSchemas).map((schema, index) => {
                 const isMaterial = schema.type === 'File';
                 const questionIndex = isMaterial
                   ? -1
