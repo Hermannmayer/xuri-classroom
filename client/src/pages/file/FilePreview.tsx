@@ -57,10 +57,11 @@ export default function FilePreview(props: { open: boolean; file?: FileItem; onC
   }, [open, fileId]);
 
   useEffect(() => {
-    if (info?.mode !== 'client' || !fileId) return;
-    let alive = true;
+    if (loading || info?.mode !== 'client' || !fileId) return;
     const container = docxRef.current;
-    if (container) container.innerHTML = '';
+    if (!container) return;
+    let alive = true;
+    container.innerHTML = '';
     void (async () => {
       try {
         const response = await fetch(fileUrl(fileId), { credentials: 'include' });
@@ -80,7 +81,7 @@ export default function FilePreview(props: { open: boolean; file?: FileItem; onC
     return () => {
       alive = false;
     };
-  }, [info?.mode, fileId]);
+  }, [info?.mode, fileId, loading]);
 
   const ext = extOf(file?.originalName);
 
