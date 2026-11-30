@@ -7,6 +7,7 @@ import cn.surveyking.server.domain.dto.DownloadQuery;
 import cn.surveyking.server.impl.AnswerAccessGuard;
 import cn.surveyking.server.service.AnswerPdfJobService;
 import cn.surveyking.server.service.ClassService;
+import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.service.ExportGuardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
@@ -85,6 +86,8 @@ public class AnswerExportApi {
 
 	private final AnswerPdfJobService answerPdfJobService;
 
+	private final cn.surveyking.server.service.FileService fileService;
+
 
 
 
@@ -145,6 +148,28 @@ public class AnswerExportApi {
 	@PreAuthorize("hasAuthority('answer:export')")
 	public Map<String, Object> getPdfJob(@PathVariable("id") String id) {
 		return answerPdfJobService.describeJob(id);
+	}
+
+	/** 导出产物是 24 小时的临时件，这里把它存成文件库里的正式文件 */
+	@PostMapping("/pdf-job/{id}/archive")
+	@PreAuthorize("hasAuthority('answer:export')")
+	public FileView archivePdfJob(@PathVariable("id") String id) {
+		Map<String, Object> job = answerPdfJobService.describeJob(id);
+		String classId = job.get("classId") == null ? null : String.valueOf(job.get("classId"));
+		if (StringUtils.hasText(classId)) {
+			classService.assertVisible(classId);
+		}
+		if (!answerPdfJobService.isArtifactReady(id)) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists, "导出文件还没有生成完成，或已被清理，请重新导出");
+		}
+		String fileName = job.get("fileName") == null ? "导出产物.zip" : String.valueOf(job.get("fileName"));
+		String projectId = job.get("projectId") == null ? null : String.valueOf(job.get("projectId"));
+		try (java.io.InputStream stream = answerPdfJobService.openArtifact(id)) {
+			return fileService.archiveExport(fileName, stream, answerPdfJobService.artifactSize(id), projectId);
+		}
+		catch (java.io.IOException e) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists, "导出文件读取失败，请重新导出");
+		}
 	}
 
 

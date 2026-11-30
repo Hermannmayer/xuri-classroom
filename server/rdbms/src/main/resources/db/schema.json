@@ -205,6 +205,11 @@
       "_comment": "2.4.9 无数据库结构变更；新增文件资料题（题型 File）、图片格式补齐、ppt/doc 旧格式渲染",
       "version": "2.4.9",
       "requires": []
+    },
+    {
+      "_comment": "2.5.0 无数据库结构变更；班级专属资料（复用 t_class_resource.resource_type=file）、按考试自动建目录、导出产物手动存档",
+      "version": "2.5.0",
+      "requires": []
     }
   ]
 }

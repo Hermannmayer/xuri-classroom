@@ -9,6 +9,12 @@ public interface FileCatalogService {
 	/** 按来源取（必要时创建）对应的系统目录 id；origin 为空时落到「其它」 */
 	String folderIdFor(String origin);
 
+	/** 某场考试的资料目录（试卷与题库/考试名）或答卷附件目录（考试附件/考试名），按需创建 */
+	String projectFolderId(String origin, String projectId, String projectName);
+
+	/** 「班级资料」根目录 id，班级文件夹都挂在它下面 */
+	String classRootId();
+
 	/** 预置的系统分类：返回 目录id -> 显示名 */
 	java.util.LinkedHashMap<String, String> catalog();
 

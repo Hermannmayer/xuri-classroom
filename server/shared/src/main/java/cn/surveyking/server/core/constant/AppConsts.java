@@ -101,6 +101,9 @@ public class AppConsts {
 
 		int COURSE_MATERIAL = 8;
 
+		/** 导出产物（成绩单/答卷打包等手动存档后的文件） */
+		int EXPORT = 9;
+
 	}
 
 

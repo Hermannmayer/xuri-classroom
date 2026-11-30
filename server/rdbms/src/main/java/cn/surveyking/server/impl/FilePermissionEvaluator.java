@@ -3,10 +3,13 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.constant.StorageTypeEnum;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.domain.model.ClassResource;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileAcl;
 import cn.surveyking.server.mapper.AnswerMapper;
+import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.FileAclMapper;
+import cn.surveyking.server.service.UserDeptScopeService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -28,13 +31,17 @@ public class FilePermissionEvaluator {
 
 	private static final String ANSWER_GRADE = "answer:grade";
 
+	private static final String CLASS_SCOPE_SQL = "class_id IN (" + UserDeptScopeService.DEPT_SCOPE_SQL + ")";
+
 	private final AnswerMapper answerMapper;
 
 	private final FileAclMapper fileAclMapper;
 
+	private final ClassResourceMapper classResourceMapper;
+
 	private final AnswerAccessGuard answerAccessGuard;
 
-	/** 读权限求值：匿名走匿名分支，登录用户走归属/权限/可见性/ACL 四级判定 */
+	/** 读权限求值：匿名走匿名分支，登录用户走归属 / 权限 / 答卷附件 / 可见性 / 班级资料逐级判定 */
 	public boolean canRead(File file) {
 		if (file == null) {
 			return false;
@@ -74,7 +81,10 @@ public class FilePermissionEvaluator {
 		if (Objects.equals(visibility, 1)) {
 			return true;
 		}
-		return Objects.equals(visibility, 2) && matchesAcl(file, userId);
+		if (Objects.equals(visibility, 2) && matchesAcl(file, userId)) {
+			return true;
+		}
+		return isClassResourceFile(file, userId);
 	}
 
 	private boolean isAnswerAttachment(File file) {
@@ -110,6 +120,17 @@ public class FilePermissionEvaluator {
 				.eq(FileAcl::getSubjectType, SUBJECT_USER).eq(FileAcl::getSubjectId, userId)
 				.eq(FileAcl::getPermission, PERMISSION_READ)
 				.and(wrapper -> wrapper.isNull(FileAcl::getExpireAt).or().gt(FileAcl::getExpireAt, now))) > 0;
+	}
+
+	/** 班级资料：文件被分配到自己所在的班级（主组 / 附加组及其祖先链）就允许读；老师侧仍走归属 / 权限 / 可见性 */
+	private boolean isClassResourceFile(File file, String userId) {
+		if (StringUtils.isBlank(file.getId())) {
+			return false;
+		}
+		return classResourceMapper.selectCount(Wrappers.<ClassResource>lambdaQuery()
+				.eq(ClassResource::getResourceType, ClassResource.TYPE_FILE)
+				.eq(ClassResource::getResourceId, file.getId()).eq(ClassResource::getStatus, 1)
+				.apply(CLASS_SCOPE_SQL, userId)) > 0;
 	}
 
 }

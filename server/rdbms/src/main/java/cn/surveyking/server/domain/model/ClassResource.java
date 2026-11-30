@@ -26,6 +26,9 @@ public class ClassResource extends BaseModel {
 	public static final String TYPE_PROJECT = "project";
 
 
+	public static final String TYPE_FILE = "file";
+
+
 	private String classId;
 
 

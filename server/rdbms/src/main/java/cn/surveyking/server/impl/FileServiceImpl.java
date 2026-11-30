@@ -13,6 +13,7 @@ import cn.surveyking.server.domain.mapper.FileViewMapper;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileShare;
+import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
@@ -23,6 +24,7 @@ import cn.surveyking.server.service.ProjectService;
 import cn.surveyking.server.service.SurveyService;
 import cn.surveyking.server.storage.StorageProperties;
 import cn.surveyking.server.storage.StorageService;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -135,6 +137,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final FileFolderMapper fileFolderMapper;
 
 	private final FileCatalogService fileCatalogService;
+
+	private final cn.surveyking.server.mapper.ProjectMapper projectMapper;
 
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
@@ -468,6 +472,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if ("system".equals(folder.getOwnerType())) {
 			return true;
 		}
+		if ("dept".equals(folder.getOwnerType())) {
+			return StringUtils.isNotBlank(folder.getOwnerId());
+		}
 		return "user".equals(folder.getOwnerType())
 				&& Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId());
 	}
@@ -595,11 +602,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setVisibility(publicRead ? 1 : 0);
 		file.setOrigin(resolveOrigin(request, uploadSchema));
 		file.setMimeType(uploadFile.getContentType());
-		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin()));
 		file.setStoragePlatform(storageProperties.getDefaultPlatform());
 		boolean projectOwner = "project".equals(request.getOwnerType());
-		file.setProjectId(Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
-				: projectOwner ? request.getOwnerId() : null);
+		String ownerProjectId = Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
+				: projectOwner ? request.getOwnerId() : null;
+		file.setProjectId(ownerProjectId);
+		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), ownerProjectId));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
 
@@ -737,6 +745,24 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private boolean isAllowedExtension(String extName) {
 		return Arrays.stream(FileUtils.ALLOWED_EXTENSIONS).anyMatch(ext -> ext.equalsIgnoreCase(extName));
+	}
+
+	private String resolveFolderId(String folderId, String origin, String projectId) {
+		if (StringUtils.isNotBlank(folderId)) {
+			return folderId;
+		}
+		if (StringUtils.isNotBlank(projectId) && ("project".equals(origin) || "answer".equals(origin))) {
+			return fileCatalogService.projectFolderId(origin, projectId, projectNameOf(projectId));
+		}
+		return resolveFolderId(folderId, origin);
+	}
+
+	private String projectNameOf(String projectId) {
+		if (StringUtils.isBlank(projectId)) {
+			return null;
+		}
+		Project project = projectMapper.selectById(projectId);
+		return project == null ? null : project.getName();
 	}
 
 	private String resolveFolderId(String folderId, String origin) {
@@ -1026,6 +1052,46 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					StringUtils.isNotBlank(file.getQuestionId()) ? file.getQuestionId() : query.getQuestionId());
 		});
 		return result;
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public FileView archiveExport(String originalName, java.io.InputStream content, long size, String projectId) {
+		String safeName = validateOriginalFilename(originalName);
+		String fileName = getFileNameByStrategy(safeName);
+		String fileId = IdWorker.getIdStr();
+		UploadFileRequest request = new UploadFileRequest();
+		request.setFileType(AppConsts.FileType.EXPORT);
+		request.setOwnerType("project");
+		request.setOwnerId(projectId);
+		String filePath = getFilePathByStrategy(request, fileId, fileName);
+		String platform = storageProperties.getDefaultPlatform();
+		try {
+			storageService.uploadFile(platform, content, filePath);
+		}
+		catch (Exception e) {
+			storageService.deleteFile(platform, filePath);
+			throw new ErrorCodeException(FileUploadError);
+		}
+		File file = new File();
+		file.setId(fileId);
+		file.setStorageType(AppConsts.FileType.EXPORT);
+		file.setOriginalName(safeName);
+		file.setFileName(fileName);
+		file.setFilePath(filePath);
+		file.setMimeType(resolveMediaType(safeName).toString());
+		file.setStoragePlatform(platform);
+		file.setOrigin("export");
+		file.setFolderId(resolveFolderId(null, "export"));
+		file.setVisibility(0);
+		file.setShared(0);
+		file.setFileSize(size);
+		file.setProjectId(projectId);
+		save(file);
+		if (StringUtils.isNotBlank(projectId)) {
+			fileRefService.bind(fileId, "project", projectId, null);
+		}
+		return fileViewMapper.toView(file);
 	}
 
 	@Override

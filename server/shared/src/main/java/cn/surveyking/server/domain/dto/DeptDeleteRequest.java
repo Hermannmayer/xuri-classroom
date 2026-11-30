@@ -28,4 +28,6 @@ public class DeptDeleteRequest {
 
 	private String moveToDeptId;
 
+	private Boolean deleteFiles;
+
 }

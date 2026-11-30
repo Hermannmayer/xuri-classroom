@@ -32,6 +32,7 @@ import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import ClassAnswersDrawer from './ClassAnswersDrawer';
+import ClassFilesPanel from './ClassFilesPanel';
 import ProjectBriefDrawer from './ProjectBriefDrawer';
 
 
@@ -50,7 +51,7 @@ interface ProjectTreeNode {
 }
 
 
-type ResourceKind = 'project' | 'repo';
+type ResourceKind = 'project' | 'repo' | 'file';
 
 
 interface ClassResource {
@@ -124,7 +125,11 @@ function rangeText(start?: string | number, end?: string | number, emptyLabel = 
   return `${fmt(start)} ~ ${fmt(end)}`;
 }
 
-/** 班级资源面板：考试/问卷（project）与题库（repo）两类 */
+function isForbidden(error: unknown) {
+  return (error as { code?: number } | undefined)?.code === 403;
+}
+
+/** 班级资源面板：考试/问卷（project）、题库（repo）与资料（file）三类 */
 export default function ClassResourcesPanel({
   classId,
   manageable,
@@ -140,6 +145,7 @@ export default function ClassResourcesPanel({
   const [rows, setRows] = useState<ClassResource[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string>();
+  const [forbidden, setForbidden] = useState(false);
 
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [projectLoading, setProjectLoading] = useState(false);
@@ -173,6 +179,11 @@ export default function ClassResourcesPanel({
       setRows([]);
       return;
     }
+    if (kind === 'file') {
+      setRows([]);
+      setLoadError(undefined);
+      return;
+    }
     setLoading(true);
     setLoadError(undefined);
     try {
@@ -181,7 +192,14 @@ export default function ClassResourcesPanel({
         resourceType: kind,
       });
       setRows(Array.isArray(list) ? list : []);
+      setForbidden(false);
     } catch (e) {
+      if (isForbidden(e)) {
+        setForbidden(true);
+        setLoadError(undefined);
+        setRows([]);
+        return;
+      }
       const text = (e as Error).message || '读取班级资源失败';
       setLoadError(text);
       message.error(text);
@@ -200,6 +218,7 @@ export default function ClassResourcesPanel({
     setRows([]);
     setProjects([]);
     setRepos([]);
+    setForbidden(false);
     setAssignOpen(false);
     setEditing(null);
   }, [kind]);
@@ -599,7 +618,7 @@ export default function ClassResourcesPanel({
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
         <span className="bp-title" style={{ fontSize: 13 }}>
-          考试与问卷 / 题库
+          考试与问卷 / 题库 / 资料
         </span>
         <Segmented
           size="small"
@@ -608,15 +627,18 @@ export default function ClassResourcesPanel({
           options={[
             { label: '考试/问卷', value: 'project' },
             { label: '题库', value: 'repo' },
+            { label: '资料', value: 'file' },
           ]}
         />
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-          {kind === 'repo'
-            ? '给本班分配题库并设置开放窗口；题库暂无全局窗口'
-            : '给本班分配考试/问卷并设置开放窗口；全局窗口是硬上限'}
+          {kind === 'file'
+            ? '给本班发布资料文件；取消资料不会删除文件本身'
+            : kind === 'repo'
+              ? '给本班分配题库并设置开放窗口；题库暂无全局窗口'
+              : '给本班分配考试/问卷并设置开放窗口；全局窗口是硬上限'}
         </span>
         <div style={{ flex: 1 }} />
-        {manageable && (
+        {manageable && kind !== 'file' && (
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setAssignOpen(true)}>
             {kind === 'repo' ? '添加题库' : '添加考试/问卷'}
           </Button>
@@ -627,7 +649,7 @@ export default function ClassResourcesPanel({
         <Alert type="warning" showIcon style={{ marginBottom: 10 }} title={loadError} />
       )}
 
-      {!isMobile && manageable && selectedResourceIds.length > 0 && (
+      {!isMobile && manageable && kind !== 'file' && selectedResourceIds.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selectedResourceIds.length} 项</span>
           <Button size="small" type="primary" onClick={openBatch}>批量设置</Button>
@@ -644,7 +666,18 @@ export default function ClassResourcesPanel({
         </div>
       )}
 
-      {isMobile ? (
+      {kind === 'file' ? (
+        <ClassFilesPanel classId={classId} manageable={manageable} />
+      ) : forbidden ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
+              没有权限查看本班已分配的考试与题库
+            </span>
+          }
+        />
+      ) : isMobile ? (
 
         rows.length === 0 ? (
           <Empty
@@ -705,7 +738,7 @@ export default function ClassResourcesPanel({
                   {row.answerCount ?? 0} {kind === 'repo' ? '次练习' : '份答卷'}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-                  {kind === 'project' && (
+                  {kind === 'project' && manageable && (
                     <Button
                       size="small"
                       onClick={() =>

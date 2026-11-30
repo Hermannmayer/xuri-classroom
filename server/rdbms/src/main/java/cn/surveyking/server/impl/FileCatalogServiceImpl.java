@@ -36,7 +36,9 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 	private static final int ROOT_SORT_CODE = -1;
 
 	private static final List<String> CATEGORY_NAMES = List.of("考试附件", "题目图片", "试卷与题库", "课程资料", "系统资源", "导入产物",
-			"其它");
+			"导出产物", "班级资料", "其它");
+
+	private static final java.util.concurrent.ConcurrentMap<String, String> PROJECT_FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
 
 	private final FileFolderMapper fileFolderMapper;
 
@@ -51,6 +53,44 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 		String name = nameOf(origin);
 		FileFolder folder = find(root.getId(), name);
 		return folder != null ? folder.getId() : createChild(root, name).getId();
+	}
+
+	@Override
+	public String projectFolderId(String origin, String projectId, String projectName) {
+		if (projectId == null || projectId.isBlank()) {
+			return folderIdFor(origin);
+		}
+		String drawerName = "answer".equals(origin) ? "考试附件" : "试卷与题库";
+		String cacheKey = drawerName + "/" + projectId;
+		String cached = PROJECT_FOLDERS.get(cacheKey);
+		if (cached != null) {
+			return cached;
+		}
+		String parentId = folderIdFor(origin);
+		String base = projectName == null || projectName.isBlank() ? projectId : projectName.trim();
+		if (base.length() > 48) {
+			base = base.substring(0, 48);
+		}
+		String name = base + "（" + shortCode(projectId) + "）";
+		FileFolder folder = fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE).eq(FileFolder::getOwnerId, OWNER_ID)
+				.eq(FileFolder::getParentId, parentId).eq(FileFolder::getName, name).last("LIMIT 1"));
+		if (folder == null) {
+			FileFolder parent = fileFolderMapper.selectById(parentId);
+			if (parent == null) {
+				return parentId;
+			}
+			folder = createChild(parent, name);
+		}
+		PROJECT_FOLDERS.put(cacheKey, folder.getId());
+		return folder.getId();
+	}
+
+	@Override
+	public String classRootId() {
+		FileFolder root = ensureRoot();
+		FileFolder folder = find(root.getId(), "班级资料");
+		return folder != null ? folder.getId() : createChild(root, "班级资料").getId();
 	}
 
 	@Override
@@ -141,6 +181,10 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 				.orderByAsc(FileFolder::getSortCode, FileFolder::getName));
 	}
 
+	private static String shortCode(String id) {
+		return id.length() <= 6 ? id : id.substring(id.length() - 6);
+	}
+
 	private static String nameOf(String origin) {
 		return switch (origin == null ? "" : origin.trim()) {
 			case "answer" -> "考试附件";
@@ -149,6 +193,8 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 			case "course" -> "课程资料";
 			case "logo", "theme" -> "系统资源";
 			case "imported" -> "导入产物";
+			case "export" -> "导出产物";
+			case "class" -> "班级资料";
 			default -> "其它";
 		};
 	}

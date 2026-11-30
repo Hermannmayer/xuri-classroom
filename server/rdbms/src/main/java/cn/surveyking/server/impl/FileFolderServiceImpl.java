@@ -36,6 +36,10 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private static final String OWNER_TYPE_USER = "user";
 
+	private static final String OWNER_TYPE_DEPT = "dept";
+
+	private static final String ARCHIVED_OWNER_PREFIX = "archived:";
+
 	private static final String ROOT_PARENT_ID = "0";
 
 	private static final int MAX_DEPTH = 8;
@@ -56,6 +60,19 @@ public class FileFolderServiceImpl implements FileFolderService {
 		catalogIds.add(fileCatalogService.systemOwnerId());
 		List<FileFolder> folders = new ArrayList<>(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.in(FileFolder::getId, catalogIds)
+				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+		Set<String> expandableDrawers = fileCatalogService.catalog().entrySet().stream()
+				.filter(entry -> "试卷与题库".equals(entry.getValue()) || "考试附件".equals(entry.getValue())
+						|| "班级资料".equals(entry.getValue()))
+				.map(java.util.Map.Entry::getKey).collect(Collectors.toSet());
+		if (!expandableDrawers.isEmpty()) {
+			folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+					.in(FileFolder::getParentId, expandableDrawers)
+					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+		}
+		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE_DEPT)
+				.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
@@ -89,6 +106,64 @@ public class FileFolderServiceImpl implements FileFolderService {
 			throw new ValidationException(DUPLICATE_NAME_MESSAGE);
 		}
 		return toView(folder);
+	}
+
+	@Override
+	public String ensureClassFolder(String deptId, String className) {
+		if (!StringUtils.hasText(deptId)) {
+			return null;
+		}
+		String ownerId = deptId.trim();
+		String name = classFolderName(className);
+		FileFolder existing = fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, OWNER_TYPE_DEPT).eq(FileFolder::getOwnerId, ownerId)
+				.orderByAsc(FileFolder::getCreateAt).last("LIMIT 1"));
+		if (existing != null) {
+			if (!Objects.equals(existing.getName(), name)) {
+				FileFolder rename = new FileFolder();
+				rename.setId(existing.getId());
+				rename.setName(name);
+				fileFolderMapper.updateById(rename);
+			}
+			return existing.getId();
+		}
+		String parentId = fileCatalogService.classRootId();
+		FileFolder parent = StringUtils.hasText(parentId) ? fileFolderMapper.selectById(parentId) : null;
+		if (parent == null) {
+			return null;
+		}
+		int depth = (parent.getDepth() == null ? 1 : parent.getDepth()) + 1;
+		if (depth > MAX_DEPTH) {
+			return null;
+		}
+		String id = IdWorker.getIdStr();
+		FileFolder folder = new FileFolder();
+		folder.setId(id);
+		folder.setParentId(parent.getId());
+		folder.setName(name);
+		folder.setPath(parent.getPath() + "/" + id);
+		folder.setDepth(depth);
+		folder.setSortCode(0);
+		folder.setOwnerType(OWNER_TYPE_DEPT);
+		folder.setOwnerId(ownerId);
+		try {
+			fileFolderMapper.insert(folder);
+			return id;
+		}
+		catch (DuplicateKeyException ex) {
+			FileFolder concurrent = fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+					.eq(FileFolder::getOwnerType, OWNER_TYPE_DEPT).eq(FileFolder::getOwnerId, ownerId)
+					.orderByAsc(FileFolder::getCreateAt).last("LIMIT 1"));
+			return concurrent == null ? null : concurrent.getId();
+		}
+	}
+
+	private static String classFolderName(String className) {
+		String value = ILLEGAL_NAME.matcher(className == null ? "" : className.trim()).replaceAll("").trim();
+		if (value.length() > MAX_NAME_LENGTH) {
+			value = value.substring(0, MAX_NAME_LENGTH).trim();
+		}
+		return value.isEmpty() ? "班级" : value;
 	}
 
 	@Override

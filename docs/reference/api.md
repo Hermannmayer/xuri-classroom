@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 289 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 290 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -35,6 +35,7 @@
 | POST | `${api.prefix}/answer/upload` | `AnswerApi#upload` | `hasAuthority('answer:upload')` | — |
 | POST | `${api.prefix}/answer/export/pdf-job` | `AnswerExportApi#createPdfJob` | `hasAuthority('answer:export')` | — |
 | GET | `${api.prefix}/answer/export/pdf-job/{id}` | `AnswerExportApi#getPdfJob` | `hasAuthority('answer:export')` | — |
+| POST | `${api.prefix}/answer/export/pdf-job/{id}/archive` | `AnswerExportApi#archivePdfJob` | `hasAuthority('answer:export')` | — |
 | GET | `${api.prefix}/answer/export/pdf-job/{id}/file` | `AnswerExportApi#downloadPdfJob` | `hasAuthority('answer:export')` | — |
 | DELETE | `${api.prefix}/answer/export/pdf-job/{id}` | `AnswerExportApi#cancelPdfJob` | `hasAuthority('answer:export')` | — |
 | GET | `${api.prefix}/answer/grade/list` | `AnswerGradeApi#listPending` | `hasAuthority('answer:grade') or hasRole('admin')` | 是 |
@@ -249,7 +250,7 @@
 | GET | `${api.prefix}/teaching/classes/tree` | `TeachingApi#classTree` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/create` | `TeachingApi#createClass` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/update` | `TeachingApi#updateClass` | `hasAuthority('class:list') or hasRole('admin')` | — |
-| GET | `${api.prefix}/teaching/classes/resources` | `TeachingApi#classResources` | `hasAuthority('class:list') or hasRole('admin')` | — |
+| GET | `${api.prefix}/teaching/classes/resources` | `TeachingApi#classResources` | `hasAuthority('class:list') or hasAuthority('file:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/resources/link` | `TeachingApi#classShareLink` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/resources/assign` | `TeachingApi#assignClassResource` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/resources/update` | `TeachingApi#updateClassResource` | `hasAuthority('class:list') or hasRole('admin')` | — |

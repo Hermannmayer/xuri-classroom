@@ -26,6 +26,9 @@ public interface FileService {
 
 	List<FileView> listFiles(FileQuery query);
 
+	/** 把导出产物存档进文件库：私有、落在「导出产物」目录、引用到该项目 */
+	FileView archiveExport(String originalName, java.io.InputStream content, long size, String projectId);
+
 	/** 保存题库/试卷时，把「文件资料」题里的 fileIds 绑成引用并置为公开可读 */
 	void syncFileQuestionRefs(String ownerType, String ownerId, SurveySchema survey);
 

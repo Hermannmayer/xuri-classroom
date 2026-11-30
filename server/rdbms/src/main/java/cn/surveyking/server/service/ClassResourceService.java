@@ -17,6 +17,7 @@ import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.ClassResource;
 import cn.surveyking.server.domain.model.Dept;
+import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.domain.model.User;
@@ -24,6 +25,7 @@ import cn.surveyking.server.domain.model.UserDept;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.DeptMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.UserDeptMapper;
@@ -100,6 +102,8 @@ public class ClassResourceService {
 
 	private final RepoMapper repoMapper;
 
+	private final FileMapper fileMapper;
+
 	private final AnswerMapper answerMapper;
 
 	private final UserMapper userMapper;
@@ -109,14 +113,21 @@ public class ClassResourceService {
 
 	private final ClassService classService;
 
+	private final cn.surveyking.server.service.FileFolderService fileFolderService;
+
 	private final ObjectMapper objectMapper;
 
-	/** 班级资源面板：某个班已分配的资源（project 考试/问卷，repo 题库） */
+	/** 班级资源面板：某个班已分配的资源（project 考试/问卷，repo 题库，file 班级资料）；资料面板允许本班学员查看，考试与题库仍要求班级管理权 */
 	public List<ClassResourceView> list(String classId, String resourceType) {
 		String id = trim(classId);
 		Dept dept = requireClass(id);
-		classService.assertManage(id);
 		String type = normalizeResourceType(resourceType);
+		if (ClassResource.TYPE_FILE.equals(type)) {
+			assertCanReadClassFiles(id);
+		}
+		else {
+			classService.assertManage(id);
+		}
 		List<ClassResource> resources = classResourceMapper
 				.selectList(Wrappers.<ClassResource>lambdaQuery().eq(ClassResource::getClassId, id)
 						.eq(ClassResource::getResourceType, type).orderByAsc(ClassResource::getCreateAt));
@@ -129,6 +140,9 @@ public class ClassResourceService {
 				.filter(StringUtils::hasText).distinct().collect(Collectors.toList()));
 		if (RESOURCE_TYPE_REPO.equals(type)) {
 			return toRepoViews(id, dept, resources, resourceIds, assigners);
+		}
+		if (ClassResource.TYPE_FILE.equals(type)) {
+			return toFileViews(id, dept, resources, resourceIds, assigners);
 		}
 		return toProjectViews(id, dept, resources, resourceIds, assigners);
 	}
@@ -190,7 +204,26 @@ public class ClassResourceService {
 		return result;
 	}
 
-	/** 两类资源共用的字段 */
+	/** 资料面板：文件名 / 大小 / 类型；文件已被物理删除时保留这一行并标注 */
+	private List<ClassResourceView> toFileViews(String classId, Dept dept, List<ClassResource> resources,
+			List<String> resourceIds, Map<String, User> assigners) {
+		Map<String, File> files = loadFiles(resourceIds);
+		List<ClassResourceView> result = new ArrayList<>();
+		for (ClassResource resource : resources) {
+			if (resource == null) {
+				continue;
+			}
+			File file = files.get(resource.getResourceId());
+			ClassResourceView view = baseView(classId, dept, resource, assigners);
+			view.setResourceName(file == null ? "文件已删除" : file.getOriginalName());
+			view.setFileSize(file == null ? null : file.getFileSize());
+			view.setFileMimeType(file == null ? null : file.getMimeType());
+			result.add(view);
+		}
+		return result;
+	}
+
+	/** 三类资源共用的字段 */
 	private ClassResourceView baseView(String classId, Dept dept, ClassResource resource,
 			Map<String, User> assigners) {
 		ClassResourceView view = new ClassResourceView();
@@ -222,7 +255,7 @@ public class ClassResourceService {
 		String type = normalizeResourceType(request.getResourceType());
 		List<String> resourceIds = normalizeResourceIds(request.getResourceIds());
 		if (resourceIds.isEmpty()) {
-			throw new ValidationException(RESOURCE_TYPE_REPO.equals(type) ? "请选择要分配的题库" : "请选择要分配的考试");
+			throw new ValidationException(emptySelectionMessage(type));
 		}
 
 		Date startAt = toDate(request.getStartAt());
@@ -235,6 +268,17 @@ public class ClassResourceService {
 			}
 			for (String resourceId : resourceIds) {
 				assertRepoAssignable(repos.get(resourceId), startAt, endAt);
+			}
+		}
+		else if (ClassResource.TYPE_FILE.equals(type)) {
+			if (loadFiles(resourceIds).size() != resourceIds.size()) {
+				throw new IllegalArgumentException("文件不存在");
+			}
+			Dept classDept = requireClass(classId);
+			String classFolderId = fileFolderService.ensureClassFolder(classId, classDept.getName());
+			if (StringUtils.hasText(classFolderId)) {
+				fileMapper.update(null, Wrappers.<File>lambdaUpdate().in(File::getId, resourceIds)
+						.set(File::getFolderId, classFolderId).set(File::getOrigin, "class"));
 			}
 		}
 		else {
@@ -295,7 +339,7 @@ public class ClassResourceService {
 
 			assertRepoAssignable(repoMapper.selectById(record.getResourceId()), startAt, endAt);
 		}
-		else {
+		else if (!ClassResource.TYPE_FILE.equals(record.getResourceType())) {
 			Project project = projectMapper.selectById(record.getResourceId());
 			assertAssignable(project, startAt, endAt);
 		}
@@ -535,6 +579,14 @@ public class ClassResourceService {
 		}
 	}
 
+	/** 班级资料面板的读闸门：本班学员，或能看这个班的任课老师 / 管理员 */
+	private void assertCanReadClassFiles(String classId) {
+		if (isStudentInClass(SecurityContextUtils.getUserId(), classId)) {
+			return;
+		}
+		classService.assertVisible(classId);
+	}
+
 	private Dept requireClass(String classId) {
 		String id = trim(classId);
 		if (!StringUtils.hasText(id)) {
@@ -551,14 +603,15 @@ public class ClassResourceService {
 		return dept;
 	}
 
-	/** P2：支持 project（考试/问卷）与 repo（题库）；为空按 project 处理，其它类型直接拒绝 */
+	/** 支持 project（考试/问卷）、repo（题库）与 file（班级资料）；为空按 project 处理，其它类型直接拒绝 */
 	private String normalizeResourceType(String resourceType) {
 		if (!StringUtils.hasText(resourceType)) {
 			return ClassResource.TYPE_PROJECT;
 		}
 		String normalized = resourceType.trim().toLowerCase(Locale.ROOT);
-		if (!ClassResource.TYPE_PROJECT.equals(normalized) && !RESOURCE_TYPE_REPO.equals(normalized)) {
-			throw new ValidationException("暂只支持考试/问卷与题库");
+		if (!ClassResource.TYPE_PROJECT.equals(normalized) && !RESOURCE_TYPE_REPO.equals(normalized)
+				&& !ClassResource.TYPE_FILE.equals(normalized)) {
+			throw new ValidationException("暂只支持考试/问卷、题库与班级资料");
 		}
 		return normalized;
 	}
@@ -569,6 +622,16 @@ public class ClassResourceService {
 		}
 		return resourceIds.stream().map(this::trim).filter(StringUtils::hasText).distinct()
 				.collect(Collectors.toList());
+	}
+
+	private String emptySelectionMessage(String resourceType) {
+		if (RESOURCE_TYPE_REPO.equals(resourceType)) {
+			return "请选择要分配的题库";
+		}
+		if (ClassResource.TYPE_FILE.equals(resourceType)) {
+			return "请选择要分配的文件";
+		}
+		return "请选择要分配的考试";
 	}
 
 	/** status 只落 0 / 1；不传取默认值 */
@@ -646,6 +709,14 @@ public class ClassResourceService {
 		}
 		return repoMapper.selectBatchIds(repoIds).stream().filter(Objects::nonNull)
 				.collect(Collectors.toMap(Repo::getId, repo -> repo, (a, b) -> a));
+	}
+
+	private Map<String, File> loadFiles(List<String> fileIds) {
+		if (CollectionUtils.isEmpty(fileIds)) {
+			return Collections.emptyMap();
+		}
+		return fileMapper.selectBatchIds(fileIds).stream().filter(Objects::nonNull)
+				.collect(Collectors.toMap(File::getId, file -> file, (a, b) -> a));
 	}
 
 	/** repo.mode 是自由字符串，转不进 ProjectModeEnum 就返回 null（前端按 resourceType 显示「题库」） */

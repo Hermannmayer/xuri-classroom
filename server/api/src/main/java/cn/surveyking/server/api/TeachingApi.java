@@ -137,7 +137,7 @@ public class TeachingApi {
 
 	/** 某班已分配的资源面板 */
 	@GetMapping("/classes/resources")
-	@PreAuthorize("hasAuthority('class:list') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('class:list') or hasAuthority('file:list') or hasRole('admin')")
 	public List<ClassResourceView> classResources(@RequestParam String deptId,
 			@RequestParam(required = false) String resourceType) {
 		return classResourceService.list(deptId, resourceType);

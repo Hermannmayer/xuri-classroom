@@ -14,6 +14,8 @@ import cn.surveyking.server.domain.model.ClassPartner;
 import cn.surveyking.server.domain.model.ClassResource;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.DeptRole;
+import cn.surveyking.server.domain.model.File;
+import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.ProjectPartner;
 import cn.surveyking.server.domain.model.RepoPartner;
 import cn.surveyking.server.domain.model.Role;
@@ -24,6 +26,8 @@ import cn.surveyking.server.mapper.ClassPartnerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.DeptRoleMapper;
+import cn.surveyking.server.mapper.FileFolderMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.mapper.RepoPartnerMapper;
 import cn.surveyking.server.mapper.RoleMapper;
@@ -32,14 +36,17 @@ import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.mapper.UserPositionMapper;
 import cn.surveyking.server.service.BaseService;
 import cn.surveyking.server.service.DeptService;
+import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.UserService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
@@ -83,6 +90,14 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 	private static final int MEMBER_NAME_LIMIT = 10;
 
+	private static final String CLASS_FOLDER_OWNER_TYPE = "dept";
+
+	private static final String CLASS_FOLDER_ARCHIVED_OWNER_PREFIX = "archived:";
+
+	private static final String CLASS_FOLDER_DELETED_SUFFIX = "（已删除）";
+
+	private static final int CLASS_FOLDER_NAME_LIMIT = 128;
+
 	private final DeptDtoMapper deptDtoMapper;
 
 	private final UserService userService;
@@ -105,7 +120,15 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 	private final ClassResourceMapper classResourceMapper;
 
+	private final FileFolderMapper fileFolderMapper;
+
+	private final FileMapper fileMapper;
+
 	private final CacheManager cacheManager;
+
+	@Autowired
+	@Lazy
+	private FileService fileService;
 
 	@Override
 	public List<DeptView> listDept(SelectDeptRequest request) {
@@ -435,7 +458,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 			return;
 		}
 		String id = request.getId().trim();
-		requireDept(id);
+		Dept dept = requireDept(id);
 		List<Dept> children = list(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, id));
 		if (!children.isEmpty()) {
 			String names = children.stream().map(Dept::getName).filter(Objects::nonNull).limit(5)
@@ -471,10 +494,58 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		classPartnerMapper.delete(Wrappers.<ClassPartner>lambdaQuery().eq(ClassPartner::getDeptId, id));
 
 		classResourceMapper.hardDeleteByClassId(id);
+		if (Dept.TYPE_CLASS.equals(deptTypeOf(dept))) {
+			archiveClassFolder(dept, Boolean.TRUE.equals(request.getDeleteFiles()));
+		}
 		userPositionMapper.delete(Wrappers.<UserPosition>lambdaQuery().eq(UserPosition::getDeptId, id));
 
 		deptRoleMapper.deleteByDeptId(id);
 		removeById(id);
+	}
+
+	private void archiveClassFolder(Dept dept, boolean deleteFiles) {
+		if (!isNotBlank(dept.getId())) {
+			return;
+		}
+		FileFolder folder = fileFolderMapper.selectOne(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getOwnerType, CLASS_FOLDER_OWNER_TYPE).eq(FileFolder::getOwnerId, dept.getId())
+				.orderByAsc(FileFolder::getCreateAt).last("LIMIT 1"));
+		if (folder == null) {
+			return;
+		}
+		if (deleteFiles) {
+			trashClassFolderFiles(folder);
+		}
+		FileFolder archive = new FileFolder();
+		archive.setId(folder.getId());
+		archive.setName(archivedFolderName(folder.getName()));
+		archive.setOwnerId(CLASS_FOLDER_ARCHIVED_OWNER_PREFIX + dept.getId());
+		fileFolderMapper.updateById(archive);
+	}
+
+	private void trashClassFolderFiles(FileFolder folder) {
+		List<String> folderIds = new ArrayList<>();
+		folderIds.add(folder.getId());
+		if (isNotBlank(folder.getPath())) {
+			fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery().select(FileFolder::getId)
+					.likeRight(FileFolder::getPath, folder.getPath() + "/")).stream().map(FileFolder::getId)
+					.filter(Objects::nonNull).forEach(folderIds::add);
+		}
+		List<String> fileIds = fileMapper
+				.selectList(Wrappers.<File>lambdaQuery().select(File::getId).in(File::getFolderId, folderIds)).stream()
+				.map(File::getId).filter(StringUtils::isNotBlank).collect(Collectors.toList());
+		for (String fileId : fileIds) {
+			fileService.trashAsManager(fileId);
+		}
+	}
+
+	private static String archivedFolderName(String name) {
+		String base = name == null ? "" : name.trim();
+		if (base.isEmpty()) {
+			base = "班级";
+		}
+		int limit = CLASS_FOLDER_NAME_LIMIT - CLASS_FOLDER_DELETED_SUFFIX.length();
+		return (base.length() > limit ? base.substring(0, limit) : base) + CLASS_FOLDER_DELETED_SUFFIX;
 	}
 
 	private Dept requireDept(String id) {

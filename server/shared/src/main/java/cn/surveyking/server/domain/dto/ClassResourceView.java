@@ -40,6 +40,12 @@ public class ClassResourceView {
 	private ProjectModeEnum resourceMode;
 
 
+	private Long fileSize;
+
+
+	private String fileMimeType;
+
+
 	private Integer status;
 
 

@@ -1753,17 +1753,17 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
               </>
               )}
 
-              {detailTab === 'exams' && selected.manageable === true && selected.classKind !== 'group' && (
-                <ClassResourcesPanel classId={selected.id} manageable />
+              {detailTab === 'exams' && selected.classKind !== 'group' && (
+                <ClassResourcesPanel classId={selected.id} manageable={selected.manageable === true} />
               )}
 
-              {detailTab === 'exams' && !(selected.manageable === true && selected.classKind !== 'group') && (
+              {detailTab === 'exams' && selected.classKind === 'group' && (
                 <div style={{ padding: '30px 0' }}>
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={
                       <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                        没有该班级的管理权限，看不到这里的考试/问卷分配
+                        分组不分配考试/问卷与资料
                       </span>
                     }
                   />
