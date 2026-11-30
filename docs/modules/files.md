@@ -49,8 +49,7 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/service/FileIngestService.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - client/src/api/file.ts
-  - client/src/pages/file/
-  - client/src/pages/file/FilePreview.tsx**
+  - client/src/pages/file/**
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
