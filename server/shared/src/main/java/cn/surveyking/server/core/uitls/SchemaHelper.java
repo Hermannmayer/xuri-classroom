@@ -594,10 +594,15 @@ public class SchemaHelper {
 	/** 根据属性名查找子 schema 列表 */
 	public static List<SurveySchema> findSchemaHasAttribute(SurveySchema schema, String attributeName) {
 		List<SurveySchema> result = new ArrayList<>();
-		BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(schema.getAttribute());
-		Object attrValue = wrapper.getPropertyValue(attributeName);
-		if (attrValue != null) {
-			result.add(schema);
+		if (schema == null) {
+			return result;
+		}
+		if (schema.getAttribute() != null) {
+			BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(schema.getAttribute());
+			Object attrValue = wrapper.getPropertyValue(attributeName);
+			if (attrValue != null) {
+				result.add(schema);
+			}
 		}
 		if (schema.getChildren() != null) {
 			schema.getChildren().forEach(child -> {
