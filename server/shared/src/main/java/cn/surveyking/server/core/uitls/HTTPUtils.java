@@ -25,4 +25,11 @@ public final class HTTPUtils {
 		return contentDispositionValue.toString();
 	}
 
+	/** 按给定的 disposition 类型生成同款头，内联时也要带文件名，前端才能还原资料名 */
+	@SneakyThrows
+	public static String getContentDispositionValue(String fileName, String dispositionType) {
+		String percentEncodedFileName = URLEncoder.encode(fileName, "utf-8").replaceAll("\\+", "%20");
+		return dispositionType + "; filename=" + percentEncodedFileName;
+	}
+
 }

@@ -1,13 +1,19 @@
 package cn.surveyking.server.api;
 
 import cn.surveyking.server.core.constant.AppConsts;
+import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.impl.FilePreviewServiceImpl;
+import cn.surveyking.server.preview.PreviewService;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.SurveyService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -15,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 
@@ -35,6 +42,10 @@ public class SurveyApi {
 	private final cn.surveyking.server.impl.ExamControlService examControlService;
 
 	private final FileService fileService;
+
+	private final PreviewService previewService;
+
+	private final FilePreviewServiceImpl filePreviewServiceImpl;
 
 
 	private final AnonymousIdentityService anonymousIdentityService;
@@ -101,6 +112,33 @@ public class SurveyApi {
 		query.setDispositionType(AppConsts.DispositionTypeEnum.inline);
 		query.setHeaders(headers);
 		return fileService.loadPublicFile(query);
+	}
+
+	/** 公开文件的服务端渲染 HTML：只对公开可读的文件开放，供匿名学员查看 Excel/PPT/旧版 doc */
+	@GetMapping("/preview/{attachmentId}/html")
+	public ResponseEntity<Resource> previewHtml(@PathVariable("attachmentId") String attachmentId) {
+		fileService.loadPublicFile(new FileQuery(attachmentId));
+		String html = previewService.renderHtml(attachmentId);
+		if (html == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+				.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:")
+				.header("X-Content-Type-Options", "nosniff")
+				.body(new ByteArrayResource(html.getBytes(StandardCharsets.UTF_8)));
+	}
+
+	/** 公开文件的幻灯片单页图片 */
+	@GetMapping("/preview/{attachmentId}/slide/{index}")
+	public ResponseEntity<Resource> previewSlide(@PathVariable("attachmentId") String attachmentId,
+			@PathVariable("index") int index) {
+		fileService.loadPublicFile(new FileQuery(attachmentId));
+		byte[] png = filePreviewServiceImpl.renderSlide(attachmentId, index);
+		if (png == null || png.length == 0) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
+				.header("X-Content-Type-Options", "nosniff").body(new ByteArrayResource(png));
 	}
 
 	/** 按分享 token 下载文件；失效、撤销、超次数、过期由 service 抛 403 */

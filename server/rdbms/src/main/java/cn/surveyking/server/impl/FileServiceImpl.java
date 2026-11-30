@@ -1402,7 +1402,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		MediaType responseMediaType = safeInline ? resolveMediaType(file.getOriginalName())
 				: MediaType.APPLICATION_OCTET_STREAM;
-		String contentDisposition = safeInline ? AppConsts.DispositionTypeEnum.inline.name()
+		String contentDisposition = safeInline
+				? HTTPUtils.getContentDispositionValue(file.getOriginalName(),
+						AppConsts.DispositionTypeEnum.inline.name())
 				: HTTPUtils.getContentDispositionValue(file.getOriginalName());
 		String filePath = query.getId().contains("@") ? file.getThumbFilePath() : file.getFilePath();
 		if (StringUtils.isBlank(filePath)) {
