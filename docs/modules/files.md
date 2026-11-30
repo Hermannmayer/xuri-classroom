@@ -16,6 +16,11 @@ keywords:
   - 配额
   - 整站备份
   - 恢复
+  - 回收站
+  - 分享链接
+  - 文件柜
+  - 文件夹树
+  - 可见性求值
 source_globs:
   - client/src/pages/system/Setting.tsx
   - client/src/api/request.ts
@@ -34,6 +39,16 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/File.java
   - server/rdbms/src/main/java/cn/surveyking/server/mapper/FileMapper.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
+  - server/rdbms/src/main/java/cn/surveyking/server/domain/model/FileFolder.java
+  - server/rdbms/src/main/java/cn/surveyking/server/domain/model/FileAcl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/domain/model/FileShare.java
+  - server/rdbms/src/main/java/cn/surveyking/server/mapper/FileShareMapper.java
+  - server/rdbms/src/main/resources/db/migration/V2.4.5__file_management.sql
+  - server/shared/src/main/java/cn/surveyking/server/service/FileService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FullSiteBackupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerExporter.java
@@ -51,6 +66,12 @@ apis:
   - GET /api/file
   - GET /api/file/list
   - POST /api/file/delete
+  - POST /api/file/restore
+  - POST /api/file/purge
+  - POST /api/file/share
+  - DELETE /api/file/share/{id}
+  - POST /api/file/manageDelete
+  - GET /api/public/share/{token}
   - GET /api/file/downloadTemplate
   - POST /api/public/upload
   - GET /api/public/preview/{attachmentId}
@@ -61,6 +82,9 @@ apis:
 tables:
   - t_file
   - t_file_ref
+  - t_file_folder
+  - t_file_acl
+  - t_file_share
   - t_user
   - t_account
 tests:
@@ -75,7 +99,8 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 ## 30 秒摘要
 
 整站备份/恢复由 `FullSiteBackupService` 负责：管理员在「系统设置 → 备份」下载 ZIP（`database.sql` + `files/` + `manifest.json`），也可上传同格式 ZIP 覆盖恢复；数据库不需要 mysqldump，恢复后需重启服务。
-文件能力只有一套实现：本地磁盘 + `t_file` 元数据表，没有对象存储分支（`StorageService` 只由 `LocalStorageService` 实现）。后台上传走 `POST /api/file/create`，要 `file:upload` 或 `file:import`；答题附件走公开的 `POST /api/public/upload`，匿名可传，但受「题目类型 + 扩展名 + 大小 + 频率 + 项目配额」五重限制。读取统一走 `FileService#loadUserFile`（本人或 `shared=1`），预览有 inline 白名单。图片落盘前会先解码校验再重编码（超 1920 宽等比缩小、JPEG 0.85），顺带剥掉 EXIF 与尾部附加数据；题面/题库富文本里的图片用 `t_file_ref` 记引用，引用归零才删物理文件。导入模板走**白名单映射**后从 classpath 的 `template/*` 下发（xlsx / docx，按扩展名给 MIME）：未知 name / 资源缺失统一 `FileNotExists`（404），不再把请求参数拼进路径。答卷提交时 `validateAndBindAnswerFiles` 会把附件与题目/答卷绑定，绑定后不能被别的答卷复用。
+文件能力只有一套实现：本地磁盘 + `t_file` 元数据表，没有对象存储分支（`StorageService` 只由 `LocalStorageService` 实现）。后台上传走 `POST /api/file/create`，要 `file:upload` 或 `file:import`；答题附件走公开的 `POST /api/public/upload`，匿名可传，但受「题目类型 + 扩展名 + 大小 + 频率 + 项目配额」五重限制。**2.4.5 起所有上传入口共用一条管线**（白名单 → 大小 → 图片重编码 → 路径段校验 → 落库 → 绑定），并加了全局并发闸门（默认 8，超出 429）。
+读取统一走 `FilePermissionEvaluator#canRead`（本人 / `file:manage` / 答卷作答人 / `visibility=1` / `visibility=2` 命中 ACL），预览有 inline 白名单。**删除改成三段式**：`/api/file/delete` 只把行标成删除并记 `deleted_at`/`deleted_by`（进回收站，物理文件与引用都还在），`/api/file/restore` 还原，`/api/file/purge` 才真删；回收站超过 `trash-retention-days`（默认 30）由每日 04:17 的 `FileTrashCleanupService` 物理清理。匿名分享走 `t_file_share` 的独立 token（`/api/public/share/<token>`），与文件 id 解耦、可撤销、可限时、可限次。图片落盘前会先解码校验再重编码（超 1920 宽等比缩小、JPEG 0.85），顺带剥掉 EXIF 与尾部附加数据；题面/题库富文本里的图片用 `t_file_ref` 记引用，引用归零才删物理文件。导入模板走**白名单映射**后从 classpath 的 `template/*` 下发（xlsx / docx，按扩展名给 MIME）：未知 name / 资源缺失统一 `FileNotExists`（404），不再把请求参数拼进路径。答卷提交时 `validateAndBindAnswerFiles` 会把附件与题目/答卷绑定，绑定后不能被别的答卷复用。
 
 ## 什么时候看这篇
 
@@ -89,9 +114,11 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 
 | 层 | 入口 | 说明 |
 |---|---|---|
-| 后台接口 | `server/api/src/main/java/cn/surveyking/server/api/FileApi.java` | `/create`、`/list`、`GET /api/file`、`/delete`、`/downloadTemplate`（白名单 + 404） |
-| 公开接口 | `server/api/src/main/java/cn/surveyking/server/api/SurveyApi.java` | `POST /api/public/upload`（置 `publicUpload=true`）、`GET /api/public/preview/{id}` |
-| 业务实现 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java` | 校验、命名、路径、缩略图、图片净化、条码、配额、绑定、读取、删除 |
+| 后台接口 | `server/api/src/main/java/cn/surveyking/server/api/FileApi.java` | `/create`、`/list`、`GET /api/file`、`/delete`、`/restore`、`/purge`、`/share`、`DELETE /share/{id}`、`/manageDelete`、`/downloadTemplate`（白名单 + 404） |
+| 公开接口 | `server/api/src/main/java/cn/surveyking/server/api/SurveyApi.java` | `POST /api/public/upload`（置 `publicUpload=true`）、`GET /api/public/preview/{id}`、`GET /api/public/share/{token}` |
+| 业务实现 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java` | 校验、命名、路径、缩略图、图片净化、条码、配额、绑定、读取、回收站三段删除、分享 token |
+| 可见性求值 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java` | 唯一 `canRead` 入口：归属 → `file:manage` → 答卷作答人 → `visibility` → ACL；匿名分支保持 `shared=1` 与答卷附件可回看 |
+| 回收站清理 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java` | 每天 04:17 物理清理超期回收站行（`purgeExpiredTrash`，每批 200、最多 50 轮） |
 | 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService`、`AbstractStorageService`、`LocalStorageService`、`StorageProperties`、`StorageAutoConfiguration` |
 | 请求/查询 DTO | `server/shared/src/main/java/cn/surveyking/server/domain/dto/UploadFileRequest.java`、`FileQuery.java` | `UploadFileRequest.publicUpload` 标了 `@JsonIgnore`；`ownerType`/`ownerId` 标富文本图片的归属（project/repo）；`FileQuery.id` 带 `@` 时读缩略图 |
 | 常量 | `StorageTypeEnum`、`AttachmentNameVariableEnum`、`FileUtils.ALLOWED_EXTENSIONS` | 存储类型 1~5、导出命名变量、默认扩展名白名单 |
@@ -103,7 +130,7 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 | 引用回收 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java`、`server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java` | `t_file_ref` 记项目/题库富文本图片的引用；每日 03:47 兜底清孤儿（无主答卷附件、7 天仍未绑定的上传件、7 天未被项目/题库引用的题面图） |
 | 学员导入 | `server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java`、`server/rdbms/.../impl/ClassStudentImportService.java` | `POST /api/teaching/classes/member/import`（multipart：deptId + file）；行级校验、整批事务 |
 | Excel 安全限制 | `server/shared/src/main/java/cn/surveyking/server/core/uitls/ExcelImportSecurity.java` | 文件 ≤20MB、解压 ≤100MB、行数 ≤20000、列数 ≤500 等 |
-| 数据表 | `t_file`、`t_file_ref` | `t_file`：`original_name`、`file_path`、`thumb_file_path`、`storage_type`、`shared`、`project_id`、`question_id`、`answer_id`、`file_size`；`t_file_ref`：`file_id` + `owner_type`（project/repo）+ `owner_id` + `question_id` |
+| 数据表 | `t_file`、`t_file_ref`、`t_file_folder`、`t_file_acl`、`t_file_share` | `t_file`：`original_name`、`file_path`、`thumb_file_path`、`storage_type`、`shared`、`project_id`、`question_id`、`answer_id`、`file_size`，2.4.5 增 `storage_platform`、`mime_type`、`folder_id`、`sha256`、`visibility`（0 私有/1 全站/2 范围）、`origin`、`deleted_at`、`deleted_by`；`t_file_ref`：`file_id` + `owner_type`（project/repo/answer）+ `owner_id` + `question_id`；`t_file_folder`：`parent_id` + `path`（id 链）+ `depth` + `owner_type/owner_id`；`t_file_acl`：`file_id`/`folder_id` 二选一 + `subject_type/subject_id` + `permission`；`t_file_share`：`token`（唯一）+ `expire_at` + `max_downloads`/`download_count` + `revoked` |
 
 ## 关键流程
 
@@ -130,14 +157,24 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 
 ### 3. 读取与预览
 
-1. `GET /api/file` 走 `loadUserFile`：`assertReadableFile` 要求「本人上传」或 `shared=1`，否则 403。
-2. `GET /api/public/preview/{id}` 走 `loadPublicFile`：只认 `shared=1`。登录页 Logo 就靠这条匿名可读。
+1. `GET /api/file` 与 `GET /api/public/preview/{id}` 都走 `FilePermissionEvaluator#canRead`，判定顺序：本人上传 → 有 `file:manage` → 是该答卷的作答人 → `visibility=1` → `visibility=2` 且 `t_file_acl` 命中（`subject_type=user`，未过期）。任一命中即可读，否则 403。
+2. 匿名分支（`canReadAnonymously`）保持改造前语义：`shared=1` 的公开资源可读，答卷附件（`storage_type=4` 且有 `project_id`）可回看。登录页 Logo、题目图片、答题页刚上传的预览都依赖它。把这支收紧到「必须带分享 token」会打断答题页与成绩单的 `<img>`（浏览器不会给图片请求带 JWT），所以留到前端统一签名 URL 之后再做。
+3. 分享下载走 `/api/public/share/{token}`：`t_file_share` 里 token 未撤销、未过期、未超次数才放行，下载计数用条件更新原子递增，响应带 `Cache-Control: private, no-store`。
 3. `buildFileResponse`：只有 `SAFE_INLINE_EXTENSIONS`（图片、pdf、txt、音视频等）且请求 `dispositionType=inline` 才按原 MIME 内联，其余一律 `application/octet-stream` + `attachment`；统一加 `X-Content-Type-Options: nosniff`，图片内联时再加 `Content-Security-Policy: default-src 'none'; sandbox`（PDF/下载不加 CSP，避免影响内置阅读器）。
 4. `FileQuery.id` 带 `@` 后缀时取 `thumb_file_path`（前端用缩略图 id 约定），找不到路径按「文件不存在」处理。
 
 ### 4. 删除
 
-`FileApi#delete` 要 `file:delete`，但服务层仍只允许删**自己上传**的文件（`assertCurrentUserOwnsFile`）。删除时先清掉 `t_file_ref` 里该 fileId 的引用行，再按 `file_path` / `thumb_file_path` 统计其它行是否引用同一物理文件，无人引用才真删盘，最后 `removeById` 并清 `fileCache`（`allEntries`）。
+删除是三段式，**`/delete` 不再物理删**：
+
+| 动作 | 端点 | 权限 | 行为 |
+|---|---|---|---|
+| 进回收站 | `POST /api/file/delete` | `file:delete` + 本人上传 | `is_deleted=1` + `deleted_at`/`deleted_by`，blob 与 `t_file_ref` 都保留，`fileCache` 全清 |
+| 跨用户删除 | `POST /api/file/manageDelete` | `file:manage` | 同上，但跳过归属校验；旧 `/delete` **不加** `or hasRole('admin')` |
+| 还原 | `POST /api/file/restore` | `file:restore` +（本人或 `file:manage`） | 原生 SQL 绕过 `@TableLogic` 把 `is_deleted` 置 0、清 `deleted_*` |
+| 彻底删除 | `POST /api/file/purge` | `file:restore` +（本人或 `file:manage`） | 删 blob（按路径引用计数）→ 删 `t_file_ref` → 删 `t_file_share` → 物理删行 |
+
+引用统计改成**一次批量查询**：`FileMapper#selectReferencedPaths` 用一条 UNION 把同一批 id 的 `file_path`/`thumb_file_path` 里仍被其它行占用的路径取回来，再决定哪些 blob 可删；`deleteByAnswers`、`purgeProjectFiles`、`deleteByOwner`、`replaceOwnerRefs` 全部走 `purgeBatch`，不再 per-file 全表扫。**`origin='managed'` 的文件在这些路径里只删引用、不删物理对象**（文件柜里的文件由用户自己管理）。
 
 ### 5. 绑定到答卷
 
@@ -174,6 +211,8 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 2. 保存题面/题库题目时，`ProjectServiceImpl#syncOwnerRefs` 与 `TemplateServiceImpl` 会把 HTML 里的 `/api/public/preview/<fileId>` 扫出来，用 `replaceOwnerRefs` 重建引用：`FileRefServiceImpl#replaceHtml` 先删掉这次消失的引用，再对每个被摘掉的文件判一次「还有没有别的 owner」，没有才物理删。
 3. 逻辑删项目只删引用（`deleteByOwner`）；彻底删项目走 `purgeProjectFiles`，连 `answer_id` 非空的答卷附件一起清，避免留下永远没人认领的孤儿。
 4. 兜底：`FileOrphanCleanupService` 每天 03:47 跑一次、每批 200 条，分三步——清「`answer_id` 指向已不存在的答卷」的行；清 `ANSWER_ATTACHMENT` 里超过 7 天仍未绑定答卷的上传件；清 `QUESTION_IMAGE` 里超过 7 天、且在 `t_file_ref` 里没有任何项目/题库引用的题面图（导入预览后取消、只预览未保存的残留）。
+   **2.4.5 起三步都排除 `origin='managed'`**（文件柜文件既没有 `answer_id` 也常常没有 `t_file_ref`，旧判据会把在用文件当孤儿删掉）；第三步再排除 `answer_id` 非空的行。
+5. **答题态富文本图片**（`/api/public/upload` + `RichText` 题）存成 `storage_type=3`，从来没人给它写 `t_file_ref`，于是 7 天后被第三步当孤儿删掉——这就是「答题里插的图过几天不见了」。现在 `validateAndBindAnswerFiles` 会把 `RichText` 答案 HTML 里的 `/api/public/preview/<id>` 扫出来，校验是本题的 `QUESTION_IMAGE` 后按 `owner_type='answer'` 登记引用；`FileRefServiceImpl#bind` 的 ownerType 白名单相应放开到 project/repo/answer。
 5. 导入源文档不落盘：`/api/import/parse` 与 `/api/import/ai/parse` 只读请求里的 `MultipartFile`，解析完即丢弃，不写 `t_file`、不写业务目录；超过 `file-size-threshold`（2MB）的临时文件由容器在请求结束时删除。
 
 ## 修改指南
@@ -209,17 +248,23 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 
 | 接口 | 权限 | 数据范围 / 约束 |
 |---|---|---|
-| `POST /api/file/create` | `file:upload` 或 `file:import`（或 admin） | 登录即可传；`publicRead=true` 仅限图片 |
-| `GET /api/file/list` | `file:list` | 默认只返回本人上传；传 `ids` 时按 id 查，`projectId`/`questionId` 只做二次收窄 |
-| `GET /api/file` | `file:detail` | 本人或 `shared=1` |
-| `POST /api/file/delete` | `file:delete` | 仅本人上传的文件；老师可删自己传的，删不了别人的 |
+| `POST /api/file/create` | `file:upload` 或 `file:import`（或 admin） | 白名单按入口分档：`publicRead=true` 只收图片，其余按 `FileUtils.ALLOWED_EXTENSIONS`；单文件上限 `max-file-size-mb`（默认 200） |
+| `GET /api/file/list` | `file:list` | **始终叠加 `create_by=当前用户`**（有 `file:manage` 才放开）；`ids` 先 trim/去重/丢空，超过 `max-list-ids`（默认 200）直接 400；越权 id 静默丢弃 |
+| `GET /api/file` | `file:detail` | 走 `canRead`（本人 / `file:manage` / 答卷作答人 / `visibility=1` / ACL） |
+| `POST /api/file/delete` | `file:delete` | 仅本人上传的文件，**只进回收站**；老师可删自己传的，删不了别人的 |
+| `POST /api/file/manageDelete` | `file:manage` | 跨用户删除，进回收站；只给管理员 |
+| `POST /api/file/restore` | `file:restore` | 从回收站还原，需本人或 `file:manage` |
+| `POST /api/file/purge` | `file:restore` | 彻底删除（blob + 引用 + 分享 + 行），需本人或 `file:manage` |
+| `POST /api/file/share` | `file:share` | 生成匿名分享 token，需本人或 `file:manage` |
+| `DELETE /api/file/share/{id}` | `file:share` | 撤销分享，需本人或 `file:manage` |
 | `GET /api/file/downloadTemplate` | `file:import` 或 `template:import`（或 admin） | 白名单 6 个固定 name（5 个 xlsx + 1 个 docx）；未知/缺失 404 |
 | `POST /api/teaching/classes/member/import` | `class:member:create` + `assertClassManage` | 目标班可管理；整批事务，逐行校验 |
 | `GET /api/teaching/classes/member/template` | `class:member:create` 或 admin | 固定 classpath 学员模板 |
 | `POST /api/public/upload` | 无（匿名） | 题型白名单 + 项目状态 + 扩展名 + 大小 + 频率 + 配额 |
-| `GET /api/public/preview/{id}` | 无（匿名） | 仅 `shared=1`；Response 缓存 30 天 |
+| `GET /api/public/preview/{id}` | 无（匿名） | `shared=1` 或答卷附件；Response `Cache-Control: private, no-store`（不再缓存 30 天） |
+| `GET /api/public/share/{token}` | 无（匿名） | token 未撤销/未过期/未超次数；计数原子递增 |
 
-角色口径：管理员、老师都有 `file:list` / `file:detail` / `file:import` / `file:delete` / `file:upload`；学员只有 `answer:upload`（后台补录附件）与公开答题接口，没有 `file:*`。
+角色口径（2.4.5 起）：管理员有全部 `file:*` 加 `course:resource:read`；老师有 `file:list`/`detail`/`import`/`delete`/`upload` 加 `file:folder`/`file:share`/`course:resource:read`；学员新增 `file:list`/`file:detail`/`course:resource:read`（范围=本人）。**`file:manage` 与 `file:restore` 只给管理员**，且不加 `hasRole('admin')` 旁路，否则权限页收不回。学员这 3 个点**不进** `STUDENT_ONLY_PERMISSIONS`（老师也要用，进了会把老师挡掉）。自定义角色不会自动扩权，需在权限页手动勾选。
 
 ## 坑与已知限制
 
@@ -241,6 +286,13 @@ verified_against: 9dc8598640236711dd5f4c86d513257e3fd04e36
 - 当前 React 端没有「附件列表」页面，也没有 `Upload` / `Signature` / `Barcode` 题的作答组件（`client/src/renderer/questions/` 里没有对应文件）；答题附件上传仍由公开接口与旧版页面承担，新页面要接就得补渲染组件。
 - 导出附件 zip 的条目名会做 `sanitizeZipEntryName`（去 `..`、去控制字符、截断 200 字符），改命名逻辑时别把这一步去掉。
 - **导入的源文档不要落库**：`/api/import/parse`、`/api/import/ai/parse` 都是「读 MultipartFile → 解析 → 丢弃」，不要把源文件存进 `t_file` 或业务目录；否则每导入一次就多一份永久占用。预览阶段抽出的题面图会先上传（预览要显示），但只有进入题干、保存后被 `t_file_ref` 引用才长期保留，未引用的 7 天后由每日清理回收。
+- **`/api/file/delete` 不再物理删**：只打软删标记，磁盘占用不会立刻下降，要等 `file:restore` 权限的人 purge 或 `trash-retention-days`（默认 30 天）到期。看到「删了但磁盘没少」先想这条，别去查存储层。
+- **`visibility=2` 的 ACL 目前只匹配 `subject_type='user'`**：班级（dept）与角色主体要等 P3 的「老师文件柜/学员视图」一起接，现在写这两种主体不会生效。
+- **匿名访问还没收紧到分享 token**：`shared=1` 与答卷附件仍然匿名可读。原因是答题页、成绩单、批改页都用 `<img src="/api/public/preview/...">` 直接拉图，浏览器不会给图片请求带 JWT，收紧会直接裂图；等前端统一签名 URL（P3）再收。答题附件因此仍可能被「拿到链接的人」长期读到，审计上按已知限制处理。
+- **`listFiles` 的 `ids` 现在有上限**：默认 200（`file-storage.max-list-ids`），超了返回 400 `FileReferenceInvalid`，不会再整表捞出。任何按 id 批量取文件的调用方都要分批。
+- **上传并发闸门默认 8**（`file-storage.max-concurrent-uploads`）：超过直接抛 `FileUploadRateExceeded`（429）。压测或批量导入时调大，别只看 CPU。
+- **`origin` 回填只在首次加列时执行一次**：`V2.4.5` 用 `information_schema` 判断列是否已存在，重复跑不会把新写入的 `answer` 误改成 `question`。手工把 `origin` 改坏后，重跑迁移不会自愈，需要自己修数据。
+- **加表/加列必须三处同源**：`init-mysql.sql`（空库建库）+ `db/migration/V<版本>__*.sql`（幂等增量）+ `db/schema.json`（探针契约），并且 `VERSION` 不能低于迁移脚本版本——否则 `SchemaUpgradeService` 会以「发现版本高于当前程序的迁移脚本」拒绝启动。
 
 ## 验证
 
@@ -277,11 +329,31 @@ curl -s -b cookie.txt -o /dev/null -w '%{http_code}\n' \
 
 # 6) 库里核对：一条记录、路径与缩略图都在
 docker exec -i mysql mysql -uroot -p"$DB_PASSWORD" surveyking -e "
-  SELECT id, original_name, file_path, thumb_file_path, shared, storage_type
+  SELECT id, original_name, file_path, thumb_file_path, shared, visibility, origin
   FROM t_file WHERE id='<fileId>';"
+
+# 7) ids 越权：学员 token 查别人的 id，应返回空数组而不是别人的文件
+curl -s -b student.txt "https://<host>/api/file/list?ids=<他人文件id>"
+
+# 8) 回收站三段：删除 → 还原 → 仍能下载
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"id":"<fileId>"}' https://<host>/api/file/delete
+curl -s -b cookie.txt -X POST "https://<host>/api/file/restore?id=<fileId>"
+curl -s -b cookie.txt -o out.bin -w '%{http_code}\n' "https://<host>/api/file?id=<fileId>"
+
+# 9) 跨用户删除：管理员走 /manageDelete 成功，走旧 /delete 应 403
+curl -s -b admin.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"id":"<他人文件id>"}' https://<host>/api/file/manageDelete
+curl -s -b admin.txt -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+  -d '{"id":"<他人文件id>"}' https://<host>/api/file/delete
+
+# 10) 分享链接：生成 → 匿名下载 → 撤销后 403
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"id":"<fileId>","days":1}' https://<host>/api/file/share
+curl -s -o /dev/null -w '%{http_code}\n' https://<host>/api/public/share/<token>
 ```
 
-预期：1) 返回 `id`；2) `shared=1` 时 200、否则 403；3) 200 且 `content_type` 为 Excel；4) 学员模板 200、xlsx；5) 未知模板 404；6) 行存在且 `file_path` 落在 `file-storage.local.root-path` 之下。
+预期：1) 返回 `id`；2) `shared=1` 时 200、否则 403；3) 200 且 `content_type` 为 Excel；4) 学员模板 200、xlsx；5) 未知模板 404；6) 行存在且 `file_path` 落在 `file-storage.local.root-path` 之下；7) 返回 `[]`（不报错、不泄露）；8) 删除后 `is_deleted=1`，还原后能 200 下载；9) 管理员 `/manageDelete` 200、旧 `/delete` 403；10) 生成返回 `token`，匿名下载 200，撤销后 403。
 
 ## 相关文档
 

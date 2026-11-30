@@ -8,7 +8,6 @@ import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.SurveyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.time.Duration;
 import java.util.List;
 
 
@@ -99,10 +97,16 @@ public class SurveyApi {
 	public ResponseEntity<Resource> preview(@PathVariable("attachmentId") String attachmentId) {
 		FileQuery query = new FileQuery(attachmentId);
 		HttpHeaders headers = new HttpHeaders();
-		headers.add(HttpHeaders.CACHE_CONTROL, CacheControl.maxAge(Duration.ofDays(30)).getHeaderValue());
+		headers.add(HttpHeaders.CACHE_CONTROL, "private, no-store");
 		query.setDispositionType(AppConsts.DispositionTypeEnum.inline);
 		query.setHeaders(headers);
 		return fileService.loadPublicFile(query);
+	}
+
+	/** 按分享 token 下载文件；失效、撤销、超次数、过期由 service 抛 403 */
+	@GetMapping("/share/{token}")
+	public ResponseEntity<Resource> shareDownload(@PathVariable("token") String token) {
+		return fileService.loadSharedFile(token);
 	}
 
 	/** 返回 公开查询验证页面视图数据；返回 公开查询验证页面视图数据 */

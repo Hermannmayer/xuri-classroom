@@ -10,7 +10,9 @@ import cn.surveyking.server.core.uitls.*;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.FileViewMapper;
 import cn.surveyking.server.domain.model.File;
+import cn.surveyking.server.domain.model.FileShare;
 import cn.surveyking.server.mapper.FileMapper;
+import cn.surveyking.server.mapper.FileShareMapper;
 import cn.surveyking.server.service.FileRefService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectService;
@@ -46,6 +48,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -60,6 +63,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static cn.surveyking.server.core.constant.ErrorCode.FileUploadError;
@@ -84,6 +88,27 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final int DEFAULT_MAX_FILE_COUNT = 20;
 
+	private static final int TRASH_BATCH = 200;
+
+	private static final int MAX_TRASH_ROUNDS = 50;
+
+	private static final String SHARE_URL_PREFIX = "/api/public/share/";
+
+	private static final String ORIGIN_ANSWER = "answer";
+
+	private static final String ORIGIN_QUESTION = "question";
+
+	private static final String ORIGIN_PROJECT = "project";
+
+	private static final String ORIGIN_LOGO = "logo";
+
+	private static final String ORIGIN_IMPORTED = "imported";
+
+	private static final String ORIGIN_MANAGED = "managed";
+
+	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
+			.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
+
 
 	private static final float DEFAULT_IMAGE_QUALITY = 0.85f;
 
@@ -95,9 +120,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final FileRefService fileRefService;
 
+	private final FileShareMapper fileShareMapper;
+
+	private final FilePermissionEvaluator filePermissionEvaluator;
+
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
 
 	private final ConcurrentMap<String, UploadRateWindow> publicUploadRateWindows = new ConcurrentHashMap<>();
+
+	private volatile Semaphore uploadPermits;
+
+	@PostConstruct
+	void initUploadPermits() {
+		uploadPermits = new Semaphore(Math.max(1, storageProperties.getMaxConcurrentUploads()), true);
+	}
 
 	@Autowired
 	@Lazy
@@ -110,13 +146,151 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void deleteFile(String id) {
-		File file = getById(id);
+		trash(id);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void trash(String fileId) {
+		File file = getById(fileId);
 		if (file == null) {
 			return;
 		}
 		assertCurrentUserOwnsFile(file);
-		fileRefService.deleteByFile(id);
-		removeFileAndPhysical(file);
+		softDelete(fileId);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void trashAsManager(String fileId) {
+		File file = getById(fileId);
+		if (file == null) {
+			return;
+		}
+		softDelete(fileId);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void restore(String fileId) {
+		if (StringUtils.isBlank(fileId)) {
+			return;
+		}
+		File trashed = getBaseMapper().selectTrashedById(fileId);
+		if (trashed == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertTrashAccess(trashed);
+		getBaseMapper().restoreTrashed(fileId);
+	}
+
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void purgeFromTrash(String fileId) {
+		if (StringUtils.isBlank(fileId)) {
+			return;
+		}
+		File trashed = getBaseMapper().selectTrashedById(fileId);
+		if (trashed == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertTrashAccess(trashed);
+		purgeRow(trashed);
+	}
+
+	@Override
+	public int purgeExpiredTrash() {
+		int retentionDays = storageProperties.getTrashRetentionDays();
+		if (retentionDays <= 0) {
+			return 0;
+		}
+		Date cutoff = new Date(System.currentTimeMillis() - retentionDays * 24L * 60L * 60L * 1000L);
+		int removed = 0;
+		for (int round = 0; round < MAX_TRASH_ROUNDS; round += 1) {
+			List<File> batch = getBaseMapper().selectExpiredTrash(cutoff, TRASH_BATCH);
+			if (batch.isEmpty()) {
+				break;
+			}
+			for (File file : batch) {
+				purgeRow(file);
+				removed += 1;
+			}
+			if (batch.size() < TRASH_BATCH) {
+				break;
+			}
+		}
+		if (removed > 0) {
+			log.info("回收站过期清理：{} 个文件", removed);
+		}
+		return removed;
+	}
+
+	@Override
+	public FileShareView createShare(String fileId, Integer days, Integer maxDownloads) {
+		File file = getById(fileId);
+		if (file == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertCurrentUserOwnsFileOrManager(file);
+		int expireDays = days == null || days <= 0 ? storageProperties.getShareExpireDays() : days;
+		FileShare share = new FileShare().setFileId(fileId).setToken(newShareToken())
+				.setExpireAt(new Date(System.currentTimeMillis() + expireDays * 24L * 60L * 60L * 1000L))
+				.setMaxDownloads(maxDownloads == null || maxDownloads <= 0 ? null : maxDownloads)
+				.setDownloadCount(0).setRevoked(false).setCreatedBy(SecurityContextUtils.getUserId())
+				.setCreateAt(new Date());
+		fileShareMapper.insert(share);
+		FileShareView view = new FileShareView();
+		view.setId(share.getId());
+		view.setToken(share.getToken());
+		view.setUrl(SHARE_URL_PREFIX + share.getToken());
+		view.setExpireAt(share.getExpireAt());
+		view.setMaxDownloads(share.getMaxDownloads());
+		return view;
+	}
+
+	@Override
+	public void revokeShare(String shareId) {
+		if (StringUtils.isBlank(shareId)) {
+			return;
+		}
+		FileShare share = fileShareMapper.selectById(shareId);
+		if (share == null) {
+			return;
+		}
+		assertCurrentUserOwnsFileOrManager(getById(share.getFileId()));
+		fileShareMapper.update(null,
+				Wrappers.<FileShare>lambdaUpdate().eq(FileShare::getId, shareId).set(FileShare::getRevoked, true));
+	}
+
+	@Override
+	@SneakyThrows
+	public ResponseEntity<Resource> loadSharedFile(String token) {
+		if (StringUtils.isBlank(token)) {
+			throw new AccessDeniedException("分享链接不存在");
+		}
+		FileShare share = fileShareMapper
+				.selectOne(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getToken, token));
+		if (share == null || Boolean.TRUE.equals(share.getRevoked()) || share.getExpireAt() == null
+				|| share.getExpireAt().before(new Date())) {
+			throw new AccessDeniedException("分享链接已失效");
+		}
+		var counter = Wrappers.<FileShare>lambdaUpdate().eq(FileShare::getId, share.getId())
+				.setSql("download_count = download_count + 1");
+		if (share.getMaxDownloads() != null && share.getMaxDownloads() > 0) {
+			counter.apply("download_count < max_downloads");
+		}
+		if (fileShareMapper.update(null, counter) == 0) {
+			throw new AccessDeniedException("分享链接已失效");
+		}
+		File file = getById(share.getFileId());
+		if (file == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		ResponseEntity<Resource> response = buildFileResponse(new FileQuery(file.getId()), file);
+		HttpHeaders headers = new HttpHeaders();
+		headers.putAll(response.getHeaders());
+		headers.set(HttpHeaders.CACHE_CONTROL, "private, no-store");
+		return ResponseEntity.status(response.getStatusCode()).headers(headers).body(response.getBody());
 	}
 
 	@Override
@@ -127,17 +301,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 			list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, ownerId)).forEach(file -> fileIds.add(file.getId()));
 		}
-		for (String fileId : fileIds) {
-			File file = getById(fileId);
-			if (file == null || StringUtils.isNotBlank(file.getAnswerId())) {
+		List<File> candidates = new ArrayList<>();
+		for (File file : listByIds(fileIds)) {
+			if (StringUtils.isNotBlank(file.getAnswerId()) || fileRefService.countByFile(file.getId()) > 0) {
 				continue;
 			}
-
-			if (fileRefService.countByFile(fileId) > 0) {
-				continue;
-			}
-			removeFileAndPhysical(file);
+			candidates.add(file);
 		}
+		purgeBatch(candidates);
 	}
 
 	@Override
@@ -149,10 +320,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 		List<File> files = list(Wrappers.<File>lambdaQuery().in(File::getAnswerId, answerIds)
 				.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
-		for (File file : files) {
-			fileRefService.deleteByFile(file.getId());
-			removeFileAndPhysical(file);
-		}
+		purgeBatch(files);
 		log.info("清理答卷附件：答卷 {} 份，文件 {} 个", answerIds.size(), files.size());
 	}
 
@@ -165,10 +333,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 
 		List<File> files = list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, projectId));
-		for (File file : files) {
-			fileRefService.deleteByFile(file.getId());
-			removeFileAndPhysical(file);
-		}
+		purgeBatch(files);
 		log.info("清理项目全部文件：projectId={}，文件 {} 个", projectId, files.size());
 	}
 
@@ -195,34 +360,134 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void replaceOwnerRefs(String ownerType, String ownerId, String html) {
 		Set<String> removed = fileRefService.replaceHtml(ownerType, ownerId, html);
-		for (String fileId : removed) {
-			File file = getById(fileId);
-			if (file == null || StringUtils.isNotBlank(file.getAnswerId()) || fileRefService.countByFile(fileId) > 0) {
+		List<File> candidates = new ArrayList<>();
+		for (File file : listByIds(removed)) {
+			if (StringUtils.isNotBlank(file.getAnswerId()) || fileRefService.countByFile(file.getId()) > 0) {
 				continue;
 			}
-			removeFileAndPhysical(file);
+			candidates.add(file);
 		}
+		purgeBatch(candidates);
 	}
 
 	private void removeFileAndPhysical(File file) {
-		deletePhysicalFileIfUnreferenced(file.getId(), file.getFilePath());
-		deletePhysicalFileIfUnreferenced(file.getId(), file.getThumbFilePath());
-		removeById(file.getId());
-	}
-
-	private void deletePhysicalFileIfUnreferenced(String fileId, String filePath) {
-		if (StringUtils.isBlank(filePath)) {
+		if (ORIGIN_MANAGED.equals(file.getOrigin())) {
+			fileRefService.deleteByFile(file.getId());
 			return;
 		}
-		long references = count(Wrappers.<File>lambdaQuery().ne(File::getId, fileId)
-				.and(wrapper -> wrapper.eq(File::getFilePath, filePath).or().eq(File::getThumbFilePath, filePath)));
-		if (references == 0) {
-			storageService.deleteFile(filePath);
+		purgeRow(file);
+	}
+
+	private void softDelete(String fileId) {
+		update(Wrappers.<File>lambdaUpdate().eq(File::getId, fileId).set(File::getDeleted, true)
+				.set(File::getDeletedAt, new Date()).set(File::getDeletedBy, SecurityContextUtils.getUserId()));
+	}
+
+	private void purgeRow(File file) {
+		List<String> paths = new ArrayList<>(2);
+		if (StringUtils.isNotBlank(file.getFilePath())) {
+			paths.add(file.getFilePath());
 		}
+		if (StringUtils.isNotBlank(file.getThumbFilePath())) {
+			paths.add(file.getThumbFilePath());
+		}
+		Set<String> referenced = paths.isEmpty() ? Collections.emptySet()
+				: getBaseMapper().selectReferencedPaths(paths, Collections.singletonList(file.getId()));
+		deleteUnreferencedBlobs(paths, referenced);
+		fileRefService.deleteByFile(file.getId());
+		fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
+		getBaseMapper().deletePhysically(file.getId());
+	}
+
+	private void purgeBatch(List<File> files) {
+		if (CollectionUtils.isEmpty(files)) {
+			return;
+		}
+		List<File> purgeable = new ArrayList<>(files.size());
+		for (File file : files) {
+			if (ORIGIN_MANAGED.equals(file.getOrigin())) {
+				fileRefService.deleteByFile(file.getId());
+			}
+			else {
+				purgeable.add(file);
+			}
+		}
+		if (purgeable.isEmpty()) {
+			return;
+		}
+		List<String> ids = new ArrayList<>(purgeable.size());
+		Set<String> paths = new LinkedHashSet<>();
+		for (File file : purgeable) {
+			ids.add(file.getId());
+			if (StringUtils.isNotBlank(file.getFilePath())) {
+				paths.add(file.getFilePath());
+			}
+			if (StringUtils.isNotBlank(file.getThumbFilePath())) {
+				paths.add(file.getThumbFilePath());
+			}
+		}
+		Set<String> referenced = paths.isEmpty() ? Collections.emptySet()
+				: getBaseMapper().selectReferencedPaths(paths, ids);
+		for (File file : purgeable) {
+			List<String> filePaths = new ArrayList<>(2);
+			if (StringUtils.isNotBlank(file.getFilePath())) {
+				filePaths.add(file.getFilePath());
+			}
+			if (StringUtils.isNotBlank(file.getThumbFilePath())) {
+				filePaths.add(file.getThumbFilePath());
+			}
+			deleteUnreferencedBlobs(filePaths, referenced);
+			fileRefService.deleteByFile(file.getId());
+			fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
+			getBaseMapper().deletePhysically(file.getId());
+		}
+	}
+
+	private void deleteUnreferencedBlobs(List<String> paths, Set<String> referenced) {
+		for (String path : paths) {
+			if (!referenced.contains(path)) {
+				storageService.deleteFile(path);
+			}
+		}
+	}
+
+	private String newShareToken() {
+		return UUID.randomUUID().toString().replace("-", "");
+	}
+
+	private void assertTrashAccess(File trashed) {
+		if (Objects.equals(trashed.getCreateBy(), SecurityContextUtils.getUserId())
+				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			return;
+		}
+		throw new AccessDeniedException("无权限操作该回收站文件");
+	}
+
+	private void assertCurrentUserOwnsFileOrManager(File file) {
+		if (file == null || Objects.equals(file.getCreateBy(), SecurityContextUtils.getUserId())
+				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			return;
+		}
+		throw new AccessDeniedException("无权限操作该文件");
 	}
 
 	@Override
 	public FileView upload(UploadFileRequest request) {
+		Semaphore permits = uploadPermits;
+		if (permits != null && !permits.tryAcquire()) {
+			throw new ErrorCodeException(ErrorCode.FileUploadRateExceeded);
+		}
+		try {
+			return doUpload(request);
+		}
+		finally {
+			if (permits != null) {
+				permits.release();
+			}
+		}
+	}
+
+	private FileView doUpload(UploadFileRequest request) {
 		MultipartFile uploadFile = request.getFile();
 		if (uploadFile == null || uploadFile.isEmpty()) {
 			throw new ErrorCodeException(FileUploadError);
@@ -238,47 +503,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new ErrorCodeException(FileUploadError);
 			}
 			ProjectView projectView = projectService.getProject(request.getProjectId());
-
 			surveyService.validateProject(projectView);
-
 			uploadSchema = SchemaHelper.flatSurveySchema(projectView.getSurvey()).stream()
 					.filter(x -> x.getId().equals(request.getQuestionId())).findFirst()
 					.orElseThrow(() -> new ErrorCodeException(FileUploadError));
 			if (!PUBLIC_UPLOAD_TYPES.contains(uploadSchema.getType())) {
 				throw new ErrorCodeException(FileUploadError);
 			}
-			SurveySchema.Attribute attribute = getUploadAttribute(uploadSchema);
-			String fileAccept = attribute.getFileAccept();
-			if (StringUtils.isNotEmpty(fileAccept)) {
-
-				boolean notAllowExtension = Arrays.stream(fileAccept.split(","))
-						.map(type -> type.trim().replaceFirst("\\.", ""))
-						.noneMatch(type -> type.equalsIgnoreCase(extName));
-				if (notAllowExtension) {
-					throw new ErrorCodeException(FileUploadError);
-				}
-			}
-			else {
-
-				boolean notAllowExtension = Arrays.stream(FileUtils.ALLOWED_EXTENSIONS)
-						.noneMatch(ext -> ext.equalsIgnoreCase(extName));
-				if (notAllowExtension) {
-					throw new ErrorCodeException(FileUploadError);
-				}
-			}
-
-			if ((SurveySchema.QuestionType.Signature.equals(uploadSchema.getType())
-					|| SurveySchema.QuestionType.RichText.equals(uploadSchema.getType())
-					|| SurveySchema.QuestionType.Barcode.equals(uploadSchema.getType()))
-					&& !isSupportImage(originalName)) {
-				throw new ErrorCodeException(FileUploadError);
-			}
-			long configuredLimit = toBytes(attribute.getMaxFileSize(), storageProperties.getMaxPublicFileSizeMb());
-			if (uploadFile.getSize() <= 0 || uploadFile.getSize() > configuredLimit) {
-				throw new ErrorCodeException(ErrorCode.FileSizeExceeded);
-			}
-			assertPublicUploadRate(request.getProjectId());
-			assertProjectStorageQuota(request.getProjectId(), uploadFile.getSize());
 			if (SurveySchema.QuestionType.Barcode.equals(uploadSchema.getType())) {
 				request.setFileType(AppConsts.FileType.BARCODE);
 			}
@@ -289,8 +520,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				request.setFileType(StorageTypeEnum.ANSWER_ATTACHMENT.getType());
 			}
 		}
-		else if (Boolean.TRUE.equals(request.getPublicRead()) && !isSupportImage(originalName)) {
-			throw new ErrorCodeException(FileUploadError);
+
+		assertUploadAllowed(request, uploadSchema, originalName, extName);
+		assertUploadSize(request, uploadSchema, uploadFile.getSize());
+		if (Boolean.TRUE.equals(request.getPublicUpload())) {
+			assertPublicUploadRate(request.getProjectId());
+			assertProjectStorageQuota(request.getProjectId(), uploadFile.getSize());
 		}
 
 		if (isSupportImage(originalName)) {
@@ -312,6 +547,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				? SurveySchema.QuestionType.RichText.equals(uploadSchema.getType())
 				: Boolean.TRUE.equals(request.getPublicRead());
 		file.setShared(publicRead ? 1 : 0);
+		file.setVisibility(publicRead ? 1 : 0);
+		file.setOrigin(resolveOrigin(request, uploadSchema));
+		file.setMimeType(uploadFile.getContentType());
+		file.setStoragePlatform(storageProperties.getDefaultPlatform());
 		boolean projectOwner = "project".equals(request.getOwnerType());
 		file.setProjectId(Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
 				: projectOwner ? request.getOwnerId() : null);
@@ -406,6 +645,65 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(FileUploadError);
 		}
 		return originalName;
+	}
+
+	private void assertUploadAllowed(UploadFileRequest request, SurveySchema uploadSchema, String originalName,
+			String extName) {
+		if (uploadSchema != null) {
+			SurveySchema.Attribute attribute = getUploadAttribute(uploadSchema);
+			String fileAccept = attribute.getFileAccept();
+			if (StringUtils.isNotEmpty(fileAccept)) {
+				boolean notAllowExtension = Arrays.stream(fileAccept.split(","))
+						.map(type -> type.trim().replaceFirst("\\.", ""))
+						.noneMatch(type -> type.equalsIgnoreCase(extName));
+				if (notAllowExtension) {
+					throw new ErrorCodeException(FileUploadError);
+				}
+			}
+			else if (!isAllowedExtension(extName)) {
+				throw new ErrorCodeException(FileUploadError);
+			}
+			if ((SurveySchema.QuestionType.Signature.equals(uploadSchema.getType())
+					|| SurveySchema.QuestionType.RichText.equals(uploadSchema.getType())
+					|| SurveySchema.QuestionType.Barcode.equals(uploadSchema.getType()))
+					&& !isSupportImage(originalName)) {
+				throw new ErrorCodeException(FileUploadError);
+			}
+			return;
+		}
+		if (Boolean.TRUE.equals(request.getPublicRead()) && !isSupportImage(originalName)) {
+			throw new ErrorCodeException(FileUploadError);
+		}
+		if (!isAllowedExtension(extName)) {
+			throw new ErrorCodeException(FileUploadError);
+		}
+	}
+
+	private void assertUploadSize(UploadFileRequest request, SurveySchema uploadSchema, long size) {
+		if (size <= 0) {
+			throw new ErrorCodeException(FileUploadError);
+		}
+		long limit = uploadSchema != null
+				? toBytes(getUploadAttribute(uploadSchema).getMaxFileSize(), storageProperties.getMaxPublicFileSizeMb())
+				: megabytesToBytes(storageProperties.getMaxFileSizeMb());
+		if (limit > 0 && size > limit) {
+			throw new ErrorCodeException(ErrorCode.FileSizeExceeded);
+		}
+	}
+
+	private boolean isAllowedExtension(String extName) {
+		return Arrays.stream(FileUtils.ALLOWED_EXTENSIONS).anyMatch(ext -> ext.equalsIgnoreCase(extName));
+	}
+
+	private String resolveOrigin(UploadFileRequest request, SurveySchema uploadSchema) {
+		if (Boolean.TRUE.equals(request.getPublicUpload())) {
+			return uploadSchema != null && SurveySchema.QuestionType.Barcode.equals(uploadSchema.getType())
+					? ORIGIN_QUESTION : ORIGIN_ANSWER;
+		}
+		if ("project".equals(request.getOwnerType()) || "repo".equals(request.getOwnerType())) {
+			return ORIGIN_PROJECT;
+		}
+		return Boolean.TRUE.equals(request.getPublicRead()) ? ORIGIN_LOGO : ORIGIN_IMPORTED;
 	}
 
 	private String sanitizeBasePath(String basePath) {
@@ -642,13 +940,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	@Override
 	public List<FileView> listFiles(FileQuery query) {
-		List<File> files = list(
-				Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType, query.getType())
-
-						.eq(CollectionUtils.isEmpty(query.getIds()), File::getCreateBy,
-								SecurityContextUtils.getUserId())
-
-						.in(!CollectionUtils.isEmpty(query.getIds()), File::getId, query.getIds()));
+		List<String> ids = normalizeIds(query.getIds());
+		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
+				query.getType());
+		if (!ids.isEmpty()) {
+			wrapper.in(File::getId, ids);
+		}
+		if (!SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
+		}
+		List<File> files = list(wrapper);
 		if (StringUtils.isNotBlank(query.getProjectId())) {
 			files.removeIf(file -> StringUtils.isNotBlank(file.getProjectId())
 					&& !query.getProjectId().equals(file.getProjectId()));
@@ -679,6 +980,41 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				.filter(schema -> SurveySchema.QuestionType.Upload.equals(schema.getType())
 						|| SurveySchema.QuestionType.Signature.equals(schema.getType()))
 				.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
+		SchemaHelper.flatSurveySchema(survey).stream()
+				.filter(schema -> SurveySchema.QuestionType.RichText.equals(schema.getType()))
+				.forEach(schema -> bindRichTextAnswerFiles(answerId, schema, answer.get(schema.getId())));
+	}
+
+	private void bindRichTextAnswerFiles(String answerId, SurveySchema schema, Object value) {
+		Set<String> fileIds = new LinkedHashSet<>();
+		collectPreviewIds(value, fileIds);
+		if (fileIds.isEmpty()) {
+			return;
+		}
+		for (File file : listByIds(fileIds)) {
+			if (!Objects.equals(file.getStorageType(), StorageTypeEnum.QUESTION_IMAGE.getType())
+					|| !Objects.equals(file.getQuestionId(), schema.getId())) {
+				continue;
+			}
+			fileRefService.bind(file.getId(), "answer", answerId, schema.getId());
+		}
+	}
+
+	private void collectPreviewIds(Object value, Set<String> fileIds) {
+		if (value instanceof CharSequence text) {
+			java.util.regex.Matcher matcher = PREVIEW_PATTERN.matcher(text);
+			while (matcher.find()) {
+				fileIds.add(matcher.group(1));
+			}
+			return;
+		}
+		if (value instanceof Map<?, ?> map) {
+			map.values().forEach(item -> collectPreviewIds(item, fileIds));
+			return;
+		}
+		if (value instanceof Collection<?> items) {
+			items.forEach(item -> collectPreviewIds(item, fileIds));
+		}
 	}
 
 	private void validateAndBindQuestionFiles(String projectId, String answerId, SurveySchema schema,
@@ -745,23 +1081,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@SneakyThrows
 	public ResponseEntity<Resource> loadPublicFile(FileQuery query) {
 		File file = getFileByQuery(query);
-		if (!Objects.equals(file.getShared(), 1) && !isAnswerAttachment(file)) {
-			throw new AccessDeniedException("无权限访问该文件");
-		}
+		assertCanRead(file);
 		return buildFileResponse(query, file);
-	}
-
-	/** 答卷附件（手写签名、上传题图片）回看：这类文件是 shared=0，但答题人必须能看到原图—— 答题页刷新、成绩单解析、老师批改都要显示，原来一刀切 403 会让签名「提交完就看不见」 */
-	private boolean isAnswerAttachment(File file) {
-		return Objects.equals(file.getStorageType(), StorageTypeEnum.ANSWER_ATTACHMENT.getType())
-				&& StringUtils.isNotBlank(file.getProjectId());
 	}
 
 	@Override
 	@SneakyThrows
 	public ResponseEntity<Resource> loadUserFile(FileQuery query) {
 		File file = getFileByQuery(query);
-		assertReadableFile(file);
+		assertCanRead(file);
 		return buildFileResponse(query, file);
 	}
 
@@ -788,12 +1116,22 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		throw new AccessDeniedException("无权限删除该文件");
 	}
 
-	private void assertReadableFile(File file) {
-		if (Objects.equals(file.getCreateBy(), SecurityContextUtils.getUserId())
-				|| Objects.equals(file.getShared(), 1)) {
+	private void assertCanRead(File file) {
+		if (filePermissionEvaluator.canRead(file)) {
 			return;
 		}
 		throw new AccessDeniedException("无权限访问该文件");
+	}
+
+	private List<String> normalizeIds(List<String> rawIds) {
+		if (CollectionUtils.isEmpty(rawIds)) {
+			return Collections.emptyList();
+		}
+		List<String> ids = rawIds.stream().filter(StringUtils::isNotBlank).map(String::trim).distinct().toList();
+		if (ids.size() > storageProperties.getMaxListIds()) {
+			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+		return ids;
 	}
 
 	private ResponseEntity<Resource> buildFileResponse(FileQuery query, File file) {

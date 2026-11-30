@@ -103,6 +103,12 @@ public enum PermissionEnum {
 	FILE_DETAIL("file:detail", "下载/预览附件", Group.FILE, "按 id 读取附件内容"),
 	FILE_IMPORT("file:import", "导入文件", Group.FILE, "上传并导入外部文件"),
 	FILE_DELETE("file:delete", "删除文件", Group.FILE, "删除已上传的附件"),
+	FILE_FOLDER("file:folder", "管理文件夹", Group.FILE, "新建、改名、移动、删除自己可管理的文件夹", false),
+	FILE_SHARE("file:share", "文件分享链接", Group.FILE, "生成或撤销匿名下载链接；链接独立于文件 id，撤销即失效", false),
+	FILE_MANAGE("file:manage", "管理全站文件", Group.FILE, "查看、删除、还原任意用户的文件；不含系统设置", false),
+	FILE_RESTORE("file:restore", "回收站还原与清空", Group.FILE, "从回收站还原或彻底删除文件", false),
+	COURSE_RESOURCE_READ("course:resource:read", "查看课程资料", Group.FILE,
+			"按课程成员身份查看课程文件；课程实体落地前只保留权限点", false),
 
 	/** ---------------------------------------------------------------- 用户 */
 

@@ -2,6 +2,7 @@ package cn.surveyking.server.service;
 
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.domain.dto.FileQuery;
+import cn.surveyking.server.domain.dto.FileShareView;
 import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
@@ -31,6 +32,30 @@ public interface FileService {
 	ResponseEntity<Resource> loadUserFile(FileQuery query);
 
 	void deleteFile(String id);
+
+	/** 删除进回收站：保留物理对象与引用，配额照算，可还原 */
+	void trash(String fileId);
+
+	/** 管理员跨用户删除：需 file:manage，直接进回收站 */
+	void trashAsManager(String fileId);
+
+	/** 从回收站还原；软删行用原生 SQL 绕过逻辑删除 */
+	void restore(String fileId);
+
+	/** 回收站内彻底删除：物理删对象、删引用、删行 */
+	void purgeFromTrash(String fileId);
+
+	/** 清理超过保留期的回收站文件；返回清理条数 */
+	int purgeExpiredTrash();
+
+	/** 生成匿名分享链接；days 为空或 <= 0 时走默认保留期 */
+	FileShareView createShare(String fileId, Integer days, Integer maxDownloads);
+
+	/** 撤销分享，按分享记录 id */
+	void revokeShare(String shareId);
+
+	/** 按 token 读取分享文件；失效、撤销、超次数、过期一律 403 */
+	ResponseEntity<Resource> loadSharedFile(String token);
 
 	/** 删除项目/题库的全部文件引用；无其他引用时删除物理文件 */
 	void deleteByOwner(String ownerType, String ownerId);

@@ -65,6 +65,30 @@ public class StorageProperties {
 
 	private float imageQuality = 0.85f;
 
+
+	/** 回收站保留天数，到期由回收站清理任务物理删除 */
+	private int trashRetentionDays = 30;
+
+
+	/** 分享链接默认有效天数 */
+	private int shareExpireDays = 7;
+
+
+	/** 非公开上传的单文件上限（MB），公开答题另有 maxPublicFileSizeMb */
+	private long maxFileSizeMb = 200;
+
+
+	/** 上传并发上限，超过直接 429，避免大图同时解码把堆打满 */
+	private int maxConcurrentUploads = 8;
+
+
+	/** 默认存储平台标识，与 x-file-storage 的 platform 对齐 */
+	private String defaultPlatform = "local-1";
+
+
+	/** 按 id 批量查询的硬上限，防止一次请求把整张表捞进内存 */
+	private int maxListIds = 200;
+
 	@Data
 	public class ThumbImage {
 

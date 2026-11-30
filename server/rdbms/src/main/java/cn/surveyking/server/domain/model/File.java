@@ -6,6 +6,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
 
+import java.util.Date;
+
 
 
 
@@ -57,5 +59,23 @@ public class File extends BaseModel {
 
 
 	private Long fileSize;
+
+	private String storagePlatform;
+
+	private String mimeType;
+
+	private String folderId;
+
+	private String sha256;
+
+	/** 0 私有 / 1 全站 / 2 范围（ACL） */
+	private Integer visibility;
+
+	/** answer / question / project / logo / theme / managed / imported / legacy */
+	private String origin;
+
+	private Date deletedAt;
+
+	private String deletedBy;
 
 }

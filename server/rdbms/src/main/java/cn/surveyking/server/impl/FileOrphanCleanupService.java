@@ -46,6 +46,8 @@ public class FileOrphanCleanupService {
 
 	private static final int MAX_ROUNDS = 50;
 
+	private static final String ORIGIN_MANAGED = "managed";
+
 
 	private static final int UNBOUND_RETENTION_DAYS = 7;
 
@@ -81,6 +83,7 @@ public class FileOrphanCleanupService {
 			List<File> batch = nextBatch(Wrappers.<File>lambdaQuery()
 					.select(File::getId, File::getAnswerId)
 					.isNotNull(File::getAnswerId).ne(File::getAnswerId, "")
+					.and(w -> w.isNull(File::getOrigin).or().ne(File::getOrigin, ORIGIN_MANAGED))
 					.gt(cursor != null, File::getId, cursor)
 					.orderByAsc(File::getId), BATCH);
 			if (batch.isEmpty()) {
@@ -116,6 +119,7 @@ public class FileOrphanCleanupService {
 					.select(File::getId)
 					.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType())
 					.and(wrapper -> wrapper.isNull(File::getAnswerId).or().eq(File::getAnswerId, ""))
+					.and(w -> w.isNull(File::getOrigin).or().ne(File::getOrigin, ORIGIN_MANAGED))
 					.lt(File::getCreateAt, cutoff)
 					.gt(cursor != null, File::getId, cursor)
 					.orderByAsc(File::getId), BATCH);
@@ -132,7 +136,7 @@ public class FileOrphanCleanupService {
 		return removed;
 	}
 
-	/** 第三步：导入预览上传、但从未被项目/题库引用的题目图片（用户取消导入、只预览未保存） */
+	/** 第三步：导入预览上传、但从未被项目/题库引用的题目图片（用户取消导入、只预览未保存）；跳过已绑定答卷的在用文件 */
 	private int purgeUnboundQuestionImages() {
 		Date cutoff = new Date(
 				System.currentTimeMillis() - UNBOUND_IMAGE_RETENTION_DAYS * 24L * 60L * 60L * 1000L);
@@ -142,6 +146,8 @@ public class FileOrphanCleanupService {
 			List<File> batch = nextBatch(Wrappers.<File>lambdaQuery()
 					.select(File::getId)
 					.eq(File::getStorageType, StorageTypeEnum.QUESTION_IMAGE.getType())
+					.and(w -> w.isNull(File::getOrigin).or().ne(File::getOrigin, ORIGIN_MANAGED))
+					.and(w -> w.isNull(File::getAnswerId).or().eq(File::getAnswerId, ""))
 					.lt(File::getCreateAt, cutoff)
 					.gt(cursor != null, File::getId, cursor)
 					.orderByAsc(File::getId), BATCH);

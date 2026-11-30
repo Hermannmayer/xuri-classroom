@@ -162,6 +162,29 @@
       "_comment": "2.4.4 修复暗色主题对比度与选中态不可辨，无数据库结构变更",
       "version": "2.4.4",
       "requires": []
+    },
+    {
+      "_comment": "2.4.5 文件管理地基：t_file 增 8 列与 6 个索引，新建文件柜目录/访问控制/分享链接三张表",
+      "version": "2.4.5",
+      "requires": [
+        "column:t_file.storage_platform",
+        "column:t_file.mime_type",
+        "column:t_file.folder_id",
+        "column:t_file.sha256",
+        "column:t_file.visibility",
+        "column:t_file.origin",
+        "column:t_file.deleted_at",
+        "column:t_file.deleted_by",
+        "index:t_file.idx_file_folder",
+        "index:t_file.idx_file_create_by",
+        "index:t_file.idx_file_type_time",
+        "index:t_file.idx_file_platform_path",
+        "index:t_file.idx_file_sha256",
+        "index:t_file.idx_file_name",
+        "table:t_file_folder",
+        "table:t_file_acl",
+        "table:t_file_share"
+      ]
     }
   ]
 }

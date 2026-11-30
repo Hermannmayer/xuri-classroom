@@ -4,6 +4,44 @@
 
 <!-- version list -->
 
+## v2.4.5 (2026-11-30)
+
+补丁版：文件管理的 P-1「止血与地基」。改的是文件基础设施（数据模型、可见性求值、删除语义、上传管线），不新增页面。
+
+### 新增
+
+- **回收站三段语义**：`POST /api/file/delete` 改为只打软删标记（`deleted_at`/`deleted_by`），新增 `/api/file/restore` 还原、`/api/file/purge` 彻底删除；超期由 `FileTrashCleanupService` 每天 04:17 物理清理（`trash-retention-days`，默认 30）。删错了可以还原，磁盘占用不再"删了不降"。
+- **匿名分享链接**：新增 `t_file_share` 与 `POST /api/file/share`、`DELETE /api/file/share/{id}`、`GET /api/public/share/{token}`。token 独立于文件 id，可撤销、可限时、可限次，下载计数原子递增。
+- **数据模型地基**：`t_file` 增 `storage_platform`、`mime_type`、`folder_id`、`sha256`、`visibility`、`origin`、`deleted_at`、`deleted_by` 八列与六个索引；新建 `t_file_folder`（目录树）、`t_file_acl`（访问控制）、`t_file_share`（分享链接）三张表。为后续文件管理页与 OSS 纳管铺底。
+- **五个权限点**：`file:folder`、`file:share`、`file:manage`、`file:restore`、`course:resource:read`。管理员全部获得；老师获前两个加课程资料；学员获 `file:list`、`file:detail`、`course:resource:read`（范围限本人）。
+
+### 变更
+
+- **可见性判定收敛为一个函数**：新增 `FilePermissionEvaluator#canRead`，`GET /api/file` 与 `GET /api/public/preview` 都走它（本人 / `file:manage` / 答卷作答人 / `visibility=1` / `visibility=2` 命中 ACL）。替代原来散在 `assertReadableFile` 与 `loadPublicFile` 的两套判定。
+- **上传管线收口**：所有入口共用「扩展名白名单 → 大小 → 图片重编码 → 路径段校验」一条链路；非公开上传补上此前完全缺失的扩展名校验与单文件上限（`max-file-size-mb`，默认 200）；新增全局并发闸门（`max-concurrent-uploads`，默认 8，超出 429）。
+- **预览不再缓存 30 天**：`/api/public/preview` 与分享下载统一 `Cache-Control: private, no-store`。
+- **删除改成批量**：引用统计从"每文件两次全表扫"改为一条 UNION 批量查询；`deleteByAnswers`、`purgeProjectFiles`、`deleteByOwner`、`replaceOwnerRefs` 全部走 `purgeBatch`。
+
+### 修复
+
+- **`listFiles` 的 ids 越权**：传 `ids` 时原来完全绕过归属过滤，能按 id 读到别人的文件。现在**始终叠加** `create_by=当前用户`（有 `file:manage` 才放开），`ids` 先 trim/去重，超过 200 直接拒绝，越权 id 静默丢弃。
+- **答题态富文本图片 7 天后消失**：这类图存成 `storage_type=3` 且从不写 `t_file_ref`，被每日孤儿清理当"未引用题面图"删掉。现在答卷保存时会把富文本 HTML 里的图片按 `owner_type='answer'` 登记引用（`FileRefServiceImpl#bind` 的 ownerType 白名单相应放开）。
+- **孤儿清理误删文件柜文件**：三个清理步骤统一排除 `origin='managed'`，第三步再排除已绑定答卷的行。文件柜文件既没有 `answer_id` 也常常没有 `t_file_ref`，旧判据会把在用文件当孤儿删掉。
+- **`origin='managed'` 的文件不再被连带物理删**：`replaceOwnerRefs`、`purgeProjectFiles`、`deleteByAnswers` 对这类文件只删引用、保留物理对象。
+- **`file_path` 反斜杠归一化**：存量 Windows 路径统一成 `/`，为接 OSS 做准备（迁移里用 `CHAR(92)` 规避 LIKE 转义坑）。
+
+### 迁移
+
+- `V2.4.5__file_management.sql`：幂等，只加列/加索引/建表/补数据；`origin` 回填严格闸在"首次加列"时执行一次，重复跑不会把新写入的 `answer` 误改成 `question`。
+- 空库建库同步：`init-mysql.sql` 的 `t_file`、三张新表与 `t_role` 种子。
+- `schema.json` 登记 2.4.5 契约；`VERSION` 升到 2.4.5（迁移版本不得高于程序版本，否则拒绝启动）。
+
+### 已知限制
+
+- 匿名访问尚未收紧到"只认分享 token"：`shared=1` 与答卷附件仍可匿名读取。原因是答题页/成绩单/批改页用 `<img>` 直接拉 `/api/public/preview`，浏览器不会给图片请求带 JWT，收紧会立刻裂图；等前端统一签名 URL 后再收。
+- `visibility=2` 的 ACL 目前只匹配 `subject_type='user'`，班级与角色主体随 P3 一起接。
+- 跨平台自动迁移、预览 sidecar、文件管理页本身不在本版。
+
 ## v2.4.4 (2026-11-25)
 
 补丁版：答卷链路的一批可靠性修复（提交快照、续答、失效 answerId、随机卷交卷），加上暗色主题对比度整体收敛，以及默认安装改为 GHCR 镜像版。

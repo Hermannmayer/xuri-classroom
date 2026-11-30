@@ -95,6 +95,12 @@ public class AppConsts {
 
 		int BARCODE = 6;
 
+
+		int FILE_CABINET = 7;
+
+
+		int COURSE_MATERIAL = 8;
+
 	}
 
 

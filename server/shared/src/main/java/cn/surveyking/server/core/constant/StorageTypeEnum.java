@@ -20,7 +20,13 @@ public enum StorageTypeEnum {
 	ANSWER_ATTACHMENT(4),
 
 	/** 问题模板预览图 */
-	TEMPLATE_PREVIEW_IMAGE(5);
+	TEMPLATE_PREVIEW_IMAGE(5),
+
+	/** 文件柜文件 */
+	FILE_CABINET(7),
+
+	/** 课程资料 */
+	COURSE_MATERIAL(8);
 
 	private int type;
 

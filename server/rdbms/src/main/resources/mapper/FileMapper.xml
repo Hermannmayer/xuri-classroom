@@ -12,4 +12,21 @@
         select coalesce(sum(file_size), 0) from t_file where project_id is not null and is_deleted = 0
     </select>
 
+    <select id="selectReferencedPaths" resultType="java.lang.String">
+        select distinct ref.p from (
+            select file_path as p from t_file
+            where file_path in
+            <foreach collection="paths" item="path" open="(" separator="," close=")">#{path}</foreach>
+            and id not in
+            <foreach collection="excludeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            union all
+            select thumb_file_path as p from t_file
+            where thumb_file_path in
+            <foreach collection="paths" item="path" open="(" separator="," close=")">#{path}</foreach>
+            and id not in
+            <foreach collection="excludeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ) ref
+        where ref.p is not null
+    </select>
+
 </mapper>

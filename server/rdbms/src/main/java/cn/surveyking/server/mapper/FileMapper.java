@@ -2,14 +2,19 @@ package cn.surveyking.server.mapper;
 
 import cn.surveyking.server.domain.model.File;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import org.springframework.cache.annotation.Cacheable;
 
 import java.io.Serializable;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
 
-
-
-
-
+/** t_file 的查询入口；回收站相关语句必须写原生 SQL，因为 @TableLogic 会把 is_deleted=1 的行整体过滤掉 */
 public interface FileMapper extends BaseMapper<File> {
 
 	@Cacheable(cacheNames = "fileCache", key = "#id", unless = "#result == null")
@@ -18,5 +23,23 @@ public interface FileMapper extends BaseMapper<File> {
 	Long selectTotalSizeByProjectId(String projectId);
 
 	Long selectTotalPublicSize();
+
+	@Select("select id, original_name, create_by, file_path, thumb_file_path, storage_type, storage_platform, answer_id, origin, shared, visibility, deleted_at, deleted_by"
+			+ " from t_file where id = #{id} and is_deleted = 1")
+	File selectTrashedById(@Param("id") String id);
+
+	@Select("select id, create_by, file_path, thumb_file_path, storage_type, storage_platform, answer_id, origin"
+			+ " from t_file where is_deleted = 1 and deleted_at is not null and deleted_at < #{cutoff}"
+			+ " order by id limit #{limit}")
+	List<File> selectExpiredTrash(@Param("cutoff") Date cutoff, @Param("limit") int limit);
+
+	@Update("update t_file set is_deleted = 0, deleted_at = null, deleted_by = null where id = #{id}")
+	int restoreTrashed(@Param("id") String id);
+
+	@Delete("delete from t_file where id = #{id}")
+	int deletePhysically(@Param("id") String id);
+
+	Set<String> selectReferencedPaths(@Param("paths") Collection<String> paths,
+			@Param("excludeIds") Collection<String> excludeIds);
 
 }

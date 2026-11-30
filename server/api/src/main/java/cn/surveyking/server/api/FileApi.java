@@ -1,6 +1,8 @@
 package cn.surveyking.server.api;
 
 import cn.surveyking.server.domain.dto.FileQuery;
+import cn.surveyking.server.domain.dto.FileShareRequest;
+import cn.surveyking.server.domain.dto.FileShareView;
 import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
 import cn.surveyking.server.service.FileService;
@@ -60,6 +62,36 @@ public class FileApi {
 	@PreAuthorize("hasAuthority('file:delete')")
 	public void deleteImage(@RequestBody UploadFileRequest request) {
 		fileService.deleteFile(request.getId());
+	}
+
+	@PostMapping("/restore")
+	@PreAuthorize("hasAuthority('file:restore')")
+	public void restore(@RequestParam("id") String id) {
+		fileService.restore(id);
+	}
+
+	@PostMapping("/purge")
+	@PreAuthorize("hasAuthority('file:restore')")
+	public void purge(@RequestParam("id") String id) {
+		fileService.purgeFromTrash(id);
+	}
+
+	@PostMapping("/share")
+	@PreAuthorize("hasAuthority('file:share')")
+	public FileShareView createShare(@RequestBody FileShareRequest request) {
+		return fileService.createShare(request.getId(), request.getDays(), request.getMaxDownloads());
+	}
+
+	@DeleteMapping("/share/{id}")
+	@PreAuthorize("hasAuthority('file:share')")
+	public void revokeShare(@PathVariable("id") String id) {
+		fileService.revokeShare(id);
+	}
+
+	@PostMapping("/manageDelete")
+	@PreAuthorize("hasAuthority('file:manage')")
+	public void manageDelete(@RequestBody UploadFileRequest request) {
+		fileService.trashAsManager(request.getId());
 	}
 
 

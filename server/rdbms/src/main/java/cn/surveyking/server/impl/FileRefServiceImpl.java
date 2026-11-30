@@ -24,6 +24,8 @@ public class FileRefServiceImpl implements FileRefService {
 
 	private static final Pattern PREVIEW = Pattern.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
 
+	private static final Set<String> OWNER_TYPES = Set.of("project", "repo", "answer");
+
 	private final FileRefMapper fileRefMapper;
 
 	@Override
@@ -31,8 +33,8 @@ public class FileRefServiceImpl implements FileRefService {
 		if (!StringUtils.hasText(fileId) || !StringUtils.hasText(ownerType) || !StringUtils.hasText(ownerId)) {
 			return;
 		}
-		if (!"project".equals(ownerType) && !"repo".equals(ownerType)) {
-			throw new IllegalArgumentException("ownerType 只能是 project 或 repo");
+		if (!OWNER_TYPES.contains(ownerType)) {
+			throw new IllegalArgumentException("ownerType 只能是 project、repo 或 answer");
 		}
 		long exists = fileRefMapper.selectCount(Wrappers.<FileRef>lambdaQuery().eq(FileRef::getFileId, fileId)
 				.eq(FileRef::getOwnerType, ownerType).eq(FileRef::getOwnerId, ownerId));

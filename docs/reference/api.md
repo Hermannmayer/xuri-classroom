@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 270 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 276 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -68,6 +68,11 @@
 | GET | `${api.prefix}/file/list` | `FileApi#listFiles` | `hasAuthority('file:list')` | — |
 | POST | `${api.prefix}/file/create` | `FileApi#upload` | `hasAnyAuthority('file:upload','file:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/file/delete` | `FileApi#deleteImage` | `hasAuthority('file:delete')` | — |
+| POST | `${api.prefix}/file/restore` | `FileApi#restore` | `hasAuthority('file:restore')` | — |
+| POST | `${api.prefix}/file/purge` | `FileApi#purge` | `hasAuthority('file:restore')` | — |
+| POST | `${api.prefix}/file/share` | `FileApi#createShare` | `hasAuthority('file:share')` | — |
+| DELETE | `${api.prefix}/file/share/{id}` | `FileApi#revokeShare` | `hasAuthority('file:share')` | — |
+| POST | `${api.prefix}/file/manageDelete` | `FileApi#manageDelete` | `hasAuthority('file:manage')` | — |
 | GET | `${api.prefix}/file/downloadTemplate` | `FileApi#downloadTemplate` | `hasAnyAuthority('file:import','template:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/import/parse` | `ImportApi#parse` | `hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/import/ai/parse` | `ImportApi#parseByAi` | `hasAuthority('ai:use') and (hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin'))` | — |
@@ -159,6 +164,7 @@
 | POST | `${api.prefix}/public/tempSaveAnswer` | `SurveyApi#tempSaveAnswer` | — | — |
 | POST | `${api.prefix}/public/upload` | `SurveyApi#upload` | — | — |
 | GET | `${api.prefix}/public/preview/{attachmentId}` | `SurveyApi#preview` | — | — |
+| GET | `${api.prefix}/public/share/{token}` | `SurveyApi#shareDownload` | — | — |
 | POST | `${api.prefix}/public/loadQuery` | `SurveyApi#loadQuery` | — | — |
 | POST | `${api.prefix}/public/getQueryResult` | `SurveyApi#getQueryResult` | — | — |
 | POST | `${api.prefix}/public/loadDict` | `SurveyApi#loadDict` | — | — |
