@@ -159,3 +159,43 @@ export const uploadQuestionFile = (file: File, extra: QuestionFileUploadExtra) =
   form.append('questionId', extra.questionId);
   return post<FileItem>('/api/file/create', form);
 };
+
+/** 从 content-disposition 取真实文件名：filename*=UTF-8'' 优先，其次 filename */
+export function dispositionName(header: string | null): string | undefined {
+  if (!header) return undefined;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  const raw = encoded?.[1] ?? plain?.[1];
+  if (!raw) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** 公开可读文件的服务端渲染 HTML 地址：匿名也能直接放进 iframe（xlsx/xls/csv、pptx/ppt、旧版 doc） */
+export const publicPreviewHtmlUrl = (id: string) =>
+  '/api/public/preview/' + encodeURIComponent(id) + '/html';
+
+/** 拉取文件字节后交给浏览器另存：非 2xx 与 JSON/HTML 错误页都不落盘 */
+export async function downloadFileByUrl(url: string, fallbackName: string): Promise<void> {
+  const res = await fetch(url, { credentials: 'include' });
+  if (!res.ok) throw new Error('下载失败（HTTP ' + res.status + '）');
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('application/json') || contentType.includes('text/html')) {
+    throw new Error('响应不是文件：' + contentType);
+  }
+  const blob = await res.blob();
+  if (!blob.size) throw new Error('下载内容为空');
+  const name = dispositionName(res.headers.get('content-disposition')) || fallbackName;
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = name;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
