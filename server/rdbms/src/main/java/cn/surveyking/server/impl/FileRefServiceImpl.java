@@ -250,9 +250,26 @@ public class FileRefServiceImpl implements FileRefService {
 		if (schema == null || !StringUtils.hasText(questionId)) {
 			return null;
 		}
-		return SchemaHelper.flatSurveySchema(schema).stream()
-				.filter(question -> questionId.equals(question.getId())).map(SurveySchema::getTitle)
-				.filter(StringUtils::hasText).findFirst().orElse(null);
+		SurveySchema matched = findQuestion(schema, questionId);
+		return matched == null ? null : StringUtils.hasText(matched.getTitle()) ? matched.getTitle() : null;
+	}
+
+	private static SurveySchema findQuestion(SurveySchema schema, String questionId) {
+		if (schema == null) {
+			return null;
+		}
+		if (questionId.equals(schema.getId())) {
+			return schema;
+		}
+		if (schema.getChildren() != null) {
+			for (SurveySchema child : schema.getChildren()) {
+				SurveySchema hit = findQuestion(child, questionId);
+				if (hit != null) {
+					return hit;
+				}
+			}
+		}
+		return null;
 	}
 
 }
