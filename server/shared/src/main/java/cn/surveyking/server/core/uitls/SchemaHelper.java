@@ -574,9 +574,14 @@ public class SchemaHelper {
 	public static List<SurveySchema> findSchemaListByAttribute(SurveySchema schema, String attributeName,
 			Object attributeValue) {
 		List<SurveySchema> result = new ArrayList<>();
-		BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(schema.getAttribute());
-		if (attributeValue.equals(wrapper.getPropertyValue(attributeName))) {
-			result.add(schema);
+		if (schema == null) {
+			return result;
+		}
+		if (schema.getAttribute() != null) {
+			BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(schema.getAttribute());
+			if (attributeValue.equals(wrapper.getPropertyValue(attributeName))) {
+				result.add(schema);
+			}
 		}
 		if (schema.getChildren() != null) {
 			schema.getChildren().forEach(child -> {
