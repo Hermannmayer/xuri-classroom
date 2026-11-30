@@ -98,7 +98,7 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		session.setEndAt(parseTime(request.getEndAt()));
 		session.setStatus(request.getStatus() == null ? STATUS_OPEN : request.getStatus());
 		session.setClassIds(normalizeClassIds(request.getClassIds()));
-		session.setIsDefault(Boolean.FALSE);
+		session.setIsDefault(null);
 		assertWindow(session.getStartAt(), session.getEndAt());
 		save(session);
 		return toView(session, 0L);
@@ -225,8 +225,17 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		session.setToken(nextToken());
 		session.setStatus(STATUS_OPEN);
 		session.setIsDefault(Boolean.TRUE);
-		save(session);
-		return session;
+		try {
+			save(session);
+			return session;
+		}
+		catch (org.springframework.dao.DuplicateKeyException ex) {
+			ProjectSession concurrent = defaultSession(projectId);
+			if (concurrent == null) {
+				throw new ValidationException("默认场次创建冲突，请重试");
+			}
+			return concurrent;
+		}
 	}
 
 	private String today() {

@@ -107,8 +107,9 @@ function imageOnly(accept: string): boolean {
 
 /** ------ 组件 ------ */
 
-export default function Upload(props: QuestionComponentProps) {
-  const { schema, mode, disabled, number } = props;
+/** 上传题作答主体：不带题目外壳，文件题的上传作答复用它 */
+export function UploadAnswer(props: QuestionComponentProps) {
+  const { schema, mode, disabled } = props;
   const { message } = App.useApp();
 
 
@@ -238,102 +239,109 @@ export default function Upload(props: QuestionComponentProps) {
   const { labelId, descId } = questionA11yIds(schema);
 
   return (
-    <QuestionFrame schema={schema} number={number}>
-      <div className="sk-upload" aria-labelledby={labelId} aria-describedby={descId}>
-        {fileIds.length > 0 && (
-          <ul className="sk-upload-list">
-            {fileIds.map((fileId, index) => {
-              const meta = fileCache.get(fileId);
-              const name = meta?.name || `附件 ${index + 1}`;
+    <div className="sk-upload" aria-labelledby={labelId} aria-describedby={descId}>
+      {fileIds.length > 0 && (
+        <ul className="sk-upload-list">
+          {fileIds.map((fileId, index) => {
+            const meta = fileCache.get(fileId);
+            const name = meta?.name || `附件 ${index + 1}`;
 
-              const asImage = !broken[fileId] && (meta ? meta.image : true);
-              return (
-                <li className="sk-upload-item" key={fileId}>
-                  {asImage ? (
-                    <img
-                      className="sk-upload-image"
-                      src={previewUrl(fileId)}
-                      alt={name}
-                      loading="lazy"
-                      onError={() => markBroken(fileId)}
-                    />
-                  ) : (
-                    <div className="sk-upload-file">
-                      <FileOutlined className="sk-upload-file-icon" aria-hidden="true" />
-                      <a
-                        className="sk-upload-file-name"
-                        href={previewUrl(fileId)}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        title="在新标签页打开或下载"
-                      >
+            const asImage = !broken[fileId] && (meta ? meta.image : true);
+            return (
+              <li className="sk-upload-item" key={fileId}>
+                {asImage ? (
+                  <img
+                    className="sk-upload-image"
+                    src={previewUrl(fileId)}
+                    alt={name}
+                    loading="lazy"
+                    onError={() => markBroken(fileId)}
+                  />
+                ) : (
+                  <div className="sk-upload-file">
+                    <FileOutlined className="sk-upload-file-icon" aria-hidden="true" />
+                    <a
+                      className="sk-upload-file-name"
+                      href={previewUrl(fileId)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      title="在新标签页打开或下载"
+                    >
+                      {name}
+                    </a>
+                  </div>
+                )}
+                {(asImage || !locked) && (
+                  <div className="sk-upload-foot">
+                    {asImage && (
+                      <span className="sk-upload-caption" title={name}>
                         {name}
-                      </a>
-                    </div>
-                  )}
-                  {(asImage || !locked) && (
-                    <div className="sk-upload-foot">
-                      {asImage && (
-                        <span className="sk-upload-caption" title={name}>
-                          {name}
-                        </span>
-                      )}
-                      {!locked && (
-                        <button
-                          type="button"
-                          className="sk-upload-remove"
-                          onClick={() => removeFile(fileId)}
-                          disabled={Boolean(uploading)}
-                          aria-label={`删除 ${name}`}
-                          title="删除"
-                        >
-                          <DeleteOutlined />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                      </span>
+                    )}
+                    {!locked && (
+                      <button
+                        type="button"
+                        className="sk-upload-remove"
+                        onClick={() => removeFile(fileId)}
+                        disabled={Boolean(uploading)}
+                        aria-label={`删除 ${name}`}
+                        title="删除"
+                      >
+                        <DeleteOutlined />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-        {!locked && (
-          <div className="sk-upload-tools">
-            <Button
-              size="small"
-              icon={<UploadOutlined />}
-              loading={Boolean(uploading)}
-              disabled={Boolean(uploading) || full}
-              onClick={openPicker}
-            >
-              {uploading
-                ? uploading.done
-                  ? `上传中 ${uploading.done}/${uploading.total}`
-                  : '上传中…'
-                : imageOnly(accept)
-                  ? '选择图片'
-                  : '选择文件'}
-            </Button>
-          </div>
-        )}
+      {!locked && (
+        <div className="sk-upload-tools">
+          <Button
+            size="small"
+            icon={<UploadOutlined />}
+            loading={Boolean(uploading)}
+            disabled={Boolean(uploading) || full}
+            onClick={openPicker}
+          >
+            {uploading
+              ? uploading.done
+                ? `上传中 ${uploading.done}/${uploading.total}`
+                : '上传中…'
+              : imageOnly(accept)
+                ? '选择图片'
+                : '选择文件'}
+          </Button>
+        </div>
+      )}
 
-        {uploading && (
-          <div className="sk-upload-hint" role="status" aria-live="polite">
-            正在上传 {uploading.done}/{uploading.total}，请稍候…
-          </div>
-        )}
-        <div className="sk-upload-hint">{hint}</div>
+      {uploading && (
+        <div className="sk-upload-hint" role="status" aria-live="polite">
+          正在上传 {uploading.done}/{uploading.total}，请稍候…
+        </div>
+      )}
+      <div className="sk-upload-hint">{hint}</div>
 
-        <input
-          ref={inputRef}
-          className="sk-upload-input"
-          type="file"
-          accept={accept}
-          multiple={multiple}
-          onChange={(event) => void handlePicked(event)}
-        />
-      </div>
+      <input
+        ref={inputRef}
+        className="sk-upload-input"
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        onChange={(event) => void handlePicked(event)}
+      />
+    </div>
+  );
+}
+
+/** 上传题：选文件 → POST /api/public/upload → 答案写回 { 空位id: [fileId, ...] }（与后端约定一致） */
+export default function Upload(props: QuestionComponentProps) {
+  return (
+    <QuestionFrame schema={props.schema} number={props.number}>
+      <UploadAnswer {...props} />
     </QuestionFrame>
   );
 }

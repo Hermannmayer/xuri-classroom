@@ -29,7 +29,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { get, post, updateProject } from '../../api';
 import { uploadQuestionFile } from '../../api/file';
 import type { Project, ProjectSetting } from '../../schema/project';
-import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
+import { DATA_TYPES, type DataSource, type QuestionType, type SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import { evaluateVisible } from '../../schema/rules/engine';
 import { parseRule } from '../../schema/rules/buildExpression';
@@ -1510,6 +1510,7 @@ export default function SurveyEditor() {
                             schema={selected}
                             projectId={id}
                             onAttributeChange={patchAttribute}
+                            onNodeChange={patchNode}
                             onFileIdsChange={patchFileIds}
                           />
                         )}
@@ -1979,15 +1980,44 @@ export default function SurveyEditor() {
   );
 }
 
+const ANSWER_MODE_HINTS: Record<string, string> = {
+  none: '学员端只读，不会有作答框；资料随本试卷一起清理。',
+  upload: '学员在上传区传文件作答，附件随答卷一起提交；资料随本试卷一起清理。',
+  text: '学员在资料下方填写文本作答；资料随本试卷一起清理。',
+  choice: '学员在这一题的选项里选择作答；资料随本试卷一起清理。',
+};
+
+function dataSourceFromText(text: string, previous: DataSource[]): DataSource[] {
+  const taken = new Set(previous.map((item) => item.value));
+  const used = new Set<string>();
+  const result: DataSource[] = [];
+  for (const raw of text.split('\n')) {
+    const label = raw.trim();
+    if (!label) continue;
+    const known = previous.find((item) => item.label === label && !used.has(item.value));
+    let value = known?.value ?? '';
+    if (!value) {
+      let seq = result.length + 1;
+      while (taken.has('o' + seq) || used.has('o' + seq)) seq += 1;
+      value = 'o' + seq;
+    }
+    used.add(value);
+    result.push(known ? { ...known, label } : { label, value });
+  }
+  return result;
+}
+
 function FileQuestionEditor({
   schema,
   projectId,
   onAttributeChange,
+  onNodeChange,
   onFileIdsChange,
 }: {
   schema: SurveySchema;
   projectId: string;
   onAttributeChange: (patch: Record<string, unknown>) => void;
+  onNodeChange: (patch: Partial<SurveySchema>) => void;
   onFileIdsChange: (update: (ids: string[]) => string[]) => void;
 }) {
   const attribute = schema.attribute ?? {};
@@ -1996,6 +2026,34 @@ function FileQuestionEditor({
   const [names, setNames] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const answerMode = attribute.answerMode ?? 'none';
+  const optionsText = (schema.dataSource ?? []).map((item) => item.label ?? '').join('\n');
+  const [optionText, setOptionText] = useState(optionsText);
+  const optionsTextRef = useRef(optionsText);
+
+  useEffect(() => {
+    if (optionsText === optionsTextRef.current) return;
+    optionsTextRef.current = optionsText;
+    setOptionText(optionsText);
+  }, [optionsText]);
+
+  const changeAnswerMode = (value: string) => {
+    const patch: Record<string, unknown> = { answerMode: value };
+    if (value === 'upload') {
+      patch.maxFileCount = attribute.maxFileCount ?? 1;
+      patch.maxFileSize = attribute.maxFileSize ?? 10;
+    }
+    if (value === 'text') patch.rows = attribute.rows ?? 4;
+    if (value === 'choice') patch.multiple = attribute.multiple ?? false;
+    onAttributeChange(patch);
+  };
+
+  const changeOptions = (text: string) => {
+    setOptionText(text);
+    const dataSource = dataSourceFromText(text, schema.dataSource ?? []);
+    optionsTextRef.current = dataSource.map((item) => item.label).join('\n');
+    onNodeChange({ dataSource });
+  };
 
   useEffect(() => {
     let alive = true;
@@ -2105,8 +2163,77 @@ function FileQuestionEditor({
           { value: 'download', label: '仅下载' },
         ]}
       />
+      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '12px 0 4px' }}>作答方式</div>
+      <Select
+        value={answerMode}
+        style={{ width: '100%' }}
+        onChange={(value) => changeAnswerMode(value)}
+        options={[
+          { value: 'none', label: '不需要作答（只展示资料）' },
+          { value: 'upload', label: '上传文件' },
+          { value: 'text', label: '文本作答' },
+          { value: 'choice', label: '选择项' },
+        ]}
+      />
+      {answerMode === 'upload' ? (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>最多上传几个</div>
+            <InputNumber
+              min={1}
+              max={50}
+              precision={0}
+              style={{ width: '100%' }}
+              value={attribute.maxFileCount ?? 1}
+              onChange={(value) => onAttributeChange({ maxFileCount: value ?? 1 })}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>单文件上限 MB</div>
+            <InputNumber
+              min={1}
+              max={2048}
+              style={{ width: '100%' }}
+              value={attribute.maxFileSize ?? 10}
+              onChange={(value) => onAttributeChange({ maxFileSize: value ?? 10 })}
+            />
+          </div>
+        </div>
+      ) : null}
+      {answerMode === 'text' ? (
+        <>
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '8px 0 4px' }}>输入框行数</div>
+          <InputNumber
+            min={1}
+            max={50}
+            precision={0}
+            style={{ width: '100%' }}
+            value={attribute.rows ?? 4}
+            onChange={(value) => onAttributeChange({ rows: value ?? 4 })}
+          />
+        </>
+      ) : null}
+      {answerMode === 'choice' ? (
+        <>
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '8px 0 4px' }}>选项（一行一个）</div>
+          <Input.TextArea
+            value={optionText}
+            autoSize={{ minRows: 3, maxRows: 10 }}
+            placeholder={'第一个选项\n第二个选项'}
+            onChange={(event) => changeOptions(event.target.value)}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+            <Switch
+              size="small"
+              checked={Boolean(attribute.multiple)}
+              onChange={(checked) => onAttributeChange({ multiple: checked })}
+            />
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>允许多选</span>
+          </div>
+        </>
+      ) : null}
       <div style={{ fontSize: 10, color: 'var(--bp-hint)', marginTop: 6, lineHeight: 1.7 }}>
-        学员端只读，不会有作答框；资料随本试卷一起清理。
+        {ANSWER_MODE_HINTS[answerMode]}
       </div>
       <FilePickerModal
         open={pickerOpen}

@@ -175,7 +175,15 @@ export default function SurveyData() {
     filters: AnswerFilterParams;
     count: number;
     ids: string[];
+    sessionLabel?: string;
   }>();
+
+  const sessionLabel = useMemo(() => {
+    if (!sessionId) return undefined;
+    const found = sessions.find((item) => item.id === sessionId);
+    if (!found) return undefined;
+    return found.name || (found.isDefault ? '默认场次' : '') || undefined;
+  }, [sessions, sessionId]);
 
   useEffect(() => {
     void loadAuthorities().then(setAuthorities);
@@ -300,8 +308,8 @@ export default function SurveyData() {
 
   /** 服务端过滤参数：列表、Excel、PDF 三处共用同一份口径（见 data/filters.ts） */
   const filterParams = useMemo<AnswerFilterParams>(
-    () => toFilterParams(filters, classId, nameQuery),
-    [filters, classId, nameQuery],
+    () => toFilterParams(filters, classId, nameQuery, sessionId),
+    [filters, classId, nameQuery, sessionId],
   );
 
 
@@ -618,7 +626,7 @@ export default function SurveyData() {
 
   /** 导出弹窗自己管密码/令牌/进度（见 data/ExportModal），这里只负责开；范围在打开时快照，避免后台筛选/自动填充把范围改掉 */
   const openExport = () => {
-    setExportScope({ filters: filterParams, count: filtered.length, ids: selected });
+    setExportScope({ filters: filterParams, count: filtered.length, ids: selected, sessionLabel });
     setExportOpen(true);
   };
 
@@ -934,6 +942,7 @@ export default function SurveyData() {
         open={exportOpen}
         projectId={id}
         projectName={project?.name}
+        sessionLabel={exportScope?.sessionLabel}
         filters={exportScope?.filters ?? filterParams}
         filteredCount={exportScope?.count ?? filtered.length}
         selectedIds={exportScope?.ids ?? selected}

@@ -595,6 +595,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setEndTime(query.getEndTime());
 
 		answerQuery.setClassId(query.getClassId());
+		answerQuery.setSessionId(query.getSessionId());
 
 		answerQuery.setAttemptNo(query.getAttemptNo());
 
@@ -640,6 +641,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		AnswerQuery answerQuery = new AnswerQuery();
 		answerQuery.setProjectId(query.getProjectId());
 		answerQuery.setClassId(query.getClassId());
+		answerQuery.setSessionId(query.getSessionId());
 		answerQuery.setIds(query.getIds());
 		answerQuery.setStartTime(query.getStartTime());
 		answerQuery.setEndTime(query.getEndTime());
@@ -674,6 +676,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setEndTime(query.getEndTime());
 
 		answerQuery.setClassId(query.getClassId());
+		answerQuery.setSessionId(query.getSessionId());
 
 		answerQuery.setAttemptNo(query.getAttemptNo());
 		if (query.getCurrent() != 0 && query.getPageSize() != 0) {

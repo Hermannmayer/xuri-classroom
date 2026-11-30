@@ -266,6 +266,23 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 
 四层生命周期（题库 → 试卷 → 班级 → 学员）的完整设计见 `docs/work/file-lifecycle-plan.md`。
 
+### 3.3.1 文件题的作答方式
+
+文件题默认只展示资料（`answerMode` 为空或 `none`）。需要学员作答时，在编辑器里选一种：
+
+| answerMode | 学员端 | 答案结构 |
+|---|---|---|
+| `upload` | 复用上传题的作答主体（`UploadAnswer`），受 `maxFileCount` / `maxFileSize` 限制 | `{ 题目id: [fileId, ...] }` |
+| `text` | 多行文本，行数取 `rows` | `{ 题目id: '文本' }` |
+| `choice` | 按 `dataSource` 渲染选项，`multiple` 决定单选/多选 | `{ 题目id: { 选项id: true } }` |
+| `none` | 只有资料，不产生答案 | — |
+
+要点：
+
+- `upload` 的上传走 `POST /api/public/upload`，后端在 `PUBLIC_UPLOAD_TYPES` 里放行了 `File`，提交时由 `FileServiceImpl#validateAndBindAnswerFiles` 校验并绑定 `answer_id`（不绑定会被孤儿清理当垃圾）。
+- 匿名作答页通过 `PublicQuestionOutline` 拿到 `answerMode/multiple/dataSource/maxFileCount/maxFileSize/rows`，不需要额外请求。
+- 题号只为「数据题」递增，文件题不占号，答题卡里显示「资料作答」。
+
 ### 3.4 系统分类的八张抽屉
 
 `系统分类` 下固定八个目录，全部自动创建、用户只读但可作为上传/移动目标：

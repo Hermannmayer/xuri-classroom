@@ -70,6 +70,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.3.5__default_light_theme.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.4.5__file_management.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.5.1__project_session.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.5.3__session_default_unique.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

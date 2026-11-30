@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 297 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 299 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -75,6 +75,8 @@
 | POST | `${api.prefix}/file/deleteBatch` | `FileApi#deleteBatch` | `hasAuthority('file:delete')` | — |
 | POST | `${api.prefix}/file/restore` | `FileApi#restore` | `hasAuthority('file:restore')` | — |
 | POST | `${api.prefix}/file/purge` | `FileApi#purge` | `hasAuthority('file:restore')` | — |
+| POST | `${api.prefix}/file/restore/batch` | `FileApi#restoreBatch` | `hasAuthority('file:restore')` | — |
+| POST | `${api.prefix}/file/purge/batch` | `FileApi#purgeBatch` | `hasAuthority('file:restore')` | — |
 | POST | `${api.prefix}/file/share` | `FileApi#createShare` | `hasAuthority('file:share')` | — |
 | DELETE | `${api.prefix}/file/share/{id}` | `FileApi#revokeShare` | `hasAuthority('file:share')` | — |
 | POST | `${api.prefix}/file/manageDelete` | `FileApi#manageDelete` | `hasAuthority('file:manage')` | — |

@@ -15,6 +15,9 @@ import type { AnswerFilterParams } from './filters';
 type ExportScope = 'filtered' | 'selected';
 
 
+type ExportJobBody = AnswerPdfJobRequest & { sessionId?: string };
+
+
 
 
 
@@ -81,6 +84,7 @@ const jobStatusText = (status: AnswerPdfJobView['status']): string => {
 function describeFilters(filters: AnswerFilterParams): string[] {
   const active: string[] = [];
   if (filters.classId) active.push('班级');
+  if (filters.sessionId) active.push('场次');
   if (filters.startTime || filters.endTime) active.push('交卷时间');
   if (filters.gradeStatus) active.push('批改状态');
   if (filters.createByName) active.push('姓名');
@@ -94,6 +98,7 @@ export interface ExportModalProps {
   open: boolean;
   projectId: string;
   projectName?: string;
+  sessionLabel?: string;
 
   filters: AnswerFilterParams;
 
@@ -107,6 +112,7 @@ export default function ExportModal({
   open,
   projectId,
   projectName,
+  sessionLabel,
   filters,
   filteredCount,
   selectedIds,
@@ -299,12 +305,13 @@ export default function ExportModal({
 
 
 
-        const body: AnswerPdfJobRequest = {
+        const body: ExportJobBody = {
           projectId,
           ...(byIds
             ? { ids }
             : {
                 classId: filters.classId,
+                sessionId: filters.sessionId,
                 startTime: filters.startTime,
                 endTime: filters.endTime,
                 gradeStatus: filters.gradeStatus,
@@ -353,6 +360,9 @@ export default function ExportModal({
 
   const percent = job ? (job.progress ?? (job.total > 0 ? Math.round((job.done * 100) / job.total) : 0)) : 0;
   const filterHints = describeFilters(filters);
+  const sessionScopeLabel = filters.sessionId
+    ? `场次「${sessionLabel || filters.sessionId.slice(0, 8)}」`
+    : '全部场次';
 
   return (
     <Modal
@@ -442,6 +452,10 @@ export default function ExportModal({
               )}
             </Space>
           </Radio.Group>
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--bp-text-soft)' }}>
+            当前导出范围：
+            {options.scope === 'selected' ? `仅勾选的 ${selectedIds.length} 份（不按场次筛选）` : sessionScopeLabel}
+          </div>
         </div>
 
         {outputs.length > 0 && (

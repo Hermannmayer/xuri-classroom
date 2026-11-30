@@ -46,6 +46,8 @@ public class DownloadQuery extends PageQuery {
 
 	private String classId;
 
+	private String sessionId;
+
 
 
 

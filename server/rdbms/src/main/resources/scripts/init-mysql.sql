@@ -88,7 +88,7 @@ CREATE TABLE `t_project_session` (
   `end_at` datetime DEFAULT NULL COMMENT '结束时间，空表示不限',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1 开放 0 关闭',
   `class_ids` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '关联班级 id，逗号分隔',
-  `is_default` tinyint(1) NOT NULL DEFAULT '0' COMMENT '未显式建场次时的兜底场次',
+  `is_default` tinyint(1) DEFAULT NULL COMMENT '1=默认场次；NULL=普通场次',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否删除',
   `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `create_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
@@ -96,6 +96,7 @@ CREATE TABLE `t_project_session` (
   `update_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `uk_session_token` (`token`) USING BTREE,
+  UNIQUE KEY `uk_session_default` (`project_id`,`is_default`) USING BTREE,
   KEY `idx_session_project` (`project_id`,`create_at`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='考试场次：一次实际发放，答卷归属到它';
 

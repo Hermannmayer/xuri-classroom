@@ -340,6 +340,12 @@ public class PublicProjectLoader {
 				item.setFileIds(question.getAttribute().getFileIds());
 				item.setFileTitle(question.getAttribute().getFileTitle());
 				item.setFileDisplay(question.getAttribute().getFileDisplay());
+				item.setAnswerMode(question.getAttribute().getAnswerMode());
+				item.setMultiple(question.getAttribute().getMultiple());
+				item.setMaxFileCount(question.getAttribute().getMaxFileCount());
+				item.setMaxFileSize(question.getAttribute().getMaxFileSize());
+				item.setRows(question.getAttribute().getRows());
+				item.setDataSource(question.getDataSource());
 			}
 			outline.add(item);
 		}

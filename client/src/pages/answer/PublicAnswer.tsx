@@ -27,7 +27,7 @@ import {
 } from '../../schema/rules/calculate';
 import { blankId } from '../../renderer/questions/answers';
 import type { PublicQuestionOutline, PublicAnswerView, PublicProjectView } from '../../schema/project';
-import { DATA_TYPES, type SurveySchema } from '../../schema/types';
+import { DATA_TYPES, type DataSource, type SurveySchema } from '../../schema/types';
 import {
   installAnswerStorageCleanup,
   readAnswerId,
@@ -101,9 +101,20 @@ type AnswerOutlineItem = PublicQuestionOutline & {
   fileIds?: string[];
   fileTitle?: string;
   fileDisplay?: 'auto' | 'download';
+  answerMode?: 'none' | 'upload' | 'text' | 'choice';
+  multiple?: boolean;
+  dataSource?: DataSource[];
+  maxFileCount?: number;
+  maxFileSize?: number;
+  rows?: number;
 };
 
 type AnswerFlowNode = { kind: 'question'; question: FlatQuestion } | { kind: 'material'; schema: SurveySchema };
+
+/** 文件题只有 upload / text / choice 三种作答方式要进答题流，none 与空值仍然只展示资料 */
+function fileAnswerable(answerMode?: string): boolean {
+  return answerMode === 'upload' || answerMode === 'text' || answerMode === 'choice';
+}
 
 function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
   return {
@@ -114,7 +125,13 @@ function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
       fileIds: Array.isArray(item.fileIds) ? item.fileIds : [],
       fileTitle: item.fileTitle,
       fileDisplay: item.fileDisplay,
+      answerMode: item.answerMode,
+      multiple: item.multiple,
+      maxFileCount: item.maxFileCount,
+      maxFileSize: item.maxFileSize,
+      rows: item.rows,
     },
+    dataSource: item.dataSource,
   };
 }
 
@@ -661,7 +678,15 @@ export default function PublicAnswer() {
             });
             index += 1;
           } else if (child.type === 'File') {
-            nodes.push({ kind: 'material', schema: child });
+            if (fileAnswerable(child.attribute?.answerMode)) {
+              nodes.push({
+                kind: 'question',
+                question: { id: child.id, title: child.title, type: child.type, schema: child, index },
+              });
+              index += 1;
+            } else {
+              nodes.push({ kind: 'material', schema: child });
+            }
           }
           if (child.children?.length) walk(child);
         }
@@ -671,7 +696,21 @@ export default function PublicAnswer() {
     }
     return (project?.outline ?? []).map<AnswerFlowNode>((item: AnswerOutlineItem, index) => {
       if (item.type === 'File') {
-        return { kind: 'material', schema: questionCache[item.id] ?? materialSchemaFromOutline(item) };
+        const cached = questionCache[item.id];
+        if (!cached && !fileAnswerable(item.answerMode)) {
+          return { kind: 'material', schema: materialSchemaFromOutline(item) };
+        }
+        const base = cached ?? materialSchemaFromOutline(item);
+        const schema: SurveySchema = cached
+          ? cached
+          : { ...base, attribute: { ...base.attribute, required: item.required } };
+        if (fileAnswerable(schema.attribute?.answerMode)) {
+          return {
+            kind: 'question',
+            question: { id: item.id, title: schema.title || '文件资料', type: item.type, schema, index },
+          };
+        }
+        return { kind: 'material', schema };
       }
       const schema: SurveySchema =
         questionCache[item.id] ?? {
@@ -785,6 +824,15 @@ export default function PublicAnswer() {
   const total = visibleQuestions.length;
   const currentIndex = Math.min(page, Math.max(total - 1, 0));
   const currentQuestion = visibleQuestions[currentIndex];
+
+  /** 题号只按数据题累计：文件题进答题流后不占编号，避免既有题号漂移 */
+  const dataNumberOffset = (questionId?: string) => {
+    const at = questionId ? visibleQuestions.findIndex((question) => question.id === questionId) : -1;
+    if (at < 0) return 0;
+    let count = 0;
+    for (let i = 0; i < at; i += 1) if (DATA_TYPES.has(visibleQuestions[i].type)) count += 1;
+    return count;
+  };
 
   const jumpCutId =
     jumpEndId && visibleQuestions.some((question) => question.id === jumpEndId) ? jumpEndId : undefined;
@@ -1484,7 +1532,14 @@ export default function PublicAnswer() {
             disabled={passMode && i !== currentIndex}
             title={passMode && i !== currentIndex ? `${q.title}（闯关模式不能跳题）` : q.title}
           >
-            {i + 1}
+            {q.type === 'File' ? (
+              <>
+                <FileTextOutlined aria-hidden="true" />
+                <span className="sk-sr-only">资料作答</span>
+              </>
+            ) : (
+              dataNumberOffset(q.id) + 1
+            )}
             {marks[q.id] && <span className="sk-sheet-mark" aria-hidden="true" />}
           </button>
         );
@@ -2073,7 +2128,7 @@ export default function PublicAnswer() {
                       onChange={handleChange}
                       mode="answer"
                       displays={displays}
-                      numberOffset={isMaterial ? 0 : questionIndex < 0 ? index : questionIndex}
+                      numberOffset={isMaterial ? 0 : questionIndex < 0 ? index : dataNumberOffset(schema.id)}
                     />
                     {!isMaterial && (
                       <PracticeFeedback
@@ -2103,7 +2158,7 @@ export default function PublicAnswer() {
                   onChange={handleChange}
                   mode="answer"
                   displays={displays}
-                  numberOffset={onePage ? currentIndex : 0}
+                  numberOffset={onePage ? dataNumberOffset(currentQuestion?.id) : 0}
                 />
               </div>
             </QuestionMarkContext.Provider>

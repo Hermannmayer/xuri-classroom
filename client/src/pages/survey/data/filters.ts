@@ -74,6 +74,7 @@ export const INITIAL_FILTERS: FilterState = {
 
 export interface AnswerFilterParams {
   classId?: string;
+  sessionId?: string;
   startTime?: string;
   endTime?: string;
 
@@ -102,10 +103,12 @@ export function toFilterParams(
   filters: FilterState,
   classId?: string,
   createByName?: string,
+  sessionId?: string,
 ): AnswerFilterParams {
   const { startTime, endTime } = toRangeParams(filters.range);
   return {
     classId,
+    sessionId,
     startTime,
     endTime,
     gradeStatus:

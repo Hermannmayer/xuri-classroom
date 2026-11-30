@@ -125,6 +125,12 @@ public class SurveySchema implements Serializable {
 		/** 文件资料题的小标题 */
 		private String fileTitle;
 
+		/** 文件题的作答方式：none 只展示资料 / upload 上传文件 / text 文本 / choice 选项 */
+		private String answerMode;
+
+		/** 选择题是否允许多选；文件题的选项作答也用它 */
+		private Boolean multiple;
+
 		private Integer width;
 
 		private DataType dataType;

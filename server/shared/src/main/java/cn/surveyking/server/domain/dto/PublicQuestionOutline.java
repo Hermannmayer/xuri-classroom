@@ -21,4 +21,17 @@ public class PublicQuestionOutline {
 
 	private String fileDisplay;
 
+	/** 文件题的作答方式与配套配置，供匿名作答页直接渲染 */
+	private String answerMode;
+
+	private Boolean multiple;
+
+	private java.util.List<SurveySchema.DataSource> dataSource;
+
+	private Integer maxFileCount;
+
+	private Double maxFileSize;
+
+	private Integer rows;
+
 }

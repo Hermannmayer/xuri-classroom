@@ -214,6 +214,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 				.minScore(query.getMinScore()).maxScore(query.getMaxScore())
 				.includeAnonymous(query.getIncludeAnonymous())
 				.includeAnalysis(Boolean.TRUE.equals(query.getIncludeAnalysis()))
+				.sessionId(query.getSessionId())
 
 				.includeImages(true).outputs(outputs);
 	}
@@ -706,6 +707,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 
 				.eq(StringUtils.hasText(spec.getClassId()), Answer::getClassId, spec.getClassId())
+				.eq(StringUtils.hasText(spec.getSessionId()), Answer::getSessionId, spec.getSessionId())
 
 				.in(spec.getClassScope() != null && !spec.getClassScope().isEmpty(), Answer::getClassId,
 						spec.getClassScope())
@@ -1109,6 +1111,8 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 		private String classId;
 
+		private String sessionId;
+
 
 		private List<String> ids;
 
@@ -1162,6 +1166,11 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 		public ExportSpec classId(String classId) {
 			this.classId = classId;
+			return this;
+		}
+
+		public ExportSpec sessionId(String sessionId) {
+			this.sessionId = sessionId;
 			return this;
 		}
 
@@ -1236,6 +1245,10 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 		public String getClassId() {
 			return classId;
+		}
+
+		public String getSessionId() {
+			return sessionId;
 		}
 
 		public List<String> getIds() {

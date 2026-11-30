@@ -174,6 +174,8 @@ export interface Attribute {
   fileIds?: string[];
   fileDisplay?: 'auto' | 'download';
   fileTitle?: string;
+  answerMode?: 'none' | 'upload' | 'text' | 'choice';
+  multiple?: boolean;
   scoreStyle?: string;
   autoSize?: string;
   cameraOnly?: boolean;

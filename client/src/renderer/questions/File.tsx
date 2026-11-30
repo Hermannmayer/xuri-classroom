@@ -1,6 +1,6 @@
-/** 文件资料题：按类型把老师上传的资料直接铺开（图片/视频/音频/PDF/文本/Office），只读且不产生作答内容 */
+/** 文件资料题：按类型把老师上传的资料铺开（图片/视频/音频/PDF/文本/Office），并按 attribute.answerMode 提供上传 / 文本 / 选项作答 */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { App, Button, Empty, Image, Spin } from 'antd';
+import { App, Button, Empty, Image, Input, Spin } from 'antd';
 import { DownloadOutlined, FileOutlined } from '@ant-design/icons';
 import {
   dispositionName,
@@ -11,8 +11,12 @@ import {
   publicFileUrl,
   publicPreviewHtmlUrl,
 } from '../../api/file';
-import type { QuestionComponentProps } from '../types';
-import { QuestionFrame, questionA11yIds } from './shared';
+import type { SurveySchema } from '../../schema/types';
+import type { AnswerValue, QuestionComponentProps } from '../types';
+import { answersOf, blankAnswer, blankId, blankText, optionAnswer, optionsOf, selectedIds } from './answers';
+import OptionList from './OptionList';
+import { QuestionFrame, questionA11yIds, useAnswerState } from './shared';
+import { UploadAnswer } from './Upload';
 
 export type FileMaterialKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'office' | 'other';
 
@@ -93,6 +97,14 @@ function sizeText(bytes?: number): string {
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
   if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   return (bytes / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+}
+
+type FileAnswerMode = 'none' | 'upload' | 'text' | 'choice';
+
+/** 作答方式：未配置或写了别的值一律按「只展示资料」处理 */
+function answerModeOf(schema: SurveySchema): FileAnswerMode {
+  const mode = schema.attribute?.answerMode;
+  return mode === 'upload' || mode === 'text' || mode === 'choice' ? mode : 'none';
 }
 
 function downloadNameOf(index: number, meta: FileMaterialMeta): string {
@@ -407,6 +419,81 @@ function MaterialShell(props: {
   );
 }
 
+const ANSWER_READONLY_STYLE = {
+  maxWidth: 720,
+  padding: '10px 12px',
+  border: '1px solid var(--bp-line)',
+  borderRadius: 8,
+  background: 'var(--bp-panel-strong)',
+  fontSize: 13,
+  lineHeight: 1.7,
+  whiteSpace: 'pre-wrap',
+} as const;
+
+function FileTextAnswer(props: {
+  schema: SurveySchema;
+  blank: string;
+  answer: AnswerValue;
+  onChange: (value: AnswerValue) => void;
+  locked: boolean;
+  labelId: string;
+  descId?: string;
+}) {
+  const { schema, blank, answer, onChange, locked, labelId, descId } = props;
+  const text = blankText(answer, blank);
+  if (locked) {
+    return (
+      <div style={{ ...ANSWER_READONLY_STYLE, color: text ? undefined : 'var(--bp-text-soft)' }}>
+        {text || '未作答'}
+      </div>
+    );
+  }
+  return (
+    <Input.TextArea
+      style={{ maxWidth: 720 }}
+      aria-labelledby={labelId}
+      aria-describedby={descId}
+      rows={schema.attribute?.rows ?? 4}
+      value={text}
+      placeholder={schema.attribute?.placeholder || '请输入作答内容'}
+      onChange={(event) => {
+        const next = event.target.value;
+        onChange(next ? blankAnswer(blank, next) : {});
+      }}
+    />
+  );
+}
+
+function FileChoiceAnswer(props: {
+  schema: SurveySchema;
+  answer: AnswerValue;
+  onChange: (value: AnswerValue) => void;
+  locked: boolean;
+}) {
+  const { schema, answer, onChange, locked } = props;
+  const options = optionsOf(schema);
+  const multiple = Boolean(schema.attribute?.multiple);
+  const picked = selectedIds(answer, options);
+  return (
+    <OptionList
+      options={options}
+      picked={multiple ? picked : picked.slice(0, 1)}
+      locked={locked}
+      optionRole={multiple ? 'checkbox' : 'radio'}
+      onPick={(value) => {
+        if (locked) return;
+        if (!multiple) {
+          const hit = options.find((option) => option.value === value);
+          if (hit) onChange(optionAnswer(hit));
+          return;
+        }
+        const next = picked.includes(value) ? picked.filter((id) => id !== value) : [...picked, value];
+        onChange(answersOf(options, next));
+      }}
+    />
+  );
+}
+
 export default function FileQuestion(props: QuestionComponentProps) {
   const { schema, number } = props;
   const attribute = schema.attribute ?? {};
@@ -444,18 +531,12 @@ export default function FileQuestion(props: QuestionComponentProps) {
   }, [idKey]);
 
   const { labelId, descId } = questionA11yIds(schema);
-
-  if (!fileIds.length) {
-    return (
-      <QuestionFrame schema={schema} number={number}>
-        <div aria-labelledby={labelId} aria-describedby={descId}>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="老师还没有上传资料" />
-        </div>
-      </QuestionFrame>
-    );
-  }
-
+  const answerMode = answerModeOf(schema);
+  const answerBlank = blankId(schema) ?? schema.id;
+  const [answer, setAnswer] = useAnswerState(props);
+  const locked = props.mode !== 'answer' || Boolean(props.disabled);
   const downloadOnly = attribute.fileDisplay === 'download';
+  const hasMaterials = Boolean(fileIds.length);
 
   const handleDownload = async (fileId: string, index: number, meta: FileMaterialMeta) => {
     if (downloading[fileId]) return;
@@ -480,54 +561,85 @@ export default function FileQuestion(props: QuestionComponentProps) {
   return (
     <QuestionFrame schema={schema} number={number}>
       <div aria-labelledby={labelId} aria-describedby={descId}>
-        {attribute.fileTitle ? (
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{attribute.fileTitle}</div>
+        {hasMaterials ? (
+          <>
+            {attribute.fileTitle ? (
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{attribute.fileTitle}</div>
+            ) : null}
+            <ul
+              aria-label="资料列表"
+              style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
+            >
+              {fileIds.map((fileId, index) => {
+                const meta = metas[fileId];
+                if (!meta) {
+                  return (
+                    <li key={fileId} style={{ margin: 0 }}>
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '14px 16px',
+                          border: '1px solid var(--bp-line)',
+                          borderRadius: 8,
+                          color: 'var(--bp-text-soft)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <Spin size="small" />
+                        正在加载资料 {index + 1}…
+                      </div>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={fileId} style={{ margin: 0 }}>
+                    <MaterialShell
+                      fileId={fileId}
+                      index={index}
+                      meta={meta}
+                      downloadOnly={downloadOnly}
+                      docxFailed={Boolean(docxFailed[fileId])}
+                      downloading={Boolean(downloading[fileId])}
+                      onDownload={() => void handleDownload(fileId, index, meta)}
+                      onDocxFail={() => markDocxFailed(fileId)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : answerMode === 'none' ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="老师还没有上传资料" />
         ) : null}
-        <ul
-          aria-label="资料列表"
-          style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
-        >
-          {fileIds.map((fileId, index) => {
-            const meta = metas[fileId];
-            if (!meta) {
-              return (
-                <li key={fileId} style={{ margin: 0 }}>
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '14px 16px',
-                      border: '1px solid var(--bp-line)',
-                      borderRadius: 8,
-                      color: 'var(--bp-text-soft)',
-                      fontSize: 12,
-                    }}
-                  >
-                    <Spin size="small" />
-                    正在加载资料 {index + 1}…
-                  </div>
-                </li>
-              );
-            }
-            return (
-              <li key={fileId} style={{ margin: 0 }}>
-                <MaterialShell
-                  fileId={fileId}
-                  index={index}
-                  meta={meta}
-                  downloadOnly={downloadOnly}
-                  docxFailed={Boolean(docxFailed[fileId])}
-                  downloading={Boolean(downloading[fileId])}
-                  onDownload={() => void handleDownload(fileId, index, meta)}
-                  onDocxFail={() => markDocxFailed(fileId)}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        {answerMode === 'none' ? null : (
+          <div style={{ marginTop: hasMaterials ? 16 : 0 }}>
+            {answerMode === 'upload' ? (
+              <UploadAnswer
+                schema={schema}
+                value={answer}
+                onChange={setAnswer}
+                mode={props.mode}
+                disabled={props.disabled}
+              />
+            ) : answerMode === 'text' ? (
+              <FileTextAnswer
+                schema={schema}
+                blank={answerBlank}
+                answer={answer}
+                onChange={setAnswer}
+                locked={locked}
+                labelId={labelId}
+                descId={descId}
+              />
+            ) : (
+              <FileChoiceAnswer schema={schema} answer={answer} onChange={setAnswer} locked={locked} />
+            )}
+          </div>
+        )}
       </div>
     </QuestionFrame>
   );

@@ -224,6 +224,13 @@
       "_comment": "2.5.2 无数据库结构变更；场次业务逻辑（服务/API/答卷归属）、场次管理界面、文件列表答卷列",
       "version": "2.5.2",
       "requires": []
+    },
+    {
+      "_comment": "2.5.3 场次默认唯一：is_default 改可空并加 (project_id,is_default) 唯一键；导出支持按场次过滤",
+      "version": "2.5.3",
+      "requires": [
+        "index:t_project_session.uk_session_default"
+      ]
     }
   ]
 }

@@ -103,7 +103,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final Set<SurveySchema.QuestionType> PUBLIC_UPLOAD_TYPES = Collections
 			.unmodifiableSet(EnumSet.of(SurveySchema.QuestionType.Upload, SurveySchema.QuestionType.Signature,
-					SurveySchema.QuestionType.RichText, SurveySchema.QuestionType.Barcode));
+					SurveySchema.QuestionType.RichText, SurveySchema.QuestionType.Barcode,
+					SurveySchema.QuestionType.File));
 
 	private static final int DEFAULT_MAX_FILE_COUNT = 20;
 
@@ -693,9 +694,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			ProjectView projectView = projectService.getProject(request.getProjectId());
 			surveyService.validateProject(projectView);
-			uploadSchema = SchemaHelper.flatSurveySchema(projectView.getSurvey()).stream()
-					.filter(x -> x.getId().equals(request.getQuestionId())).findFirst()
-					.orElseThrow(() -> new ErrorCodeException(FileUploadError));
+			uploadSchema = findUploadSchema(projectView.getSurvey(), request.getQuestionId());
+			if (uploadSchema == null) {
+				throw new ErrorCodeException(FileUploadError);
+			}
 			if (!PUBLIC_UPLOAD_TYPES.contains(uploadSchema.getType())) {
 				throw new ErrorCodeException(FileUploadError);
 			}
@@ -837,6 +839,27 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(FileUploadError);
 		}
 		return originalName;
+	}
+
+	/** 找可上传的题目：数据类题型之外，文件题的「上传文件」作答也允许 */
+	private SurveySchema findUploadSchema(SurveySchema root, String questionId) {
+		if (root == null || StringUtils.isBlank(questionId)) {
+			return null;
+		}
+		if (questionId.equals(root.getId()) && root.getType() != null
+				&& (SurveySchema.QuestionType.dataType().contains(root.getType())
+						|| PUBLIC_UPLOAD_TYPES.contains(root.getType()))) {
+			return root;
+		}
+		if (root.getChildren() != null) {
+			for (SurveySchema child : root.getChildren()) {
+				SurveySchema hit = findUploadSchema(child, questionId);
+				if (hit != null) {
+					return hit;
+				}
+			}
+		}
+		return null;
 	}
 
 	private void assertUploadAllowed(UploadFileRequest request, SurveySchema uploadSchema, String originalName,
@@ -1407,6 +1430,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		SchemaHelper.flatSurveySchema(survey).stream()
 				.filter(schema -> SurveySchema.QuestionType.RichText.equals(schema.getType()))
 				.forEach(schema -> bindRichTextAnswerFiles(answerId, schema, answer.get(schema.getId())));
+		java.util.List<SurveySchema> fileQuestions = new ArrayList<>();
+		collectFileQuestions(survey, fileQuestions);
+		fileQuestions.stream()
+				.filter(schema -> schema.getAttribute() != null && "upload".equals(schema.getAttribute().getAnswerMode()))
+				.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
 	}
 
 	private void bindRichTextAnswerFiles(String answerId, SurveySchema schema, Object value) {
