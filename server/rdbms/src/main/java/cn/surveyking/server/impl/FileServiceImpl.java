@@ -437,11 +437,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (CollectionUtils.isEmpty(files)) {
 			return;
 		}
+		java.util.List<String> trashed = new ArrayList<>();
 		for (File file : files) {
 			if (ORIGIN_MANAGED.equals(file.getOrigin())) {
 				continue;
 			}
 			softDelete(file.getId());
+			trashed.add(file.getId() + ":" + file.getOriginalName());
+		}
+		if (!trashed.isEmpty()) {
+			log.info("引用消失，文件进回收站 {} 个：{}", trashed.size(), trashed);
 		}
 	}
 
@@ -706,9 +711,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new ErrorCodeException(FileUploadError);
 			}
 			return;
-		}
-		if (Boolean.TRUE.equals(request.getPublicRead()) && !isSupportImage(originalName)) {
-			throw new ErrorCodeException(FileUploadError);
 		}
 		if (!isAllowedExtension(extName)) {
 			throw new ErrorCodeException(FileUploadError);
@@ -1026,28 +1028,40 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (survey == null || StringUtils.isBlank(ownerId)) {
 			return;
 		}
+		java.util.List<SurveySchema> fileQuestions = new ArrayList<>();
+		collectFileQuestions(survey, fileQuestions);
 		java.util.List<String> bound = new ArrayList<>();
-		SchemaHelper.flatSurveySchema(survey).stream()
-				.filter(schema -> SurveySchema.QuestionType.File.equals(schema.getType()))
-				.forEach(schema -> {
-					SurveySchema.Attribute attribute = getUploadAttribute(schema);
-					if (attribute == null || CollectionUtils.isEmpty(attribute.getFileIds())) {
-						return;
-					}
-					for (String fileId : attribute.getFileIds()) {
-						if (StringUtils.isBlank(fileId)) {
-							continue;
-						}
-						fileRefService.bind(fileId, ownerType, ownerId, schema.getId());
-						bound.add(fileId);
-					}
-				});
+		for (SurveySchema question : fileQuestions) {
+			SurveySchema.Attribute attribute = question.getAttribute();
+			if (attribute == null || CollectionUtils.isEmpty(attribute.getFileIds())) {
+				continue;
+			}
+			for (String fileId : attribute.getFileIds()) {
+				if (StringUtils.isBlank(fileId)) {
+					continue;
+				}
+				fileRefService.bind(fileId, ownerType, ownerId, question.getId());
+				bound.add(fileId);
+			}
+		}
 		if (bound.isEmpty()) {
 			return;
 		}
 		java.util.List<String> ids = bound.stream().distinct().toList();
 		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
 				.set(File::getVisibility, 1).set(File::getShared, 1));
+	}
+
+	private void collectFileQuestions(SurveySchema schema, List<SurveySchema> out) {
+		if (schema == null) {
+			return;
+		}
+		if (SurveySchema.QuestionType.File.equals(schema.getType())) {
+			out.add(schema);
+		}
+		if (schema.getChildren() != null) {
+			schema.getChildren().forEach(child -> collectFileQuestions(child, out));
+		}
 	}
 
 	@Override

@@ -55,6 +55,7 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @Service
 @Transactional
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> implements ProjectService {
 
 
@@ -493,7 +494,8 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 			fileService.replaceOwnerRefs("project", projectId, objectMapper.writeValueAsString(survey));
 			fileService.syncFileQuestionRefs("project", projectId, survey);
 		}
-		catch (Exception ignored) {
+		catch (Exception e) {
+			log.warn("同步项目文件引用失败 projectId={}", projectId, e);
 
 		}
 	}

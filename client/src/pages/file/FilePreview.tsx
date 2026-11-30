@@ -6,7 +6,7 @@ import { renderAsync } from 'docx-preview';
 import { fileUrl, inlineFileUrl, previewHtmlUrl, previewInfo } from '../../api/file';
 import type { FileItem, PreviewInfo } from '../../api/file';
 
-const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp']);
+const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'svg']);
 const VIDEO_EXT = new Set(['mp4', 'webm', 'm4a']);
 const AUDIO_EXT = new Set(['mp3', 'wav', 'aac', 'ogg']);
 
