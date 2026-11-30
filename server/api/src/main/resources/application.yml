@@ -138,10 +138,8 @@ dromara:
   x-file-storage:
     default-platform: local-1
     enable-local-file-wrapper: false
-    enable-access: false
     local-plus:
       - platform: local-1
         enable-storage: true
         enable-access: false
-        base-path: ./files/
         storage-path: ./files/
