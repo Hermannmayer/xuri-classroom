@@ -12,17 +12,19 @@ import cn.surveyking.server.storage.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.hwpf.extractor.WordExtractor;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Set;
 
-/** 预览的实现：按扩展名决定每类文件怎么给前端看，表格交给 OfficeHtmlRenderer、幻灯片交给 SlideHtmlRenderer 服务端渲染 */
+/** 预览的实现：按扩展名决定每类文件怎么给前端看，表格交给 OfficeHtmlRenderer、幻灯片交给 SlideHtmlRenderer 服务端渲染，旧版 .doc 走 WordExtractor 文本降级 */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -38,14 +40,24 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	private static final String DOCX_EXTENSION = "docx";
 
-	private static final String SLIDE_EXTENSION = "pptx";
+	private static final String DOC_EXTENSION = "doc";
 
-	private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp");
+	private static final Set<String> SLIDE_EXTENSIONS = Set.of("pptx", "ppt");
+
+	private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp", "ico",
+			"svg");
 
 	private static final Set<String> INLINE_EXTENSIONS = Set.of("pdf", "txt", "log", "md", "mp3", "wav", "aac",
 			"ogg", "mp4", "webm", "m4a");
 
 	private static final Set<String> SHEET_EXTENSIONS = Set.of("xlsx", "xls", "csv");
+
+	private static final int MAX_LEGACY_WORD_LINES = 2000;
+
+	private static final String LEGACY_WORD_PAGE_STYLE = "body{margin:0;padding:12px 16px;background:#fff;"
+			+ "font:14px/1.7 -apple-system,'Segoe UI',sans-serif;color:#1f2328}"
+			+ "pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}"
+			+ ".note{margin:0 0 10px;color:#57606a;font-size:12px}";
 
 	private final FileMapper fileMapper;
 
@@ -85,7 +97,8 @@ public class FilePreviewServiceImpl implements PreviewService {
 		if (INLINE_EXTENSIONS.contains(extension)) {
 			return withMode(view, MODE_INLINE, inlineUrl(fileId));
 		}
-		if (SHEET_EXTENSIONS.contains(extension) || SLIDE_EXTENSION.equals(extension)) {
+		if (SHEET_EXTENSIONS.contains(extension) || SLIDE_EXTENSIONS.contains(extension)
+				|| DOC_EXTENSION.equals(extension)) {
 			return withMode(view, MODE_HTML, htmlUrl(fileId));
 		}
 		if (DOCX_EXTENSION.equals(extension)) {
@@ -98,7 +111,8 @@ public class FilePreviewServiceImpl implements PreviewService {
 	public String renderHtml(String fileId) {
 		File file = requireReadable(fileId);
 		String extension = extensionOf(file.getOriginalName());
-		if (!SHEET_EXTENSIONS.contains(extension) && !SLIDE_EXTENSION.equals(extension)) {
+		if (!SHEET_EXTENSIONS.contains(extension) && !SLIDE_EXTENSIONS.contains(extension)
+				&& !DOC_EXTENSION.equals(extension)) {
 			return null;
 		}
 		if (isOversized(file)) {
@@ -109,8 +123,11 @@ public class FilePreviewServiceImpl implements PreviewService {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
-			if (SLIDE_EXTENSION.equals(extension)) {
+			if (SLIDE_EXTENSIONS.contains(extension)) {
 				return slideHtmlRenderer.renderHtml(file.getOriginalName(), stream, slideBaseUrl(fileId));
+			}
+			if (DOC_EXTENSION.equals(extension)) {
+				return renderLegacyWord(stream);
 			}
 			return officeHtmlRenderer.render(extension, stream);
 		}
@@ -120,10 +137,10 @@ public class FilePreviewServiceImpl implements PreviewService {
 		}
 	}
 
-	/** 取幻灯片第 index 页（从 1 开始）的 png；不是 pptx、页码越界或渲染失败返回 null */
+	/** 取幻灯片第 index 页（从 1 开始）的 png；不是 ppt/pptx、页码越界或渲染失败返回 null */
 	public byte[] renderSlide(String fileId, int index) {
 		File file = requireReadable(fileId);
-		if (!SLIDE_EXTENSION.equals(extensionOf(file.getOriginalName())) || isOversized(file)) {
+		if (!SLIDE_EXTENSIONS.contains(extensionOf(file.getOriginalName())) || isOversized(file)) {
 			return null;
 		}
 		if (StringUtils.isBlank(file.getFilePath())) {
@@ -136,6 +153,38 @@ public class FilePreviewServiceImpl implements PreviewService {
 			log.warn("幻灯片预览渲染失败 fileId={} index={}", fileId, index, e);
 			return null;
 		}
+	}
+
+	/** 旧版 .doc 只做文本预览：用 poi 的 WordExtractor 取纯文本拼成自包含 html，解析失败返回中文提示 */
+	private String renderLegacyWord(InputStream stream) {
+		String text;
+		try (WordExtractor extractor = new WordExtractor(stream)) {
+			text = extractor.getText();
+		}
+		catch (IOException | RuntimeException e) {
+			log.warn("旧版 Word 文档解析失败", e);
+			return officeHtmlRenderer.message("该 .doc 文件解析失败，请下载后查看");
+		}
+		String[] lines = text == null ? new String[0] : text.split("\\R", -1);
+		int total = lines.length;
+		while (total > 0 && lines[total - 1].isBlank()) {
+			total--;
+		}
+		if (total == 0) {
+			return officeHtmlRenderer.message("该 .doc 没有可显示的文本内容，请下载后查看");
+		}
+		int shown = Math.min(total, MAX_LEGACY_WORD_LINES);
+		StringBuilder body = new StringBuilder(
+				"<p class=\"note\">旧版 .doc 仅文本预览，排版会丢失，建议下载查看</p><pre>");
+		for (int index = 0; index < shown; index++) {
+			body.append(HtmlUtils.htmlEscape(lines[index])).append('\n');
+		}
+		body.append("</pre>");
+		if (total > shown) {
+			body.append("<p class=\"note\">共 ").append(total).append(" 行，只显示前 ").append(shown).append(" 行</p>");
+		}
+		return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>文档预览</title><style>"
+				+ LEGACY_WORD_PAGE_STYLE + "</style></head><body>" + body + "</body></html>";
 	}
 
 	/** 取文件并统一走 canRead 求值：不存在抛 4040，无权限抛 403 */

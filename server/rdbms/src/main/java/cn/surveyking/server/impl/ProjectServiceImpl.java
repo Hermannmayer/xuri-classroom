@@ -491,6 +491,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		}
 		try {
 			fileService.replaceOwnerRefs("project", projectId, objectMapper.writeValueAsString(survey));
+			fileService.syncFileQuestionRefs("project", projectId, survey);
 		}
 		catch (Exception ignored) {
 

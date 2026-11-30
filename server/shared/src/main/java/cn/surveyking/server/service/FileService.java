@@ -26,6 +26,9 @@ public interface FileService {
 
 	List<FileView> listFiles(FileQuery query);
 
+	/** 保存题库/试卷时，把「文件资料」题里的 fileIds 绑成引用并置为公开可读 */
+	void syncFileQuestionRefs(String ownerType, String ownerId, SurveySchema survey);
+
 	/** 当前用户能否读这个文件；不存在时抛 FileNotExists，无权限返回 false */
 	boolean canRead(String fileId);
 

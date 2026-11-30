@@ -73,7 +73,8 @@ public class SurveySchema implements Serializable {
 
 
 
-		Pagination, Remark, SplitLine, Option, User, Dept, Nps, HorzBlank, Address, Barcode, Judge, RandomSurvey;
+		Pagination, Remark, SplitLine, Option, User, Dept, Nps, HorzBlank, Address, Barcode, Judge, RandomSurvey,
+		File;
 
 		// 分为数据类型和空类型
 		public static EnumSet<QuestionType> dataType() {
@@ -83,7 +84,7 @@ public class SurveySchema implements Serializable {
 		}
 
 		public static EnumSet<QuestionType> voidType() {
-			return EnumSet.of(Survey, QuestionSet, Pagination, Remark, SplitLine, Option, RandomSurvey);
+			return EnumSet.of(Survey, QuestionSet, Pagination, Remark, SplitLine, Option, RandomSurvey, File);
 		}
 
 		// 考试自动计分支持题型
@@ -114,6 +115,15 @@ public class SurveySchema implements Serializable {
 		private String display;
 
 		private Boolean hidden;
+
+		/** 文件资料题的附件 id 列表，按顺序展示 */
+		private java.util.List<String> fileIds;
+
+		/** auto=能预览就预览 / download=只给下载 */
+		private String fileDisplay;
+
+		/** 文件资料题的小标题 */
+		private String fileTitle;
 
 		private Integer width;
 

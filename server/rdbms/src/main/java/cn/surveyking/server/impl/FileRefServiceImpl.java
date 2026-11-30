@@ -7,10 +7,12 @@ import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.FileRef;
 import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.domain.model.Repo;
+import cn.surveyking.server.domain.model.Template;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.FileRefMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.RepoMapper;
+import cn.surveyking.server.mapper.TemplateMapper;
 import cn.surveyking.server.service.FileRefService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +59,8 @@ public class FileRefServiceImpl implements FileRefService {
 	private final RepoMapper repoMapper;
 
 	private final AnswerMapper answerMapper;
+
+	private final TemplateMapper templateMapper;
 
 	@Override
 	public void bind(String fileId, String ownerType, String ownerId, String questionId) {
@@ -217,6 +221,12 @@ public class FileRefServiceImpl implements FileRefService {
 		}
 		view.setExists(true);
 		view.setName(repo.getName());
+		if (StringUtils.hasText(ref.getQuestionId())) {
+			Template template = templateMapper.selectById(ref.getQuestionId());
+			if (template != null) {
+				view.setQuestionTitle(template.getName());
+			}
+		}
 	}
 
 	private void fillAnswer(FileRefView view, FileRef ref) {

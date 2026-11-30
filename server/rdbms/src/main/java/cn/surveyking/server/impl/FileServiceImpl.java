@@ -83,8 +83,14 @@ import static cn.surveyking.server.core.constant.ErrorCode.FileUploadError;
 public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements FileService {
 
 	private static final Set<String> SAFE_INLINE_EXTENSIONS = Collections
-			.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "pdf",
-					"txt", "csv", "mp3", "wav", "aac", "ogg", "mp4", "webm")));
+			.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "ico",
+					"svg", "pdf", "txt", "csv", "mp3", "wav", "aac", "ogg", "mp4", "webm")));
+
+	private static final Map<String, String> EXTRA_MEDIA_TYPES = Map.ofEntries(Map.entry("ico", "image/x-icon"),
+			Map.entry("svg", "image/svg+xml"), Map.entry("webp", "image/webp"), Map.entry("tif", "image/tiff"),
+			Map.entry("tiff", "image/tiff"), Map.entry("7z", "application/x-7z-compressed"),
+			Map.entry("rar", "application/vnd.rar"), Map.entry("md", "text/markdown;charset=utf-8"),
+			Map.entry("log", "text/plain;charset=utf-8"));
 
 	private static final Set<SurveySchema.QuestionType> PUBLIC_UPLOAD_TYPES = Collections
 			.unmodifiableSet(EnumSet.of(SurveySchema.QuestionType.Upload, SurveySchema.QuestionType.Signature,
@@ -1015,6 +1021,36 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void syncFileQuestionRefs(String ownerType, String ownerId, SurveySchema survey) {
+		if (survey == null || StringUtils.isBlank(ownerId)) {
+			return;
+		}
+		java.util.List<String> bound = new ArrayList<>();
+		SchemaHelper.flatSurveySchema(survey).stream()
+				.filter(schema -> SurveySchema.QuestionType.File.equals(schema.getType()))
+				.forEach(schema -> {
+					SurveySchema.Attribute attribute = getUploadAttribute(schema);
+					if (attribute == null || CollectionUtils.isEmpty(attribute.getFileIds())) {
+						return;
+					}
+					for (String fileId : attribute.getFileIds()) {
+						if (StringUtils.isBlank(fileId)) {
+							continue;
+						}
+						fileRefService.bind(fileId, ownerType, ownerId, schema.getId());
+						bound.add(fileId);
+					}
+				});
+		if (bound.isEmpty()) {
+			return;
+		}
+		java.util.List<String> ids = bound.stream().distinct().toList();
+		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.set(File::getVisibility, 1).set(File::getShared, 1));
+	}
+
+	@Override
 	public boolean canRead(String fileId) {
 		if (StringUtils.isBlank(fileId)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
@@ -1269,18 +1305,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	private ResponseEntity<Resource> buildFileResponse(FileQuery query, File file) {
-		Optional<MediaType> mediaType = MediaTypeFactory.getMediaType(file.getOriginalName());
 		HttpHeaders headers = new HttpHeaders();
 		if (query.getHeaders() != null) {
 			headers.putAll(query.getHeaders());
 		}
 		headers.add("X-Content-Type-Options", "nosniff");
 		boolean safeInline = query.getDispositionType() == AppConsts.DispositionTypeEnum.inline && isSafeInline(file);
-		if (safeInline && isSupportImage(file.getOriginalName())) {
-
-			headers.add("Content-Security-Policy", "default-src 'none'; sandbox");
+		if (safeInline && isImageLike(file.getOriginalName())) {
+			headers.add("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'self'");
 		}
-		MediaType responseMediaType = safeInline ? mediaType.orElse(MediaType.APPLICATION_OCTET_STREAM)
+		MediaType responseMediaType = safeInline ? resolveMediaType(file.getOriginalName())
 				: MediaType.APPLICATION_OCTET_STREAM;
 		String contentDisposition = safeInline ? AppConsts.DispositionTypeEnum.inline.name()
 				: HTTPUtils.getContentDispositionValue(file.getOriginalName());
@@ -1292,6 +1326,25 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return ResponseEntity.ok().contentType(responseMediaType).headers(headers)
 				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
 				.body(new InputStreamResource(storageService.downloadAsStream(platformOf(file), filePath)));
+	}
+
+	private MediaType resolveMediaType(String originalName) {
+		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(originalName), ".")
+				.toLowerCase(Locale.ROOT);
+		String extra = EXTRA_MEDIA_TYPES.get(ext);
+		if (extra != null) {
+			return MediaType.parseMediaType(extra);
+		}
+		return MediaTypeFactory.getMediaType(originalName).orElse(MediaType.APPLICATION_OCTET_STREAM);
+	}
+
+	private boolean isImageLike(String originalName) {
+		if (isSupportImage(originalName)) {
+			return true;
+		}
+		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(originalName), ".")
+				.toLowerCase(Locale.ROOT);
+		return "svg".equals(ext) || "ico".equals(ext) || "webp".equals(ext);
 	}
 
 	private boolean isSafeInline(File file) {

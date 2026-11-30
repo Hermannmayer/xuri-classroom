@@ -31,7 +31,8 @@ export type QuestionType =
   | 'Address'
   | 'Barcode'
   | 'Judge'
-  | 'RandomSurvey';
+  | 'RandomSurvey'
+  | 'File';
 
 
 export const DATA_TYPES: ReadonlySet<QuestionType> = new Set<QuestionType>([
@@ -70,6 +71,7 @@ export const VOID_TYPES: ReadonlySet<QuestionType> = new Set<QuestionType>([
   'SplitLine',
   'Option',
   'RandomSurvey',
+  'File',
 ]);
 
 
@@ -169,6 +171,9 @@ export interface Attribute {
   fileAccept?: string;
   maxFileCount?: number;
   maxFileSize?: number;
+  fileIds?: string[];
+  fileDisplay?: 'auto' | 'download';
+  fileTitle?: string;
   scoreStyle?: string;
   autoSize?: string;
   cameraOnly?: boolean;

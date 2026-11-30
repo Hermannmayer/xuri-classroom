@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Radio, Space, Spin, Switch, Tabs, Tooltip, Upload } from 'antd';
+import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Radio, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
 import {
   ArrowLeftOutlined,
   AuditOutlined,
@@ -26,12 +26,14 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { get, post, updateProject } from '../../api';
+import { uploadQuestionFile } from '../../api/file';
 import type { Project, ProjectSetting } from '../../schema/project';
 import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import { evaluateVisible } from '../../schema/rules/engine';
 import { parseRule } from '../../schema/rules/buildExpression';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
+import { loadFileMeta, rememberFileMeta } from '../../renderer/questions/File';
 import type { AnswerValue } from '../../renderer/types';
 import AttributePanel from '../../designer/AttributePanel';
 import PhonePreview, { DEVICE_H, DEVICE_W } from '../../designer/PhonePreview';
@@ -705,6 +707,24 @@ export default function SurveyEditor() {
         updateNode(prev, selectedId, (node) => ({
           attribute: { ...node.attribute, ...attributePatch } as SurveySchema['attribute'],
         })),
+      );
+    },
+    [selectedId, setSurvey],
+  );
+
+  const patchFileIds = useCallback(
+    (update: (ids: string[]) => string[]) => {
+      if (!selectedId) return;
+      setSurvey((prev) =>
+        updateNode(prev, selectedId, (node) => {
+          const current = node.attribute?.fileIds;
+          return {
+            attribute: {
+              ...node.attribute,
+              fileIds: update(Array.isArray(current) ? current : []),
+            },
+          };
+        }),
       );
     },
     [selectedId, setSurvey],
@@ -1483,6 +1503,14 @@ export default function SurveyEditor() {
                           ownerId={id}
                           questionId={selected.id}
                         />
+                        {selected.type === 'File' && (
+                          <FileQuestionEditor
+                            schema={selected}
+                            projectId={id}
+                            onAttributeChange={patchAttribute}
+                            onFileIdsChange={patchFileIds}
+                          />
+                        )}
                       </>
                     )}
                     <AttributePanel
@@ -1948,3 +1976,131 @@ export default function SurveyEditor() {
     </div>
   );
 }
+
+function FileQuestionEditor({
+  schema,
+  projectId,
+  onAttributeChange,
+  onFileIdsChange,
+}: {
+  schema: SurveySchema;
+  projectId: string;
+  onAttributeChange: (patch: Record<string, unknown>) => void;
+  onFileIdsChange: (update: (ids: string[]) => string[]) => void;
+}) {
+  const attribute = schema.attribute ?? {};
+  const fileIds = Array.isArray(attribute.fileIds) ? attribute.fileIds : [];
+  const idKey = fileIds.join('|');
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const ids = idKey ? idKey.split('|') : [];
+    if (!ids.length) return undefined;
+    void Promise.all(ids.map(async (fileId) => [fileId, await loadFileMeta(fileId)] as const)).then((entries) => {
+      if (!alive) return;
+      setNames((previous) => {
+        const next = { ...previous };
+        for (const [fileId, meta] of entries) {
+          if (meta.name) next[fileId] = meta.name;
+        }
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [idKey]);
+
+  const uploadProps: UploadProps = {
+    multiple: true,
+    showUploadList: false,
+    customRequest: (options) => {
+      setUploading((count) => count + 1);
+      void (async () => {
+        const file = options.file as File;
+        try {
+          const uploaded = await uploadQuestionFile(file, {
+            ownerType: 'project',
+            ownerId: projectId,
+            questionId: schema.id,
+          });
+          if (!uploaded?.id) throw new Error('上传失败：接口没有返回文件 id');
+          const name = uploaded.originalName || file.name;
+          rememberFileMeta(uploaded.id, { kind: 'other', name });
+          setNames((previous) => ({ ...previous, [uploaded.id]: name }));
+          onFileIdsChange((ids) => [...ids, uploaded.id]);
+          options.onSuccess?.(uploaded);
+          message.success(`${name} 已上传，记得保存`);
+        } catch (error) {
+          options.onError?.(error as Error);
+          message.error((error as Error).message || '上传失败，请重试');
+        } finally {
+          setUploading((count) => Math.max(0, count - 1));
+        }
+      })();
+    },
+  };
+
+  return (
+    <div style={{ border: '1px solid var(--bp-line)', padding: 10, margin: '12px 0' }}>
+      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>文件资料</div>
+      <Upload {...uploadProps}>
+        <Button size="small" icon={<UploadOutlined />} loading={uploading > 0}>
+          上传资料
+        </Button>
+      </Upload>
+      {fileIds.length ? (
+        <ul
+          style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}
+        >
+          {fileIds.map((fileId) => {
+            const name = names[fileId] || `文件 ${fileId.slice(0, 8)}`;
+            return (
+              <li key={fileId} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, minWidth: 0 }}>
+                <span
+                  title={name}
+                  style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
+                  {name}
+                </span>
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  icon={<DeleteOutlined />}
+                  aria-label={`移除 ${name}`}
+                  onClick={() => onFileIdsChange((ids) => ids.filter((id) => id !== fileId))}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 8 }}>还没有上传资料</div>
+      )}
+      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '12px 0 4px' }}>资料标题（显示在列表上方）</div>
+      <Input
+        value={attribute.fileTitle ?? ''}
+        placeholder="例如：请先阅读下面的课程资料"
+        onChange={(event) => onAttributeChange({ fileTitle: event.target.value })}
+        style={{ marginBottom: 10 }}
+      />
+      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>展示方式</div>
+      <Select
+        value={attribute.fileDisplay ?? 'auto'}
+        style={{ width: '100%' }}
+        onChange={(value) => onAttributeChange({ fileDisplay: value })}
+        options={[
+          { value: 'auto', label: '自动预览' },
+          { value: 'download', label: '仅下载' },
+        ]}
+      />
+      <div style={{ fontSize: 10, color: 'var(--bp-hint)', marginTop: 6, lineHeight: 1.7 }}>
+        学员端只读，不会有作答框；资料随本试卷一起清理。
+      </div>
+    </div>
+  );
+}
+

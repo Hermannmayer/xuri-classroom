@@ -98,6 +98,21 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
           ) : null;
         case 'SplitLine':
           return <hr key={node.id} style={styles.splitLine} />;
+        case 'File': {
+          const FileQuestion = getQuestionComponent(node.type);
+          if (!FileQuestion) return <Fragment key={node.id}>{renderNodes(node.children)}</Fragment>;
+          return (
+            <div key={node.id} style={styles.question} data-qid={node.id} data-type={node.type}>
+              <FileQuestion
+                schema={node}
+                value={values[node.id]}
+                onChange={(value) => onChange(node.id, value)}
+                mode={mode}
+                number={numbers.get(node.id)}
+              />
+            </div>
+          );
+        }
         default:
 
           return <Fragment key={node.id}>{renderNodes(node.children)}</Fragment>;

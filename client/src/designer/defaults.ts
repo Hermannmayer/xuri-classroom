@@ -26,6 +26,7 @@ export const QUESTION_META: QuestionMeta[] = [
   { type: 'Score', label: '评分', group: 'input', title: '评分题' },
   { type: 'Signature', label: '签名', group: 'input', title: '签名题' },
   { type: 'Upload', label: '上传', group: 'input', title: '上传题' },
+  { type: 'File', label: '文件资料', group: 'structure', title: '文件资料' },
   { type: 'QuestionSet', label: '题组', group: 'structure', title: '题组' },
   { type: 'Remark', label: '说明', group: 'structure', title: '说明文字' },
   { type: 'SplitLine', label: '分割线', group: 'structure', title: '' },

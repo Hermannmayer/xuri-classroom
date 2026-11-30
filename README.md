@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/Hermannmayer/xuri-classroom/main/sc
 ```bash
 # 换端口 / 换安装目录 / 固定版本
 curl -fsSL https://raw.githubusercontent.com/Hermannmayer/xuri-classroom/main/scripts/deploy/docker-one-line.sh \
-  | sudo APP_PORT=9090 XURI_HOME=/srv/xuri VERSION=2.4.8 bash
+  | sudo APP_PORT=9090 XURI_HOME=/srv/xuri VERSION=2.4.9 bash
 ```
 
 - **重复执行是幂等的**：保留 `.env` 与数据卷，只更新 compose 文件并 `up -d`。升级就是重跑这一行。

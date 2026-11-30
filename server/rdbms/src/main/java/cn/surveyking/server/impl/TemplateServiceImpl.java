@@ -253,6 +253,8 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 				}
 			});
 			fileService.replaceOwnerRefs("repo", repoId, html.toString());
+			list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId))
+					.forEach(template -> fileService.syncFileQuestionRefs("repo", repoId, template.getTemplate()));
 		}
 		catch (Exception ignored) {
 

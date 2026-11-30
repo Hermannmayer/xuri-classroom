@@ -216,7 +216,9 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 | `inline` | 图片 / pdf / 文本 / 音视频 | `<img>` / `<video>` / `<iframe>`，地址是 `/api/file?id=..&dispositionType=inline` |
 | `html` | xlsx / xls / csv | `<iframe sandbox src="/api/file/preview/{id}/html">`，表格由后端 POI 渲染并转义 |
 | `client` | docx | 前端 `fetch` 取 arrayBuffer → `docx-preview.renderAsync` |
-| `download` | pptx / ppt / doc / odt 等 | 明确提示「该格式暂不支持在线预览」+ 下载按钮 |
+| `download` | odt / ods / tif / 压缩包 等 | 明确提示「该格式暂不支持在线预览」+ 下载按钮 |
+
+> `pptx` 与旧版 `ppt` 都走 `html`（POI 的 `SlideShowFactory` 两种格式通吃，逐页 Java2D 出图）；旧版 `doc` 也走 `html`，但只是用 HWPF 抽纯文本降级显示，排版会丢；`ico`/`svg`/`webp` 按图片内联，`tif` 浏览器不认只能下载。
 
 **pptx 不需要容器**：用已有的 POI（`XMLSlideShow` + `slide.draw(Graphics2D)`）在进程内把每页渲染成 PNG，`/api/file/preview/{id}/html` 返回一页带若干 `<img src=".../slide/{n}">` 的 HTML，`/api/file/preview/{id}/slide/{n}` 出图。零新增依赖、零新增服务、零 SSRF 面。代价是版式保真度不如 LibreOffice（字体与复杂图表可能有差异），但对课件够用。
 只有当将来要支持 **旧版 .doc/.ppt 或需要编辑** 时，才考虑 kkFileView/OnlyOffice；接的时候必须做：只允许访问白名单内网地址、`url` 参数不允许外指、单独 ingress 且不暴露公网。
@@ -251,6 +253,18 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 | `origin='managed'`（文件柜） | 以上路径一律跳过，只删引用，物理对象永不连带删除 |
 
 回收站到期由 04:17 的任务物理清理。这条语义意味着「删考试不会立刻少磁盘」，但对学校场景更安全——误删可还原。
+
+### 3.3 文件题（资料题）
+
+题型 `QuestionType.File`，属于 `voidType()`——**不计分、不产生答案**，只承载老师上传的资料。
+
+- 题目属性：`fileIds`（资料 id 列表，按顺序展示）、`fileDisplay`（`auto` 能预览就预览 / `download` 只给下载）、`fileTitle`（小标题）。
+- 上传：编辑器里走 `POST /api/file/create`，带 `publicRead=true`、`ownerType=project|repo`、`ownerId`、`questionId`。
+- 保存：`ProjectServiceImpl#syncOwnerRefs` 与 `TemplateServiceImpl` 会调 `FileService#syncFileQuestionRefs`，把 `fileIds` 逐条绑成 `t_file_ref`（带 questionId），并把这些文件置为 `shared=1 / visibility=1`——资料必须对学员可读。
+- 学员端：资料随试卷按班级分配生效，不需要额外授权；图片/pdf/文本/音视频匿名可内联，office/pptx 需要登录态渲染（匿名降级为下载），压缩包只下载。
+- 删除：老师移除某个资料 → 引用归零 → 进回收站；试卷删除 → 材料进回收站，题库原件若仍被题库引用则保留。
+
+四层生命周期（题库 → 试卷 → 班级 → 学员）的完整设计见 `docs/work/file-lifecycle-plan.md`。
 
 ### 4. 删除
 

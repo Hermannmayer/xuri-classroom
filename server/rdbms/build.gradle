@@ -30,6 +30,7 @@ dependencies {
     implementation 'org.dhatim:fastexcel-reader:0.20.2'
 
     implementation 'org.apache.poi:poi-ooxml:6.0.0'
+    implementation 'org.apache.poi:poi-scratchpad:6.0.0'
 
     runtimeOnly 'com.mysql:mysql-connector-j'
 }

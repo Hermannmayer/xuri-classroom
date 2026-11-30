@@ -127,3 +127,35 @@ export interface FileRefItem {
 /** 这个文件被哪些考试/题库/答卷引用 */
 export const listFileRefs = (id: string) =>
   get<FileRefItem[]>('/api/file/' + encodeURIComponent(id) + '/refs');
+
+export async function previewInfoQuiet(id: string): Promise<PreviewInfo | undefined> {
+  try {
+    const res = await fetch('/api/file/preview/' + encodeURIComponent(id), {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return undefined;
+    const json = (await res.json()) as { code?: number; data?: PreviewInfo };
+    return json?.code === 200 ? json.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const publicFileUrl = (id: string) => '/api/public/preview/' + encodeURIComponent(id);
+
+export interface QuestionFileUploadExtra {
+  ownerType: 'project' | 'repo';
+  ownerId: string;
+  questionId: string;
+}
+
+export const uploadQuestionFile = (file: File, extra: QuestionFileUploadExtra) => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('publicRead', 'true');
+  form.append('ownerType', extra.ownerType);
+  form.append('ownerId', extra.ownerId);
+  form.append('questionId', extra.questionId);
+  return post<FileItem>('/api/file/create', form);
+};

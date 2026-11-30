@@ -1,8 +1,9 @@
 package cn.surveyking.server.impl;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.xslf.usermodel.XMLSlideShow;
-import org.apache.poi.xslf.usermodel.XSLFSlide;
+import org.apache.poi.sl.usermodel.Slide;
+import org.apache.poi.sl.usermodel.SlideShow;
+import org.apache.poi.sl.usermodel.SlideShowFactory;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -17,7 +18,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 幻灯片预览的服务端渲染：用 poi 把每页 pptx 用 Java2D 画成 png，html 里一页一个 img，不依赖容器或外部服务 */
+/** 幻灯片预览的服务端渲染：用 poi 把每页 ppt/pptx 用 Java2D 画成 png，html 里一页一个 img，不依赖容器或外部服务 */
 @Component
 @Slf4j
 public class SlideHtmlRenderer {
@@ -63,8 +64,8 @@ public class SlideHtmlRenderer {
 
 	/** 取从 1 开始的第 pageNumber 页 png；页码越界、文件无法解析或该页渲染失败都返回 null */
 	public byte[] renderSlide(InputStream stream, int pageNumber) {
-		try (XMLSlideShow show = new XMLSlideShow(stream)) {
-			List<XSLFSlide> slides = show.getSlides();
+		try (SlideShow<?, ?> show = SlideShowFactory.create(stream)) {
+			List<? extends Slide<?, ?>> slides = show.getSlides();
 			if (pageNumber < 1 || pageNumber > Math.min(slides.size(), MAX_SLIDES)) {
 				return null;
 			}
@@ -79,8 +80,8 @@ public class SlideHtmlRenderer {
 	private Rendered renderPages(InputStream stream) throws IOException {
 		List<Page> pages = new ArrayList<>();
 		List<String> notes = new ArrayList<>();
-		try (XMLSlideShow show = new XMLSlideShow(stream)) {
-			List<XSLFSlide> slides = show.getSlides();
+		try (SlideShow<?, ?> show = SlideShowFactory.create(stream)) {
+			List<? extends Slide<?, ?>> slides = show.getSlides();
 			Dimension pageSize = show.getPageSize();
 			int limit = Math.min(slides.size(), MAX_SLIDES);
 			for (int index = 0; index < limit; index++) {
@@ -100,7 +101,7 @@ public class SlideHtmlRenderer {
 		return new Rendered(pages, notes);
 	}
 
-	private byte[] renderPage(XSLFSlide slide, Dimension pageSize) throws IOException {
+	private byte[] renderPage(Slide<?, ?> slide, Dimension pageSize) throws IOException {
 		double scale = scaleOf(pageSize);
 		int width = Math.max(1, (int) Math.round(pageSize.width * scale));
 		int height = Math.max(1, (int) Math.round(pageSize.height * scale));
