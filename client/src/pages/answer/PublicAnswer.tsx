@@ -14,7 +14,7 @@ import {
   type QuestionMarkApi,
 } from '../../renderer/questions/shared';
 import { isEmptyAnswer } from '../../schema/empty';
-import { flattenSchema } from '../../schema/flatten';
+import { flattenSchema, type FlatQuestion } from '../../schema/flatten';
 import { evaluateVisible } from '../../schema/rules/engine';
 import { evaluateJump, parseJumpRule, type JumpRuleConfig } from '../../schema/rules/jump';
 import {
@@ -25,7 +25,7 @@ import {
 } from '../../schema/rules/calculate';
 import { blankId } from '../../renderer/questions/answers';
 import type { PublicQuestionOutline, PublicAnswerView, PublicProjectView } from '../../schema/project';
-import type { SurveySchema } from '../../schema/types';
+import { DATA_TYPES, type SurveySchema } from '../../schema/types';
 import {
   installAnswerStorageCleanup,
   readAnswerId,
@@ -93,6 +93,27 @@ export function pickQuestionNode(root: SurveySchema, id: string): SurveySchema |
     if (hit) return hit;
   }
   return undefined;
+}
+
+type AnswerOutlineItem = PublicQuestionOutline & {
+  fileIds?: string[];
+  fileTitle?: string;
+  fileDisplay?: 'auto' | 'download';
+};
+
+type AnswerFlowNode = { kind: 'question'; question: FlatQuestion } | { kind: 'material'; schema: SurveySchema };
+
+function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
+  return {
+    id: item.id,
+    title: '文件资料',
+    type: 'File',
+    attribute: {
+      fileIds: Array.isArray(item.fileIds) ? item.fileIds : [],
+      fileTitle: item.fileTitle,
+      fileDisplay: item.fileDisplay,
+    },
+  };
 }
 
 
@@ -618,9 +639,31 @@ export default function PublicAnswer() {
     if (project?.mode === 'exam') navigate(`/s/${id}/exam-result/${pickedId}`);
     else navigate(`/s/${id}/${pickedId}`);
   };
-  const flatQuestions = useMemo(() => {
-    if (project?.survey?.children?.length) return flattenSchema(project.survey);
-    return (project?.outline ?? []).map((item: PublicQuestionOutline, index) => {
+  const flowNodes = useMemo<AnswerFlowNode[]>(() => {
+    if (project?.survey?.children?.length) {
+      const nodes: AnswerFlowNode[] = [];
+      let number = 0;
+      let index = 0;
+      const walk = (node: SurveySchema) => {
+        for (const child of node.children ?? []) {
+          if (DATA_TYPES.has(child.type)) {
+            number += 1;
+            nodes.push({
+              kind: 'question',
+              question: { id: child.id, title: child.title, type: child.type, schema: child, index, number },
+            });
+            index += 1;
+          } else if (child.type === 'File') {
+            nodes.push({ kind: 'material', schema: child });
+          }
+          if (child.children?.length) walk(child);
+        }
+      };
+      walk(project.survey);
+      return nodes;
+    }
+    return (project?.outline ?? []).map((item: AnswerOutlineItem, index) => {
+      if (item.type === 'File') return { kind: 'material', schema: materialSchemaFromOutline(item) };
       const schema: SurveySchema =
         questionCache[item.id] ?? {
           id: item.id,
@@ -630,15 +673,26 @@ export default function PublicAnswer() {
           children: [],
         };
       return {
-        id: item.id,
-        title: schema.title || `第 ${item.number} 题`,
-        type: item.type,
-        schema,
-        index,
-        number: item.number,
+        kind: 'question',
+        question: {
+          id: item.id,
+          title: schema.title || `第 ${item.number} 题`,
+          type: item.type,
+          schema,
+          index,
+          number: item.number,
+        },
       };
     });
   }, [project, questionCache]);
+
+  const flatQuestions = useMemo(
+    () =>
+      flowNodes
+        .filter((node): node is { kind: 'question'; question: FlatQuestion } => node.kind === 'question')
+        .map((node) => node.question),
+    [flowNodes],
+  );
 
   /** 每题的跳转规则；旧 JSON / 损坏值解析失败时按未配置处理 */
   const jumpRules = useMemo(() => {
@@ -1492,13 +1546,56 @@ export default function PublicAnswer() {
     );
   }
 
-  const loadedVisibleSchemas = visibleQuestions
-    .map((question) => questionCache[question.id])
-    .filter((schema): schema is SurveySchema => Boolean(schema));
+  const jumpCutId =
+    jumpEndId && visibleQuestions.some((question) => question.id === jumpEndId) ? jumpEndId : undefined;
+
+  const visibleFlowSchemas = useMemo(() => {
+    const visibleIds = new Set(visibleQuestions.map((question) => question.id));
+    const schemas: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') {
+        schemas.push(node.schema);
+        continue;
+      }
+      if (visibleIds.has(node.question.id)) {
+        const schema = questionCache[node.question.id];
+        if (schema) schemas.push(schema);
+      }
+      if (jumpCutId && node.question.id === jumpCutId) break;
+    }
+    return schemas;
+  }, [flowNodes, jumpCutId, questionCache, visibleQuestions]);
+
+  const materialsForCurrent = useMemo<SurveySchema[]>(() => {
+    if (!onePage || !currentQuestion) return [];
+    const materials: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') {
+        materials.push(node.schema);
+        continue;
+      }
+      if (node.question.id === currentQuestion.id) break;
+      materials.length = 0;
+    }
+    return materials;
+  }, [currentQuestion, flowNodes, onePage]);
+
+  const trailingMaterials = useMemo<SurveySchema[]>(() => {
+    const materials: SurveySchema[] = [];
+    for (const node of flowNodes) {
+      if (node.kind === 'material') materials.push(node.schema);
+      else materials.length = 0;
+    }
+    return materials;
+  }, [flowNodes]);
+
   const currentSchema = currentQuestion ? questionCache[currentQuestion.id] : undefined;
+  const pageMaterials = onePage
+    ? [...materialsForCurrent, ...(currentIndex >= total - 1 && !jumpCutId ? trailingMaterials : [])]
+    : [];
   const schemaForCanvas: SurveySchema = {
     ...(project.survey ?? { id: project.id, title: project.name ?? '', type: 'Survey', attribute: {} }),
-    children: onePage ? (currentSchema ? [currentSchema] : []) : loadedVisibleSchemas,
+    children: onePage ? [...pageMaterials, ...(currentSchema ? [currentSchema] : [])] : visibleFlowSchemas,
   };
   const loadedCount = visibleQuestions.filter((question) => Boolean(questionCache[question.id])).length;
   const missingVisibleQuestions = visibleQuestions.filter((question) => !questionCache[question.id]);
@@ -1839,19 +1936,26 @@ export default function PublicAnswer() {
 
             <QuestionFavoriteContext.Provider value={favoriteApi}>
             <QuestionMarkContext.Provider value={onePage ? null : markApi}>
-              {(onePage ? (currentSchema ? [currentSchema] : []) : loadedVisibleSchemas).map((schema, index) => {
-                const questionIndex = onePage
-                  ? currentIndex
-                  : visibleQuestions.findIndex((question) => question.id === schema.id);
-                const locked = passLockedQuestion === schema.id;
+              {(onePage ? schemaForCanvas.children : visibleFlowSchemas).map((schema, index) => {
+                const isMaterial = schema.type === 'File';
+                const questionIndex = isMaterial
+                  ? -1
+                  : onePage
+                    ? currentIndex
+                    : visibleQuestions.findIndex((question) => question.id === schema.id);
+                const locked = !isMaterial && passLockedQuestion === schema.id;
                 return (
                   <div
                     key={schema.id}
-                    onBlur={(event) => {
-                      markPracticeTouched(schema.id);
+                    onBlur={
+                      isMaterial
+                        ? undefined
+                        : (event) => {
+                            markPracticeTouched(schema.id);
 
-                      if (passMode) handlePassBlur(event);
-                    }}
+                            if (passMode) handlePassBlur(event);
+                          }
+                    }
                     style={locked ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
                   >
                     <SchemaRenderer
@@ -1863,14 +1967,16 @@ export default function PublicAnswer() {
                       onChange={handleChange}
                       mode="answer"
                       displays={displays}
-                      numberOffset={questionIndex < 0 ? index : questionIndex}
+                      numberOffset={isMaterial ? 0 : questionIndex < 0 ? index : questionIndex}
                     />
-                    <PracticeFeedback
-                      schema={schema}
-                      value={values[schema.id]}
-                      touched={Boolean(practiceTouched[schema.id])}
-                      timedOut={locked}
-                    />
+                    {!isMaterial && (
+                      <PracticeFeedback
+                        schema={schema}
+                        value={values[schema.id]}
+                        touched={Boolean(practiceTouched[schema.id])}
+                        timedOut={locked}
+                      />
+                    )}
                   </div>
                 );
               })}

@@ -294,6 +294,26 @@ public class PublicProjectLoader {
 		return toOutlineView(validateProject(query));
 	}
 
+	/** 公开答题要下发的节点：数据题 + 文件资料题（File 属于 voidType，flatSurveySchema 取不到它） */
+	private List<SurveySchema> flatPublicQuestions(SurveySchema schema) {
+		List<SurveySchema> collected = new ArrayList<>();
+		collectPublicQuestions(schema, collected);
+		return collected;
+	}
+
+	private void collectPublicQuestions(SurveySchema schema, List<SurveySchema> out) {
+		if (schema == null) {
+			return;
+		}
+		if (SurveySchema.QuestionType.dataType().contains(schema.getType())
+				|| SurveySchema.QuestionType.File.equals(schema.getType())) {
+			out.add(schema);
+		}
+		if (schema.getChildren() != null) {
+			schema.getChildren().forEach(child -> collectPublicQuestions(child, out));
+		}
+	}
+
 	private PublicProjectView toOutlineView(PublicProjectView view) {
 
 		if (view == null || view.getSurvey() == null || Boolean.TRUE.equals(view.getLoginRequired())) {
@@ -301,13 +321,15 @@ public class PublicProjectLoader {
 		}
 		SurveySchema survey = view.getSurvey();
 		List<PublicQuestionOutline> outline = new ArrayList<>();
-		List<SurveySchema> questions = SchemaHelper.flatSurveySchema(survey);
+		List<SurveySchema> questions = flatPublicQuestions(survey);
 		int number = 0;
 		for (SurveySchema question : questions) {
 			PublicQuestionOutline item = new PublicQuestionOutline();
 			item.setId(question.getId());
 			item.setType(question.getType());
-			item.setNumber(++number);
+			if (SurveySchema.QuestionType.dataType().contains(question.getType())) {
+				item.setNumber(++number);
+			}
 			item.setRequired(question.getAttribute() != null && Boolean.TRUE.equals(question.getAttribute().getRequired()));
 			outline.add(item);
 		}
@@ -336,8 +358,8 @@ public class PublicProjectLoader {
 			throw new AccessDeniedException("当前问卷尚未完成访问验证");
 		}
 		SurveySchema match = findSchemaNode(view.getSurvey(), request.getQuestionId());
-		if (match == null || !SchemaHelper.flatSurveySchema(view.getSurvey()).stream()
-				.anyMatch(question -> request.getQuestionId().equals(question.getId()))) {
+		if (match == null || flatPublicQuestions(view.getSurvey()).stream()
+				.noneMatch(question -> request.getQuestionId().equals(question.getId()))) {
 			throw new AccessDeniedException("题目不属于当前问卷");
 		}
 		SurveySchema question = match.deepCopy();

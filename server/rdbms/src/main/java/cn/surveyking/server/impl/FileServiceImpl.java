@@ -335,6 +335,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 			list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, ownerId)).forEach(file -> fileIds.add(file.getId()));
 		}
+		if (fileIds.isEmpty()) {
+			return;
+		}
 		List<File> candidates = new ArrayList<>();
 		for (File file : listByIds(fileIds)) {
 			if (StringUtils.isNotBlank(file.getAnswerId()) || fileRefService.countByFile(file.getId()) > 0) {
@@ -394,6 +397,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void replaceOwnerRefs(String ownerType, String ownerId, String html) {
 		Set<String> removed = fileRefService.replaceHtml(ownerType, ownerId, html);
+		if (removed.isEmpty()) {
+			return;
+		}
 		List<File> candidates = new ArrayList<>();
 		for (File file : listByIds(removed)) {
 			if (StringUtils.isNotBlank(file.getAnswerId()) || fileRefService.countByFile(file.getId()) > 0) {
