@@ -1,5 +1,7 @@
 package cn.surveyking.server.api;
 
+import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.domain.dto.PreviewView;
 import cn.surveyking.server.impl.FilePreviewServiceImpl;
 import cn.surveyking.server.preview.PreviewService;
@@ -46,7 +48,7 @@ public class PreviewApi {
 	public ResponseEntity<Resource> renderHtml(@PathVariable("id") String id) {
 		String html = previewService.renderHtml(id);
 		if (html == null) {
-			return ResponseEntity.notFound().build();
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		return ResponseEntity.ok().contentType(HTML_MEDIA_TYPE)
 				.header("Content-Security-Policy", HTML_CONTENT_SECURITY_POLICY)
@@ -60,7 +62,7 @@ public class PreviewApi {
 	public ResponseEntity<Resource> renderSlide(@PathVariable("id") String id, @PathVariable("index") int index) {
 		byte[] png = filePreviewServiceImpl.renderSlide(id, index);
 		if (png == null || png.length == 0) {
-			return ResponseEntity.notFound().build();
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		return ResponseEntity.ok().contentType(PNG_MEDIA_TYPE).header("X-Content-Type-Options", "nosniff")
 				.body(new ByteArrayResource(png));

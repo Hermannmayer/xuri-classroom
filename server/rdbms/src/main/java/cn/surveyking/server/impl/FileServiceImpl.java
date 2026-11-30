@@ -1042,10 +1042,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		String folderId = StringUtils.trimToNull(query.getFolderId());
 		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
 				query.getType());
-		if (folderId == null) {
-			wrapper.isNull(File::getFolderId);
-		}
-		else {
+		if (folderId != null) {
 			wrapper.eq(File::getFolderId, folderId);
 		}
 		if (!adminScope) {
