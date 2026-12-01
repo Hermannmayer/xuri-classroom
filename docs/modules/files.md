@@ -119,7 +119,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
+verified_against: b715a02f4cbb60fa48cd8490552c63473a0bb215
 ---
 
 # 文件、附件与导入模板

@@ -499,6 +499,7 @@ export default function FileManager() {
               loading={loading || !authReady}
               dataSource={rows}
               components={TABLE_COMPONENTS}
+              scroll={{ x: 1040 }}
               locale={{
                 emptyText: (
                   <Empty
