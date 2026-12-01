@@ -22,6 +22,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,7 +67,7 @@ public class UserApi {
 			loginAttemptLimiter.recordSuccess(request.getUsername(), clientAddress);
 
 
-			auditRecorder.record("AUTH_LOGIN", user.getUserId(), user.getName(),
+			auditRecorder.record("AUTH_LOGIN", user.getUserId(), loginTargetName(user, request.getUsername()),
 					"登录成功 username=" + request.getUsername() + " ip=" + clientAddress, true, null,
 					user.getUserId());
 			String token = authenticationCookieService.createToken(user.getUserId());
@@ -81,7 +82,7 @@ public class UserApi {
 					clientAddress, e);
 			loginAttemptLimiter.recordFailure(request.getUsername(), clientAddress);
 
-			auditRecorder.record("AUTH_LOGIN_FAILED", null,
+			auditRecorder.record("AUTH_LOGIN_FAILED", null, loginTargetName(null, request.getUsername()),
 					"登录失败 username=" + request.getUsername() + " ip=" + clientAddress, false, e.getMessage());
 			throw new ErrorCodeException(ErrorCode.UsernameOrPasswordError);
 		}
@@ -175,6 +176,15 @@ public class UserApi {
 	@GetMapping("/listHistoryTask")
 	public PaginationResponse<MyTaskView> myHistoryTask(MyTaskQuery query) {
 		return userService.queryHistoryTask(query);
+	}
+
+	/** 登录审计的目标名：账号姓名缺失时退回登录名，保证有可读名称；返回 名称或 null */
+	private static String loginTargetName(UserInfo user, String username) {
+		String name = user == null ? null : user.getName();
+		if (StringUtils.hasText(name)) {
+			return name;
+		}
+		return StringUtils.hasText(username) ? username.trim() : null;
 	}
 
 }

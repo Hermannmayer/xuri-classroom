@@ -1,8 +1,9 @@
+// 考试/问卷左栏的「分类」分区：分类树筛选入口，节点名称折行不截断
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Empty, Spin, Tree, message } from 'antd';
+import { Empty, Spin, Tree, message } from 'antd';
 import type { TreeDataNode } from 'antd';
+import { RailSection, RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
 import { get } from '../../api';
-
 
 interface CategoryCount {
   name?: string;
@@ -10,7 +11,6 @@ interface CategoryCount {
 }
 
 const ALL_KEY = '__all_categories__';
-
 
 export const UNCATEGORIZED = '__UNCATEGORIZED__';
 
@@ -23,6 +23,16 @@ function categoryValue(name?: string): string {
 
 function categoryLabel(value: string): string {
   return value === UNCATEGORIZED ? '未分类' : value;
+}
+
+/** 分类节点标题：名称占满可用宽度并折行，计数跟在名称右侧 */
+function nodeTitle(name: string, count: number) {
+  return (
+    <span style={RAIL_ROW} title={name}>
+      <span style={RAIL_LABEL}>{name}</span>
+      <span style={RAIL_COUNT}>{count}</span>
+    </span>
+  );
 }
 
 /** 考试/问卷的「分类」树（和文件夹树是两个维度，互斥筛选） */
@@ -43,13 +53,11 @@ export default function ProjectCategoryTree({
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async (silent = false) => {
-
     if (!silent) setLoading(true);
     try {
       const list = await get<CategoryCount[]>('/api/project/categories', mode ? { mode } : undefined);
       setRows(Array.isArray(list) ? list : []);
     } catch (e) {
-
       if (!silent) {
         message.error((e as Error).message || '读取分类失败');
         setRows([]);
@@ -62,10 +70,6 @@ export default function ProjectCategoryTree({
   useEffect(() => {
     void load();
   }, [load, refreshToken]);
-
-
-
-
 
   const lastRefreshRef = useRef(0);
   useEffect(() => {
@@ -91,16 +95,7 @@ export default function ProjectCategoryTree({
         const value = categoryValue(item.name);
         return {
           key: value,
-          title: (
-            <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, maxWidth: '100%' }}>
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {categoryLabel(value)}
-              </span>
-              <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                {item.count ?? 0}
-              </span>
-            </span>
-          ),
+          title: nodeTitle(categoryLabel(value), item.count ?? 0),
         };
       }),
     ],
@@ -118,17 +113,7 @@ export default function ProjectCategoryTree({
   };
 
   return (
-    <Card
-      className="bp-card bp-corners"
-      size="small"
-      title={
-        <span className="bp-title" style={{ fontSize: 13 }}>
-          分类
-        </span>
-      }
-      style={{ width: '100%' }}
-      styles={{ body: { padding: '8px 6px' } }}
-    >
+    <RailSection title="分类">
       {loading ? (
         <div style={{ padding: '20px 0', textAlign: 'center' }}>
           <Spin />
@@ -155,6 +140,6 @@ export default function ProjectCategoryTree({
           )}
         </>
       )}
-    </Card>
+    </RailSection>
   );
 }

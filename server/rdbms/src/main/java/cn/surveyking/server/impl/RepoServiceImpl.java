@@ -170,6 +170,7 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		Page<Repo> page = pageByQuery(query, wrapper);
 		PaginationResponse<RepoView> result = new PaginationResponse<>(page.getTotal(),
 				repoViewMapper.toView(page.getRecords()));
+		fillCreatorNames(result.getList());
 		result.getList().forEach(repoView -> {
 			repoView.setTotal(
 					templateService.count(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoView.getId())));
@@ -179,6 +180,22 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			repoView.setRepoQuestionTypes(this.getBaseMapper().selectRepoQuestionTypes(repoView.getId()));
 		});
 		return result;
+	}
+
+	/** 批量回填题库创建人名称：列表一次查全，避免逐行查库；查不到的名字保持为空 */
+	private void fillCreatorNames(List<RepoView> views) {
+		if (CollectionUtils.isEmpty(views)) {
+			return;
+		}
+		List<String> userIds = views.stream().map(RepoView::getCreateBy)
+				.filter(org.springframework.util.StringUtils::hasText).distinct().collect(Collectors.toList());
+		if (userIds.isEmpty()) {
+			return;
+		}
+		Map<String, String> names = userMapper.selectBatchIds(userIds).stream()
+				.collect(Collectors.toMap(User::getId, user -> user.getName() == null ? "" : user.getName(),
+						(left, right) -> left));
+		views.forEach(view -> view.setCreateByName(names.get(view.getCreateBy())));
 	}
 
 	/** 题库可见性（listRepo 与 listRepoCategories 共用） */

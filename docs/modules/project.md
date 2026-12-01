@@ -25,6 +25,11 @@ keywords:
   - 行内操作
   - 复制链接
   - 紧凑列表
+  - 网格视图
+  - 视图切换
+  - LeftRail
+  - ListGrid
+  - 全选本页
   - 概述页
   - 基本信息
   - 批量分类
@@ -117,15 +122,15 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-26
-verified_against: 03615d8c828f4c46ba159d18993ca14d6fe0d6f2
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 考试与问卷（项目）
 
 ## 30 秒摘要
 
-一份考试和一份问卷在数据库里是同一张表的不同 `mode`：`t_project` 行同时保存整棵题目树（`survey` JSON）和全部发布设置（`setting` JSON）。"项目"这一层负责创建、列表、改名、发布开关、协作者/班级授权和回收站；老师侧的列表并入 `/teaching` 的「考试/问卷」Tab（ProjectList embedded），采用「左侧项目分类树 + 文件夹树 + 右侧紧凑列表」的双栏布局（P5/P8），`/project` 入口对「有 portal:teacher + project:list」的账号重定向、对其余账号（学员/无门户权限的只读账号）保留原「考试安排」；题目编辑在 [survey](./survey.md)，答卷与判分在 [answer](./answer.md)。后端入口是 `ProjectApi`，生命周期规则落在 `ProjectServiceImpl`，授权与可见性落在 `ProjectPartnerServiceImpl` / `t_project_partner`，按班级分配与准入在 `ClassResourceService` / `t_class_resource`（项目只关心 `resource_type='project'`；同表也存题库 repo 分配，但不参与项目可见性）。
+一份考试和一份问卷在数据库里是同一张表的不同 `mode`：`t_project` 行同时保存整棵题目树（`survey` JSON）和全部发布设置（`setting` JSON）。"项目"这一层负责创建、列表、改名、发布开关、协作者/班级授权和回收站；老师侧的列表并入 `/teaching` 的「考试/问卷」Tab（ProjectList embedded），采用「左侧项目分类树 + 文件夹树 + 右侧紧凑列表/网格卡片」的双栏布局（P5/P8）：左栏宽度随视口自适应（232–320px）、整栏统一底色、长名称折行不撑宽，右侧可在列表与网格间切换并记住偏好（见 0.1）；`/project` 入口对「有 portal:teacher + project:list」的账号重定向、对其余账号（学员/无门户权限的只读账号）保留原「考试安排」；题目编辑在 [survey](./survey.md)，答卷与判分在 [answer](./answer.md)。后端入口是 `ProjectApi`，生命周期规则落在 `ProjectServiceImpl`，授权与可见性落在 `ProjectPartnerServiceImpl` / `t_project_partner`，按班级分配与准入在 `ClassResourceService` / `t_class_resource`（项目只关心 `resource_type='project'`；同表也存题库 repo 分配，但不参与项目可见性）。
 
 ## 什么时候看这篇
 
@@ -146,9 +151,11 @@ verified_against: 03615d8c828f4c46ba159d18993ca14d6fe0d6f2
 
 | 层 | 入口 | 说明 |
 |---|---|---|
-| 项目列表 | `client/src/pages/project/List.tsx` | 管理视图与学员视图二选一；管理视图 = 左「项目分类 + 文件夹」双树 + 右紧凑列表（`size=small`、行内一级操作）；创建/改名/发布/删除/批量/回收站；手机端卡片勾选后用底部批量栏（全选当前筛选、批量设置、批量删除）保留；`embedded` 时隐藏自己的页头，保留工具条 |
-| 项目分类树 | `client/src/pages/project/ProjectCategoryTree.tsx` | `GET /api/project/categories`；根「全部分类」+ 各分类 count；选中分类与文件夹互斥，右侧列表按 `category` 过滤；窗口 focus/visibilitychange 静默刷新（1s 节流） |
-| 文件夹树 | `client/src/pages/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染 `mode=folder` 的节点与 count；选中文件夹清空分类；标题旁「新建文件夹」（`project:create`）→ `createProject({name,mode:'folder',parentId})` |
+| 项目列表 | `client/src/pages/project/List.tsx` | 管理视图与学员视图二选一；管理视图 = 左「项目分类 + 文件夹」双树 + 右侧**列表或网格**（工具栏切换）；创建/改名/发布/删除/批量/回收站；手机端卡片勾选后用底部批量栏（全选当前筛选、批量设置、批量删除）保留，移动端不显示视图切换器；`embedded` 时隐藏自己的页头，保留工具条 |
+| 列表左栏 | `client/src/components/LeftRail.tsx` | 两个树共用的容器：宽度 `clamp(232px,18vw,320px)` 随视口自适应、sticky 顶部吸附、整栏统一底色 + 1px 边框、超出视口内部滚动；`RailSection` 提供「标题 + 虚线分隔 + 右上 action」的分区，两棵树不再各自套带边框的 Card |
+| 网格视图 | `client/src/components/ListGrid.tsx` | `useViewMode('exam-list')` 记在 localStorage；`ListGrid` 自适应列（最小 260px）；`GridCell` 提供左上角复选与选中高亮；`GridCellTitle/GridCellMeta/GridCellActions` 组成卡片内容 |
+| 项目分类树 | `client/src/pages/project/ProjectCategoryTree.tsx` | `GET /api/project/categories`；根「全部分类」+ 各分类 count；节点标题走 `RAIL_ROW/RAIL_LABEL/RAIL_COUNT`，**长分类名折行不截断**、不加图标；选中分类与文件夹互斥，右侧列表按 `category` 过滤；窗口 focus/visibilitychange 静默刷新（1s 节流） |
+| 文件夹树 | `client/src/pages/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染 `mode=folder` 的节点与 count；文件夹节点标题**内联** `<FolderOutlined/>`（不用 `Tree` 的 `showIcon`，232px 栏里会把标题挤到第二行），「全部」根节点不带图标；名称折行；组件只产出「分类 / 文件夹」两个 `RailSection`，外层滚动由 `LeftRail` 统一负责；选中文件夹清空分类；标题右侧「新建文件夹」（`project:create`）→ `createProject({name,mode:'folder',parentId})` |
 | `/project` 入口 | `client/src/pages/project/Entry.tsx` | 有 portal:teacher + project:list → `/teaching?tab=exam`；其余账号（学员/无门户权限的只读）→ 原 ProjectList |
 | 协作者面板 | `client/src/pages/survey/PartnerPanel.tsx` | 项目所有者/可授权协作者维护教师组/协作者/班级授权；显示并调整 access_level（1 查看/2 编辑/3 授权） |
 | 文件夹授权弹窗 | `client/src/pages/project/FolderAuthModal.tsx` | 文件夹行「授权」打开 Modal，内嵌 `PartnerPanel(projectId=folderId)`；不再跳 `/survey/:id`；非文件夹仍进项目概述 |
@@ -209,6 +216,7 @@ verified_against: 03615d8c828f4c46ba159d18993ca14d6fe0d6f2
 - **存储**：文件夹不是独立表，仍是 `t_project` 行（`mode='folder'`），只是不参与题目/答卷；分类是 `t_project.category` 文本，文件夹是 `t_project.parent_id` 层级，两者互不影响。
 - **复制链接**：行内和移动端卡片都有「复制链接」，地址是 `window.location.origin + '/s/' + id`；`answerSetting.loginRequired === true` 时文案变成「复制链接（需登录）」。非安全上下文或 Clipboard API 失败时退回 `window.prompt` 让用户手动复制。
 - **入口范围**：这套双栏只在 `ProjectList` 的管理视图（以及 `/teaching` 的考试/问卷 Tab）出现；学员访问 `/project` 仍是原「考试安排」列表，不加载分类树。创建/回收站/批量/文件夹等原有能力不因双栏改接口。
+- **网格视角**：桌面端工具栏的「列表 / 网格」用 `useViewMode('exam-list')` 存在 localStorage，默认仍是列表，移动端不显示切换器。网格卡片显示名称（未命名为「(未命名)」）、文件夹 / 类型 / 发布状态标签、分类（未分类用灰字）、当前文件夹路径（只在进入子目录时显示）、答卷份数（文件夹行显示「内容 N 项」）、更新或创建时间，操作链接与表格行**逐项同权限**渲染。复选复用同一份 `selectedKeys`：批量设置 / 批量删除 / 取消选择在网格下照常可用，切换视图**不丢选中**；「全选本页 / 取消全选」只作用于当前页、跳过文件夹行、保留其它页已选。卡片空白处点击等于打开（文件夹进入下一层），复选框与操作链接各自 `stopPropagation`，互不触发。
 
 ### 0.2 项目分类与行内操作（P8）
 

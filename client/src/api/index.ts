@@ -187,6 +187,8 @@ export type AnswerExportOutput = 'answerPdf' | 'answerSheetPdf' | 'answerImage' 
 export interface AnswerPdfJobRequest {
   projectId: string;
 
+  sessionId?: string;
+
   classId?: string;
 
   ids?: string[];

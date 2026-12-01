@@ -118,8 +118,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-30
-verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 文件、附件与导入模板
@@ -157,6 +157,8 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 | 常量 | `StorageTypeEnum`、`AttachmentNameVariableEnum`、`FileUtils.ALLOWED_EXTENSIONS` | 存储类型 1~5、导出命名变量、默认扩展名白名单 |
 | 实体/Mapper | `server/rdbms/src/main/java/cn/surveyking/server/domain/model/File.java`、`mapper/FileMapper.java` | `t_file`；`selectTotalSizeByProjectId` / `selectTotalPublicSize` 供配额 |
 | 答卷侧 | `server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerExporter.java` | 导出时打 zip（整卷 Excel / 单份附件 / 批量附件）、按 `AttachmentNameVariableEnum` 命名 |
+| 文件页左栏 | `client/src/pages/file/FileManager.tsx`、`client/src/components/LeftRail.tsx` | 左栏统一用共享的 `LeftRail`（宽度 `clamp(232px,18vw,320px)`、sticky、整栏底色、超出视口内部滚动）+`RailSection` 分区，不再是固定 240px 的裸容器；长名称折行不截断 |
+| 目录树渲染 | `client/src/pages/file/FolderTree.tsx` | 只接受目录节点（缺 id 的一律丢弃）；考试目录名末尾的「（短码）」剥成 11px 灰色等宽小字、完整名进 Tooltip；抽屉层（`level<=2`）加粗、考试目录用次级色；图标内联在标题行内（不用 Tree 的 `showIcon`，窄栏会把标题挤到第二行） |
 | 前端上传 | `client/src/pages/system/Setting.tsx` | 系统 Logo：`FormData` → `/api/file/create` → 存 `/api/public/preview/<id>` |
 | 前端下载 | `client/src/api/request.ts`（`download`） | 先看 `content-type`，是 JSON 就按 `code/message` 抛中文错误，只有二进制才落盘 |
 | 导入模板文件 | `server/api/src/main/resources/template/` | `旭日云课堂用户导入模板.xlsx`、`学员导入模板.xlsx`、`旭日云课堂题库导入模板.xlsx`、`字典导入模板.xlsx`、`白名单导入模板.xlsx`、`旭日云课堂试卷导入模板.docx` |
@@ -253,6 +255,24 @@ verified_against: df1c6bcb5e95b0dac629a4879f51043b7f7b9bce
 | `origin='managed'`（文件柜） | 以上路径一律跳过，只删引用，物理对象永不连带删除 |
 
 回收站到期由 04:17 的任务物理清理。这条语义意味着「删考试不会立刻少磁盘」，但对学校场景更安全——误删可还原。
+
+### 3.2.1 文件页的列表范围（我的 / 全站）
+
+文件列表的 `GET /api/file` 支持 `scope=mine|admin`（默认 `mine`）。`admin` 需要 `file:manage`，
+后端在 `FileServiceImpl#listPage` 里先校验权限再放开 `pageWrapper` 的归属条件，回收站分支同样按
+`adminScope` 决定是否只看 `create_by` 本人。
+
+前端 `FileManager` 的口径：
+- 有 `file:manage` 的账号（管理员/教务）**首屏默认 `admin`（全站）**，工具栏出现「我的文件 / 全站」切换；
+- 普通老师默认 `mine`，看不到切换控件，行为与改造前完全一致；
+- 首屏请求等 `loadAuthorities` 拿到权限后再发（`authReady`），避免管理员先闪一下「我的」再跳「全站」；
+- 删目录前的「目录里还有文件」预检带同一个 `scope`，和右侧列表看到的内容一致。
+
+**匿名答卷附件的归属**：公开答题上传（`/api/public/upload`）时若当前是匿名用户，`FileServiceImpl`
+的 `applyAnonymousUploadOwner` 会把该文件的 `create_by` 记成**这场考试的创建老师**（查 `t_project.create_by`），
+这样老师在自己的「我的文件」里就能看到学员交上来的附件。取不到项目或项目没有创建人时保持匿名，
+不影响上传；已登录用户上传的行为完全不变。响应给匿名客户端的 `FileView.createBy` 会被复位成匿名用户 id，
+不把老师 id 泄露给前端。
 
 ### 3.3 文件题（资料题）
 

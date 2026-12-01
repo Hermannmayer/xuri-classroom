@@ -1,7 +1,9 @@
+// 考试/问卷左栏的「分类 + 文件夹」两个筛选分区：树节点名称折行不截断
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Empty, Input, Modal, Spin, Tree, message } from 'antd';
+import { Button, Empty, Input, Modal, Spin, Tree, message } from 'antd';
 import type { TreeDataNode } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { FolderOutlined, PlusOutlined } from '@ant-design/icons';
+import { RailSection, RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
 import { createProject, get } from '../../api';
 import ProjectCategoryTree from './ProjectCategoryTree';
 
@@ -28,6 +30,17 @@ interface BuiltTree {
   paths: Map<string, Crumb[]>;
 }
 
+/** 文件夹节点标题：图标与名称同一行（不用 Tree 的 showIcon，窄栏里会把标题挤到第二行），名称折行，计数跟随 */
+function folderTitle(name: string, count: number) {
+  return (
+    <span style={RAIL_ROW} title={name}>
+      <FolderOutlined style={{ flex: '0 0 auto', color: 'var(--bp-text-soft)' }} />
+      <span style={RAIL_LABEL}>{name}</span>
+      <span style={RAIL_COUNT}>{count}</span>
+    </span>
+  );
+}
+
 /** 树里只展示文件夹：叶子考试/问卷在右侧列表里按 parentId 查看 */
 function buildFolderNodes(nodes: ProjectTreeNode[], parentPath: Crumb[], paths: Map<string, Crumb[]>): TreeDataNode[] {
   const result: TreeDataNode[] = [];
@@ -38,14 +51,7 @@ function buildFolderNodes(nodes: ProjectTreeNode[], parentPath: Crumb[], paths: 
     paths.set(node.id, path);
     result.push({
       key: node.id,
-      title: (
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, maxWidth: '100%' }}>
-          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {name}
-          </span>
-          <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)' }}>{node.count ?? 0}</span>
-        </span>
-      ),
+      title: folderTitle(name, node.count ?? 0),
       children:
         node.children && node.children.length > 0
           ? buildFolderNodes(node.children, path, paths)
@@ -55,7 +61,7 @@ function buildFolderNodes(nodes: ProjectTreeNode[], parentPath: Crumb[], paths: 
   return result;
 }
 
-/** 考试/问卷左侧分类树（根固定「全部」） */
+/** 考试/问卷左侧树：分类分区 + 文件夹分区，选中结果回传给页面 */
 export default function ProjectTree({
   selectedId,
   selectedCategory,
@@ -181,7 +187,7 @@ export default function ProjectTree({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <>
       <ProjectCategoryTree
         selectedCategory={selectedCategory}
         refreshToken={refreshToken}
@@ -192,37 +198,27 @@ export default function ProjectTree({
           onSelect(undefined, []);
         }}
       />
-      <Card
-        className="bp-card bp-corners"
-        size="small"
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="bp-title" style={{ fontSize: 13 }}>
-              文件夹
-            </span>
-            <div style={{ flex: 1 }} />
-            {canCreate && (
-              <Button
-                size="small"
-                type="text"
-                icon={<PlusOutlined />}
-                onClick={openCreateFolder}
-                title="新建文件夹"
-                aria-label="新建文件夹"
-              />
-            )}
-          </div>
+      <RailSection
+        title="文件夹"
+        action={
+          canCreate ? (
+            <Button
+              size="small"
+              type="text"
+              icon={<PlusOutlined />}
+              onClick={openCreateFolder}
+              title="新建文件夹"
+              aria-label="新建文件夹"
+            />
+          ) : undefined
         }
-        style={{ width: '100%' }}
-        styles={{ body: { padding: '8px 6px' } }}
       >
         {loading ? (
-        <div style={{ padding: '24px 0', textAlign: 'center' }}>
-          <Spin />
-        </div>
-      ) : (
-        <>
-          <div style={{ maxHeight: 560, overflowY: 'auto' }}>
+          <div style={{ padding: '20px 0', textAlign: 'center' }}>
+            <Spin />
+          </div>
+        ) : (
+          <>
             <Tree
               key={refreshToken}
               blockNode
@@ -232,17 +228,16 @@ export default function ProjectTree({
               onSelect={handleSelect}
               style={{ background: 'transparent', fontSize: 13 }}
             />
-          </div>
-          {built.data.length <= 1 && (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={<span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>还没有文件夹</span>}
-              style={{ margin: '8px 0' }}
-            />
-          )}
-        </>
-      )}
-      </Card>
+            {built.data.length <= 1 && (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={<span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>还没有文件夹</span>}
+                style={{ margin: '8px 0' }}
+              />
+            )}
+          </>
+        )}
+      </RailSection>
 
       <Modal
         title="新建文件夹"
@@ -265,6 +260,6 @@ export default function ProjectTree({
           onPressEnter={() => void submitCreateFolder()}
         />
       </Modal>
-    </div>
+    </>
   );
 }

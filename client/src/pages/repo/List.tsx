@@ -23,7 +23,17 @@ import { DatabaseOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
+import LeftRail from '../../components/LeftRail';
 import LinkAction from '../../components/LinkAction';
+import {
+  GridCell,
+  GridCellActions,
+  GridCellMeta,
+  GridCellTitle,
+  ListGrid,
+  ViewToggle,
+  useViewMode,
+} from '../../components/ListGrid';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { get, getWithPagination, post } from '../../api';
@@ -51,6 +61,9 @@ interface RepoView {
 
   openStartAt?: string;
   openEndAt?: string;
+  createByName?: string;
+  createAt?: string;
+  updateAt?: string;
 }
 
 const MODE_LABEL: Record<string, string> = {
@@ -70,6 +83,22 @@ const MOBILE_QUERY = '(max-width: 767.98px)';
 
 
 const NOWRAP: CSSProperties = { whiteSpace: 'nowrap' };
+
+/** 题库开放窗口状态：未配置开放窗口时视为不限 */
+function openStateOf(row: RepoView): string {
+  const now = Date.now();
+  const start = row.openStartAt ? dayjs(row.openStartAt).valueOf() : undefined;
+  const end = row.openEndAt ? dayjs(row.openEndAt).valueOf() : undefined;
+  if (start === undefined && end === undefined) return '不限';
+  if (start !== undefined && now < start) return '未开始';
+  if (end !== undefined && now > end) return '已结束';
+  return '开放中';
+}
+
+/** 时间字段按分钟呈现；缺失返回 undefined，由调用方降级为占位符 */
+function formatAt(value?: string): string | undefined {
+  return value ? dayjs(value).format('YYYY-MM-DD HH:mm') : undefined;
+}
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
@@ -96,6 +125,7 @@ export default function RepoList() {
   const [keyword, setKeyword] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useViewMode('repo-list');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [renaming, setRenaming] = useState<RepoView | null>(null);
@@ -192,6 +222,20 @@ export default function RepoList() {
 
   const startPractice = (row: RepoView, mode: 'full' | 'resume') => {
     navigate(`/exercise/practice/${row.id}?mode=${mode}`, { state: { repoName: row.name } });
+  };
+
+  const selectable = canGrant || canUpdate;
+  const pageIds = rows.map((row) => row.id);
+  const pageAllSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+
+  const toggleRowSelection = (id: string, next: boolean) => {
+    setSelectedIds((prev) => (next ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)));
+  };
+
+  const togglePageSelection = () => {
+    setSelectedIds((prev) =>
+      pageAllSelected ? prev.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...prev, ...pageIds])),
+    );
   };
 
   const openRandom = (row: RepoView) => {
@@ -459,6 +503,7 @@ export default function RepoList() {
             setPage(1);
           }}
         />
+        {!isMobile && <ViewToggle value={viewMode} onChange={setViewMode} />}
       </div>
 
 
@@ -470,7 +515,7 @@ export default function RepoList() {
           gap: 12,
         }}
       >
-        <div style={{ width: isMobile ? '100%' : 220, flex: isMobile ? '1 1 100%' : '0 0 220px', minWidth: 0 }}>
+        <LeftRail mobile={isMobile} style={isMobile ? { maxHeight: 560, overflowY: 'auto' } : undefined}>
           <RepoCategoryTree
             selectedPath={categoryFilter}
             refreshToken={treeToken}
@@ -481,7 +526,7 @@ export default function RepoList() {
             }}
             onCreated={() => setTreeToken((token) => token + 1)}
           />
-        </div>
+        </LeftRail>
         <div style={{ flex: '1 1 auto', width: '100%', minWidth: 0 }}>
       {isMobile ? (
         <>
@@ -690,6 +735,142 @@ export default function RepoList() {
             </div>
           )}
         </>
+      ) : viewMode === 'grid' ? (
+        <Spin spinning={loading}>
+          {rows.length ? (
+            <>
+              {selectable && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <Checkbox
+                    checked={pageAllSelected}
+                    indeterminate={!pageAllSelected && selectedIds.length > 0}
+                    onChange={() => togglePageSelection()}
+                  >
+                    {pageAllSelected ? '取消全选' : '全选本页'}
+                  </Checkbox>
+                  <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
+                    已选 {selectedIds.length} / 本页 {rows.length}
+                  </span>
+                </div>
+              )}
+              <ListGrid>
+                {rows.map((row) => (
+                  <GridCell
+                    key={row.id}
+                    title={row.name}
+                    selected={selectedIds.includes(row.id)}
+                    selectable={selectable}
+                    onSelectChange={(next) => toggleRowSelection(row.id, next)}
+                    onClick={canOpen ? () => openRepo(row) : undefined}
+                  >
+                    <GridCellTitle title={row.name}>{row.name || '(未命名题库)'}</GridCellTitle>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <Tag color={row.mode === 'exam' ? 'orange' : 'blue'}>
+                        {row.mode ? MODE_LABEL[row.mode] ?? row.mode : '—'}
+                      </Tag>
+                      {row.isPractice && <Tag>练习库</Tag>}
+                      {row.shared && <Tag>共享</Tag>}
+                    </div>
+                    <GridCellMeta
+                      items={[
+                        { label: '题量', value: `${row.total ?? 0} 题` },
+                        { label: '分类', value: row.category || '未分类' },
+                        { label: '归属', value: row.createByName || '—' },
+                        { label: '状态', value: openStateOf(row) },
+                        { label: '更新时间', value: formatAt(row.updateAt || row.createAt) },
+                      ]}
+                    />
+                    <GridCellActions>
+                      <span
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, width: '100%', fontSize: 12 }}
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        {canOpen && (
+                          <LinkAction style={NOWRAP} onClick={() => openRepo(row)}>
+                            题目
+                          </LinkAction>
+                        )}
+                        {canReport && (
+                          <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/report')}>
+                            统计
+                          </LinkAction>
+                        )}
+                        {canExport && (
+                          <LinkAction
+                            style={NOWRAP}
+                            onClick={() => setExportTarget({ id: row.id, name: row.name, total: row.total })}
+                          >
+                            导出
+                          </LinkAction>
+                        )}
+                        {canPractice && (
+                          <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/practice')}>
+                            开始练习
+                          </LinkAction>
+                        )}
+                        {canPractice && (
+                          <LinkAction style={NOWRAP} onClick={() => openRandom(row)}>
+                            随机练习
+                          </LinkAction>
+                        )}
+                        {canPractice && hasPracticeProgress(row.id) && (
+                          <LinkAction style={NOWRAP} onClick={() => startPractice(row, 'resume')}>
+                            继续练习
+                          </LinkAction>
+                        )}
+                        {canGrant && (
+                          <LinkAction style={NOWRAP} onClick={() => setGranting(row)}>
+                            授权
+                          </LinkAction>
+                        )}
+                        {canUpdate && (
+                          <LinkAction style={NOWRAP} onClick={() => openRename(row)}>
+                            编辑
+                          </LinkAction>
+                        )}
+                        {canDelete && (
+                          <Popconfirm
+                            title={`删除「${row.name || '未命名题库'}」？`}
+                            description="题库里的题目会一起删除，且不可恢复。"
+                            okText="删除"
+                            cancelText="取消"
+                            onConfirm={() => remove(row)}
+                          >
+                            <LinkAction style={{ ...NOWRAP, color: 'var(--bp-orange)' }}>删除</LinkAction>
+                          </Popconfirm>
+                        )}
+                      </span>
+                    </GridCellActions>
+                  </GridCell>
+                ))}
+              </ListGrid>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 12,
+                }}
+              >
+                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {total} 个题库</span>
+                <Pagination
+                  simple
+                  current={page}
+                  pageSize={pageSize}
+                  total={total}
+                  onChange={(p, s) => {
+                    setPage(p);
+                    setPageSize(s);
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            emptyNode
+          )}
+        </Spin>
       ) : (
       <TableScrollRegion label="题库列表（可横向滚动）">
       <Table<RepoView>

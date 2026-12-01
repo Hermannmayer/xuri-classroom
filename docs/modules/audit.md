@@ -39,8 +39,8 @@ tables:
 tests:
   - server/rdbms/src/test/java/cn/surveyking/server/core/audit/AuditRecorderTest.java
   - server/rdbms/src/test/java/cn/surveyking/server/core/audit/AuditDiffSupportTest.java
-last_verified: 2026-11-21
-verified_against: 43b4f52f89250d6faaa55da6038f01eed45e0227
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 操作审计
@@ -128,6 +128,12 @@ verified_against: 43b4f52f89250d6faaa55da6038f01eed45e0227
 - **审计页只渲染五列**（动作 / 对象含 detail / 操作人 / IP / 结果）：`source`、`request_id`、`before_json`、
   `after_json` 接口里有（`AuditLogView` 全带），表格目前不展示。要查「这次导出带了多大范围」「改前改后」，
   走 `GET /api/audit/answer-timeline` 或直接查 `t_audit_log`，别在列表页找。
+- **「对象」列显示的是业务名称，不是 id**：`AuditTargetResolver#readableName` 会把纯数字的解析结果当成
+  解析失败（雪花 id、`1` 这类序号都不算名称），因此新记录要么带名称、要么留空；前端 `TargetCell` 的三级
+  回退是「名称 → `#` + id 后 6 位（Tooltip 给完整 id 与「无名称记录」）→ `—`」。历史行里已经存成数字的
+  `target_name` 仍有 10 位以上会被当 id 处理，更早的短数字（如 `1`）无法回填，属于已知历史数据限制。
+- **登录审计一定有可读名**：`UserApi` 的 `AUTH_LOGIN` / `AUTH_LOGIN_FAILED` 走 `loginTargetName`，
+  账号姓名缺失时退回登录名；`targetId` 语义不变（成功是用户 id，失败仍为 null）。
 
 ## 验证
 

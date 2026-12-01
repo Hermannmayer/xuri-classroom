@@ -746,6 +746,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		String ownerProjectId = Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
 				: projectOwner ? request.getOwnerId() : null;
 		file.setProjectId(ownerProjectId);
+		boolean anonymousOwner = applyAnonymousUploadOwner(file);
 		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), ownerProjectId));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
@@ -770,6 +771,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				fileRefService.bind(fileId, request.getOwnerType(), request.getOwnerId(), request.getQuestionId());
 			}
 			FileView fileView = fileViewMapper.toView(file);
+			if (anonymousOwner) {
+				fileView.setCreateBy(AppConsts.ANONYMOUS_USER_ID);
+			}
 			fileView.setQuestionId(file.getQuestionId());
 			fileView.setContent(barcodeContent);
 			return fileView;
@@ -782,6 +786,30 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			throw new ErrorCodeException(FileUploadError);
 		}
+	}
+
+	/** 匿名上传落库前定归属：当前无登录用户时把 create_by 记为该文件所属考试的创建老师，返回是否改写了归属；取不到项目或创建人则保持匿名，不影响上传 */
+	private boolean applyAnonymousUploadOwner(File file) {
+		String userId = SecurityContextUtils.getUserId();
+		if (StringUtils.isNotBlank(userId) && !AppConsts.ANONYMOUS_USER_ID.equals(userId)) {
+			return false;
+		}
+		String ownerId = projectCreatorId(file.getProjectId());
+		if (StringUtils.isBlank(ownerId)) {
+			return false;
+		}
+		file.setCreateBy(ownerId);
+		log.info("[file-upload] 匿名上传归属考试创建老师 projectId={} createBy={}", file.getProjectId(), ownerId);
+		return true;
+	}
+
+	/** 取考试创建老师 id；项目 id 为空、项目不存在或没有创建人时返回 null */
+	private String projectCreatorId(String projectId) {
+		if (StringUtils.isBlank(projectId)) {
+			return null;
+		}
+		Project project = projectMapper.selectById(projectId);
+		return project == null ? null : project.getCreateBy();
 	}
 
 	/** 根据存储配置，按照指定规则生成相应的文件名；返回 文件名 */

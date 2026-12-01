@@ -70,4 +70,10 @@ public class RepoView {
 
 	private String createBy;
 
+	private String createByName;
+
+	private Date createAt;
+
+	private Date updateAt;
+
 }

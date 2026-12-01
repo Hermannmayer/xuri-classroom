@@ -15,7 +15,7 @@ import type { AnswerFilterParams } from './filters';
 type ExportScope = 'filtered' | 'selected';
 
 
-type ExportJobBody = AnswerPdfJobRequest & { sessionId?: string };
+
 
 
 
@@ -305,7 +305,7 @@ export default function ExportModal({
 
 
 
-        const body: ExportJobBody = {
+        const body: AnswerPdfJobRequest = {
           projectId,
           ...(byIds
             ? { ids }

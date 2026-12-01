@@ -15,7 +15,8 @@ import '../../styles/upload.css';
 const FILE_TYPE_ANSWER_ATTACHMENT = 4;
 
 
-const DEFAULT_ACCEPT = 'image/*,.pdf,.doc,.docx,.xls,.xlsx';
+const DEFAULT_ACCEPT =
+  'image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.zip,.rar,.7z';
 
 
 const DEFAULT_MAX_SIZE_MB = 5;

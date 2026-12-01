@@ -231,6 +231,11 @@
       "requires": [
         "index:t_project_session.uk_session_default"
       ]
+    },
+    {
+      "_comment": "2.5.4 无数据库结构变更；左栏自适应与目录树展示、考试/题库网格视角、审计对象名称、匿名答卷附件归属",
+      "version": "2.5.4",
+      "requires": []
     }
   ]
 }

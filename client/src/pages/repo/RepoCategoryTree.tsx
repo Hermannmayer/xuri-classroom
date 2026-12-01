@@ -1,8 +1,10 @@
+// 题库左侧分类树：左栏分区内的文件夹树，节点名称与计数同行、长名称折行不撑破栏目
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Empty, Input, Modal, Spin, Tree, message } from 'antd';
+import { Button, Empty, Input, Modal, Spin, Tree, message } from 'antd';
 import type { TreeDataNode } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { get, post } from '../../api';
+import { RAIL_COUNT, RAIL_LABEL, RAIL_ROW, RailSection } from '../../components/LeftRail';
 
 
 interface RepoCategory {
@@ -70,13 +72,9 @@ function buildTree(list: RepoCategory[]): BuiltTree {
         return {
           key: path,
           title: (
-            <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, maxWidth: '100%' }}>
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {item.name || '(未命名分类)'}
-              </span>
-              <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                {item.count ?? 0}
-              </span>
+            <span style={RAIL_ROW}>
+              <span style={RAIL_LABEL}>{item.name || '(未命名分类)'}</span>
+              <span style={RAIL_COUNT}>{item.count ?? 0}</span>
             </span>
           ),
           children: children.has(path) ? toTree(path) : undefined,
@@ -90,9 +88,9 @@ function buildTree(list: RepoCategory[]): BuiltTree {
 
       selectable: false,
       title: (
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, color: 'var(--bp-text-soft)' }}>
-          <span>{UNCATEGORIZED_LABEL}</span>
-          <span style={{ fontSize: 11 }}>{uncategorizedCount}</span>
+        <span style={{ ...RAIL_ROW, color: 'var(--bp-text-soft)' }}>
+          <span style={RAIL_LABEL}>{UNCATEGORIZED_LABEL}</span>
+          <span style={RAIL_COUNT}>{uncategorizedCount}</span>
         </span>
       ),
     });
@@ -101,7 +99,7 @@ function buildTree(list: RepoCategory[]): BuiltTree {
   return { data, meta, uncategorizedCount };
 }
 
-/** 题库左侧分类树：根「全部分类」，节点显示 name + count */
+/** 题库左侧分类树：根「全部分类」，节点显示 name + count；分区标题与新建入口由 RailSection 承载 */
 export default function RepoCategoryTree({
   selectedPath,
   onSelect,
@@ -190,57 +188,46 @@ export default function RepoCategoryTree({
   };
 
   return (
-    <Card
-      className="bp-card bp-corners"
-      size="small"
-      title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="bp-title" style={{ fontSize: 13 }}>
-            分类
-          </span>
-          <div style={{ flex: 1 }} />
-          {canCreate && (
-            <Button
-              size="small"
-              type="text"
-              icon={<PlusOutlined />}
-              onClick={openCreate}
-              title="新建文件夹"
-              aria-label="新建文件夹"
-            />
-          )}
-        </div>
+    <RailSection
+      title="分类"
+      action={
+        canCreate && (
+          <Button
+            size="small"
+            type="text"
+            icon={<PlusOutlined />}
+            onClick={openCreate}
+            title="新建文件夹"
+            aria-label="新建文件夹"
+          />
+        )
       }
-      style={{ width: '100%' }}
-      styles={{ body: { padding: '8px 6px' } }}
     >
       {loading ? (
-        <div style={{ padding: '20px 0', textAlign: 'center' }}>
+        <div style={{ padding: '12px 0', textAlign: 'center' }}>
           <Spin />
         </div>
       ) : (
         <>
-          <div style={{ maxHeight: 560, overflowY: 'auto' }}>
-            <Tree
-              key={refreshToken}
-              blockNode
-              defaultExpandAll
-              treeData={[{ key: ALL_KEY, title: '全部分类' }, ...built.data]}
-              selectedKeys={[selectedPath ? normalizePath(selectedPath) : ALL_KEY]}
-              onSelect={(keys) => {
-                if (keys.length === 0) return;
-                const key = String(keys[0]);
-                if (key === ALL_KEY) {
-                  onSelect(undefined);
-                  return;
-                }
-                if (key === UNCATEGORIZED_KEY) return;
-                const hit = built.meta.get(key);
-                onSelect(key, hit?.node.id ?? undefined);
-              }}
-              style={{ background: 'transparent', fontSize: 13 }}
-            />
-          </div>
+          <Tree
+            key={refreshToken}
+            blockNode
+            defaultExpandAll
+            treeData={[{ key: ALL_KEY, title: <span style={RAIL_LABEL}>全部分类</span> }, ...built.data]}
+            selectedKeys={[selectedPath ? normalizePath(selectedPath) : ALL_KEY]}
+            onSelect={(keys) => {
+              if (keys.length === 0) return;
+              const key = String(keys[0]);
+              if (key === ALL_KEY) {
+                onSelect(undefined);
+                return;
+              }
+              if (key === UNCATEGORIZED_KEY) return;
+              const hit = built.meta.get(key);
+              onSelect(key, hit?.node.id ?? undefined);
+            }}
+            style={{ background: 'transparent', fontSize: 13 }}
+          />
           {built.data.length === 0 && (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -272,6 +259,6 @@ export default function RepoCategoryTree({
           onPressEnter={() => void submitCreate()}
         />
       </Modal>
-    </Card>
+    </RailSection>
   );
 }

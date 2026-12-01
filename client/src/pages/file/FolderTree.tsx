@@ -1,19 +1,112 @@
-// 文件目录树：把扁平的目录列表转成 antd Tree，支持选中与右键新建子目录 / 重命名 / 删除
+// 文件目录树：把扁平的目录列表转成 antd Tree，只渲染目录节点，支持选中与右键新建子目录 / 重命名 / 删除
 import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Dropdown, Empty, Spin, Tree } from 'antd';
+import { Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
 import type { MenuProps, TreeDataNode } from 'antd';
+import { FolderOutlined } from '@ant-design/icons';
 import type { FileFolderItem } from '../../api/file';
+import { RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
 
 const ROOT_KEY = '__folder_root__';
 
-const LABEL_STYLE: CSSProperties = {
-  display: 'block',
+/** 考试目录末尾的短码：「考试名（V1rVWT）」，与后端 FileCatalogService 的命名格式一致；只认字母数字，别把正常的中文括号当短码 */
+const SHORT_CODE_SUFFIX = /（([A-Za-z0-9_-]{2,32})）\s*$/;
+
+/** 层级上限：第 1 层（系统分类）与第 2 层（考试附件等抽屉）加粗，更深的考试目录与自建目录降一档 */
+const DRAWER_MAX_DEPTH = 2;
+
+/** 节点标题容器：行内 flex，跟文件夹图标同一行，同时给折行的名称留出可用宽度 */
+const TITLE_STYLE: CSSProperties = {
+  display: 'inline-flex',
   maxWidth: '100%',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  minWidth: 0,
+  verticalAlign: 'top',
 };
+
+const ROOT_LABEL_STYLE: CSSProperties = {
+  ...TITLE_STYLE,
+  fontWeight: 600,
+  color: 'var(--bp-text)',
+};
+
+const FOLDER_ICON_STYLE: CSSProperties = {
+  color: 'var(--bp-blue)',
+  fontSize: 12,
+  alignSelf: 'flex-start',
+  marginTop: 4,
+  flex: '0 0 auto',
+};
+
+const UNNAMED_FOLDER = '(未命名目录)';
+
+/**
+ * 拆开目录名里的短码：主名照常显示，末尾「（短码）」降级成小号灰字。
+ * 参数 folderName 是接口返回的完整目录名；返回 主名与短码（没有后缀时短码为空串）。
+ */
+function splitFolderName(folderName?: string): { name: string; code: string } {
+  const full = (folderName ?? '').trim();
+  const matched = SHORT_CODE_SUFFIX.exec(full);
+  if (!matched) {
+    return { name: full, code: '' };
+  }
+  const name = full.slice(0, matched.index).trim();
+  return name ? { name, code: matched[1].trim() } : { name: full, code: '' };
+}
+
+/** 树只收目录节点：缺 id 或带文件字段的条目直接丢掉，目录层级里不会出现文件行 */
+function isFolderNode(folder: FileFolderItem | null | undefined): folder is FileFolderItem {
+  if (!folder || typeof folder.id !== 'string' || folder.id.length === 0) return false;
+  return !('originalName' in folder);
+}
+
+/**
+ * 目录节点名称：主名允许折行，末尾短码降级成小字，完整名放悬停提示。
+ * 参数 folderName 是完整目录名，depth 是树里的层级（抽屉层略重、考试目录略轻），menu 为空时不挂右键菜单。
+ */
+function FolderLabel({
+  folderName,
+  depth,
+  menu,
+}: {
+  folderName: string;
+  depth: number;
+  menu?: MenuProps;
+}) {
+  const { name, code } = splitFolderName(folderName);
+  const drawerLevel = depth <= DRAWER_MAX_DEPTH;
+  const content = (
+    <span style={TITLE_STYLE}>
+      <Tooltip title={folderName} placement="topLeft" mouseEnterDelay={0.4}>
+        <span style={RAIL_ROW}>
+          <FolderOutlined style={FOLDER_ICON_STYLE} />
+          <span
+            style={{
+              ...RAIL_LABEL,
+              flex: '1 1 auto',
+              fontSize: 13,
+              fontWeight: drawerLevel ? 600 : 400,
+              color: drawerLevel ? 'var(--bp-text)' : 'var(--bp-text-soft)',
+            }}
+          >
+            {name || UNNAMED_FOLDER}
+            {code && (
+              <span style={{ ...RAIL_COUNT, whiteSpace: 'nowrap', marginLeft: 6, fontFamily: 'ui-monospace, monospace' }}>
+                {code}
+              </span>
+            )}
+          </span>
+        </span>
+      </Tooltip>
+    </span>
+  );
+  return menu ? (
+    <Dropdown menu={menu} trigger={['contextMenu']}>
+      {content}
+    </Dropdown>
+  ) : (
+    content
+  );
+}
 
 export default function FolderTree({
   folders,
@@ -22,7 +115,7 @@ export default function FolderTree({
   canManage = false,
   loading = false,
   rootTitle = '根目录',
-  maxHeight = 520,
+  maxHeight,
   onCreateChild,
   onRename,
   onDelete,
@@ -38,12 +131,14 @@ export default function FolderTree({
   onRename?: (folder: FileFolderItem) => void;
   onDelete?: (folder: FileFolderItem) => void;
 }) {
-  const treeKey = folders.map((folder) => folder.id).join('|');
+  const folderNodes = useMemo(() => folders.filter(isFolderNode), [folders]);
+
+  const treeKey = folderNodes.map((folder) => folder.id).join('|');
 
   const treeData = useMemo<TreeDataNode[]>(() => {
-    const ids = new Set(folders.map((folder) => folder.id));
+    const ids = new Set(folderNodes.map((folder) => folder.id));
     const children = new Map<string, FileFolderItem[]>();
-    const sorted = [...folders].sort(
+    const sorted = [...folderNodes].sort(
       (a, b) =>
         (a.depth || 0) - (b.depth || 0) ||
         (a.sortCode || 0) - (b.sortCode || 0) ||
@@ -70,25 +165,29 @@ export default function FolderTree({
       },
     });
 
-    const build = (parentKey: string): TreeDataNode[] =>
+    const build = (parentKey: string, depth: number): TreeDataNode[] =>
       (children.get(parentKey) ?? []).map((folder) => {
-        const label = folder.name || '(未命名目录)';
-        const childNodes = build(folder.id);
+        const childNodes = build(folder.id, depth + 1);
         return {
           key: folder.id,
-          title: canManage ? (
-            <Dropdown menu={menuOf(folder)} trigger={['contextMenu']}>
-              <span style={LABEL_STYLE}>{label}</span>
-            </Dropdown>
-          ) : (
-            <span style={LABEL_STYLE}>{label}</span>
+          title: (
+            <FolderLabel
+              folderName={folder.name || UNNAMED_FOLDER}
+              depth={depth}
+              menu={canManage ? menuOf(folder) : undefined}
+            />
           ),
           children: childNodes.length > 0 ? childNodes : undefined,
         };
       });
 
-    const rootChildren = build(ROOT_KEY);
-    const rootLabel = <span style={{ ...LABEL_STYLE, fontWeight: 600 }}>{rootTitle}</span>;
+    const rootChildren = build(ROOT_KEY, 1);
+    const rootLabel = (
+      <span style={ROOT_LABEL_STYLE}>
+        <FolderOutlined style={FOLDER_ICON_STYLE} />
+        {rootTitle}
+      </span>
+    );
     return [
       {
         key: ROOT_KEY,
@@ -111,7 +210,7 @@ export default function FolderTree({
         children: rootChildren.length > 0 ? rootChildren : undefined,
       },
     ];
-  }, [folders, canManage, rootTitle, onCreateChild, onRename, onDelete]);
+  }, [folderNodes, canManage, rootTitle, onCreateChild, onRename, onDelete]);
 
   if (loading) {
     return (
@@ -123,7 +222,7 @@ export default function FolderTree({
 
   return (
     <div>
-      <div style={{ maxHeight, overflowY: 'auto' }}>
+      <div style={{ maxHeight, overflowY: maxHeight ? 'auto' : undefined, minWidth: 0 }}>
         <Tree
           key={treeKey}
           blockNode
@@ -138,7 +237,7 @@ export default function FolderTree({
           style={{ background: 'transparent', fontSize: 13 }}
         />
       </div>
-      {folders.length === 0 && (
+      {folderNodes.length === 0 && (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={

@@ -121,8 +121,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-22
-verified_against: 7b7086daa4a6bfc540cc56ef7cd80519ffaecc2a
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 班级与教学工作台

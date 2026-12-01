@@ -93,8 +93,8 @@ tables:
 tests:
   - client:npx tsc --noEmit
   - docs:npm run docs:check
-last_verified: 2026-11-22
-verified_against: 51510c763d13894ebb216ea00f83f6d02568b7d9
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 题库与题目
@@ -121,10 +121,11 @@ verified_against: 51510c763d13894ebb216ea00f83f6d02568b7d9
 
 | 层 | 入口 | 说明 |
 |---|---|---|
-| 题库列表页 | `client/src/pages/repo/List.tsx` | 双栏：左侧分类树 + 右侧题库表；工具栏上移（新建/搜索/导出、选中后「移动到分类(N)」）；`repo:update`/`repo:grant` 时显示 rowSelection；新建/编辑含分类 AutoComplete 与「全局开放时间」RangePicker |
+| 题库列表页 | `client/src/pages/repo/List.tsx` | 双栏：左侧分类树（`LeftRail`，宽度 `clamp(232px,18vw,320px)` 自适应、整栏底色、内部滚动）+ 右侧题库**列表或网格**；工具栏上移（新建/搜索/导出、选中后「移动到分类(N)」、视图切换）；`repo:update`/`repo:grant` 时显示 rowSelection；新建/编辑含分类 AutoComplete 与「全局开放时间」RangePicker |
+| 网格视图 | `client/src/components/ListGrid.tsx` | `useViewMode('repo-list')` 存在 localStorage，默认列表，移动端不显示切换器；卡片显示题量 / 分类 / 归属（`createByName`）/ 状态（开放中·未开始·已结束·不限）/ 更新时间（`updateAt` 或 `createAt`），操作链接与表格 9 项一致；复选复用 `selectedIds`，批量条照常可用，切视图不丢选中，「全选本页」只覆盖当前页 |
 | 批量移动分类 | `client/src/pages/repo/BatchRepoCategoryModal.tsx` | TreeSelect 扁平分类 path（根「未分类」=空串）+ 可输入新路径；逐个 `POST /repo/update {id,category}`，成功/失败计数，完成后刷新树/列表 |
 | 题目批量设置 | `client/src/pages/repo/Questions.tsx` + `POST /api/template/batchUpdate` | 勾选多题后批量追加/覆盖标签、改难度、改每题分值；后端 `TemplateServiceImpl#batchPatchTemplate` 只改非空字段 |
-| 题库分类树 | `client/src/pages/repo/RepoCategoryTree.tsx` | `GET /api/repo/categories` 扁平列表按 `/` 拆树；根「全部分类」+ 各路径 count；「新建分类文件夹」→ `/categories/create`；选中 path 过滤列表 |
+| 题库分类树 | `client/src/pages/repo/RepoCategoryTree.tsx` | `GET /api/repo/categories` 扁平列表按 `/` 拆树；根「全部分类」+ 各路径 count；分类名走 `RAIL_LABEL` **折行不截断**、计数右对齐、保持纯文字无图标；「新建分类文件夹」→ `/categories/create`（按钮在 `RailSection` 的 action 位）；选中 path 过滤列表 |
 | 题目页 | `client/src/pages/repo/Questions.tsx` | 题目表格、单题编辑、选中后批量设置标签/难度/分值、批量删除、导入 Excel / 文本 / Word / AI 智能识别；手机端题目卡片用底部批量栏（全选当前筛选、批量设置、批量删除）、导入旁「下载模板」+ 题型说明（`ImportHelp`）、导出 xlsx；读取权限与导入/导出权限分开判定 |
 | AI 题库体检 | `client/src/pages/repo/ai/AiRepoAuditDrawer.tsx` + `POST /api/ai/repo/audit` | 查重复题 / 缺解析 / 缺难度章节标签，逐题给建议；勾选后走 `POST /api/ai/repo/audit/apply` 批量写回（只写勾选的字段）。入口在题目页「AI 体检」，也能从 AI 对话框带 `?ai=audit` 直接打开 |
 | 导出弹窗 | `client/src/pages/repo/RepoExportModal.tsx` | 列表页/题目页共用：未设导出密码直接下载；设了密码先换一次性 token，再走 `/api/repo/export` |
@@ -197,7 +198,8 @@ verified_against: 51510c763d13894ebb216ea00f83f6d02568b7d9
 2. **列表接口**：`GET /api/repo/categories`（`repo:list` 或 admin）返回**扁平** `RepoCategoryView`：`id / name / parentId / path / parentPath / count`。数据源 = 登记表全部路径 ∪ 当前用户可见题库的 `category` 去重值；逐段补齐祖先（如 `保育员/初级` 自动补 `保育员`）；同一路径只出现一次。`count` 是该路径下（含子目录）**可见题库数**，由题库所在路径向祖先累加；没有分类的题库归「未分类」（`path=''`，只在真的存在时返回）。返回顺序是父在前、子紧跟的前序，同层按 name 排。
 3. **创建接口**：`POST /api/repo/categories/create`（`repo:create` 或 admin），body `{name, parentId? , parentPath?}`。name 必填、不能含 `/`、trim；parentId 优先于 parentPath（parentPath 给「t_repo.category 已有层级但没登记」用）；path 长度上限 255；同名 path 返回 400「分类已存在」，并发由唯一键兜底。建空文件夹不需要挂题库。
 4. **前端**：`RepoCategoryTree` 按 `/` 拆树，根「全部分类」+ 各路径 count；标题旁「新建分类文件夹」（`repo:create`）；选中节点把 `path` 传给 `/api/repo/list?category=` 过滤，新建成功后重拉树并选中新路径。「未分类」只在有未分类题库时显示数量，节点 `selectable=false`，不能当筛选值（`listRepo` 没有对应的精确 category 值）。
-5. **双栏列表**：题库列表左侧分类树 + 右侧表格，工具栏上移；新建/编辑题库的分类用 `AutoComplete`（候选来自 `/categories` 的 path，可自由输入；`repo.category` 仍按原字段写入）。新建/删除/改名后递增 `treeToken`，树重新拉 counts。
+5. **双栏列表**：题库列表左侧分类树 + 右侧表格或网格，工具栏上移；新建/编辑题库的分类用 `AutoComplete`（候选来自 `/categories` 的 path，可自由输入；`repo.category` 仍按原字段写入）。新建/删除/改名后递增 `treeToken`，树重新拉 counts。
+6. **列表字段（2.5.4 增）**：`RepoView` 多了 `createByName` / `createAt` / `updateAt`。`createAt`/`updateAt` 由 MapStruct 从 `BaseModel` 直接映射；`createByName` 由 `RepoServiceImpl#listRepo` 里的 `fillCreatorNames` 批量回填——一页只查一次 `t_user`（`selectBatchIds`），不逐行查库，查不到名字的保持为空。前端网格的「归属 / 更新时间」两行就取这三个字段，名字为空时显示「—」。
 6. **已知限制**：分类 registry **全局可见**（空文件夹对所有能看分类树的人显示，不按创建者过滤）；`t_repo.category` 是 `varchar(64)`，而登记表 `path` 是 255，深层路径可能能建目录但放不进题库 category；`listRepo` 的 category 过滤是**原始精确值**，不 trim/不把反斜杠转 `/`，手工写库的前后空白/反斜杠会导致树里能看见但筛选不到；目录没有删除接口/前端入口；未分类不能筛选。
 
 ### 题库批量移动分类（P13）

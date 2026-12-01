@@ -62,8 +62,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-11-24
-verified_against: bc2dc48b1fceff09d6e249f5e093edd63a0eeb78
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 考试编辑器与题型

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Space, Spin, Table, Tag, message } from 'antd';
 import { DeleteOutlined, FolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import LeftRail from '../../components/LeftRail';
+import { GridCell, GridCellActions, GridCellMeta, GridCellTitle, ListGrid, useViewMode, ViewToggle } from '../../components/ListGrid';
 import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import { createProject, deleteProject, get, listProjects, updateProject, updateProjectStatus } from '../../api';
@@ -328,6 +330,7 @@ function ManagerProjectList({
   const navigate = useNavigate();
   const isMobile = useIsMobile();
 
+  const [viewMode, setViewMode] = useViewMode('exam-list');
 
   const canCreate = can(authorities, PERMISSION_CODES.projectCreate);
   const canUpdate = can(authorities, PERMISSION_CODES.projectUpdate);
@@ -556,6 +559,17 @@ function ManagerProjectList({
     );
   };
 
+  /** 网格模式的全选：只覆盖当前页可选行（跳过文件夹），已选的其它页保留 */
+  const allPageSelected =
+    selectableIds.length > 0 && selectableIds.every((id) => selectedKeys.includes(id));
+  const toggleSelectPage = (checked: boolean) => {
+    setSelectedKeys((prev) =>
+      checked
+        ? Array.from(new Set([...prev, ...selectableIds]))
+        : prev.filter((id) => !selectableIds.includes(id)),
+    );
+  };
+
   const batchDelete = async () => {
     if (!selectedKeys.length) return;
     const ids = [...selectedKeys];
@@ -622,6 +636,112 @@ function ManagerProjectList({
     row.mode === 'folder'
       ? canUpdate || canDelete || canPartner
       : canDetail || canPublish || canUpdate || canData || canPartner;
+
+  /** 网格卡片：点空白处打开（与点名称一致），复选框独立切换选择 */
+  const gridCell = (row: ProjectRow) => {
+    const isFolder = row.mode === 'folder';
+    const openRow = () =>
+      isFolder ? enterFolder(row) : navigate(canUpdate ? `/survey/${row.id}/edit` : `/survey/${row.id}`);
+    const pending = Number((row as { pendingCount?: number }).pendingCount ?? 0);
+    return (
+      <GridCell
+        key={row.id}
+        title={row.name || '(未命名)'}
+        selectable={canBatch && !isFolder}
+        selected={selectedKeys.includes(row.id)}
+        onSelectChange={(checked) => toggleSelected(row.id, checked)}
+        onClick={openRow}
+      >
+        <GridCellTitle title={row.name}>{row.name || '(未命名)'}</GridCellTitle>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {isFolder ? (
+            <Tag color={MODE_COLOR.folder}>文件夹</Tag>
+          ) : (
+            <>
+              <Tag color={row.mode ? MODE_COLOR[row.mode] ?? 'default' : 'default'}>
+                {row.mode ? MODE_LABEL[row.mode] ?? row.mode : '—'}
+              </Tag>
+              <Tag color={row.status === 1 ? 'success' : 'default'}>{row.status === 1 ? '已发布' : '未发布'}</Tag>
+            </>
+          )}
+        </div>
+        <GridCellMeta
+          items={[
+            ...(isFolder
+              ? []
+              : [
+                  {
+                    label: '分类',
+                    value: row.category || <span style={{ color: 'var(--bp-text-soft)' }}>未分类</span>,
+                  },
+                ]),
+            ...(crumbs.length
+              ? [{ label: '文件夹', value: crumbs.map((crumb) => crumb.name).join(' / ') }]
+              : []),
+            { label: isFolder ? '内容' : '答卷', value: isFolder ? `${row.total ?? 0} 项` : `${row.total ?? 0} 份` },
+            ...(row.updateAt
+              ? [{ label: '更新', value: row.updateAt }]
+              : row.createAt
+                ? [{ label: '创建', value: row.createAt }]
+                : []),
+          ]}
+        />
+        <GridCellActions>
+          <span
+            style={{ display: 'contents' }}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {!isFolder && (
+              <>
+                {canDetail && <LinkAction onClick={() => navigate(`/survey/${row.id}`)}>设置</LinkAction>}
+                {canUpdate && <LinkAction onClick={() => navigate(`/survey/${row.id}/edit`)}>编辑</LinkAction>}
+                {canDetail && <LinkAction onClick={() => setExportTarget(row)}>导出</LinkAction>}
+                {canData && (
+                  <LinkAction
+                    onClick={() => navigate(`/survey/${row.id}/data${pending > 0 ? '?gradeStatus=pending' : ''}`)}
+                  >
+                    {pending > 0 ? `待批改 ${pending}` : '批改'}
+                  </LinkAction>
+                )}
+                {canReport && <LinkAction onClick={() => navigate(`/survey/${row.id}/report`)}>统计</LinkAction>}
+                <LinkAction onClick={() => void copyLink(row)}>{copyLinkLabel(row)}</LinkAction>
+                {canPublish &&
+                  (row.status === 1 ? (
+                    <Popconfirm
+                      title="关闭后学员将无法打开答题链接"
+                      description="已收集的答卷不受影响，可随时重新开启。"
+                      okText="关闭"
+                      cancelText="取消"
+                      onConfirm={() => setStatus(row, 0)}
+                    >
+                      <LinkAction style={{ color: 'var(--bp-orange)' }}>关闭</LinkAction>
+                    </Popconfirm>
+                  ) : (
+                    <LinkAction onClick={() => setStatus(row, 1)}>开启</LinkAction>
+                  ))}
+              </>
+            )}
+            {canPartner && (
+              <LinkAction onClick={() => (isFolder ? setFolderAuth(row) : navigate(`/survey/${row.id}`))}>授权</LinkAction>
+            )}
+            {canUpdate && <LinkAction onClick={() => openRename(row)}>重命名</LinkAction>}
+            {canDelete && (
+              <Popconfirm
+                title={`删除「${row.name || ''}」？`}
+                description="删除后可在回收站找回。"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={() => remove(row)}
+              >
+                <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
+              </Popconfirm>
+            )}
+          </span>
+        </GridCellActions>
+      </GridCell>
+    );
+  };
 
   return (
     <>
@@ -708,6 +828,12 @@ function ManagerProjectList({
             setPage(1);
           }}
         />
+        {!isMobile && viewMode === 'grid' && canBatch && (
+          <Button size="small" disabled={selectableIds.length === 0} onClick={() => toggleSelectPage(!allPageSelected)}>
+            {allPageSelected ? '取消全选' : '全选本页'}
+          </Button>
+        )}
+        {!isMobile && <ViewToggle value={viewMode} onChange={setViewMode} />}
       </div>
 
       <div
@@ -718,7 +844,7 @@ function ManagerProjectList({
           gap: 12,
         }}
       >
-        <div style={{ width: isMobile ? '100%' : 220, flex: isMobile ? '1 1 100%' : '0 0 220px', minWidth: 0 }}>
+        <LeftRail mobile={isMobile}>
           {isMobile && (
             <button
               type="button"
@@ -763,7 +889,7 @@ function ManagerProjectList({
             canCreate={canCreate}
           />
           )}
-        </div>
+        </LeftRail>
         <div style={{ flex: '1 1 auto', width: '100%', minWidth: 0 }}>
 
       {!isMobile && selectedKeys.length > 0 && (
@@ -804,7 +930,18 @@ function ManagerProjectList({
         </div>
       )}
 
-      {isMobile ? (
+      {!isMobile && viewMode === 'grid' ? (
+        <Spin spinning={loading}>
+          {rows.length ? (
+            <ListGrid minWidth={280}>{rows.map((row) => gridCell(row))}</ListGrid>
+          ) : (
+            emptyNode
+          )}
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+            <Pagination {...pager(page, pageSize, total, setPage, setPageSize, (n) => `共 ${n} 项`)} />
+          </div>
+        </Spin>
+      ) : isMobile ? (
         <>
           <Spin spinning={loading}>
             {rows.length ? (

@@ -48,6 +48,25 @@ const RANGE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
   { label: '近 30 天', value: [dayjs().subtract(29, 'day').startOf('day'), dayjs().endOf('day')] },
 ];
 
+const SNOWFLAKE_ID = /^\d{10,}$/;
+
+/** 对象列：有业务名称显示名称；只有 id 时显示 # + 后 6 位，完整 id 与「无名称记录」放进 Tooltip */
+function TargetCell({ row }: { row: AuditLog }) {
+  const name = (row.targetName || '').trim();
+  if (name && !SNOWFLAKE_ID.test(name)) {
+    return <span style={{ fontSize: 13 }}>{name}</span>;
+  }
+  const rawId = (row.targetId || '').trim() || (SNOWFLAKE_ID.test(name) ? name : '');
+  if (!rawId) {
+    return <span style={{ fontSize: 13 }}>—</span>;
+  }
+  return (
+    <Tooltip title={`无名称记录 · 完整 id：${rawId}`}>
+      <span style={{ fontSize: 13, color: 'var(--bp-text-soft)' }}>{`#${rawId.slice(-6)}`}</span>
+    </Tooltip>
+  );
+}
+
 /** 系统管理 → 操作日志：筛选、时间范围、清理 */
 export default function SystemAudit() {
   const { message } = App.useApp();
@@ -277,7 +296,9 @@ export default function SystemAudit() {
                     <Tag color={isFailed(row) ? 'error' : 'blue'}>{actionText(row)}</Tag>
                     <span>{row.createAt || '—'}</span>
                   </div>
-                  <div className="sk-audit-card-target">{row.targetName || row.targetId || '—'}</div>
+                  <div className="sk-audit-card-target">
+                    <TargetCell row={row} />
+                  </div>
                   {row.detail ? <div className="sk-audit-card-detail">{row.detail}</div> : null}
                   <div className="sk-audit-card-meta">
                     <span>{row.operatorName || row.createBy || '—'}</span>
@@ -342,7 +363,7 @@ export default function SystemAudit() {
               key: 'target',
               render: (_: unknown, row: AuditLog) => (
                 <Space orientation="vertical" size={0}>
-                  <span style={{ fontSize: 13 }}>{row.targetName || row.targetId || '—'}</span>
+                  <TargetCell row={row} />
                   {row.detail && (
                     <span
                       style={{

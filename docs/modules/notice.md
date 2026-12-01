@@ -47,8 +47,8 @@ tables:
   - t_notice_read
 tests:
   - client:npm run check
-last_verified: 2026-11-22
-verified_against: 51510c763d13894ebb216ea00f83f6d02568b7d9
+last_verified: 2026-12-01
+verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 ---
 
 # 通知公告

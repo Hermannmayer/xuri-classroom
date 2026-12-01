@@ -8,6 +8,7 @@ import {
   Modal,
   Popconfirm,
   Progress,
+  Segmented,
   Space,
   Table,
   Tag,
@@ -16,6 +17,8 @@ import {
 } from 'antd';
 import { DeleteOutlined, EditOutlined, FolderAddOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
+import LeftRail, { RailSection } from '../../components/LeftRail';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import {
@@ -98,8 +101,18 @@ const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
   legacy: { text: '历史遗留', color: 'default' },
 };
 
+/** 文件范围：mine 只看本人，admin 看全站（需要 file:manage，与后端 FileServiceImpl#listPage 同口径） */
+const FILE_SCOPES = ['mine', 'admin'] as const;
+
+type FileScope = (typeof FILE_SCOPES)[number];
+
+const SCOPE_LABELS: Record<FileScope, string> = { mine: '我的文件', admin: '全站' };
+
+const DEFAULT_FILE_SCOPE: FileScope = 'mine';
+
 export default function FileManager() {
   const [authorities, setAuthorities] = useState<string[]>([]);
+  const [authReady, setAuthReady] = useState(false);
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderId, setFolderId] = useState<string>();
@@ -122,8 +135,10 @@ export default function FileManager() {
   const [folderForm, setFolderForm] = useState<{ mode: 'create' | 'rename'; parentId?: string; id?: string }>();
   const [folderName, setFolderName] = useState('');
   const [savingFolder, setSavingFolder] = useState(false);
+  const [scopeChoice, setScopeChoice] = useState<FileScope>();
   const uploadRef = useRef({ total: 0, done: 0 });
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
+  const isMobile = useIsMobile();
 
   const canUpload =
     can(authorities, PERMISSION_CODES.fileUpload) || can(authorities, PERMISSION_CODES.fileImport);
@@ -131,6 +146,8 @@ export default function FileManager() {
   const canShare = can(authorities, PERMISSION_CODES.fileShare);
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
+  const canViewAllScope = can(authorities, PERMISSION_CODES.fileManage);
+  const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
   const canManageFolder = canFolder && selectedFolder?.ownerType !== 'system';
 
@@ -154,6 +171,7 @@ export default function FileManager() {
         pageSize,
         folderId,
         keyword: keyword || undefined,
+        scope: effectiveScope,
       };
       const res = await listFilePage(params);
       const list = res?.list;
@@ -169,10 +187,13 @@ export default function FileManager() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, folderId, keyword]);
+  }, [page, pageSize, folderId, keyword, effectiveScope]);
 
   useEffect(() => {
-    void loadAuthorities().then(setAuthorities);
+    void loadAuthorities().then((next) => {
+      setAuthorities(next);
+      setAuthReady(true);
+    });
   }, []);
 
   useEffect(() => {
@@ -180,8 +201,9 @@ export default function FileManager() {
   }, [loadFolderList]);
 
   useEffect(() => {
+    if (!authReady) return;
     void loadFiles();
-  }, [loadFiles]);
+  }, [loadFiles, authReady]);
 
   const markUploading = () => {
     const { total: uploadTotal, done } = uploadRef.current;
@@ -241,7 +263,12 @@ export default function FileManager() {
       cancelText: '取消',
       onOk: async () => {
         try {
-          const inside = await listFilePage({ folderId: folder.id, current: 1, pageSize: 1 });
+          const inside = await listFilePage({
+            folderId: folder.id,
+            current: 1,
+            pageSize: 1,
+            scope: effectiveScope,
+          });
           if ((Number(inside.total) || 0) > 0) {
             message.warning('目录里还有文件，先移到其它目录再删除');
             return;
@@ -327,17 +354,8 @@ export default function FileManager() {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
-        <div style={{ width: 240, flex: '0 0 240px', minWidth: 0 }}>
-          <Card
-            className="bp-card bp-corners"
-            size="small"
-            title={
-              <span className="bp-title" style={{ fontSize: 13 }}>
-                目录
-              </span>
-            }
-            styles={{ body: { padding: '8px 6px' } }}
-          >
+        <LeftRail mobile={isMobile}>
+          <RailSection title="目录">
             <FolderTree
               folders={folders}
               selectedId={folderId}
@@ -352,15 +370,27 @@ export default function FileManager() {
               onRename={openRenameFolder}
               onDelete={confirmDeleteFolder}
             />
-          </Card>
-        </div>
+          </RailSection>
+        </LeftRail>
 
-        <div style={{ flex: '1 1 520px', minWidth: 0 }}>
+        <div style={{ flex: '1 1 520px', minWidth: 0, maxWidth: '100%' }}>
           <Card
             className="bp-card bp-corners"
             style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              {canViewAllScope && (
+                <Segmented<FileScope>
+                  size="small"
+                  value={effectiveScope}
+                  options={FILE_SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
+                  onChange={(value) => {
+                    setScopeChoice(value);
+                    setPage(1);
+                    setSelectedIds([]);
+                  }}
+                />
+              )}
               {canUpload && (
                 <Upload
                   multiple
@@ -466,7 +496,7 @@ export default function FileManager() {
             <Table<FileItem>
               rowKey="id"
               size="small"
-              loading={loading}
+              loading={loading || !authReady}
               dataSource={rows}
               components={TABLE_COMPONENTS}
               locale={{

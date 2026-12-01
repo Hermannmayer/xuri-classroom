@@ -8,17 +8,17 @@
 |---|---|---|---|
 | `module-ai` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 109 |
 | `module-answer` | 2026-11-24 | `bc2dc48b1fceff09d6e249f5e093edd63a0eeb78` | 60 |
-| `module-audit` | 2026-11-21 | `43b4f52f89250d6faaa55da6038f01eed45e0227` | 16 |
+| `module-audit` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 16 |
 | `module-auth` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 14 |
 | `module-compose` | 2026-11-17 | `f706863fe7da50062717e799e16ad7931cfa49b6` | 15 |
 | `module-dashboard` | 2026-11-21 | `b3b1c424418493918be0dc68fed8d322c6cb45f1` | 28 |
 | `module-exercise` | 2026-11-19 | `191b87cc5504cdc6038f533ed5c331bd9af6d3a3` | 13 |
-| `module-files` | 2026-11-30 | `df1c6bcb5e95b0dac629a4879f51043b7f7b9bce` | 66 |
+| `module-files` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 66 |
 | `module-import` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 26 |
 | `module-mcp` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 31 |
-| `module-notice` | 2026-11-22 | `51510c763d13894ebb216ea00f83f6d02568b7d9` | 18 |
-| `module-permissions` | 2026-11-22 | `35bbc98c9bead384064e644a82b21e40802537e8` | 111 |
-| `module-project` | 2026-11-26 | `03615d8c828f4c46ba159d18993ca14d6fe0d6f2` | 34 |
-| `module-repo` | 2026-11-22 | `51510c763d13894ebb216ea00f83f6d02568b7d9` | 34 |
-| `module-survey` | 2026-11-24 | `bc2dc48b1fceff09d6e249f5e093edd63a0eeb78` | 88 |
-| `module-teaching` | 2026-11-22 | `7b7086daa4a6bfc540cc56ef7cd80519ffaecc2a` | 42 |
+| `module-notice` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 18 |
+| `module-permissions` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 111 |
+| `module-project` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 34 |
+| `module-repo` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 34 |
+| `module-survey` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 88 |
+| `module-teaching` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 42 |

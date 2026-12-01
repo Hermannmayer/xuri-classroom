@@ -64,8 +64,13 @@ public class AuditTargetResolver {
 
 	private final RepoMapper repoMapper;
 
-	/** 解析目标名称；解析不到返回 null（前端会回退显示 targetId）；返回 目标名称或 null */
+	/** 解析目标名称；解析不到或只解析出纯数字时返回 null（前端显示占位）；返回 目标名称或 null */
 	public String resolve(String uri, Object[] args) {
+		return readableName(resolveByPath(uri, args));
+	}
+
+	/** 按 URI 前缀分派并解析目标名称；解析不到返回 null */
+	private String resolveByPath(String uri, Object[] args) {
 		try {
 			String path = pathOf(uri);
 			if (!StringUtils.hasText(path)) {
@@ -140,11 +145,14 @@ public class AuditTargetResolver {
 	}
 
 	private String resolveProjectName(Object[] args) {
-		String name = joinNames(splitIds(firstArg(args, "projectId", "id")), projectId -> {
+		String name = nameFromArgs(args);
+		if (StringUtils.hasText(name)) {
+			return name;
+		}
+		return joinNames(splitIds(firstArg(args, "projectId", "id")), projectId -> {
 			Project row = projectMapper.selectById(projectId);
 			return row == null ? null : row.getName();
 		});
-		return StringUtils.hasText(name) ? name : nameFromArgs(args);
 	}
 
 	private String resolveRepoName(Object[] args) {
@@ -237,6 +245,26 @@ public class AuditTargetResolver {
 			return null;
 		}
 		return name;
+	}
+
+	/** 可读名称：纯数字（雪花 id / 序号）不算名称，按解析失败处理；返回 去空格后的名称或 null */
+	private static String readableName(String name) {
+		if (!StringUtils.hasText(name)) {
+			return null;
+		}
+		String text = name.trim();
+		return isNumeric(text) ? null : text;
+	}
+
+	/** 是否全为半角数字 */
+	private static boolean isNumeric(String text) {
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c < '0' || c > '9') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static List<String> splitIds(String raw) {
