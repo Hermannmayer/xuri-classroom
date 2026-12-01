@@ -97,8 +97,7 @@ export function useMarqueeSelection({
   selectRef.current = onSelect;
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container || !enabled) return;
+    if (!enabled) return;
 
     let startX = 0;
     let startY = 0;
@@ -117,7 +116,7 @@ export function useMarqueeSelection({
       );
     };
 
-    const hits = (box: DOMRect) => {
+    const hits = (container: HTMLElement, box: DOMRect) => {
       const ids: string[] = [];
       container.querySelectorAll<HTMLElement>('[data-marquee-id]').forEach((node) => {
         const card = node.getBoundingClientRect();
@@ -133,17 +132,19 @@ export function useMarqueeSelection({
 
     const onMove = (event: PointerEvent) => {
       if (!dragging) return;
+      const container = containerRef.current;
+      if (!container) return;
       const dx = event.clientX - startX;
       const dy = event.clientY - startY;
       if (!dragged && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
       dragged = true;
       document.body.style.userSelect = 'none';
 
-      const base = container.getBoundingClientRect();
+      const anchor = container.getBoundingClientRect();
       const box = new DOMRect(Math.min(startX, event.clientX), Math.min(startY, event.clientY), Math.abs(dx), Math.abs(dy));
-      setRect({ left: box.left - base.left, top: box.top - base.top, width: box.width, height: box.height });
+      setRect({ left: box.left - anchor.left, top: box.top - anchor.top, width: box.width, height: box.height });
 
-      const ids = hits(box);
+      const ids = hits(container, box);
       const key = ids.join('|');
       if (key !== lastKey) {
         lastKey = key;
@@ -179,6 +180,9 @@ export function useMarqueeSelection({
 
     const onDown = (event: PointerEvent) => {
       if (event.button !== 0 || isControl(event.target)) return;
+      const container = containerRef.current;
+      const target = event.target as Node | null;
+      if (!container || !target || !(target === container || container.contains(target))) return;
       startX = event.clientX;
       startY = event.clientY;
       additive = event.ctrlKey || event.metaKey || event.shiftKey;
@@ -189,9 +193,9 @@ export function useMarqueeSelection({
       document.addEventListener('pointerup', onUp, { once: true });
     };
 
-    container.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerdown', onDown);
     return () => {
-      container.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
       releaseClickGuard();
