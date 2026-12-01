@@ -181,6 +181,7 @@ const TITLE_MIN_HEIGHT = 42;
 /** 网格卡片顶部的视觉区：图片铺缩略图，其它类型给类型图标与类型文字；高度固定，缩略图缺失时先回退原图再回退图标 */
 function FileCardMedia({ file }: { file: FileItem }) {
   const [fallback, setFallback] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const kind = kindOf(file);
   return (
     <div
@@ -190,20 +191,41 @@ function FileCardMedia({ file }: { file: FileItem }) {
         borderBottom: '1px solid var(--bp-line-soft)',
         background: 'var(--bp-panel-soft)',
         overflow: 'hidden',
+        position: 'relative',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
       {isImageFile(file) && fallback < 2 ? (
-        <img
-          src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
-          alt={file.originalName || ''}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFallback((prev) => prev + 1)}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-        />
+        <>
+          <div
+            aria-hidden
+            style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}
+          >
+            <FileKindIcon kind={kind} size={40} />
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
+          </div>
+          <img
+            src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
+            alt={file.originalName || ''}
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => {
+              setLoaded(false);
+              setFallback((prev) => prev + 1);
+            }}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+              position: 'relative',
+              opacity: loaded ? 1 : 0,
+              transition: 'opacity 120ms ease',
+            }}
+          />
+        </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           <FileKindIcon kind={kind} size={40} />
@@ -222,7 +244,6 @@ function FileRowIcon({ file }: { file: FileItem }) {
       <img
         src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
         alt={file.originalName || ''}
-        loading="lazy"
         decoding="async"
         onError={() => setFallback((prev) => prev + 1)}
         style={{
