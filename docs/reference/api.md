@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 299 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 302 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -150,6 +150,8 @@
 | GET | `${api.prefix}/repo/list` | `RepoApi#listRepo` | `hasAnyAuthority('repo:list', 'exercise:list')` | — |
 | GET | `${api.prefix}/repo/categories` | `RepoApi#listRepoCategories` | `hasAuthority('repo:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/repo/categories/create` | `RepoApi#createRepoCategory` | `hasAuthority('repo:create') or hasRole('admin')` | — |
+| POST | `${api.prefix}/repo/categories/rename` | `RepoApi#renameRepoCategory` | `hasAuthority('repo:create') or hasRole('admin')` | — |
+| POST | `${api.prefix}/repo/categories/delete` | `RepoApi#deleteRepoCategory` | `hasAuthority('repo:create') or hasRole('admin')` | — |
 | GET | `${api.prefix}/repo/report` | `RepoApi#report` | `hasAuthority('repo:report')` | — |
 | GET | `${api.prefix}/repo/detail` | `RepoApi#getRpo` | `hasAnyAuthority('repo:detail','repo:questions:read')` | — |
 | POST | `${api.prefix}/repo/create` | `RepoApi#addRepo` | `hasAuthority('repo:create')` | — |
@@ -265,6 +267,7 @@
 | POST | `${api.prefix}/teaching/classes/resources/update` | `TeachingApi#updateClassResource` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/resources/delete` | `TeachingApi#deleteClassResource` | `hasAuthority('class:list') or hasRole('admin')` | — |
 | GET | `${api.prefix}/teaching/classes/members` | `TeachingApi#classMembers` | `hasAuthority('class:detail') or hasRole('admin')` | — |
+| POST | `${api.prefix}/teaching/classes/status` | `TeachingApi#updateClassStatus` | `hasAuthority('class:member:update') or hasRole('admin')` | — |
 | GET | `${api.prefix}/teaching/classes/pending-students` | `TeachingApi#pendingStudents` | `hasAuthority('class:detail') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/pending-students/approve` | `TeachingApi#approvePendingStudent` | `hasAuthority('class:member:approve') or hasRole('admin')` | — |
 | POST | `${api.prefix}/teaching/classes/pending-students/reject` | `TeachingApi#rejectPendingStudent` | `hasAuthority('class:member:approve') or hasRole('admin')` | — |

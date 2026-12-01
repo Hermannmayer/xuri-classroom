@@ -9,6 +9,7 @@ import cn.surveyking.server.domain.dto.ClassMemberUpdateRequest;
 import cn.surveyking.server.domain.dto.ClassMemberView;
 import cn.surveyking.server.domain.dto.ClassNodeView;
 import cn.surveyking.server.domain.dto.ClassPartnerRequest;
+import cn.surveyking.server.domain.dto.ClassStatusRequest;
 import cn.surveyking.server.domain.dto.ClassTeacherView;
 import cn.surveyking.server.domain.dto.DeptRequest;
 import cn.surveyking.server.domain.dto.PendingStudentApproveRequest;
@@ -77,7 +78,10 @@ public interface ClassService {
 	/** 调整学员班级归属：1 个主班 + 最多 2 个兼报班 */
 	void assignStudentClasses(StudentClassAssignRequest request);
 
-	/** 待审核学员：自己注册、账号尚未启用的学员 */
+	/** 停用 / 启用班级：停用时把没有其他在册班级的成员账号一并停用，启用时对称恢复 */
+	void updateClassStatus(ClassStatusRequest request);
+
+	/** 待审核学员：自己注册、尚未审核通过的学员（不含被停用的账号） */
 	List<ClassMemberView> listPendingStudents();
 
 	/** 审核通过：启用账号；deptId 为空表示沿用注册时选的班级 */

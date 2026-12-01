@@ -139,11 +139,13 @@ public class AppConsts {
 
 	public interface USER_STATUS {
 
+		int PENDING = 0;
 
 		int VALID = 1;
 
+		int DISABLED = 2;
 
-		int INVALID = 0;
+		int INVALID = PENDING;
 
 	}
 

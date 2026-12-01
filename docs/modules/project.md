@@ -123,7 +123,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
+verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 ---
 
 # 考试与问卷（项目）
@@ -216,6 +216,10 @@ verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 - **存储**：文件夹不是独立表，仍是 `t_project` 行（`mode='folder'`），只是不参与题目/答卷；分类是 `t_project.category` 文本，文件夹是 `t_project.parent_id` 层级，两者互不影响。
 - **复制链接**：行内和移动端卡片都有「复制链接」，地址是 `window.location.origin + '/s/' + id`；`answerSetting.loginRequired === true` 时文案变成「复制链接（需登录）」。非安全上下文或 Clipboard API 失败时退回 `window.prompt` 让用户手动复制。
 - **入口范围**：这套双栏只在 `ProjectList` 的管理视图（以及 `/teaching` 的考试/问卷 Tab）出现；学员访问 `/project` 仍是原「考试安排」列表，不加载分类树。创建/回收站/批量/文件夹等原有能力不因双栏改接口。
+- **上级看得到下级**：选中某一层文件夹后，右侧列表/网格顶部先列出它的**直接子文件夹**（数据来自 `/api/project/tree`，全页只拉一次，树与列表共用），
+  点一下进入下一层；子文件夹行/卡片不参与批量多选，分页只算考试与问卷。分类筛选时子文件夹隐藏（该口径下接口本就不返回文件夹）。
+- **网格排序与框选**：网格与移动端卡片支持排序（名称 / 创建时间 / 更新时间 / 答卷数 × 升降，默认创建时间倒序，只作用于当前页）；
+  桌面网格支持拖动框选（`useMarqueeSelection`），Ctrl/Cmd/Shift 追加，结果写入同一份 `selectedKeys`。
 - **网格视角**：桌面端工具栏的「列表 / 网格」用 `useViewMode('exam-list')` 存在 localStorage，默认仍是列表，移动端不显示切换器。网格卡片显示名称（未命名为「(未命名)」）、文件夹 / 类型 / 发布状态标签、分类（未分类用灰字）、当前文件夹路径（只在进入子目录时显示）、答卷份数（文件夹行显示「内容 N 项」）、更新或创建时间，操作链接与表格行**逐项同权限**渲染。复选复用同一份 `selectedKeys`：批量设置 / 批量删除 / 取消选择在网格下照常可用，切换视图**不丢选中**；「全选本页 / 取消全选」只作用于当前页、跳过文件夹行、保留其它页已选。卡片空白处点击等于打开（文件夹进入下一层），复选框与操作链接各自 `stopPropagation`，互不触发。
 
 ### 0.2 项目分类与行内操作（P8）

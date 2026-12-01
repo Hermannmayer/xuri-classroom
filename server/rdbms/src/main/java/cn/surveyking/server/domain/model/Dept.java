@@ -31,6 +31,8 @@ public class Dept extends BaseModel {
 
 	public static final String CLASS_KIND_TEACHING = "teaching";
 
+	public static final String STATUS_DISABLED = "disabled";
+
 	private String parentId;
 
 

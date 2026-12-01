@@ -94,7 +94,7 @@ tests:
   - client:npx tsc --noEmit
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
+verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 ---
 
 # 题库与题目
@@ -125,6 +125,7 @@ verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 | 网格视图 | `client/src/components/ListGrid.tsx` | `useViewMode('repo-list')` 存在 localStorage，默认列表，移动端不显示切换器；卡片显示题量 / 分类 / 归属（`createByName`）/ 状态（开放中·未开始·已结束·不限）/ 更新时间（`updateAt` 或 `createAt`），操作链接与表格 9 项一致；复选复用 `selectedIds`，批量条照常可用，切视图不丢选中，「全选本页」只覆盖当前页 |
 | 批量移动分类 | `client/src/pages/repo/BatchRepoCategoryModal.tsx` | TreeSelect 扁平分类 path（根「未分类」=空串）+ 可输入新路径；逐个 `POST /repo/update {id,category}`，成功/失败计数，完成后刷新树/列表 |
 | 题目批量设置 | `client/src/pages/repo/Questions.tsx` + `POST /api/template/batchUpdate` | 勾选多题后批量追加/覆盖标签、改难度、改每题分值；后端 `TemplateServiceImpl#batchPatchTemplate` 只改非空字段 |
+| 分类改名/删除 | `server/api/src/main/java/cn/surveyking/server/api/RepoApi.java`、`server/rdbms/.../impl/RepoServiceImpl.java` | `POST /api/repo/categories/rename` `{path,name}`、`POST /api/repo/categories/delete` `{path}`，权限沿用 `repo:create`；改名一条 UPDATE 换子树前缀（`t_repo_category` 与 `t_repo.category` 两边同步），删除带 `NOT EXISTS` 兜住并发，子树下还有题库时返回 400「分类下还有 N 个题库，先移走再删」 |
 | 题库分类树 | `client/src/pages/repo/RepoCategoryTree.tsx` | `GET /api/repo/categories` 扁平列表按 `/` 拆树；根「全部分类」+ 各路径 count；分类名走 `RAIL_LABEL` **折行不截断**、计数右对齐、保持纯文字无图标；「新建分类文件夹」→ `/categories/create`（按钮在 `RailSection` 的 action 位）；选中 path 过滤列表 |
 | 题目页 | `client/src/pages/repo/Questions.tsx` | 题目表格、单题编辑、选中后批量设置标签/难度/分值、批量删除、导入 Excel / 文本 / Word / AI 智能识别；手机端题目卡片用底部批量栏（全选当前筛选、批量设置、批量删除）、导入旁「下载模板」+ 题型说明（`ImportHelp`）、导出 xlsx；读取权限与导入/导出权限分开判定 |
 | AI 题库体检 | `client/src/pages/repo/ai/AiRepoAuditDrawer.tsx` + `POST /api/ai/repo/audit` | 查重复题 / 缺解析 / 缺难度章节标签，逐题给建议；勾选后走 `POST /api/ai/repo/audit/apply` 批量写回（只写勾选的字段）。入口在题目页「AI 体检」，也能从 AI 对话框带 `?ai=audit` 直接打开 |

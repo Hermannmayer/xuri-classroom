@@ -465,8 +465,8 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
                       >
                         {row.name || '—'}
                       </span>
-                      <Tag color={row.status === 0 ? 'warning' : 'success'}>
-                        {row.status === 0 ? '待审核' : '正常'}
+                      <Tag color={row.status === 0 ? 'warning' : row.status === 2 ? 'default' : 'success'}>
+                        {row.status === 0 ? '待审核' : row.status === 2 ? '已停用' : '正常'}
                       </Tag>
                     </div>
 
@@ -587,7 +587,14 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
               title: '状态',
               dataIndex: 'status',
               width: 90,
-              render: (v?: number) => (v === 0 ? <Tag color="warning">待审核</Tag> : <Tag color="success">正常</Tag>),
+              render: (v?: number) =>
+                v === 0 ? (
+                  <Tag color="warning">待审核</Tag>
+                ) : v === 2 ? (
+                  <Tag color="default">已停用</Tag>
+                ) : (
+                  <Tag color="success">正常</Tag>
+                ),
             },
             ...(canUpdate || canDelete ? [opsColumn] : []),
           ]}
@@ -677,7 +684,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             <Select
               options={[
                 { value: 1, label: '正常' },
-                { value: 0, label: '停用' },
+                { value: 2, label: '停用' },
               ]}
             />
           </Form.Item>

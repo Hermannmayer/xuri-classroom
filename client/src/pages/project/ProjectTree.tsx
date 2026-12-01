@@ -1,14 +1,20 @@
-// 考试/问卷左栏的「分类 + 文件夹」两个筛选分区：树节点名称折行不截断
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Input, Modal, Spin, Tree, message } from 'antd';
-import type { TreeDataNode } from 'antd';
+// 考试/问卷左栏的「分类 + 文件夹」两个筛选分区：文件夹树由列表页统一拉取，节点名称最多两行不撑破栏目
+import { useMemo, useState } from 'react';
+import { Button, ConfigProvider, Empty, Input, Modal, Spin, Tree, message } from 'antd';
+import type { ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined, PlusOutlined } from '@ant-design/icons';
-import { RailSection, RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
-import { createProject, get } from '../../api';
+import {
+  RailSection,
+  RAIL_COUNT,
+  RAIL_LABEL_TWO_LINES,
+  RAIL_ROW,
+  RAIL_TREE_INDENT,
+} from '../../components/LeftRail';
+import { createProject } from '../../api';
 import ProjectCategoryTree from './ProjectCategoryTree';
 
 
-interface ProjectTreeNode {
+export interface ProjectTreeNode {
   id: string;
   name?: string;
   parentId?: string;
@@ -24,18 +30,20 @@ interface Crumb {
 
 const ALL_KEY = '__all__';
 
+const TREE_THEME: ThemeConfig = { components: { Tree: { indentSize: RAIL_TREE_INDENT } } };
+
 interface BuiltTree {
   data: TreeDataNode[];
 
   paths: Map<string, Crumb[]>;
 }
 
-/** 文件夹节点标题：图标与名称同一行（不用 Tree 的 showIcon，窄栏里会把标题挤到第二行），名称折行，计数跟随 */
+/** 文件夹节点标题：图标与名称同一行（不用 Tree 的 showIcon，窄栏里会把标题挤到第二行），名称最多两行，计数跟随 */
 function folderTitle(name: string, count: number) {
   return (
     <span style={RAIL_ROW} title={name}>
       <FolderOutlined style={{ flex: '0 0 auto', color: 'var(--bp-text-soft)' }} />
-      <span style={RAIL_LABEL}>{name}</span>
+      <span style={RAIL_LABEL_TWO_LINES}>{name}</span>
       <span style={RAIL_COUNT}>{count}</span>
     </span>
   );
@@ -63,6 +71,8 @@ function buildFolderNodes(nodes: ProjectTreeNode[], parentPath: Crumb[], paths: 
 
 /** 考试/问卷左侧树：分类分区 + 文件夹分区，选中结果回传给页面 */
 export default function ProjectTree({
+  nodes,
+  loading = false,
   selectedId,
   selectedCategory,
   onSelect,
@@ -72,6 +82,8 @@ export default function ProjectTree({
   refreshToken = 0,
   mode,
 }: {
+  nodes: ProjectTreeNode[];
+  loading?: boolean;
   selectedId?: string;
   selectedCategory?: string;
   onSelect: (parentId: string | undefined, path: Crumb[]) => void;
@@ -83,30 +95,12 @@ export default function ProjectTree({
 
   refreshToken?: number;
 
+  /** 只用于分类分区按考试/问卷过滤；文件夹树数据由列表页按同一 mode 拉取 */
   mode?: 'exam' | 'survey';
 }) {
-  const [nodes, setNodes] = useState<ProjectTreeNode[]>([]);
-  const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await get<ProjectTreeNode[]>('/api/project/tree', mode ? { mode } : undefined);
-      setNodes(Array.isArray(list) ? list : []);
-    } catch (e) {
-      message.error((e as Error).message || '读取分类树失败');
-      setNodes([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [mode]);
-
-  useEffect(() => {
-    void load();
-  }, [load, refreshToken]);
 
   const built = useMemo<BuiltTree>(() => {
     const paths = new Map<string, Crumb[]>();
@@ -155,7 +149,6 @@ export default function ProjectTree({
       >[0]);
       setCreateOpen(false);
       message.success('已创建文件夹');
-      await load();
       onFolderCreated?.();
 
       if (selectedCategory) {
@@ -219,15 +212,17 @@ export default function ProjectTree({
           </div>
         ) : (
           <>
-            <Tree
-              key={refreshToken}
-              blockNode
-              defaultExpandAll
-              treeData={built.data}
-              selectedKeys={[selectedId ?? ALL_KEY]}
-              onSelect={handleSelect}
-              style={{ background: 'transparent', fontSize: 13 }}
-            />
+            <ConfigProvider theme={TREE_THEME}>
+              <Tree
+                key={refreshToken}
+                blockNode
+                defaultExpandAll
+                treeData={built.data}
+                selectedKeys={[selectedId ?? ALL_KEY]}
+                onSelect={handleSelect}
+                style={{ background: 'transparent', fontSize: 13 }}
+              />
+            </ConfigProvider>
             {built.data.length <= 1 && (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}

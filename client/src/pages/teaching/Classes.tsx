@@ -22,7 +22,7 @@ import {
 } from 'antd';
 import type { TreeDataNode } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { get, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import LinkAction from '../../components/LinkAction';
@@ -44,6 +44,7 @@ interface ClassNode {
   memberCount?: number;
 
   classKind?: 'group' | 'teaching';
+  status?: string | null;
 
   allowRegister?: boolean;
 
@@ -230,8 +231,14 @@ function toTreeData(nodes: ClassNode[]): TreeDataNode[] {
 }
 
 /** 后端 USER_STATUS：1 激活 / 0 失活；系统用户页把 0 展示成「待审核」，这里保持一致 */
+/** 班级停用标记：后端用 dept.status='disabled' 表示，其余值或空都算在册 */
+function isClassDisabled(node?: { status?: string | null } | null): boolean {
+  return String(node?.status ?? '').trim().toLowerCase() === 'disabled';
+}
+
 function MemberStatus({ status }: { status?: number | null }) {
   if (status === 1) return <Tag color="success">正常</Tag>;
+  if (status === 2) return <Tag color="default">已停用</Tag>;
   if (status === 0) return <Tag color="warning">待审核</Tag>;
   return <span style={{ color: 'var(--bp-text-soft)' }}>—</span>;
 }
@@ -668,6 +675,26 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
     setSettingsMode('edit');
     setSettingsNode(selected);
     setSettingsOpen(true);
+  };
+
+  const [statusSaving, setStatusSaving] = useState(false);
+
+  /** 停用/启用当前班级：后端会把没有其他在册班的学员账号一并停用或恢复 */
+  const switchClassStatus = async (disabled: boolean) => {
+    if (!selected) return;
+    setStatusSaving(true);
+    try {
+      await post('/api/teaching/classes/status', { deptId: selected.id, disabled });
+      message.success(disabled ? '已停用班级，班里没有其他在册班的学员已一并停用' : '已启用班级，相关学员账号已恢复');
+      await refreshAll();
+      if (!disabled) {
+        await loadMembers(selected.id);
+      }
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setStatusSaving(false);
+    }
   };
 
 
@@ -1620,6 +1647,33 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                       班级设置
                     </Button>
                   )}
+                  {(canDeptUpdate || selected.manageable === true) &&
+                    selected.classKind !== 'group' &&
+                    (isClassDisabled(selected) ? (
+                      <Popconfirm
+                        title="启用这个班级？"
+                        description="名下被停用的学员会重新启用（他自己还有别的在册班时不受影响）。"
+                        okText="启用"
+                        cancelText="取消"
+                        onConfirm={() => void switchClassStatus(false)}
+                      >
+                        <Button icon={<PlayCircleOutlined />} loading={statusSaving}>
+                          启用班级
+                        </Button>
+                      </Popconfirm>
+                    ) : (
+                      <Popconfirm
+                        title="停用这个班级？"
+                        description="班里没有其他在册班的学员会被一同停用（账号不能登录），启用班级后可恢复。"
+                        okText="停用"
+                        cancelText="取消"
+                        onConfirm={() => void switchClassStatus(true)}
+                      >
+                        <Button danger icon={<PauseCircleOutlined />} loading={statusSaving}>
+                          停用班级
+                        </Button>
+                      </Popconfirm>
+                    ))}
                   {canDeptDelete && (
                     <Button danger icon={<DeleteOutlined />} onClick={() => setDeleteTarget(selected)}>
                       删除分组
@@ -1631,6 +1685,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                   班级成员
                 </span>
                 <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {members.length} 人</span>
+                {isClassDisabled(selected) && <Tag color="default">班级已停用</Tag>}
                 <div style={{ flex: 1 }} />
                 {canDetail && (
                   <Button
@@ -1710,7 +1765,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                     actions={
                       <>
                         {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(1)}>批量启用</Button>}
-                        {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(0)}>批量停用</Button>}
+                        {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(2)}>批量停用</Button>}
                         {canAssign && <Button size="small" onClick={() => openBatchAction('transfer')}>批量转移班级</Button>}
                         {canAssign && <Button size="small" onClick={() => openBatchAction('add')}>批量添加到班级</Button>}
                         {canMemberDelete && <Button size="small" danger onClick={() => openBatchAction('delete')}>批量删除账号</Button>}
@@ -2003,7 +2058,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
             <Select
               options={[
                 { value: 1, label: '正常（可登录）' },
-                { value: 0, label: '停用（不能登录）' },
+                { value: 2, label: '停用（不能登录）' },
               ]}
             />
           </Form.Item>

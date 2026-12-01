@@ -26,4 +26,7 @@ public class RepoCategoryRequest {
 
 	private String parentPath;
 
+
+	private String path;
+
 }

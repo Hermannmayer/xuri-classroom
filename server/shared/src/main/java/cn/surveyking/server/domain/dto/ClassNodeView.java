@@ -37,6 +37,8 @@ public class ClassNodeView {
 
 	private String classKind;
 
+	private String status;
+
 
 	private java.util.Date validFrom;
 

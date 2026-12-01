@@ -105,6 +105,12 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 
 	private static final String CATEGORY_PATH_SEPARATOR = "/";
 
+	private static final int MAX_CATEGORY_NAME_LENGTH = 64;
+
+	private static final int MAX_CATEGORY_PATH_LENGTH = 255;
+
+	private static final int MAX_REPO_CATEGORY_LENGTH = 64;
+
 	private static final int MAX_IMPORT_QUESTIONS = 500;
 
 
@@ -387,6 +393,75 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		catch (DuplicateKeyException e) {
 
 			throw new ValidationException("分类已存在");
+		}
+	}
+
+	/** 分类改名：登记表与题库归属的 path 前缀在同一个事务里一起换，子分类跟着换前缀 */
+	@Override
+	public void renameRepoCategory(RepoCategoryRequest request) {
+		String oldPath = normalizeCategoryPath(request == null ? null : request.getPath());
+		if (!StringUtils.hasText(oldPath)) {
+			throw new ValidationException("分类不能为空");
+		}
+		if (request.getName() == null || !StringUtils.hasText(request.getName().trim())) {
+			throw new ValidationException("分类名不能为空");
+		}
+		String name = request.getName().trim();
+		if (name.contains(CATEGORY_PATH_SEPARATOR)) {
+			throw new ValidationException("分类名不能包含 /");
+		}
+		if (name.length() > MAX_CATEGORY_NAME_LENGTH) {
+			throw new ValidationException("分类名最多 " + MAX_CATEGORY_NAME_LENGTH + " 个字符");
+		}
+		int index = oldPath.lastIndexOf(CATEGORY_PATH_SEPARATOR);
+		String newPath = index < 0 ? name : oldPath.substring(0, index + 1) + name;
+		if (newPath.length() > MAX_CATEGORY_PATH_LENGTH) {
+			throw new ValidationException("分类层级过深");
+		}
+		RepoMapper repoMapper = getBaseMapper();
+		if (repoCategoryMapper.countSubtree(oldPath) == 0 && repoMapper.countReposInCategory(oldPath) == 0) {
+			throw new ValidationException("分类不存在，请刷新后重试");
+		}
+		if (newPath.equals(oldPath)) {
+			return;
+		}
+		if (repoCategoryMapper.countSubtree(newPath) > 0 || repoMapper.countReposInCategory(newPath) > 0) {
+			throw new ValidationException("分类已存在");
+		}
+		Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
+		if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
+			throw new ValidationException(
+					"改名后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH + " 个字符，请换个短一点的名字");
+		}
+		try {
+			repoCategoryMapper.updateSubtreePath(oldPath, newPath);
+			repoMapper.updateCategoryPrefix(oldPath, newPath);
+		}
+		catch (DuplicateKeyException e) {
+			throw new ValidationException("分类已存在");
+		}
+		repoCategoryMapper.update(null, Wrappers.<RepoCategory>lambdaUpdate()
+				.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
+	}
+
+	/** 删除分类：子树里还有题库就整单拒绝，允许时连整棵子分类的登记行一起删 */
+	@Override
+	public void deleteRepoCategory(RepoCategoryRequest request) {
+		String path = normalizeCategoryPath(request == null ? null : request.getPath());
+		if (!StringUtils.hasText(path)) {
+			throw new ValidationException("分类不能为空");
+		}
+		RepoMapper repoMapper = getBaseMapper();
+		long repos = repoMapper.countReposInCategory(path);
+		if (repos > 0) {
+			throw new ValidationException("分类下还有 " + repos + " 个题库，先移走再删");
+		}
+		if (repoCategoryMapper.deleteEmptySubtreePath(path) == 0) {
+			long late = repoMapper.countReposInCategory(path);
+			if (late > 0) {
+				throw new ValidationException("分类下还有 " + late + " 个题库，先移走再删");
+			}
+			throw new ValidationException("分类不存在，请刷新后重试");
 		}
 	}
 

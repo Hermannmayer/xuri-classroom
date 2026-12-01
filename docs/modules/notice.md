@@ -48,7 +48,7 @@ tables:
 tests:
   - client:npm run check
 last_verified: 2026-12-01
-verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
+verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 ---
 
 # 通知公告

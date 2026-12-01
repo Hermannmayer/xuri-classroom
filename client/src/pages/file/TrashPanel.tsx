@@ -1,10 +1,22 @@
-/** 文件回收站抽屉：按进回收站时间筛选，可单条或批量还原、彻底删除 */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, DatePicker, Drawer, Empty, message, Popconfirm, Space, Table } from 'antd';
+/** 文件回收站抽屉：按进回收站时间筛选，列表与网格共用同一份选择，可单条或批量还原、彻底删除 */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, DatePicker, Drawer, Empty, message, Pagination, Popconfirm, Space, Spin, Table, Tag } from 'antd';
 import type { Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
+import {
+  GridCell,
+  GridCellActions,
+  GridCellMeta,
+  GridCellTitle,
+  ListGrid,
+  MarqueeOverlay,
+  useMarqueeSelection,
+  useViewMode,
+  ViewToggle,
+} from '../../components/ListGrid';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { listTrashPage, purgeFile, purgeFiles, restoreFile, restoreFiles } from '../../api/file';
-import type { FileItem } from '../../api/file';
+import type { FileFolderItem, FileItem } from '../../api/file';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { TABLE_COMPONENTS } from '../repo/table';
@@ -34,10 +46,12 @@ export default function TrashPanel({
   open,
   onClose,
   onChanged,
+  folders,
 }: {
   open: boolean;
   onClose: () => void;
   onChanged?: () => void;
+  folders?: FileFolderItem[];
 }) {
   const [rows, setRows] = useState<FileItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -48,12 +62,34 @@ export default function TrashPanel({
   const [selected, setSelected] = useState<string[]>([]);
   const [range, setRange] = useState<DateRange>(null);
   const [authorities, setAuthorities] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useViewMode('file-trash');
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     void loadAuthorities().then(setAuthorities);
   }, []);
 
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
+  const showGrid = !isMobile && viewMode === 'grid';
+
+  /** 原目录：回收站记录只有 folderId，用已加载的目录树换名字，查不到就显示「—」 */
+  const folderNameOf = useCallback(
+    (id?: string) => {
+      if (!id || !folders) return '—';
+      return folders.find((folder) => folder.id === id)?.name || '—';
+    },
+    [folders],
+  );
+
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelected((prev) => (checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)));
+
+  const marquee = useMarqueeSelection({
+    containerRef: gridRef,
+    enabled: showGrid && canRestore && rows.length > 0,
+    onSelect: (ids, additive) => setSelected((prev) => (additive ? Array.from(new Set([...prev, ...ids])) : ids)),
+  });
 
   const rangeQuery = useMemo(
     () => ({
@@ -169,6 +205,8 @@ export default function TrashPanel({
           onChange={(dates) => setRange((dates ?? null) as DateRange)}
         />
         <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>按进回收站时间筛选，留空即全部</span>
+        <div style={{ flex: 1 }} />
+        {!isMobile && <ViewToggle value={viewMode} onChange={setViewMode} />}
       </div>
 
       {canRestore && selected.length > 0 && (
@@ -193,6 +231,68 @@ export default function TrashPanel({
         </Space>
       )}
 
+      {showGrid ? (
+        <Spin spinning={loading}>
+          {rows.length ? (
+            <ListGrid containerRef={gridRef} minWidth={200}>
+              <MarqueeOverlay rect={marquee.rect} />
+              {rows.map((row) => (
+                <GridCell
+                  key={row.id}
+                  title={row.originalName}
+                  marqueeId={row.id}
+                  selectable={canRestore}
+                  selected={selected.includes(row.id)}
+                  onSelectChange={(next) => toggleSelected(row.id, next)}
+                >
+                  <GridCellTitle title={row.originalName}>{row.originalName || '未命名'}</GridCellTitle>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    <Tag>{sizeText(row.fileSize)}</Tag>
+                  </div>
+                  <GridCellMeta
+                    items={[
+                      { label: '原目录', value: folderNameOf(row.folderId) },
+                      { label: '删除时间', value: row.deletedAt || '—' },
+                    ]}
+                  />
+                  {canRestore && (
+                    <GridCellActions>
+                      <span
+                        style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%', fontSize: 12 }}
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <LinkAction onClick={() => void restore(row)}>还原</LinkAction>
+                        <Popconfirm
+                          title="彻底删除后无法恢复，确认？"
+                          okText="彻底删除"
+                          okButtonProps={{ danger: true }}
+                          cancelText="取消"
+                          onConfirm={() => void purge(row)}
+                        >
+                          <LinkAction style={{ color: 'var(--bp-orange)' }}>彻底删除</LinkAction>
+                        </Popconfirm>
+                      </span>
+                    </GridCellActions>
+                  )}
+                </GridCell>
+              ))}
+            </ListGrid>
+          ) : (
+            <Empty description="回收站是空的" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+            <Pagination
+              current={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              showSizeChanger={false}
+              showTotal={(count) => `共 ${count} 个已删除文件`}
+              onChange={(next) => void load(next)}
+            />
+          </div>
+        </Spin>
+      ) : (
       <Table<FileItem>
         rowKey="id"
         size="small"
@@ -219,6 +319,13 @@ export default function TrashPanel({
         columns={[
           { title: '名称', dataIndex: 'originalName', render: (v: string) => v || '未命名' },
           { title: '大小', dataIndex: 'fileSize', width: 100, render: (v?: number | null) => sizeText(v) },
+          {
+            title: '原目录',
+            key: 'folder',
+            width: 140,
+            ellipsis: true,
+            render: (_: unknown, row: FileItem) => folderNameOf(row.folderId),
+          },
           { title: '删除时间', dataIndex: 'deletedAt', width: 180, render: (v?: string) => v || '—' },
           ...(canRestore
             ? [
@@ -245,6 +352,7 @@ export default function TrashPanel({
             : []),
         ]}
       />
+      )}
     </Drawer>
   );
 }

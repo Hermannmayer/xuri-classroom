@@ -25,6 +25,21 @@ export const RAIL_ROW: CSSProperties = {
   minWidth: 0,
 };
 
+/** 窄栏里最多显示两行，超出省略：既不完全截断，也不会折成四五行把树撑散 */
+export const RAIL_LABEL_TWO_LINES: CSSProperties = {
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  whiteSpace: 'normal',
+  wordBreak: 'break-word',
+  lineHeight: 1.45,
+  minWidth: 0,
+};
+
+/** 树每层缩进：默认 24px 在 232px 栏里四层就吃掉 96px，收到 14px 给名字留位置 */
+export const RAIL_TREE_INDENT = 14;
+
 /** 左栏容器；宽度用 clamp 跟视口走，移动端由页面自己决定是否折叠 */
 export default function LeftRail({
   children,

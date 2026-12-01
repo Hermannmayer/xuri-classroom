@@ -1,23 +1,46 @@
-// 文件管理页：左侧目录树 + 附件列表，含出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
-import { useCallback, useEffect, useRef, useState } from 'react';
+// 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Breadcrumb,
   Button,
   Card,
+  Checkbox,
   Empty,
   Input,
   Modal,
+  Pagination,
   Popconfirm,
   Progress,
   Segmented,
   Space,
+  Spin,
   Table,
   Tag,
   Upload,
   message,
 } from 'antd';
-import { DeleteOutlined, EditOutlined, FolderAddOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  FolderAddOutlined,
+  FolderOutlined,
+  ReloadOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import LeftRail, { RailSection } from '../../components/LeftRail';
+import {
+  GridCell,
+  GridCellActions,
+  GridCellMeta,
+  GridCellTitle,
+  ListGrid,
+  MarqueeOverlay,
+  useMarqueeSelection,
+  useViewMode,
+  ViewToggle,
+} from '../../components/ListGrid';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -85,9 +108,18 @@ function fileKind(file: FileItem): { label: string; color?: string } {
   return { label: '文件' };
 }
 
-type FileRow = FileItem & { refCount?: number };
-
 type FolderNode = FileFolderItem & { ownerType?: string };
+
+/** 列表/网格里的一行：下级文件夹排在文件之前，只有文件行参与勾选 */
+type ListRow = { kind: 'folder'; key: string; folder: FileFolderItem } | { kind: 'file'; key: string; file: FileItem };
+
+/** 目录树的根 parentId，与后端 FileFolderServiceImpl 的 ROOT_PARENT_ID 一致 */
+const ROOT_PARENT_ID = '0';
+
+const UNNAMED_FOLDER = '(未命名目录)';
+
+/** 行内「—」占位：文件夹行没有大小 / 出处 / 答卷 / 引用 */
+const DASH = <span style={{ color: 'var(--bp-text-soft)' }}>—</span>;
 
 const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
   answer: { text: '答卷附件', color: 'blue' },
@@ -138,6 +170,8 @@ export default function FileManager() {
   const [scopeChoice, setScopeChoice] = useState<FileScope>();
   const uploadRef = useRef({ total: 0, done: 0 });
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
+  const [viewMode, setViewMode] = useViewMode('file-list');
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
 
   const canUpload =
@@ -150,6 +184,64 @@ export default function FileManager() {
   const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
   const canManageFolder = canFolder && selectedFolder?.ownerType !== 'system';
+  const canBatch = canDelete || canFolder;
+  const showGrid = !isMobile && viewMode === 'grid';
+
+  /** 当前目录的直接下级文件夹：目录树整棵已加载，按 parentId 归属即可，不再单独请求 */
+  const childFolders = useMemo(() => {
+    const parentId = folderId ?? ROOT_PARENT_ID;
+    return folders
+      .filter((folder) => (folder.parentId || ROOT_PARENT_ID) === parentId && folder.id !== folderId)
+      .sort(
+        (a, b) =>
+          (a.depth || 0) - (b.depth || 0) ||
+          (a.sortCode || 0) - (b.sortCode || 0) ||
+          (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN'),
+      );
+  }, [folders, folderId]);
+
+  /** 面包屑：沿 parentId 从当前目录回溯到根，目录已被删或查不到时只显示还能找到的层级 */
+  const breadcrumbs = useMemo(() => {
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    const chain: FileFolderItem[] = [];
+    const seen = new Set<string>();
+    let cursor = folderId;
+    while (cursor && !seen.has(cursor)) {
+      const node = byId.get(cursor);
+      if (!node) break;
+      seen.add(cursor);
+      chain.unshift(node);
+      cursor = node.parentId && node.parentId !== ROOT_PARENT_ID ? node.parentId : undefined;
+    }
+    return chain;
+  }, [folders, folderId]);
+
+  const listRows = useMemo<ListRow[]>(
+    () => [
+      ...childFolders.map((folder) => ({ kind: 'folder' as const, key: 'folder:' + folder.id, folder })),
+      ...rows.map((row) => ({ kind: 'file' as const, key: row.id, file: row })),
+    ],
+    [childFolders, rows],
+  );
+
+  const pageFileIds = rows.map((row) => row.id);
+  const allPageSelected = pageFileIds.length > 0 && pageFileIds.every((id) => selectedIds.includes(id));
+
+  /** 切换目录：目录树、面包屑、文件夹行、文件夹卡片共用，切换后清空选择并回到第一页 */
+  const selectFolder = useCallback((next?: string) => {
+    setFolderId(next);
+    setSelectedIds([]);
+    setPage(1);
+  }, []);
+
+  const toggleFileSelected = (id: string, checked: boolean) =>
+    setSelectedIds((prev) => (checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)));
+
+  const marquee = useMarqueeSelection({
+    containerRef: gridRef,
+    enabled: showGrid && canBatch && listRows.length > 0,
+    onSelect: (ids, additive) => setSelectedIds((prev) => (additive ? Array.from(new Set([...prev, ...ids])) : ids)),
+  });
 
   const loadFolderList = useCallback(async () => {
     setFolderLoading(true);
@@ -330,6 +422,261 @@ export default function FileManager() {
     return folders.find((folder) => folder.id === id)?.name || '根目录';
   })();
 
+  /** 面包屑：每级可点击跳转，层级超过四层时省掉中间，只留首尾 */
+  const crumbItems = useMemo(() => {
+    const crumbOf = (folder: FileFolderItem, isLast: boolean) => ({
+      title: isLast ? (
+        <span style={{ color: 'var(--bp-text)' }}>{folder.name || UNNAMED_FOLDER}</span>
+      ) : (
+        <LinkAction onClick={() => selectFolder(folder.id)}>{folder.name || UNNAMED_FOLDER}</LinkAction>
+      ),
+    });
+    const rootCrumb = {
+      title: breadcrumbs.length ? (
+        <LinkAction onClick={() => selectFolder(undefined)}>根目录</LinkAction>
+      ) : (
+        <span style={{ color: 'var(--bp-text)' }}>根目录</span>
+      ),
+    };
+    if (breadcrumbs.length <= 4) {
+      return [rootCrumb, ...breadcrumbs.map((folder, index) => crumbOf(folder, index === breadcrumbs.length - 1))];
+    }
+    return [
+      rootCrumb,
+      crumbOf(breadcrumbs[0], false),
+      { title: <span style={{ color: 'var(--bp-text-soft)' }}>…</span> },
+      ...breadcrumbs.slice(-2).map((folder, index) => crumbOf(folder, index === 1)),
+    ];
+  }, [breadcrumbs, selectFolder]);
+
+  const childFolderCount = (id: string) => folders.filter((folder) => folder.parentId === id).length;
+
+  /** 列表列：文件夹行与文件行共用同一套列，文件夹行只有名称、类型与操作有内容 */
+  const tableColumns: ColumnsType<ListRow> = [
+    {
+      title: '名称',
+      key: 'name',
+      ellipsis: true,
+      render: (_: unknown, row: ListRow) =>
+        row.kind === 'folder' ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
+            <LinkAction title="进入目录" onClick={() => selectFolder(row.folder.id)}>
+              {row.folder.name || UNNAMED_FOLDER}
+            </LinkAction>
+          </span>
+        ) : (
+          <LinkAction onClick={() => setPreviewFile(row.file)}>{row.file.originalName || '(未命名)'}</LinkAction>
+        ),
+    },
+    {
+      title: '大小',
+      key: 'size',
+      width: 100,
+      render: (_: unknown, row: ListRow) => (row.kind === 'folder' ? DASH : formatSize(row.file.fileSize)),
+    },
+    {
+      title: '类型',
+      key: 'type',
+      width: 100,
+      render: (_: unknown, row: ListRow) => {
+        if (row.kind === 'folder') return <Tag color="blue">文件夹</Tag>;
+        const kind = fileKind(row.file);
+        return <Tag color={kind.color}>{kind.label}</Tag>;
+      },
+    },
+    {
+      title: '出处',
+      key: 'origin',
+      width: 120,
+      render: (_: unknown, row: ListRow) => {
+        if (row.kind === 'folder') return DASH;
+        const value = row.file.origin;
+        if (!value) return '—';
+        const tag = ORIGIN_TAGS[value];
+        return tag ? <Tag color={tag.color}>{tag.text}</Tag> : <Tag>{value}</Tag>;
+      },
+    },
+    {
+      title: '答卷',
+      key: 'answerOwner',
+      width: 150,
+      render: (_: unknown, row: ListRow) => {
+        if (row.kind === 'folder') return DASH;
+        const file = row.file;
+        if (!file.answererName) return '—';
+        const time = formatAnswerAt(file.answerCreateAt);
+        return (
+          <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.35 }}>
+            <span>{file.answererName}</span>
+            {time && <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{time}</span>}
+          </span>
+        );
+      },
+    },
+    {
+      title: '引用',
+      key: 'refCount',
+      width: 90,
+      render: (_: unknown, row: ListRow) => {
+        if (row.kind === 'folder') return DASH;
+        const count = Number(row.file.refCount) || 0;
+        if (count <= 0) return <span style={{ color: 'var(--bp-text-soft)' }}>无引用</span>;
+        return (
+          <LinkAction title="查看被引用位置" onClick={() => setRefFile(row.file)}>
+            {count}
+          </LinkAction>
+        );
+      },
+    },
+    {
+      title: '创建时间',
+      key: 'createAt',
+      width: 180,
+      render: (_: unknown, row: ListRow) => (row.kind === 'folder' ? DASH : row.file.createAt || '—'),
+    },
+    {
+      title: '操作',
+      key: 'ops',
+      width: 200,
+      render: (_: unknown, row: ListRow) => (
+        <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+          {row.kind === 'folder' ? (
+            <>
+              <LinkAction onClick={() => selectFolder(row.folder.id)}>打开</LinkAction>
+              {canFolder && row.folder.ownerType !== 'system' && (
+                <>
+                  <LinkAction onClick={() => openRenameFolder(row.folder)}>重命名</LinkAction>
+                  <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(row.folder)}>
+                    删除
+                  </LinkAction>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <a href={fileUrl(row.file.id)} target="_blank" rel="noreferrer">
+                下载
+              </a>
+              {canShare && <LinkAction onClick={() => setShareId(row.file.id)}>分享</LinkAction>}
+              {canFolder && <LinkAction onClick={() => openMove([row.file.id])}>移动</LinkAction>}
+              {canDelete && (
+                <Popconfirm
+                  title="移入回收站？"
+                  description="删除后可在回收站还原。"
+                  okText="删除"
+                  cancelText="取消"
+                  onConfirm={() => void removeFiles([row.file.id])}
+                >
+                  <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
+                </Popconfirm>
+              )}
+            </>
+          )}
+        </Space>
+      ),
+    },
+  ];
+
+  /** 文件夹卡片：整卡点击进入下一层，文件夹不参与框选与批量删除 */
+  const folderCard = (folder: FileFolderItem) => {
+    const manage = canFolder && folder.ownerType !== 'system';
+    return (
+      <GridCell
+        key={'folder:' + folder.id}
+        title={folder.name || UNNAMED_FOLDER}
+        onClick={() => selectFolder(folder.id)}
+      >
+        <GridCellTitle title={folder.name}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
+            {folder.name || UNNAMED_FOLDER}
+          </span>
+        </GridCellTitle>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <Tag color="blue">文件夹</Tag>
+        </div>
+        <GridCellMeta
+          items={[
+            { label: '层级', value: (folder.depth || 1) + ' 层' },
+            { label: '子目录', value: childFolderCount(folder.id) + ' 个' },
+          ]}
+        />
+        <GridCellActions>
+          <span
+            style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%', fontSize: 12 }}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <LinkAction onClick={() => selectFolder(folder.id)}>打开</LinkAction>
+            {manage && <LinkAction onClick={() => openRenameFolder(folder)}>重命名</LinkAction>}
+            {manage && (
+              <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(folder)}>
+                删除
+              </LinkAction>
+            )}
+          </span>
+        </GridCellActions>
+      </GridCell>
+    );
+  };
+
+  /** 文件卡片：点开预览，左上角复选框与框选写入同一份 selectedIds */
+  const fileCard = (row: FileItem) => {
+    const kind = fileKind(row);
+    const origin = row.origin ? ORIGIN_TAGS[row.origin] : undefined;
+    const refCount = Number(row.refCount) || 0;
+    return (
+      <GridCell
+        key={row.id}
+        marqueeId={row.id}
+        title={row.originalName}
+        selectable={canBatch}
+        selected={selectedIds.includes(row.id)}
+        onSelectChange={(next) => toggleFileSelected(row.id, next)}
+        onClick={() => setPreviewFile(row)}
+      >
+        <GridCellTitle title={row.originalName}>{row.originalName || '(未命名)'}</GridCellTitle>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <Tag color={kind.color}>{kind.label}</Tag>
+          {origin ? <Tag color={origin.color}>{origin.text}</Tag> : row.origin ? <Tag>{row.origin}</Tag> : null}
+        </div>
+        <GridCellMeta
+          items={[
+            { label: '大小', value: formatSize(row.fileSize) },
+            { label: '答卷', value: row.answererName || '—' },
+            { label: '引用', value: refCount > 0 ? refCount + ' 处' : '无引用' },
+            { label: '创建', value: row.createAt || '—' },
+          ]}
+        />
+        <GridCellActions>
+          <span
+            style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%', fontSize: 12 }}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <a href={fileUrl(row.id)} target="_blank" rel="noreferrer">
+              下载
+            </a>
+            {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
+            {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
+            {canDelete && (
+              <Popconfirm
+                title="移入回收站？"
+                description="删除后可在回收站还原。"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={() => void removeFiles([row.id])}
+              >
+                <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
+              </Popconfirm>
+            )}
+          </span>
+        </GridCellActions>
+      </GridCell>
+    );
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -361,11 +708,7 @@ export default function FileManager() {
               selectedId={folderId}
               loading={folderLoading}
               canManage={canManageFolder}
-              onSelect={(next) => {
-                setFolderId(next);
-                setSelectedIds([]);
-                setPage(1);
-              }}
+              onSelect={selectFolder}
               onCreateChild={openCreateFolder}
               onRename={openRenameFolder}
               onDelete={confirmDeleteFolder}
@@ -378,6 +721,19 @@ export default function FileManager() {
             className="bp-card bp-corners"
             style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
           >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginBottom: 10,
+                minWidth: 0,
+                fontSize: 12,
+              }}
+            >
+              <Breadcrumb items={crumbItems} style={{ fontSize: 12 }} />
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               {canViewAllScope && (
                 <Segmented<FileScope>
@@ -478,6 +834,7 @@ export default function FileManager() {
                   setPage(1);
                 }}
               />
+              {!isMobile && <ViewToggle value={viewMode} onChange={setViewMode} />}
             </div>
 
             {uploading && (
@@ -493,133 +850,78 @@ export default function FileManager() {
               </div>
             )}
 
-            <Table<FileItem>
-              rowKey="id"
-              size="small"
-              loading={loading || !authReady}
-              dataSource={rows}
-              components={TABLE_COMPONENTS}
-              scroll={{ x: 1040 }}
-              locale={{
-                emptyText: (
+            {showGrid ? (
+              <Spin spinning={loading || !authReady}>
+                {listRows.length ? (
+                  <>
+                    {canBatch && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                        <Checkbox
+                          checked={allPageSelected}
+                          indeterminate={!allPageSelected && selectedIds.length > 0}
+                          onChange={() => setSelectedIds(allPageSelected ? [] : pageFileIds)}
+                        >
+                          {allPageSelected ? '取消全选' : '全选本页'}
+                        </Checkbox>
+                        <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
+                          已选 {selectedIds.length} / 本页 {rows.length}
+                        </span>
+                      </div>
+                    )}
+                    <ListGrid containerRef={gridRef} minWidth={240}>
+                      <MarqueeOverlay rect={marquee.rect} />
+                      {childFolders.map(folderCard)}
+                      {rows.map(fileCard)}
+                    </ListGrid>
+                  </>
+                ) : (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={keyword ? '没有匹配的文件' : '这个目录还没有文件'}
                   />
-                ),
-              }}
-              rowSelection={{
-                selectedRowKeys: selectedIds,
-                onChange: (keys) => setSelectedIds(keys.map(String)),
-              }}
-              pagination={{
-                current: page,
-                pageSize,
-                total,
-                showSizeChanger: true,
-                pageSizeOptions: [20, 50, 100],
-                showTotal: (count) => '共 ' + count + ' 个文件',
-                onChange: (nextPage, nextSize) => {
+                )}
+              </Spin>
+            ) : (
+              <Table<ListRow>
+                rowKey="key"
+                size="small"
+                loading={loading || !authReady}
+                dataSource={listRows}
+                components={TABLE_COMPONENTS}
+                scroll={{ x: 1040 }}
+                onRow={(row) => (row.kind === 'folder' ? { style: { background: 'var(--bp-panel-soft)' } } : {})}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={keyword ? '没有匹配的文件' : '这个目录还没有文件'}
+                    />
+                  ),
+                }}
+                rowSelection={{
+                  selectedRowKeys: selectedIds,
+                  getCheckboxProps: (row) => ({ disabled: row.kind !== 'file' }),
+                  onChange: (keys) => setSelectedIds(keys.map(String).filter((key) => !key.startsWith('folder:'))),
+                }}
+                pagination={false}
+                columns={tableColumns}
+              />
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <Pagination
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                pageSizeOptions={[20, 50, 100]}
+                showTotal={(count) => '共 ' + count + ' 个文件'}
+                onChange={(nextPage, nextSize) => {
                   setPage(nextPage);
                   setPageSize(nextSize);
-                },
-              }}
-              columns={[
-                {
-                  title: '名称',
-                  dataIndex: 'originalName',
-                  ellipsis: true,
-                  render: (value: string | undefined, row: FileItem) => (
-                    <LinkAction onClick={() => setPreviewFile(row)}>{value || '(未命名)'}</LinkAction>
-                  ),
-                },
-                {
-                  title: '大小',
-                  dataIndex: 'fileSize',
-                  width: 100,
-                  render: (value?: number) => formatSize(value),
-                },
-                {
-                  title: '类型',
-                  dataIndex: 'mimeType',
-                  width: 100,
-                  render: (_: unknown, row: FileItem) => {
-                    const kind = fileKind(row);
-                    return <Tag color={kind.color}>{kind.label}</Tag>;
-                  },
-                },
-                {
-                  title: '出处',
-                  dataIndex: 'origin',
-                  width: 120,
-                  render: (value?: string) => {
-                    if (!value) return '—';
-                    const tag = ORIGIN_TAGS[value];
-                    return tag ? <Tag color={tag.color}>{tag.text}</Tag> : <Tag>{value}</Tag>;
-                  },
-                },
-                {
-                  title: '答卷',
-                  key: 'answerOwner',
-                  width: 150,
-                  render: (_: unknown, row: FileItem) => {
-                    if (!row.answererName) return '—';
-                    const time = formatAnswerAt(row.answerCreateAt);
-                    return (
-                      <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.35 }}>
-                        <span>{row.answererName}</span>
-                        {time && <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{time}</span>}
-                      </span>
-                    );
-                  },
-                },
-                {
-                  title: '引用',
-                  key: 'refCount',
-                  width: 90,
-                  render: (_: unknown, row: FileItem) => {
-                    const count = Number((row as FileRow).refCount) || 0;
-                    if (count <= 0) return <span style={{ color: 'var(--bp-text-soft)' }}>无引用</span>;
-                    return (
-                      <LinkAction title="查看被引用位置" onClick={() => setRefFile(row)}>
-                        {count}
-                      </LinkAction>
-                    );
-                  },
-                },
-                {
-                  title: '创建时间',
-                  dataIndex: 'createAt',
-                  width: 180,
-                  render: (value?: string) => value || '—',
-                },
-                {
-                  title: '操作',
-                  key: 'ops',
-                  width: 200,
-                  render: (_: unknown, row: FileItem) => (
-                    <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
-                      <a href={fileUrl(row.id)} target="_blank" rel="noreferrer">
-                        下载
-                      </a>
-                      {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
-                      {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
-                      {canDelete && (
-                        <Popconfirm
-                          title="移入回收站？"
-                          description="删除后可在回收站还原。"
-                          okText="删除"
-                          cancelText="取消"
-                          onConfirm={() => void removeFiles([row.id])}
-                        >
-                          <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-                        </Popconfirm>
-                      )}
-                    </Space>
-                  ),
-                },
-              ]}
-            />
+                }}
+              />
+            </div>
           </Card>
         </div>
       </div>
@@ -668,7 +970,12 @@ export default function FileManager() {
         />
       </Modal>
 
-      <TrashPanel open={trashOpen} onClose={() => setTrashOpen(false)} onChanged={() => void loadFiles()} />
+      <TrashPanel
+        open={trashOpen}
+        onClose={() => setTrashOpen(false)}
+        onChanged={() => void loadFiles()}
+        folders={folders}
+      />
       <ShareModal open={Boolean(shareId)} fileId={shareId} onClose={() => setShareId(undefined)} />
       <RefDrawer
         open={Boolean(refFile)}

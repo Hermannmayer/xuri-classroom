@@ -119,7 +119,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: b715a02f4cbb60fa48cd8490552c63473a0bb215
+verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 ---
 
 # 文件、附件与导入模板
@@ -256,7 +256,19 @@ verified_against: b715a02f4cbb60fa48cd8490552c63473a0bb215
 
 回收站到期由 04:17 的任务物理清理。这条语义意味着「删考试不会立刻少磁盘」，但对学校场景更安全——误删可还原。
 
-### 3.2.1 文件页的列表范围（我的 / 全站）
+### 3.2.1 文件页的导航与视图
+
+- **上级能看到下级**：列表在文件行之前插入当前目录的**直接子文件夹行**（文件夹图标 + 「文件夹」标签 + 打开/重命名/删除），
+  数据只用已拉到的目录树（`GET /api/file/folder/tree`），不额外请求；子文件夹行不参与文件多选，分页只算文件。
+- **面包屑**：从当前 `folderId` 沿 `parentId` 回溯成 `根目录 / 系统分类 / 考试附件 / …`，每级可点回跳并同步目录树选中；
+  超过四层时中间省略、保留首尾，名称为空显示「(未命名目录)」。
+- **网格视角**：工具栏「列表 / 网格」用 `useViewMode('file-list')` 记忆；文件卡片显示名称、类型与出处标签、大小、答卷、引用、创建时间，
+  文件夹卡片显示图标、层级/子目录数与打开/重命名/删除。文件夹卡片不进多选，也不参与框选。
+- **拖动框选**：桌面网格里可按住拖出选框批量选中（`useMarqueeSelection`），命中带 `data-marquee-id` 的卡片，
+  Ctrl/Cmd/Shift 追加，拖动结束会抑制那次点击（不会误开文件）；与「全选本页」共用同一份 `selectedIds`。
+- **回收站**：新增「原目录」列（`folderId` 换成目录名），并支持网格视角与框选，批量还原/彻底删除沿用原按钮。
+
+### 3.2.2 文件页的列表范围（我的 / 全站）
 
 文件列表的 `GET /api/file` 支持 `scope=mine|admin`（默认 `mine`）。`admin` 需要 `file:manage`，
 后端在 `FileServiceImpl#listPage` 里先校验权限再放开 `pageWrapper` 的归属条件，回收站分支同样按

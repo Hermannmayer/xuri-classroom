@@ -58,6 +58,20 @@ public class RepoApi {
 		repoService.createRepoCategory(request);
 	}
 
+	/** 重命名分类/文件夹：分类登记表与题库归属的 path 前缀在同一个事务里一起换 */
+	@PostMapping("/categories/rename")
+	@PreAuthorize("hasAuthority('repo:create') or hasRole('admin')")
+	public void renameRepoCategory(@RequestBody RepoCategoryRequest request) {
+		repoService.renameRepoCategory(request);
+	}
+
+	/** 删除空分类/文件夹：分类及其子分类下还有题库时拒绝，允许时连子分类登记行一起删 */
+	@PostMapping("/categories/delete")
+	@PreAuthorize("hasAuthority('repo:create') or hasRole('admin')")
+	public void deleteRepoCategory(@RequestBody RepoCategoryRequest request) {
+		repoService.deleteRepoCategory(request);
+	}
+
 
 
 

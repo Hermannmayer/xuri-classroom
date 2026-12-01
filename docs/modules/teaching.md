@@ -122,7 +122,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
+verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 ---
 
 # 班级与教学工作台
@@ -343,6 +343,16 @@ verified_against: 34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f
 2. 新接口：在 `TeachingApi` 加映射并选对权限（看班级 `class:list/detail`，分配老师 `class:grant`，成员写 `class:member:*`，资源写 `class:list` + 服务层 `assertManage`）；服务层必须再校验，不能只靠注解。
 3. 改组织写操作：`DeptServiceImpl` 的四个写方法都带 `@Caching` 同时清 `deptCache` 与 `userCache`，新写方法别漏。
 4. 最后更新本页 frontmatter 的 `source_globs`、`apis` 与 [class-grant](../flows/class-grant.md)。
+
+## 班级停用与学员账号状态
+
+- **学员账号三态**：`t_user.status` 现在是 `0 待审核 / 1 正常 / 2 已停用`（`AppConsts.USER_STATUS` 的 `PENDING/VALID/DISABLED`）。
+  以前「停用」和「待审核」共用 0，导致被停用的学员混进待审核面板——现在待审核只认 0，停用写 2，列表与详情都能分辨。
+- **停用班级**：成员页工具条的「停用班级 / 启用班级」调 `POST /api/teaching/classes/status`（`{deptId, disabled}`，权限 `class:member:update`）。
+  班级停用标记写在 `t_dept.status='disabled'`，`ClassNodeView.status` 会带给前端，树和成员面板显示「班级已停用」。
+- **级联规则**：停用班级时，遍历该班的成员（主班 `t_user.dept_id` + 兼报班 `t_user_dept`），
+  只要此人**没有其他在册教学班**（`dept_type=class` 且 `class_kind=teaching`、未停用、且在有效期内），就把账号与登录凭证一起置为 2；
+  重新启用班级时，对这些被停用且现在有在册班的账号恢复为 1。已登录的人不会立刻掉线，但下次校验/登录会被拒。
 
 ## 权限与数据范围
 

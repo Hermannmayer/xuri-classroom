@@ -1,11 +1,11 @@
 // 文件目录树：把扁平的目录列表转成 antd Tree，只渲染目录节点，支持选中与右键新建子目录 / 重命名 / 删除
 import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
-import type { MenuProps, TreeDataNode } from 'antd';
+import { ConfigProvider, Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
+import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined } from '@ant-design/icons';
 import type { FileFolderItem } from '../../api/file';
-import { RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
+import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT } from '../../components/LeftRail';
 
 const ROOT_KEY = '__folder_root__';
 
@@ -37,7 +37,26 @@ const FOLDER_ICON_STYLE: CSSProperties = {
   flex: '0 0 auto',
 };
 
+/** 名称块：栏窄时先压缩名称，名称最多两行 */
+const LABEL_NAME_STYLE: CSSProperties = {
+  flex: '0 1 auto',
+  minWidth: 0,
+};
+
+/** 短码：跟在名称后同一行，自身不参与压缩，只有超过半行宽才自己省略 */
+const LABEL_CODE_STYLE: CSSProperties = {
+  flex: '0 0 auto',
+  maxWidth: '55%',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontFamily: 'ui-monospace, monospace',
+};
+
 const UNNAMED_FOLDER = '(未命名目录)';
+
+/** 每层缩进走主题 token：antd 6 的 Tree 不再接受 indentSize prop，默认 24px 在 232px 栏里四层就没有名字空间 */
+const TREE_THEME: ThemeConfig = { components: { Tree: { indentSize: RAIL_TREE_INDENT } } };
 
 /**
  * 拆开目录名里的短码：主名照常显示，末尾「（短码）」降级成小号灰字。
@@ -60,7 +79,7 @@ function isFolderNode(folder: FileFolderItem | null | undefined): folder is File
 }
 
 /**
- * 目录节点名称：主名允许折行，末尾短码降级成小字，完整名放悬停提示。
+ * 目录节点名称：主名最多两行，末尾短码跟在同一行的小号灰字，完整名放悬停提示。
  * 参数 folderName 是完整目录名，depth 是树里的层级（抽屉层略重、考试目录略轻），menu 为空时不挂右键菜单。
  */
 function FolderLabel({
@@ -81,20 +100,16 @@ function FolderLabel({
           <FolderOutlined style={FOLDER_ICON_STYLE} />
           <span
             style={{
-              ...RAIL_LABEL,
-              flex: '1 1 auto',
+              ...RAIL_LABEL_TWO_LINES,
+              ...LABEL_NAME_STYLE,
               fontSize: 13,
               fontWeight: drawerLevel ? 600 : 400,
               color: drawerLevel ? 'var(--bp-text)' : 'var(--bp-text-soft)',
             }}
           >
             {name || UNNAMED_FOLDER}
-            {code && (
-              <span style={{ ...RAIL_COUNT, whiteSpace: 'nowrap', marginLeft: 6, fontFamily: 'ui-monospace, monospace' }}>
-                {code}
-              </span>
-            )}
           </span>
+          {code && <span style={{ ...RAIL_COUNT, ...LABEL_CODE_STYLE }}>{code}</span>}
         </span>
       </Tooltip>
     </span>
@@ -223,19 +238,21 @@ export default function FolderTree({
   return (
     <div>
       <div style={{ maxHeight, overflowY: maxHeight ? 'auto' : undefined, minWidth: 0 }}>
-        <Tree
-          key={treeKey}
-          blockNode
-          defaultExpandAll
-          treeData={treeData}
-          selectedKeys={[selectedId ?? ROOT_KEY]}
-          onSelect={(keys) => {
-            if (keys.length === 0) return;
-            const key = String(keys[0]);
-            onSelect(key === ROOT_KEY ? undefined : key);
-          }}
-          style={{ background: 'transparent', fontSize: 13 }}
-        />
+        <ConfigProvider theme={TREE_THEME}>
+          <Tree
+            key={treeKey}
+            blockNode
+            defaultExpandAll
+            treeData={treeData}
+            selectedKeys={[selectedId ?? ROOT_KEY]}
+            onSelect={(keys) => {
+              if (keys.length === 0) return;
+              const key = String(keys[0]);
+              onSelect(key === ROOT_KEY ? undefined : key);
+            }}
+            style={{ background: 'transparent', fontSize: 13 }}
+          />
+        </ConfigProvider>
       </div>
       {folderNodes.length === 0 && (
         <Empty

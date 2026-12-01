@@ -20,6 +20,7 @@ import cn.surveyking.server.domain.dto.SystemInfo;
 import cn.surveyking.server.domain.dto.UnsubmittedStudentView;
 import cn.surveyking.server.domain.dto.UserOptionView;
 import cn.surveyking.server.domain.dto.UserRequest;
+import cn.surveyking.server.domain.dto.ClassStatusRequest;
 import cn.surveyking.server.domain.model.Account;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.ClassPartner;
@@ -56,6 +57,7 @@ import jakarta.validation.ValidationException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -331,6 +333,97 @@ public class ClassServiceImpl implements ClassService {
 	}
 
 	@Override
+	public void updateClassStatus(ClassStatusRequest request) {
+		if (request == null) {
+			throw new ValidationException("缺少班级 id");
+		}
+		String classId = StringUtils.hasText(request.getDeptId()) ? request.getDeptId().trim()
+				: request.getId() == null ? null : request.getId().trim();
+		if (!StringUtils.hasText(classId)) {
+			throw new ValidationException("缺少班级 id");
+		}
+		assertClassManage(classId);
+		assertTeachingClass(classId);
+		boolean disabled = Boolean.TRUE.equals(request.getDisabled());
+		Dept dept = deptMapper.selectById(classId);
+		if (dept == null) {
+			throw new ValidationException("班级不存在");
+		}
+		String currentStatus = dept.getStatus();
+		boolean wasDisabled = Dept.STATUS_DISABLED.equalsIgnoreCase(currentStatus == null ? "" : currentStatus.trim());
+		if (wasDisabled == disabled) {
+			return;
+		}
+		dept.setStatus(disabled ? Dept.STATUS_DISABLED : null);
+		deptMapper.updateById(dept);
+		cascadeMemberStatus(classId, disabled);
+	}
+
+	/** 班级停用/启用后同步成员账号：没有其他在册班级的学员一并停用，反过来在有班可读时恢复 */
+	private void cascadeMemberStatus(String classId, boolean disabled) {
+		List<String> userIds = memberIdsOfClass(classId);
+		if (userIds.isEmpty()) {
+			return;
+		}
+		for (String userId : userIds) {
+			User user = userMapper.selectById(userId);
+			if (user == null || !"student".equals(user.getUserType())) {
+				continue;
+			}
+			boolean hasOtherActive = hasActiveClassExcluding(userId, classId);
+			if (disabled) {
+				if (hasOtherActive || Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
+					continue;
+				}
+				applyUserStatus(user, AppConsts.USER_STATUS.DISABLED);
+			}
+			else if (hasOtherActive && Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
+				applyUserStatus(user, AppConsts.USER_STATUS.VALID);
+			}
+		}
+	}
+
+	/** 该班的成员 id：主班（t_user.dept_id）与兼报班（t_user_dept）都算 */
+	private List<String> memberIdsOfClass(String classId) {
+		List<String> ids = new ArrayList<>();
+		userMapper.selectList(Wrappers.<User>lambdaQuery().eq(User::getDeptId, classId).eq(User::getUserType, "student"))
+				.forEach(user -> ids.add(user.getId()));
+		userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getDeptId, classId))
+				.forEach(bind -> ids.add(bind.getUserId()));
+		return ids.stream().filter(StringUtils::hasText).distinct().collect(Collectors.toList());
+	}
+
+	/** 除本班外还有没有在读的教学班；已停用或有效期已过的班不算 */
+	private boolean hasActiveClassExcluding(String userId, String excludeClassId) {
+		User user = userMapper.selectById(userId);
+		Set<String> classIds = new LinkedHashSet<>();
+		if (user != null && StringUtils.hasText(user.getDeptId()) && !excludeClassId.equals(user.getDeptId())) {
+			classIds.add(user.getDeptId());
+		}
+		userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId)).forEach(bind -> {
+			if (StringUtils.hasText(bind.getDeptId()) && !excludeClassId.equals(bind.getDeptId())) {
+				classIds.add(bind.getDeptId());
+			}
+		});
+		if (classIds.isEmpty()) {
+			return false;
+		}
+		Date now = new Date();
+		return deptMapper.selectCount(Wrappers.<Dept>lambdaQuery().in(Dept::getId, classIds)
+				.eq(Dept::getDeptType, Dept.TYPE_CLASS).eq(Dept::getClassKind, Dept.CLASS_KIND_TEACHING)
+				.and(w -> w.isNull(Dept::getStatus).or().ne(Dept::getStatus, Dept.STATUS_DISABLED))
+				.and(w -> w.isNull(Dept::getValidTo).or().ge(Dept::getValidTo, now))) > 0;
+	}
+
+	/** 账号与登录凭证一起改状态，避免只改一半导致还能登录 */
+	private void applyUserStatus(User user, int status) {
+		user.setStatus(status);
+		userMapper.updateById(user);
+		accountMapper.update(null, Wrappers.<Account>lambdaUpdate().eq(Account::getUserId, user.getId())
+				.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name()).set(Account::getStatus, status));
+	}
+
+	@Override
 	public List<ClassMemberView> listPendingStudents() {
 		List<Dept> depts = deptMapper.selectList(Wrappers.<Dept>lambdaQuery()
 				.eq(Dept::getDeptType, Dept.TYPE_CLASS).eq(Dept::getClassKind, Dept.CLASS_KIND_TEACHING)
@@ -345,7 +438,7 @@ public class ClassServiceImpl implements ClassService {
 		}
 		LambdaQueryWrapper<User> query = Wrappers.<User>lambdaQuery()
 				.eq(User::getUserType, "student")
-				.eq(User::getStatus, AppConsts.USER_STATUS.INVALID)
+				.eq(User::getStatus, AppConsts.USER_STATUS.PENDING)
 				.orderByDesc(User::getCreateAt);
 
 		if (!seeAll) {
@@ -365,7 +458,7 @@ public class ClassServiceImpl implements ClassService {
 		Set<String> pendingAccountUserIds = accountMapper
 				.selectList(Wrappers.<Account>lambdaQuery().in(Account::getUserId, userIds)
 						.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name())
-						.eq(Account::getStatus, AppConsts.USER_STATUS.INVALID))
+						.eq(Account::getStatus, AppConsts.USER_STATUS.PENDING))
 				.stream().map(Account::getUserId).filter(StringUtils::hasText).collect(Collectors.toSet());
 		Map<String, String> deptNames = depts.stream().filter(d -> StringUtils.hasText(d.getId()) && StringUtils.hasText(d.getName()))
 				.collect(Collectors.toMap(Dept::getId, Dept::getName, (a, b) -> a));
@@ -1058,6 +1151,7 @@ public class ClassServiceImpl implements ClassService {
 		view.setManageable(manageable.contains(dept.getId()));
 		view.setRoleIds(roleIdsByDept.getOrDefault(dept.getId(), Collections.emptyList()));
 		view.setClassKind(classKindOf(dept));
+		view.setStatus(dept.getStatus());
 		view.setAllowRegister(Boolean.TRUE.equals(dept.getAllowRegister()));
 		view.setValidFrom(dept.getValidFrom());
 		view.setValidTo(dept.getValidTo());

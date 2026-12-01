@@ -1,6 +1,6 @@
 // 列表页的网格视图：卡片网格、与列表完全一致的多选状态、列表/网格切换与视图记忆
-import { useCallback, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { Checkbox, Segmented, Tooltip } from 'antd';
 import { AppstoreOutlined, UnorderedListOutlined } from '@ant-design/icons';
 
@@ -48,14 +48,26 @@ export function ViewToggle({ value, onChange }: { value: ViewMode; onChange: (mo
   );
 }
 
-/** 自适应列数的卡片网格：容器多宽就放几列，最小 260px，窄屏自然退成一列 */
-export function ListGrid({ children, minWidth = 260, gap = 12 }: { children: ReactNode; minWidth?: number; gap?: number }) {
+/** 自适应列数的卡片网格：容器多宽就放几列，最小 260px，窄屏自然退成一列；传 containerRef 才能用框选 */
+export function ListGrid({
+  children,
+  minWidth = 260,
+  gap = 12,
+  containerRef,
+}: {
+  children: ReactNode;
+  minWidth?: number;
+  gap?: number;
+  containerRef?: RefObject<HTMLDivElement | null>;
+}) {
   return (
     <div
+      ref={containerRef}
       style={{
         display: 'grid',
         gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}px), 1fr))`,
         gap,
+        position: 'relative',
       }}
     >
       {children}
@@ -63,7 +75,155 @@ export function ListGrid({ children, minWidth = 260, gap = 12 }: { children: Rea
   );
 }
 
-/** 网格里的单张卡片：左上角复选、选中高亮、整卡可点 */
+export interface MarqueeRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** 网格框选：在容器里按住拖动出选框，命中带 data-marquee-id 的卡片；Ctrl/Cmd/Shift 追加，拖动结束后抑制那次点击 */
+export function useMarqueeSelection({
+  containerRef,
+  onSelect,
+  enabled = true,
+}: {
+  containerRef: RefObject<HTMLElement | null>;
+  onSelect: (ids: string[], additive: boolean) => void;
+  enabled?: boolean;
+}): { rect: MarqueeRect | null } {
+  const [rect, setRect] = useState<MarqueeRect | null>(null);
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !enabled) return;
+
+    let startX = 0;
+    let startY = 0;
+    let additive = false;
+    let dragging = false;
+    let dragged = false;
+    let lastKey = '';
+
+    const isControl = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null;
+      if (!element || typeof element.closest !== 'function') return false;
+      return Boolean(
+        element.closest(
+          'button, a, input, textarea, select, .ant-checkbox-wrapper, .ant-popconfirm, .ant-dropdown, .ant-modal-root, .ant-tooltip',
+        ),
+      );
+    };
+
+    const hits = (box: DOMRect) => {
+      const ids: string[] = [];
+      container.querySelectorAll<HTMLElement>('[data-marquee-id]').forEach((node) => {
+        const card = node.getBoundingClientRect();
+        const overlapX = Math.min(card.right, box.right) - Math.max(card.left, box.left);
+        const overlapY = Math.min(card.bottom, box.bottom) - Math.max(card.top, box.top);
+        if (overlapX > 0 && overlapY > 0) {
+          const id = node.dataset.marqueeId;
+          if (id) ids.push(id);
+        }
+      });
+      return ids;
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (!dragged && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      dragged = true;
+      document.body.style.userSelect = 'none';
+
+      const base = container.getBoundingClientRect();
+      const box = new DOMRect(Math.min(startX, event.clientX), Math.min(startY, event.clientY), Math.abs(dx), Math.abs(dy));
+      setRect({ left: box.left - base.left, top: box.top - base.top, width: box.width, height: box.height });
+
+      const ids = hits(box);
+      const key = ids.join('|');
+      if (key !== lastKey) {
+        lastKey = key;
+        selectRef.current(ids, additive);
+      }
+    };
+
+    let clickGuard = 0;
+
+    const releaseClickGuard = () => {
+      window.clearTimeout(clickGuard);
+      document.removeEventListener('click', blockClick, true);
+    };
+
+    const blockClick = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      releaseClickGuard();
+    };
+
+    const onUp = () => {
+      document.removeEventListener('pointermove', onMove);
+      dragging = false;
+      setRect(null);
+      document.body.style.userSelect = '';
+      if (dragged) {
+        document.addEventListener('click', blockClick, true);
+        clickGuard = window.setTimeout(releaseClickGuard, 400);
+      }
+      dragged = false;
+      lastKey = '';
+    };
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0 || isControl(event.target)) return;
+      startX = event.clientX;
+      startY = event.clientY;
+      additive = event.ctrlKey || event.metaKey || event.shiftKey;
+      dragging = true;
+      dragged = false;
+      lastKey = '';
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp, { once: true });
+    };
+
+    container.addEventListener('pointerdown', onDown);
+    return () => {
+      container.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      releaseClickGuard();
+      document.body.style.userSelect = '';
+    };
+  }, [containerRef, enabled]);
+
+  return { rect };
+}
+
+/** 框选选框：挂在 ListGrid 内部（容器已 position: relative） */
+export function MarqueeOverlay({ rect }: { rect: MarqueeRect | null }) {
+  if (!rect) return null;
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: 'absolute',
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        border: '1px dashed var(--bp-blue)',
+        background: 'var(--bp-blue-weak)',
+        pointerEvents: 'none',
+        zIndex: 5,
+      }}
+    />
+  );
+}
+
+/** 网格里的单张卡片：左上角复选、选中高亮、整卡可点；marqueeId 用于框选命中 */
 export function GridCell({
   children,
   selected = false,
@@ -72,6 +232,7 @@ export function GridCell({
   onClick,
   title,
   style,
+  marqueeId,
 }: {
   children: ReactNode;
   selected?: boolean;
@@ -80,6 +241,7 @@ export function GridCell({
   onClick?: () => void;
   title?: string;
   style?: CSSProperties;
+  marqueeId?: string;
 }) {
   const highlight = selected
     ? { borderColor: 'var(--bp-blue-strong)', background: 'var(--bp-selected-bg)' }
@@ -88,6 +250,7 @@ export function GridCell({
   return (
     <div
       className="bp-card bp-corners"
+      data-marquee-id={marqueeId}
       onClick={onClick}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}

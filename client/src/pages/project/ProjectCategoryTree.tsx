@@ -1,8 +1,14 @@
-// 考试/问卷左栏的「分类」分区：分类树筛选入口，节点名称折行不截断
+// 考试/问卷左栏的「分类」分区：分类树筛选入口，节点名称最多两行不撑破栏目
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Spin, Tree, message } from 'antd';
-import type { TreeDataNode } from 'antd';
-import { RailSection, RAIL_COUNT, RAIL_LABEL, RAIL_ROW } from '../../components/LeftRail';
+import { ConfigProvider, Empty, Spin, Tree, message } from 'antd';
+import type { ThemeConfig, TreeDataNode } from 'antd';
+import {
+  RailSection,
+  RAIL_COUNT,
+  RAIL_LABEL_TWO_LINES,
+  RAIL_ROW,
+  RAIL_TREE_INDENT,
+} from '../../components/LeftRail';
 import { get } from '../../api';
 
 interface CategoryCount {
@@ -11,6 +17,8 @@ interface CategoryCount {
 }
 
 const ALL_KEY = '__all_categories__';
+
+const TREE_THEME: ThemeConfig = { components: { Tree: { indentSize: RAIL_TREE_INDENT } } };
 
 export const UNCATEGORIZED = '__UNCATEGORIZED__';
 
@@ -25,11 +33,11 @@ function categoryLabel(value: string): string {
   return value === UNCATEGORIZED ? '未分类' : value;
 }
 
-/** 分类节点标题：名称占满可用宽度并折行，计数跟在名称右侧 */
+/** 分类节点标题：名称最多两行，计数跟在名称右侧 */
 function nodeTitle(name: string, count: number) {
   return (
     <span style={RAIL_ROW} title={name}>
-      <span style={RAIL_LABEL}>{name}</span>
+      <span style={RAIL_LABEL_TWO_LINES}>{name}</span>
       <span style={RAIL_COUNT}>{count}</span>
     </span>
   );
@@ -121,15 +129,17 @@ export default function ProjectCategoryTree({
       ) : (
         <>
           <div style={{ maxHeight: 220, overflowY: 'auto' }}>
-            <Tree
-              key={refreshToken}
-              blockNode
-              defaultExpandAll
-              treeData={treeData}
-              selectedKeys={[selectedCategory ?? ALL_KEY]}
-              onSelect={handleSelect}
-              style={{ background: 'transparent', fontSize: 13 }}
-            />
+            <ConfigProvider theme={TREE_THEME}>
+              <Tree
+                key={refreshToken}
+                blockNode
+                defaultExpandAll
+                treeData={treeData}
+                selectedKeys={[selectedCategory ?? ALL_KEY]}
+                onSelect={handleSelect}
+                style={{ background: 'transparent', fontSize: 13 }}
+              />
+            </ConfigProvider>
           </div>
           {rows.length === 0 && (
             <Empty

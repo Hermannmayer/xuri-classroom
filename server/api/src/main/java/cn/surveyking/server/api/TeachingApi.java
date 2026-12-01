@@ -15,6 +15,7 @@ import cn.surveyking.server.domain.dto.ClassMemberImportResult;
 import cn.surveyking.server.domain.dto.ClassMemberUpdateRequest;
 import cn.surveyking.server.domain.dto.ClassMemberView;
 import cn.surveyking.server.domain.dto.ClassNodeView;
+import cn.surveyking.server.domain.dto.ClassStatusRequest;
 import cn.surveyking.server.domain.dto.ClassPartnerRequest;
 import cn.surveyking.server.domain.dto.ClassResourceAssignRequest;
 import cn.surveyking.server.domain.dto.ClassShareLinkRequest;
@@ -184,7 +185,14 @@ public class TeachingApi {
 		return classService.listClassMembers(deptId);
 	}
 
-	/** 待审核学员：自己注册、账号尚未启用的学员 */
+	/** 停用 / 启用班级：停用会把它名下没有其他在册班级的学员账号一并停用，启用时对称恢复 */
+	@PostMapping("/classes/status")
+	@PreAuthorize("hasAuthority('class:member:update') or hasRole('admin')")
+	public void updateClassStatus(@RequestBody ClassStatusRequest request) {
+		classService.updateClassStatus(request);
+	}
+
+	/** 待审核学员：自己注册、尚未审核通过的学员 */
 	@GetMapping("/classes/pending-students")
 	@PreAuthorize("hasAuthority('class:detail') or hasRole('admin')")
 	public List<ClassMemberView> pendingStudents() {

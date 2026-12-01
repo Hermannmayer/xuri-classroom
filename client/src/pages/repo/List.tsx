@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   AutoComplete,
+  Breadcrumb,
   Button,
   Checkbox,
   DatePicker,
@@ -14,12 +15,13 @@ import {
   Pagination,
   Popconfirm,
   Segmented,
+  Select,
   Space,
   Spin,
   Table,
   Tag,
 } from 'antd';
-import { DatabaseOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, FolderOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -31,7 +33,9 @@ import {
   GridCellMeta,
   GridCellTitle,
   ListGrid,
+  MarqueeOverlay,
   ViewToggle,
+  useMarqueeSelection,
   useViewMode,
 } from '../../components/ListGrid';
 import MobileBatchBar from '../../components/MobileBatchBar';
@@ -40,7 +44,11 @@ import { get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { pager, TABLE_COMPONENTS } from './table';
 import GrantModal from './GrantModal';
-import RepoCategoryTree from './RepoCategoryTree';
+import RepoCategoryTree, {
+  categoryCrumbs,
+  childCategoriesOf,
+  type RepoCategory,
+} from './RepoCategoryTree';
 import BatchRepoCategoryModal from './BatchRepoCategoryModal';
 import RepoExportModal, { type RepoExportTarget } from './RepoExportModal';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -77,6 +85,25 @@ const PRACTICE_TYPE_LABEL: Record<string, string> = {
   Judge: '判断',
   FillBlank: '填空',
   Textarea: '简答',
+};
+
+type GridSortKey = 'total' | 'name' | 'updateAt';
+
+const GRID_SORT_OPTIONS: { value: GridSortKey; label: string }[] = [
+  { value: 'total', label: '题量' },
+  { value: 'name', label: '名称' },
+  { value: 'updateAt', label: '更新时间' },
+];
+
+const CRUMB_MAX_WIDTH = 160;
+
+const CRUMB_STYLE: CSSProperties = {
+  display: 'inline-block',
+  maxWidth: CRUMB_MAX_WIDTH,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  verticalAlign: 'bottom',
 };
 
 const MOBILE_QUERY = '(max-width: 767.98px)';
@@ -126,6 +153,9 @@ export default function RepoList() {
   const [categoryFilter, setCategoryFilter] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useViewMode('repo-list');
+  const [gridSortKey, setGridSortKey] = useState<GridSortKey>('total');
+  const [gridSortDesc, setGridSortDesc] = useState(true);
+  const [treeOpen, setTreeOpen] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [renaming, setRenaming] = useState<RepoView | null>(null);
@@ -137,9 +167,10 @@ export default function RepoList() {
   const [exportTarget, setExportTarget] = useState<RepoExportTarget | null>(null);
   const [randomRepo, setRandomRepo] = useState<RepoView | null>(null);
 
-  const [categoryOptions, setCategoryOptions] = useState<{ value: string; label: string }[]>([]);
-
+  const [categories, setCategories] = useState<RepoCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [treeToken, setTreeToken] = useState(0);
+  const refreshTree = useCallback(() => setTreeToken((token) => token + 1), []);
   const [randomForm] = Form.useForm<Record<string, number>>();
   const [createForm] = Form.useForm<{
     name: string;
@@ -238,6 +269,38 @@ export default function RepoList() {
     );
   };
 
+  const subCategories = useMemo(() => childCategoriesOf(categories, categoryFilter), [categories, categoryFilter]);
+  const crumbs = useMemo(() => categoryCrumbs(categories, categoryFilter), [categories, categoryFilter]);
+
+  const enterCategory = (path?: string) => {
+    setCategoryFilter(path);
+    setPage(1);
+  };
+
+  const gridSortActive = isMobile || viewMode === 'grid';
+
+  const displayRows = useMemo(() => {
+    if (!gridSortActive) return rows;
+    const sorted = [...rows];
+    sorted.sort((a, b) => {
+      let cmp = 0;
+      if (gridSortKey === 'name') cmp = (a.name || '').localeCompare(b.name || '', 'zh-CN');
+      else if (gridSortKey === 'total') cmp = (a.total ?? 0) - (b.total ?? 0);
+      else cmp = String(a.updateAt || a.createAt || '').localeCompare(String(b.updateAt || b.createAt || ''));
+      return gridSortDesc ? -cmp : cmp;
+    });
+    return sorted;
+  }, [rows, gridSortActive, gridSortKey, gridSortDesc]);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const { rect: marqueeRect } = useMarqueeSelection({
+    containerRef: gridRef,
+    enabled: selectable && viewMode === 'grid' && !isMobile,
+    onSelect: (ids, additive) => {
+      setSelectedIds((prev) => (additive ? Array.from(new Set([...prev, ...ids])) : ids));
+    },
+  });
+
   const openRandom = (row: RepoView) => {
     setRandomRepo(row);
   };
@@ -290,21 +353,33 @@ export default function RepoList() {
   }, [load]);
 
 
+  const loadCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    try {
+      const list = await get<RepoCategory[]>('/api/repo/categories');
+      setCategories(Array.isArray(list) ? list : []);
+    } catch (e) {
+      message.error((e as Error).message || '读取题库分类失败');
+      setCategories([]);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    get<{ name?: string; path?: string }[]>('/api/repo/categories')
-      .then((list) =>
-        setCategoryOptions(
-          (Array.isArray(list) ? list : [])
-            // 「未分类」的 path 为空，不能当作可提交的分类值
-            .filter((item) => Boolean((item.path || '').trim()))
-            .map((item) => {
-              const value = (item.path || '').trim();
-              return { value, label: item.name || value };
-            }),
-        ),
-      )
-      .catch(() => setCategoryOptions([]));
-  }, [treeToken]);
+    void loadCategories();
+  }, [loadCategories, treeToken]);
+
+  const categoryOptions = useMemo(
+    () =>
+      categories
+        .filter((item) => Boolean((item.path || '').trim()))
+        .map((item) => {
+          const value = (item.path || '').trim();
+          return { value, label: value };
+        }),
+    [categories],
+  );
 
   const openCreate = () => {
     createForm.setFieldsValue({ name: '', category: '', mode: 'exam', description: '', window: undefined });
@@ -338,7 +413,7 @@ export default function RepoList() {
       });
       setCreateOpen(false);
       message.success('已创建题库');
-      setTreeToken((token) => token + 1);
+      refreshTree();
       await load();
     } catch (e) {
       message.error((e as Error).message);
@@ -382,7 +457,7 @@ export default function RepoList() {
       });
       message.success('已保存');
       setRenaming(null);
-      setTreeToken((token) => token + 1);
+      refreshTree();
       await load();
     } catch (e) {
       message.error((e as Error).message);
@@ -395,7 +470,7 @@ export default function RepoList() {
     try {
       await post<void>('/api/repo/delete', { id: row.id });
       message.success('已删除题库');
-      setTreeToken((token) => token + 1);
+      refreshTree();
       await load();
     } catch (e) {
       message.error((e as Error).message);
@@ -415,8 +490,10 @@ export default function RepoList() {
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={
-        keyword || categoryFilter ? (
+        keyword ? (
           '没有匹配的结果'
+        ) : categoryFilter ? (
+          '这个分类下还没有题库'
         ) : canCreate ? (
           '还没有题库，点右上角「新建题库」开始'
         ) : (
@@ -491,9 +568,29 @@ export default function RepoList() {
 
       <hr className="bp-dim" style={{ margin: '0 0 16px' }} />
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+        {isMobile && (
+          <Button size="small" icon={<FolderOutlined />} onClick={() => setTreeOpen((open) => !open)}>
+            {treeOpen ? '收起分类' : '分类'}
+          </Button>
+        )}
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {total} 个题库</span>
         <div style={{ flex: 1 }} />
+        {gridSortActive && (
+          <Space size={6} wrap>
+            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>排序</span>
+            <Select<GridSortKey>
+              size="small"
+              value={gridSortKey}
+              onChange={(value) => setGridSortKey(value)}
+              options={GRID_SORT_OPTIONS}
+              style={{ width: 96 }}
+            />
+            <Button size="small" onClick={() => setGridSortDesc((desc) => !desc)}>
+              {gridSortDesc ? '降序' : '升序'}
+            </Button>
+          </Space>
+        )}
         <Input.Search
           allowClear
           placeholder="搜索题库名称"
@@ -515,25 +612,77 @@ export default function RepoList() {
           gap: 12,
         }}
       >
-        <LeftRail mobile={isMobile} style={isMobile ? { maxHeight: 560, overflowY: 'auto' } : undefined}>
-          <RepoCategoryTree
-            selectedPath={categoryFilter}
-            refreshToken={treeToken}
-            canCreate={canCreate}
-            onSelect={(path) => {
-              setCategoryFilter(path);
-              setPage(1);
-            }}
-            onCreated={() => setTreeToken((token) => token + 1)}
-          />
-        </LeftRail>
+        {(!isMobile || treeOpen) && (
+          <LeftRail mobile={isMobile} style={isMobile ? { maxHeight: 260, overflowY: 'auto' } : undefined}>
+            <RepoCategoryTree
+              categories={categories}
+              loading={categoriesLoading}
+              selectedPath={categoryFilter}
+              canCreate={canCreate}
+              showActions={isMobile}
+              onSelect={enterCategory}
+              onChanged={refreshTree}
+            />
+          </LeftRail>
+        )}
         <div style={{ flex: '1 1 auto', width: '100%', minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+              marginBottom: subCategories.length > 0 ? 8 : 12,
+            }}
+          >
+            <Breadcrumb
+              items={[
+                {
+                  title: crumbs.length ? (
+                    <LinkAction onClick={() => enterCategory(undefined)}>全部分类</LinkAction>
+                  ) : (
+                    <span>全部分类</span>
+                  ),
+                },
+                ...crumbs.map((crumb, index) => ({
+                  title:
+                    index === crumbs.length - 1 ? (
+                      <span style={CRUMB_STYLE}>{crumb.name}</span>
+                    ) : (
+                      <LinkAction onClick={() => enterCategory(crumb.path)}>
+                        <span style={CRUMB_STYLE}>{crumb.name}</span>
+                      </LinkAction>
+                    ),
+                })),
+              ]}
+            />
+          </div>
+          {subCategories.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {subCategories.map((child) => (
+                <Button
+                  key={child.path ?? child.name}
+                  size="small"
+                  style={{ maxWidth: '100%', minWidth: 0 }}
+                  onClick={() => enterCategory(child.path)}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {child.name || '(未命名分类)'}
+                    </span>
+                    <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{child.count ?? 0}</span>
+                  </span>
+                </Button>
+              ))}
+            </div>
+          )}
       {isMobile ? (
         <>
           <Spin spinning={loading}>
-            {rows.length ? (
+            {displayRows.length ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {rows.map((row) => (
+                {displayRows.map((row) => (
                   <div
                     key={row.id}
                     className="bp-card"
@@ -753,10 +902,11 @@ export default function RepoList() {
                   </span>
                 </div>
               )}
-              <ListGrid>
-                {rows.map((row) => (
+              <ListGrid containerRef={gridRef}>
+                {displayRows.map((row) => (
                   <GridCell
                     key={row.id}
+                    marqueeId={row.id}
                     title={row.name}
                     selected={selectedIds.includes(row.id)}
                     selectable={selectable}
@@ -844,6 +994,7 @@ export default function RepoList() {
                     </GridCellActions>
                   </GridCell>
                 ))}
+                <MarqueeOverlay rect={marqueeRect} />
               </ListGrid>
               <div
                 style={{
@@ -1201,7 +1352,7 @@ export default function RepoList() {
         onDone={() => {
           setMoveOpen(false);
           setSelectedIds([]);
-          setTreeToken((token) => token + 1);
+          refreshTree();
           void load();
         }}
       />

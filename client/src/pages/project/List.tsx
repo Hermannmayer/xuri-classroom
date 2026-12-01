@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Space, Spin, Table, Tag, message } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Spin, Table, Tag, message } from 'antd';
 import { DeleteOutlined, FolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LeftRail from '../../components/LeftRail';
-import { GridCell, GridCellActions, GridCellMeta, GridCellTitle, ListGrid, useViewMode, ViewToggle } from '../../components/ListGrid';
+import {
+  GridCell,
+  GridCellActions,
+  GridCellMeta,
+  GridCellTitle,
+  ListGrid,
+  MarqueeOverlay,
+  useMarqueeSelection,
+  useViewMode,
+  ViewToggle,
+} from '../../components/ListGrid';
 import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import { createProject, deleteProject, get, listProjects, updateProject, updateProjectStatus } from '../../api';
@@ -17,7 +27,7 @@ import ComposePanel from '../compose/ComposePage';
 import { recordPaperImport } from '../../api/import';
 import FolderAuthModal from './FolderAuthModal';
 import ProjectExportModal, { type ProjectExportTarget } from './ProjectExportModal';
-import ProjectTree from './ProjectTree';
+import ProjectTree, { type ProjectTreeNode } from './ProjectTree';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 type Crumb = { id: string; name: string };
@@ -41,6 +51,46 @@ const MODE_COLOR: Record<ProjectMode, string> = {
   exam: 'orange',
   folder: 'default',
 };
+
+type GridSortKey = 'name' | 'createAt' | 'updateAt' | 'total';
+
+const GRID_SORT_OPTIONS = [
+  { value: 'createAt:desc', label: '创建时间 新→旧' },
+  { value: 'createAt:asc', label: '创建时间 旧→新' },
+  { value: 'updateAt:desc', label: '更新时间 新→旧' },
+  { value: 'updateAt:asc', label: '更新时间 旧→新' },
+  { value: 'name:asc', label: '名称 A→Z' },
+  { value: 'name:desc', label: '名称 Z→A' },
+  { value: 'total:desc', label: '答卷数 多→少' },
+  { value: 'total:asc', label: '答卷数 少→多' },
+];
+
+/** 网格与移动端卡片共用的排序：只排当前页已拿到的考试/问卷，文件夹固定置顶 */
+function sortProjectRows(list: ProjectRow[], key: GridSortKey, desc: boolean): ProjectRow[] {
+  const direction = desc ? -1 : 1;
+  return [...list].sort((a, b) => {
+    if (key === 'name') return direction * (a.name || '').localeCompare(b.name || '', 'zh-CN');
+    if (key === 'total') return direction * ((a.total ?? 0) - (b.total ?? 0));
+    const [left, right] = key === 'updateAt' ? [a.updateAt, b.updateAt] : [a.createAt, b.createAt];
+    return direction * String(left || '').localeCompare(String(right || ''));
+  });
+}
+
+/** 排序下拉的值与状态互转，值形如 createAt:desc */
+function parseGridSort(value: string): { key: GridSortKey; desc: boolean } {
+  const [key, direction] = value.split(':');
+  return { key: key as GridSortKey, desc: direction !== 'asc' };
+}
+
+/** 在文件夹树里按 id 找节点，找不到返回 undefined */
+function findTreeNode(nodes: ProjectTreeNode[], id: string): ProjectTreeNode | undefined {
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const hit = findTreeNode(node.children ?? [], id);
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 
 const DEFAULT_SETTING = {
@@ -358,6 +408,10 @@ function ManagerProjectList({
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
 
   const [treeToken, setTreeToken] = useState(0);
+  const [treeNodes, setTreeNodes] = useState<ProjectTreeNode[]>([]);
+  const [treeLoading, setTreeLoading] = useState(true);
+  const [gridSort, setGridSort] = useState<{ key: GridSortKey; desc: boolean }>({ key: 'createAt', desc: true });
+  const gridRef = useRef<HTMLDivElement>(null);
   const parentId = crumbs.length ? crumbs[crumbs.length - 1].id : undefined;
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -392,7 +446,7 @@ function ManagerProjectList({
 
       const query = { current: page, pageSize, name: keyword, parentId, category, mode };
       const res = await listProjects(query as Parameters<typeof listProjects>[0]);
-      setRows(res.data);
+      setRows(res.data.filter((row) => row.mode !== 'folder'));
       setTotal(res.total);
     } catch (e) {
       message.error((e as Error).message);
@@ -404,6 +458,24 @@ function ManagerProjectList({
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** 文件夹树只拉一次：左侧树与右侧子文件夹行共用，避免各拉一遍 */
+  const loadTree = useCallback(async () => {
+    setTreeLoading(true);
+    try {
+      const list = await get<ProjectTreeNode[]>('/api/project/tree', mode ? { mode } : undefined);
+      setTreeNodes(Array.isArray(list) ? list : []);
+    } catch (e) {
+      message.error((e as Error).message || '读取文件夹树失败');
+      setTreeNodes([]);
+    } finally {
+      setTreeLoading(false);
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    void loadTree();
+  }, [loadTree, treeToken]);
 
 
   useEffect(() => {
@@ -428,6 +500,26 @@ function ManagerProjectList({
   );
 
   const selectableIds = rows.filter((row) => row.mode !== 'folder').map((row) => row.id);
+
+  /** 当前文件夹的直接子文件夹：来自文件夹树，与列表接口的 mode 过滤无关；分类筛选时列表不含文件夹，这里一并隐藏，关键词则按名称同口径过滤 */
+  const subFolders = useMemo<ProjectRow[]>(() => {
+    if (category) return [];
+    const term = keyword.trim().toLowerCase();
+    const siblings = parentId ? (findTreeNode(treeNodes, parentId)?.children ?? []) : treeNodes;
+    return siblings
+      .filter((node) => node.mode === 'folder')
+      .filter((node) => !term || (node.name || '').toLowerCase().includes(term))
+      .map<ProjectRow>((node) => ({ id: node.id, name: node.name, mode: 'folder', total: node.count ?? 0 }));
+  }, [treeNodes, parentId, category, keyword]);
+
+  /** 网格与移动端卡片的行：子文件夹置顶 + 按下拉排序的当前页考试/问卷 */
+  const cardRows = useMemo(() => sortProjectRows(rows, gridSort.key, gridSort.desc), [rows, gridSort]);
+  const gridRows = useMemo(() => [...subFolders, ...cardRows], [subFolders, cardRows]);
+
+  /** 表格保持接口返回顺序，与网格排序互不影响 */
+  const tableRows = useMemo(() => [...subFolders, ...rows], [subFolders, rows]);
+
+  const gridSortValue = `${gridSort.key}:${gridSort.desc ? 'desc' : 'asc'}`;
 
   const openCreate = () => {
     createForm.setFieldsValue({
@@ -631,10 +723,19 @@ function ManagerProjectList({
 
   const canBatch = canUpdate || canDelete;
 
-  /** 移动端卡片同样逐项 gate：一个动作都没有时整行按钮不渲染 */
+  /** 网格框选：拖动命中的卡片直接写入 selectedKeys，按住 Ctrl/Cmd/Shift 追加；移动端不启用 */
+  const { rect } = useMarqueeSelection({
+    containerRef: gridRef,
+    enabled: canBatch && !isMobile && viewMode === 'grid',
+    onSelect: (ids, additive) => {
+      setSelectedKeys((prev) => (additive ? Array.from(new Set([...prev, ...ids])) : ids));
+    },
+  });
+
+  /** 移动端卡片同样逐项 gate：一个动作都没有时整行按钮不渲染；文件夹永远能进入 */
   const mobileHasActions = (row: ProjectRow) =>
     row.mode === 'folder'
-      ? canUpdate || canDelete || canPartner
+      ? true
       : canDetail || canPublish || canUpdate || canData || canPartner;
 
   /** 网格卡片：点空白处打开（与点名称一致），复选框独立切换选择 */
@@ -647,6 +748,7 @@ function ManagerProjectList({
       <GridCell
         key={row.id}
         title={row.name || '(未命名)'}
+        marqueeId={isFolder ? undefined : row.id}
         selectable={canBatch && !isFolder}
         selected={selectedKeys.includes(row.id)}
         onSelectChange={(checked) => toggleSelected(row.id, checked)}
@@ -722,6 +824,7 @@ function ManagerProjectList({
                   ))}
               </>
             )}
+            {isFolder && <LinkAction onClick={() => enterFolder(row)}>进入</LinkAction>}
             {canPartner && (
               <LinkAction onClick={() => (isFolder ? setFolderAuth(row) : navigate(`/survey/${row.id}`))}>授权</LinkAction>
             )}
@@ -828,6 +931,16 @@ function ManagerProjectList({
             setPage(1);
           }}
         />
+        {(isMobile || viewMode === 'grid') && (
+          <Select
+            size="small"
+            value={gridSortValue}
+            onChange={(value) => setGridSort(parseGridSort(String(value)))}
+            options={GRID_SORT_OPTIONS}
+            style={{ width: isMobile ? '100%' : 156 }}
+            aria-label="排序"
+          />
+        )}
         {!isMobile && viewMode === 'grid' && canBatch && (
           <Button size="small" disabled={selectableIds.length === 0} onClick={() => toggleSelectPage(!allPageSelected)}>
             {allPageSelected ? '取消全选' : '全选本页'}
@@ -869,6 +982,8 @@ function ManagerProjectList({
           )}
           {(!isMobile || treeOpen) && (
           <ProjectTree
+            nodes={treeNodes}
+            loading={treeLoading}
             selectedId={parentId}
             selectedCategory={category}
             refreshToken={treeToken}
@@ -932,8 +1047,11 @@ function ManagerProjectList({
 
       {!isMobile && viewMode === 'grid' ? (
         <Spin spinning={loading}>
-          {rows.length ? (
-            <ListGrid minWidth={280}>{rows.map((row) => gridCell(row))}</ListGrid>
+          {gridRows.length ? (
+            <ListGrid minWidth={280} containerRef={gridRef}>
+              <MarqueeOverlay rect={rect} />
+              {gridRows.map((row) => gridCell(row))}
+            </ListGrid>
           ) : (
             emptyNode
           )}
@@ -944,9 +1062,9 @@ function ManagerProjectList({
       ) : isMobile ? (
         <>
           <Spin spinning={loading}>
-            {rows.length ? (
+            {gridRows.length ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {rows.map((row) => (
+                {gridRows.map((row) => (
                   <div
                     key={row.id}
                     className="bp-card"
@@ -1008,6 +1126,13 @@ function ManagerProjectList({
                       <div style={{ display: 'flex', gap: 8 }}>
                         {row.mode === 'folder' ? (
                           <>
+                            <Button
+                              type="primary"
+                              style={{ flex: 1, height: 38, paddingInline: 0 }}
+                              onClick={() => enterFolder(row)}
+                            >
+                              进入
+                            </Button>
                             {canUpdate && (
                               <Button
                                 style={{ flex: 1, height: 38, paddingInline: 0 }}
@@ -1109,7 +1234,7 @@ function ManagerProjectList({
               emptyNode
             )}
           </Spin>
-          {rows.length > 0 && (
+          {gridRows.length > 0 && (
             <div
               style={{
                 display: 'flex',
@@ -1141,7 +1266,7 @@ function ManagerProjectList({
         className="survey-project-table"
         size="small"
         loading={loading}
-        dataSource={rows}
+        dataSource={tableRows}
         scroll={{ x: 1040 }}
         rowSelection={
           canBatch
@@ -1235,12 +1360,15 @@ function ManagerProjectList({
             title: '创建时间',
             dataIndex: 'createAt',
             width: 150,
+            render: (value: string | undefined, row) =>
+              row.mode === 'folder' ? <span style={{ color: 'var(--bp-text-soft)' }}>—</span> : value,
           },
           {
             title: '操作',
             width: 460,
             render: (_: unknown, row) => (
               <Space size={10} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+                {row.mode === 'folder' && <LinkAction onClick={() => enterFolder(row)}>进入</LinkAction>}
                 {row.mode !== 'folder' && (
                   <>
                     {canDetail && (
