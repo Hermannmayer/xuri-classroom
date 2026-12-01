@@ -182,7 +182,16 @@ const TITLE_MIN_HEIGHT = 42;
 function FileCardMedia({ file }: { file: FileItem }) {
   const [fallback, setFallback] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const kind = kindOf(file);
+
+  /** 缓存命中时 onLoad 可能早于监听挂载，挂载后再补一次判断，否则图片会一直透明 */
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [fallback]);
   return (
     <div
       style={{
@@ -207,6 +216,7 @@ function FileCardMedia({ file }: { file: FileItem }) {
             <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
           </div>
           <img
+            ref={imgRef}
             src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
             alt={file.originalName || ''}
             decoding="async"
