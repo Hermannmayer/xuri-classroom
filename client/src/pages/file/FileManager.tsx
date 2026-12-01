@@ -181,17 +181,7 @@ const TITLE_MIN_HEIGHT = 42;
 /** 网格卡片顶部的视觉区：图片铺缩略图，其它类型给类型图标与类型文字；高度固定，缩略图缺失时先回退原图再回退图标 */
 function FileCardMedia({ file }: { file: FileItem }) {
   const [fallback, setFallback] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const kind = kindOf(file);
-
-  /** 缓存命中时 onLoad 可能早于监听挂载，挂载后再补一次判断，否则图片会一直透明 */
-  useEffect(() => {
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      setLoaded(true);
-    }
-  }, [fallback]);
   return (
     <div
       style={{
@@ -216,23 +206,16 @@ function FileCardMedia({ file }: { file: FileItem }) {
             <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
           </div>
           <img
-            ref={imgRef}
             src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
             alt={file.originalName || ''}
             decoding="async"
-            onLoad={() => setLoaded(true)}
-            onError={() => {
-              setLoaded(false);
-              setFallback((prev) => prev + 1);
-            }}
+            onError={() => setFallback((prev) => prev + 1)}
             style={{
               width: '100%',
               height: '100%',
               objectFit: 'cover',
               display: 'block',
               position: 'relative',
-              opacity: loaded ? 1 : 0,
-              transition: 'opacity 120ms ease',
             }}
           />
         </>
