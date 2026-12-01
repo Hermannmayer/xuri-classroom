@@ -74,7 +74,9 @@ const q = (params: Record<string, string | undefined>) => {
 export const moveFolder = (id: string, newParentId: string) =>
   post<null>('/api/file/folder/move' + q({ id, newParentId: newParentId || undefined }));
 
-export const deleteFolder = (id: string) => post<null>('/api/file/folder/delete' + q({ id }));
+/** 删除目录：返回本次删掉的目录数（含子目录）与送进回收站的文件数 */
+export const deleteFolder = (id: string) =>
+  post<{ files: number; folders: number }>('/api/file/folder/delete' + q({ id }));
 
 export const moveFiles = (ids: string[], folderId?: string) => post<null>('/api/file/move', { ids, folderId });
 
@@ -100,6 +102,10 @@ export const uploadFile = (file: File, extra: { folderId?: string; publicRead?: 
 };
 
 export const fileUrl = (id: string) => '/api/file?id=' + encodeURIComponent(id);
+
+/** 缩略图地址：id 末尾带 @ 时后端读缩略图，必须配 inline 才会按图片返回（缺缩略图会 404） */
+export const thumbUrl = (id: string) =>
+  '/api/file?id=' + encodeURIComponent(id) + '@&dispositionType=inline';
 
 /** 内联查看地址：后端会把 pdf/图片/文本/音视频按原 MIME 内联返回 */
 export const inlineFileUrl = (id: string) =>

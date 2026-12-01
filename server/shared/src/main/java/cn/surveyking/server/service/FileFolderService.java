@@ -1,6 +1,7 @@
 package cn.surveyking.server.service;
 
 import cn.surveyking.server.domain.dto.FileFolderRequest;
+import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.dto.FileFolderView;
 
 import java.util.List;
@@ -24,6 +25,6 @@ public interface FileFolderService {
 	void move(String id, String newParentId);
 
 	/** 软删；有未删除的子目录时拒绝，不级联 */
-	void delete(String id);
+	FolderDeleteResult delete(String id);
 
 }

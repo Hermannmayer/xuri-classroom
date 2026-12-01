@@ -1,5 +1,6 @@
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   Breadcrumb,
   Button,
@@ -21,12 +22,22 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  AudioOutlined,
   DeleteOutlined,
   EditOutlined,
+  FileExcelOutlined,
+  FileImageOutlined,
+  FileOutlined,
+  FilePdfOutlined,
+  FilePptOutlined,
+  FileTextOutlined,
+  FileWordOutlined,
+  FileZipOutlined,
   FolderAddOutlined,
   FolderOutlined,
   ReloadOutlined,
   UploadOutlined,
+  VideoCameraOutlined,
 } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import LeftRail, { RailSection } from '../../components/LeftRail';
@@ -51,7 +62,9 @@ import {
   fileUrl,
   listFilePage,
   listFolders,
+  inlineFileUrl,
   moveFiles,
+  thumbUrl,
   updateFolder,
   uploadFile,
 } from '../../api/file';
@@ -84,28 +97,145 @@ function formatAnswerAt(value?: string): string {
   );
 }
 
-function fileKind(file: FileItem): { label: string; color?: string } {
+/** 图片扩展名：MIME 识别不到时按扩展名兜底，tif / tiff 也走缩略图 */
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'svg', 'tif', 'tiff']);
+
+type FileKind = 'image' | 'pdf' | 'word' | 'excel' | 'ppt' | 'archive' | 'audio' | 'video' | 'text' | 'other';
+
+/** 各类型的标签文字与配色：表格类型列、网格类型文字与类型图标共用 */
+const FILE_KIND_INFO: Record<FileKind, { label: string; color?: string }> = {
+  image: { label: '图片', color: 'blue' },
+  pdf: { label: 'PDF', color: 'orange' },
+  word: { label: '文档', color: 'geekblue' },
+  excel: { label: '表格', color: 'green' },
+  ppt: { label: '演示', color: 'volcano' },
+  archive: { label: '压缩包', color: 'purple' },
+  audio: { label: '音频', color: 'cyan' },
+  video: { label: '视频', color: 'magenta' },
+  text: { label: '文本', color: 'gold' },
+  other: { label: '文件' },
+};
+
+const FILE_KIND_ICONS: Record<FileKind, ReactNode> = {
+  image: <FileImageOutlined />,
+  pdf: <FilePdfOutlined />,
+  word: <FileWordOutlined />,
+  excel: <FileExcelOutlined />,
+  ppt: <FilePptOutlined />,
+  archive: <FileZipOutlined />,
+  audio: <AudioOutlined />,
+  video: <VideoCameraOutlined />,
+  text: <FileTextOutlined />,
+  other: <FileOutlined />,
+};
+
+/** 取扩展名：只认最后一个点之后的部分，没有扩展名时返回空串 */
+function fileExtension(file: FileItem): string {
+  const name = file.originalName || '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/** 是否图片：MIME 以 image/ 开头，或扩展名在图片白名单里 */
+function isImageFile(file: FileItem): boolean {
   const mime = (file.mimeType || '').toLowerCase();
-  const ext = (file.originalName || '').split('.').pop()?.toLowerCase() || '';
+  return mime.startsWith('image/') || IMAGE_EXTENSIONS.has(fileExtension(file));
+}
+
+/** 文件类型：MIME 优先、扩展名兜底，决定卡片与表格里显示哪种图标 */
+function kindOf(file: FileItem): FileKind {
+  const mime = (file.mimeType || '').toLowerCase();
+  const ext = fileExtension(file);
   const has = (...names: string[]) => names.includes(ext);
-  if (mime.startsWith('image/') || has('png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg')) {
-    return { label: '图片', color: 'blue' };
+  if (isImageFile(file)) return 'image';
+  if (mime === 'application/pdf' || has('pdf')) return 'pdf';
+  if (mime.includes('word') || mime.includes('opendocument.text') || has('doc', 'docx', 'wps')) return 'word';
+  if (mime.includes('excel') || mime.includes('spreadsheet') || has('xls', 'xlsx', 'csv')) return 'excel';
+  if (mime.includes('presentation') || mime.includes('powerpoint') || has('ppt', 'pptx')) return 'ppt';
+  if (mime.includes('zip') || mime.includes('compressed') || mime.includes('gzip') || has('zip', 'rar', '7z', 'tar', 'gz')) {
+    return 'archive';
   }
-  if (mime === 'application/pdf' || has('pdf')) return { label: 'PDF', color: 'orange' };
-  if (mime.includes('word') || has('doc', 'docx', 'wps')) return { label: '文档', color: 'geekblue' };
-  if (mime.includes('excel') || mime.includes('spreadsheet') || has('xls', 'xlsx', 'csv')) {
-    return { label: '表格', color: 'green' };
+  if (mime.startsWith('audio/') || has('mp3', 'wav', 'm4a', 'flac')) return 'audio';
+  if (mime.startsWith('video/') || has('mp4', 'mov', 'avi', 'mkv', 'webm')) return 'video';
+  if (mime.startsWith('text/') || has('txt', 'md', 'json', 'xml', 'log', 'html')) return 'text';
+  return 'other';
+}
+
+/** 文件类型对应的标签文字与配色：表格类型列与网格标签沿用原签名 */
+function fileKind(file: FileItem): { label: string; color?: string } {
+  return FILE_KIND_INFO[kindOf(file)];
+}
+
+/** 类型图标：antd 图标按 1em 缩放，包一层 span 让 size 生效 */
+function FileKindIcon({ kind, size }: { kind: FileKind; size: number }) {
+  return (
+    <span style={{ display: 'inline-flex', fontSize: size, lineHeight: 1, color: 'var(--bp-text-soft)' }}>
+      {FILE_KIND_ICONS[kind]}
+    </span>
+  );
+}
+
+/** 名称区最小高度：固定占两行标题的位置，文件名只有一行时网格也不会参差 */
+const TITLE_MIN_HEIGHT = 42;
+
+/** 网格卡片顶部的视觉区：图片铺缩略图，其它类型给类型图标与类型文字；高度固定，缩略图缺失时先回退原图再回退图标 */
+function FileCardMedia({ file }: { file: FileItem }) {
+  const [fallback, setFallback] = useState(0);
+  const kind = kindOf(file);
+  return (
+    <div
+      style={{
+        height: 132,
+        margin: '-12px -12px 0',
+        borderBottom: '1px solid var(--bp-line-soft)',
+        background: 'var(--bp-panel-soft)',
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {isImageFile(file) && fallback < 2 ? (
+        <img
+          src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
+          alt={file.originalName || ''}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFallback((prev) => prev + 1)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          <FileKindIcon kind={kind} size={40} />
+          <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 表格首列的图标位：图片给 32×32 缩略图，其它类型给 16px 类型图标；缩略图缺失时先回退原图再回退图标 */
+function FileRowIcon({ file }: { file: FileItem }) {
+  const [fallback, setFallback] = useState(0);
+  if (isImageFile(file) && fallback < 2) {
+    return (
+      <img
+        src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
+        alt={file.originalName || ''}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFallback((prev) => prev + 1)}
+        style={{
+          width: 32,
+          height: 32,
+          objectFit: 'cover',
+          display: 'block',
+          border: '1px solid var(--bp-line-soft)',
+        }}
+      />
+    );
   }
-  if (mime.includes('presentation') || has('ppt', 'pptx')) return { label: '演示', color: 'volcano' };
-  if (has('zip', 'rar', '7z', 'tar', 'gz')) return { label: '压缩包', color: 'purple' };
-  if (mime.startsWith('video/') || has('mp4', 'mov', 'avi', 'mkv', 'webm')) {
-    return { label: '视频', color: 'magenta' };
-  }
-  if (mime.startsWith('audio/') || has('mp3', 'wav', 'm4a', 'flac')) return { label: '音频', color: 'cyan' };
-  if (mime.startsWith('text/') || has('txt', 'md', 'json', 'xml', 'log', 'html')) {
-    return { label: '文本', color: 'gold' };
-  }
-  return { label: '文件' };
+  return <FileKindIcon kind={kindOf(file)} size={16} />;
 }
 
 type FolderNode = FileFolderItem & { ownerType?: string };
@@ -346,32 +476,44 @@ export default function FileManager() {
     }
   };
 
+  /** 某个目录是否在当前目录所在的链路上：删除后据此判断要不要退回根目录 */
+  const insideFolder = (id: string | undefined, rootId: string) => {
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    const seen = new Set<string>();
+    let cursor = id;
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === rootId) return true;
+      seen.add(cursor);
+      cursor = byId.get(cursor)?.parentId || undefined;
+    }
+    return false;
+  };
+
   const confirmDeleteFolder = (folder: FileFolderItem) => {
     Modal.confirm({
-      title: '删除目录「' + (folder.name || '未命名目录') + '」？',
-      content: '目录下还有子目录时不能删除；目录里的文件不会被删除，请先把文件移到其它目录。',
+      title: '删除目录「' + (folder.name || UNNAMED_FOLDER) + '」？',
+      content: '该目录及其所有子目录会一起删除；里面的文件会进回收站，30 天内可还原。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
         try {
-          const inside = await listFilePage({
-            folderId: folder.id,
-            current: 1,
-            pageSize: 1,
-            scope: effectiveScope,
-          });
-          if ((Number(inside.total) || 0) > 0) {
-            message.warning('目录里还有文件，先移到其它目录再删除');
-            return;
-          }
-          await deleteFolder(folder.id);
-          message.success('已删除目录');
-          if (folderId === folder.id) {
+          const result = await deleteFolder(folder.id);
+          const deletedFolders = Number(result?.folders) || 0;
+          const trashedFiles = Number(result?.files) || 0;
+          message.success(
+            trashedFiles > 0
+              ? '已删除 ' + deletedFolders + ' 个目录，' + trashedFiles + ' 个文件已进回收站'
+              : '已删除 ' + deletedFolders + ' 个目录',
+          );
+          await loadFolderList();
+          if (insideFolder(folderId, folder.id)) {
             setFolderId(undefined);
             setPage(1);
+            setSelectedIds([]);
+          } else {
+            await loadFiles();
           }
-          await loadFolderList();
         } catch (e) {
           message.error((e as Error).message);
         }
@@ -454,17 +596,27 @@ export default function FileManager() {
   /** 列表列：文件夹行与文件行共用同一套列，文件夹行只有名称、类型与操作有内容 */
   const tableColumns: ColumnsType<ListRow> = [
     {
+      title: '',
+      key: 'icon',
+      width: 44,
+      align: 'center',
+      onCell: () => ({ style: { paddingLeft: 6, paddingRight: 6 } }),
+      render: (_: unknown, row: ListRow) =>
+        row.kind === 'folder' ? (
+          <FolderOutlined style={{ fontSize: 16, color: 'var(--bp-blue)' }} />
+        ) : (
+          <FileRowIcon file={row.file} />
+        ),
+    },
+    {
       title: '名称',
       key: 'name',
       ellipsis: true,
       render: (_: unknown, row: ListRow) =>
         row.kind === 'folder' ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
-            <LinkAction title="进入目录" onClick={() => selectFolder(row.folder.id)}>
-              {row.folder.name || UNNAMED_FOLDER}
-            </LinkAction>
-          </span>
+          <LinkAction title="进入目录" onClick={() => selectFolder(row.folder.id)}>
+            {row.folder.name || UNNAMED_FOLDER}
+          </LinkAction>
         ) : (
           <LinkAction onClick={() => setPreviewFile(row.file)}>{row.file.originalName || '(未命名)'}</LinkAction>
         ),
@@ -636,7 +788,10 @@ export default function FileManager() {
         onSelectChange={(next) => toggleFileSelected(row.id, next)}
         onClick={() => setPreviewFile(row)}
       >
-        <GridCellTitle title={row.originalName}>{row.originalName || '(未命名)'}</GridCellTitle>
+        <FileCardMedia file={row} />
+        <div style={{ minHeight: TITLE_MIN_HEIGHT }}>
+          <GridCellTitle title={row.originalName}>{row.originalName || '(未命名)'}</GridCellTitle>
+        </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           <Tag color={kind.color}>{kind.label}</Tag>
           {origin ? <Tag color={origin.color}>{origin.text}</Tag> : row.origin ? <Tag>{row.origin}</Tag> : null}
@@ -888,7 +1043,7 @@ export default function FileManager() {
                 loading={loading || !authReady}
                 dataSource={listRows}
                 components={TABLE_COMPONENTS}
-                scroll={{ x: 1040 }}
+                scroll={{ x: 1084 }}
                 onRow={(row) => (row.kind === 'folder' ? { style: { background: 'var(--bp-panel-soft)' } } : {})}
                 locale={{
                   emptyText: (

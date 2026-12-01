@@ -13,7 +13,7 @@
 | `module-compose` | 2026-11-17 | `f706863fe7da50062717e799e16ad7931cfa49b6` | 15 |
 | `module-dashboard` | 2026-11-21 | `b3b1c424418493918be0dc68fed8d322c6cb45f1` | 28 |
 | `module-exercise` | 2026-11-19 | `191b87cc5504cdc6038f533ed5c331bd9af6d3a3` | 13 |
-| `module-files` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 66 |
+| `module-files` | 2026-12-01 | `2615fe2ec67bea6397730a7e725ab93ab63ff5a3` | 66 |
 | `module-import` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 26 |
 | `module-mcp` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 31 |
 | `module-notice` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 18 |

@@ -119,7 +119,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-01
-verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
+verified_against: 2615fe2ec67bea6397730a7e725ab93ab63ff5a3
 ---
 
 # 文件、附件与导入模板
@@ -158,6 +158,7 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 | 实体/Mapper | `server/rdbms/src/main/java/cn/surveyking/server/domain/model/File.java`、`mapper/FileMapper.java` | `t_file`；`selectTotalSizeByProjectId` / `selectTotalPublicSize` 供配额 |
 | 答卷侧 | `server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerExporter.java` | 导出时打 zip（整卷 Excel / 单份附件 / 批量附件）、按 `AttachmentNameVariableEnum` 命名 |
 | 文件页左栏 | `client/src/pages/file/FileManager.tsx`、`client/src/components/LeftRail.tsx` | 左栏统一用共享的 `LeftRail`（宽度 `clamp(232px,18vw,320px)`、sticky、整栏底色、超出视口内部滚动）+`RailSection` 分区，不再是固定 240px 的裸容器；长名称折行不截断 |
+| 文件页缩略图 | `client/src/pages/file/FileManager.tsx`、`client/src/api/file.ts` | 网格里图片走 `GET /api/file?id=<id>@&dispositionType=inline`（后端按 `id` 里的 `@` 读 `thumb_file_path`），缺失时回退原图再回退类型图标；非图片按类型显示图标；表格视图首列同样是 32×32 小图或类型图标 |
 | 目录树渲染 | `client/src/pages/file/FolderTree.tsx` | 只接受目录节点（缺 id 的一律丢弃）；考试目录名末尾的「（短码）」剥成 11px 灰色等宽小字、完整名进 Tooltip；抽屉层（`level<=2`）加粗、考试目录用次级色；图标内联在标题行内（不用 Tree 的 `showIcon`，窄栏会把标题挤到第二行） |
 | 前端上传 | `client/src/pages/system/Setting.tsx` | 系统 Logo：`FormData` → `/api/file/create` → 存 `/api/public/preview/<id>` |
 | 前端下载 | `client/src/api/request.ts`（`download`） | 先看 `content-type`，是 JSON 就按 `code/message` 抛中文错误，只有二进制才落盘 |
@@ -347,6 +348,10 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 | 跨用户删除 | `POST /api/file/manageDelete` | `file:manage` | 同上，但跳过归属校验；旧 `/delete` **不加** `or hasRole('admin')` |
 | 还原 | `POST /api/file/restore` | `file:restore` +（本人或 `file:manage`） | 原生 SQL 绕过 `@TableLogic` 把 `is_deleted` 置 0、清 `deleted_*` |
 | 彻底删除 | `POST /api/file/purge` | `file:restore` +（本人或 `file:manage`） | 删 blob（按路径引用计数）→ 删 `t_file_ref` → 删 `t_file_share` → 物理删行 |
+| 删目录（级联） | `POST /api/file/folder/delete` | `file:folder` + 自己的目录（系统预设分类不可删） | 子目录一起软删；子树里的文件按「本人或 `file:manage`」进回收站，遇到别人的文件整批回滚并提示；返回 `{files, folders}` 用于提示 |
+
+目录删除**不再要求目录为空**：早期实现会拦下「还有子目录 / 还有文件」，现在一次处理完并给数量提示；
+系统分类（`owner_type=system`，即 `系统分类 / 考试附件 / 题目图片 / …` 九个抽屉）仍然删不掉，这就是「除系统默认位置外都能删」的边界。
 
 引用统计改成**一次批量查询**：`FileMapper#selectReferencedPaths` 用一条 UNION 把同一批 id 的 `file_path`/`thumb_file_path` 里仍被其它行占用的路径取回来，再决定哪些 blob 可删；`deleteByAnswers`、`purgeProjectFiles`、`deleteByOwner`、`replaceOwnerRefs` 全部走 `purgeBatch`，不再 per-file 全表扫。**`origin='managed'` 的文件在这些路径里只删引用、不删物理对象**（文件柜里的文件由用户自己管理）。
 

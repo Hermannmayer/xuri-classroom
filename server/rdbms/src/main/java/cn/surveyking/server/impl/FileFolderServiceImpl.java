@@ -5,14 +5,20 @@ import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.FileFolderRequest;
 import cn.surveyking.server.domain.dto.FileFolderView;
+import cn.surveyking.server.domain.dto.FolderDeleteResult;
+import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.mapper.FileFolderMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FileFolderService;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.validation.ValidationException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -23,12 +29,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** 文件柜目录：邻接表 + id 链 path，移动只改子树前缀；增删改移限定在当前登录用户自己的目录，树里附带只读的系统分类 */
+@Slf4j
 @Service
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
@@ -48,11 +56,19 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private static final String DUPLICATE_NAME_MESSAGE = "同一目录下已存在同名目录";
 
+	private static final String FILE_MANAGE = "file:manage";
+
+	private static final String FILE_CACHE = "fileCache";
+
 	private static final Pattern ILLEGAL_NAME = Pattern.compile("[/\\\\:*?\"<>|\\p{Cntrl}]");
 
 	private final FileFolderMapper fileFolderMapper;
 
+	private final FileMapper fileMapper;
+
 	private final FileCatalogService fileCatalogService;
+
+	private final CacheManager cacheManager;
 
 	@Override
 	public List<FileFolderView> tree() {
@@ -214,24 +230,70 @@ public class FileFolderServiceImpl implements FileFolderService {
 		}
 	}
 
+	/** 删除目录：连同子目录一起软删；子树里的文件进回收站，动不了别人的文件时整批回滚 */
 	@Override
-	public void delete(String id) {
+	public FolderDeleteResult delete(String id) {
 		FileFolder folder = requireOwn(id);
-		long children = fileFolderMapper.selectCount(
-				Wrappers.<FileFolder>lambdaQuery().eq(FileFolder::getParentId, folder.getId()));
-		if (children > 0) {
-			throw new ValidationException("目录下还有子目录，先把子目录移走或删掉");
+		List<String> folderIds = fileFolderMapper.selectSubtreeFolderIds(folder.getId(), folder.getPath());
+		if (folderIds.isEmpty()) {
+			folderIds = List.of(folder.getId());
 		}
-		long files = fileFolderMapper.countFilesInSubtree(folder.getId(), folder.getPath());
-		if (files > 0) {
-			throw new ValidationException("目录下还有 " + files + " 个文件，先把文件移走或删除");
+		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+		List<Map<String, Object>> rows = fileFolderMapper.selectSubtreeFileOwners(folder.getId(), folder.getPath());
+		List<String> trashedFileIds = new ArrayList<>();
+		List<String> foreignFileIds = new ArrayList<>();
+		for (Map<String, Object> row : rows) {
+			String fileId = valueOf(row.get("id"));
+			String createBy = valueOf(row.get("create_by"));
+			if (StringUtils.hasText(fileId) && (canManage || Objects.equals(createBy, userId))) {
+				trashedFileIds.add(fileId);
+			}
+			else if (StringUtils.hasText(fileId)) {
+				foreignFileIds.add(fileId);
+			}
 		}
-		FileFolder trash = new FileFolder();
-		trash.setId(folder.getId());
-		trash.setDeletedAt(new Date());
-		trash.setName(trashedName(folder));
-		fileFolderMapper.updateById(trash);
-		fileFolderMapper.deleteById(folder.getId());
+		if (!foreignFileIds.isEmpty()) {
+			throw new ValidationException("目录里还有 " + foreignFileIds.size() + " 个文件属于其他人，先移走或让管理员处理");
+		}
+		if (!trashedFileIds.isEmpty()) {
+			fileMapper.update(null, Wrappers.<File>lambdaUpdate().in(File::getId, trashedFileIds)
+					.set(File::getDeleted, true).set(File::getDeletedAt, new Date()).set(File::getDeletedBy, userId));
+			evictFileCache();
+		}
+		Date now = new Date();
+		for (String folderId : folderIds) {
+			FileFolder trash = new FileFolder();
+			trash.setId(folderId);
+			trash.setDeletedAt(now);
+			if (Objects.equals(folderId, folder.getId())) {
+				trash.setName(trashedName(folder));
+			}
+			fileFolderMapper.updateById(trash);
+			fileFolderMapper.deleteById(folderId);
+		}
+		FolderDeleteResult result = new FolderDeleteResult();
+		result.setFiles(trashedFileIds.size());
+		result.setFolders(folderIds.size());
+		log.info("[file-folder] 删除目录 folderId={} folders={} trashedFiles={}", folder.getId(), folderIds.size(),
+				trashedFileIds.size());
+		return result;
+	}
+
+	private static String valueOf(Object raw) {
+		return raw == null ? null : String.valueOf(raw);
+	}
+
+	private void evictFileCache() {
+		try {
+			Cache cache = cacheManager.getCache(FILE_CACHE);
+			if (cache != null) {
+				cache.clear();
+			}
+		}
+		catch (Exception e) {
+			log.debug("清理文件缓存失败", e);
+		}
 	}
 
 	private static String trashedName(FileFolder folder) {

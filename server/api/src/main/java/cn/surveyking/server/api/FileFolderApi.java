@@ -1,6 +1,7 @@
 package cn.surveyking.server.api;
 
 import cn.surveyking.server.domain.dto.FileFolderRequest;
+import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.dto.FileFolderView;
 import cn.surveyking.server.service.FileFolderService;
 import lombok.AllArgsConstructor;
@@ -42,10 +43,11 @@ public class FileFolderApi {
 		fileFolderService.move(id, newParentId);
 	}
 
+	/** 删除目录：连同子目录一起删，里面的文件进回收站；返回删除数量 */
 	@PostMapping("/delete")
 	@PreAuthorize("hasAuthority('file:folder')")
-	public void delete(@RequestParam("id") String id) {
-		fileFolderService.delete(id);
+	public FolderDeleteResult delete(@RequestParam("id") String id) {
+		return fileFolderService.delete(id);
 	}
 
 }
