@@ -186,7 +186,7 @@ function UploadPolicy() {
     setSaving(true);
     try {
       await post('/api/file/policy', values);
-      message.success('已保存');
+      message.success('已保存，新规则对下一次上传生效');
       load();
     } catch (e) {
       message.error((e as Error).message);
