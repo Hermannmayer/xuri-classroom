@@ -281,6 +281,15 @@
       "_comment": "2.6.2 无结构变更；存量搬迁随版本自动执行（自动考试目录改判 biz、个人上传收进我的文件），幂等可重跑",
       "version": "2.6.2",
       "requires": []
+    },
+    {
+      "_comment": "2.7.0 新增题库标签字典，支撑全站候选池、待确认审核与标签合并",
+      "version": "2.7.0",
+      "requires": [
+        "table:t_repo_tag",
+        "index:t_repo_tag.uk_repo_tag",
+        "index:t_repo_tag.idx_repo_tag_status"
+      ]
     }
   ]
 }

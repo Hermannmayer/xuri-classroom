@@ -169,6 +169,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	private final TemplateService templateService;
 
+	private final cn.surveyking.server.service.RepoTagService repoTagService;
+
 	/** ====== ① 体检（异步） ====== */
 
 	@Override
@@ -185,7 +187,11 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		}
 		// 不再写死上限：用户选了「全部」就真的全跑；只在没传时用默认值。
 		// 上限交给 AI 配额与用户自己的选择，避免「选了全部却只处理 120 题」的误导。
-		int limit = request.getLimit() == null ? DEFAULT_LIMIT : Math.max(1, request.getLimit());
+		// limit 语义：不传 = 后端默认；<=0 = 用户明确选了「全部」，不设上限；
+		// 正数 = 用户指定的题数。之前「全部」传的是 null，被当成没传回退成 40，
+		// 于是扫了 1000 题却只处理 40 题。
+		int limit = request.getLimit() == null ? DEFAULT_LIMIT
+				: request.getLimit() <= 0 ? Integer.MAX_VALUE : request.getLimit();
 		boolean includeAnalysis = !Boolean.FALSE.equals(request.getIncludeAnalysis());
 		boolean includeDuplicates = !Boolean.FALSE.equals(request.getIncludeDuplicates());
 		List<String> templateIds = request.getTemplateIds() == null ? List.of()
@@ -450,7 +456,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			byId.put(candidate.id(), candidate);
 		}
 		String chapters = joinChapters(candidates);
-		String tags = joinTags(candidates);
+		// 候选池取全站已确认标签，而不是只从当前这批题里扫：
+		// 只从本批题取会让模型看不到已有词表，只能不断发明新标签，几万题就变成几万个标签。
+		String tags = joinTags(candidates, options.repoId());
 		int batches = (candidates.size() + BATCH_SIZE - 1) / BATCH_SIZE;
 		int failed = 0;
 		for (int index = 0; index < batches; index++) {
@@ -458,7 +466,7 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			List<Candidate> batch = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
 			context.progress(30 + 55 * index / Math.max(1, batches));
 			try {
-				patches.addAll(askPatches(batch, byId, chapters, tags, options.userId()));
+				patches.addAll(askPatches(batch, byId, chapters, tags, options.repoId(), options.userId()));
 			}
 			catch (ErrorCodeException e) {
 
@@ -477,7 +485,7 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 	}
 
 	private List<AiRepoAuditView.Patch> askPatches(List<Candidate> batch, Map<String, Candidate> byId, String chapters,
-			String tags, String userId) {
+			String tags, String repoId, String userId) {
 		Map<String, String> vars = new LinkedHashMap<>();
 		vars.put("questions", buildQuestions(batch));
 		vars.put("chapters", chapters);
@@ -487,7 +495,7 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 				.background(true).build();
 		AiCompletion completion = support.call(AiUsageService.SCENE_REPO_AUDIT, userId, request, true);
-		return parsePatches(completion == null ? null : completion.getText(), byId, batch);
+		return parsePatches(completion == null ? null : completion.getText(), byId, batch, repoId, userId);
 	}
 
 	/** 一批题目 → 提示词里的题目清单（题干去标签、选项与参考答案都带上，模型才判得出难度和解析） */
@@ -518,7 +526,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		return text.toString();
 	}
 
-	private List<AiRepoAuditView.Patch> parsePatches(String json, Map<String, Candidate> byId, List<Candidate> batch) {
+	private List<AiRepoAuditView.Patch> parsePatches(String json, Map<String, Candidate> byId,
+			List<Candidate> batch, String repoId, String userId) {
 		JsonNode root = support.readJson(json, "AI 题库体检");
 		JsonNode array = root == null ? null : (root.isArray() ? root : root.path("patches"));
 		List<AiRepoAuditView.Patch> patches = new ArrayList<>();
@@ -547,7 +556,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			patch.setAnalysis(truncate(text(node, "analysis"), MAX_ANALYSIS_CHARS));
 			List<String> tags = readTags(node.path("tags"));
 			if (tags != null) {
-				patch.setTags(tags);
+				// 标签统一过一遍字典：已有的复用原名（避免「无菌操作」「无菌 操作」并存），
+				// 没有的按 pending 建进字典，人工确认前不会被当成候选词继续扩散。
+				patch.setTags(registerTags(tags, repoId, userId));
 			}
 			patch.setReason(truncate(text(node, "reason"), MAX_REASON_CHARS));
 			if (patch.getDifficulty() == null && patch.getChapter() == null && patch.getAnalysis() == null
@@ -1098,8 +1109,31 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		return names.isEmpty() ? "（题库里还没有填过章节）" : String.join("、", names);
 	}
 
-	private static String joinTags(List<Candidate> candidates) {
+	/** 把模型给的标签过一遍标签字典：已有复用原名，没有的新建为待确认；完全无效的丢弃 */
+	private List<String> registerTags(List<String> raw, String repoId, String userId) {
+		List<String> result = new java.util.ArrayList<>();
+		for (String one : raw) {
+			if (!StringUtils.hasText(one)) {
+				continue;
+			}
+			String resolved;
+			try {
+				resolved = repoTagService.registerFromAi(repoId, one, true, userId);
+			}
+			catch (RuntimeException e) {
+				log.warn("题库体检：标签入字典失败 {}，{}", one, AiAssistSupport.messageOf(e));
+				resolved = one.trim();
+			}
+			if (resolved != null && !result.contains(resolved) && result.size() < MAX_TAG_COUNT) {
+				result.add(resolved);
+			}
+		}
+		return result;
+	}
+
+	private String joinTags(List<Candidate> candidates, String repoId) {
 		Set<String> names = new LinkedHashSet<>();
+		// 先放本批题目自己的标签（保证当前上下文里的词一定在候选里）
 		for (Candidate candidate : candidates) {
 			for (String tag : tagList(candidate.tag())) {
 				if (StringUtils.hasText(tag)) {
@@ -1109,6 +1143,13 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			if (names.size() >= 60) {
 				break;
 			}
+		}
+		// 再补全站已确认的标签词典，让模型优先复用而不是另造新词
+		try {
+			names.addAll(repoTagService.candidateNames(repoId, 200, null));
+		}
+		catch (RuntimeException e) {
+			log.warn("题库体检：读取标签候选失败 repoId={}, {}", repoId, AiAssistSupport.messageOf(e));
 		}
 		return names.isEmpty() ? "（题库里还没有标签）" : String.join("、", names);
 	}

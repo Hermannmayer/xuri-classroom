@@ -27,6 +27,14 @@ public class AiPaperCheckView {
 
 	private List<Issue> issues = new ArrayList<>();
 
+
+	/** 试卷总题数 */
+	private Integer totalQuestions;
+
+
+	/** 实际交给模型检查的题数：小于总题数说明只查了前面一部分 */
+	private Integer checkedQuestions;
+
 	@Data
 	public static class Issue {
 

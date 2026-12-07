@@ -6,6 +6,7 @@ import {
   Button,
   Checkbox,
   DatePicker,
+  Drawer,
   Empty,
   Form,
   Input,
@@ -21,7 +22,7 @@ import {
   Table,
   Tag,
 } from 'antd';
-import { DatabaseOutlined, DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TagsOutlined, TeamOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -51,6 +52,7 @@ import RepoCategoryTree, {
 } from './RepoCategoryTree';
 import BatchRepoCategoryModal from './BatchRepoCategoryModal';
 import RepoExportModal, { type RepoExportTarget } from './RepoExportModal';
+import RepoTagPanel from './RepoTagPanel';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 
@@ -196,6 +198,7 @@ export default function RepoList() {
   const hasPermission = (permission: string) => can(authorities, permission);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [tagOpen, setTagOpen] = useState(false);
   const [deletingBatch, setDeletingBatch] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [batchGrantIds, setBatchGrantIds] = useState<string[]>([]);
@@ -602,6 +605,11 @@ export default function RepoList() {
               : '浏览题库题目；练习记录在「我的练习」。'}
           </div>
         </div>
+        {canUpdate && (
+          <Button icon={<TagsOutlined />} onClick={() => setTagOpen(true)}>
+            标签管理
+          </Button>
+        )}
         {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             新建题库
@@ -1431,6 +1439,16 @@ export default function RepoList() {
           void load();
         }}
       />
+      <Drawer
+        open={tagOpen}
+        onClose={() => setTagOpen(false)}
+        width={isMobile ? '100%' : 720}
+        title="标签管理"
+        destroyOnHidden
+      >
+        <RepoTagPanel />
+      </Drawer>
+
       <RepoExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
 
       {isMobile && (canGrant || canUpdate) && (

@@ -289,11 +289,11 @@ export default function AiRepoAuditDrawer({
       setUpdatedCount(0);
       setError(undefined);
       try {
-        // 范围换算：全部交给后端按实际题数取，前端只给「要多少题」，
-        // 这样题库题数变化时不需要改前端的固定档位。
+        // 范围换算：0 表示「全部」不设上限（必须传 0 而不是 undefined，
+        // 否则后端会当成没传、回退成默认值）。
         const limit =
           next.rangeMode === 'all'
-            ? undefined
+            ? 0
             : next.rangeMode === 'percent'
               ? Math.max(1, Math.round((next.percent / 100) * (totalQuestions || 1)))
               : next.count;

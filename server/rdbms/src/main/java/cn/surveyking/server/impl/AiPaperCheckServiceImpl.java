@@ -260,6 +260,9 @@ public class AiPaperCheckServiceImpl implements AiPaperCheckService {
 		AiPaperCheckView view = new AiPaperCheckView();
 		view.setScore(Integer.valueOf(Math.max(0, Math.min(100, score))));
 		view.setSummary(summary(questions.size(), totalScore, blockers, warnings));
+		view.setTotalQuestions(questions.size());
+		// 模型只看前 MAX_PROMPT_QUESTIONS 题，多出来的部分要显式告诉用户，不能让它以为全查过了
+		view.setCheckedQuestions(Math.min(questions.size(), MAX_PROMPT_QUESTIONS));
 		view.setAdvice(advice);
 		view.setIssues(issues);
 		log.info("试卷质检完成: paper={}, questions={}, score={}, blockers={}, warnings={}, modelAdvice={}", paperName,
