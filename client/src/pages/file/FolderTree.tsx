@@ -138,6 +138,7 @@ export default function FolderTree({
   onCreateChild,
   onRename,
   onDelete,
+  onGroupSelect,
 }: {
   folders: FileFolderItem[];
   selectedId?: string;
@@ -149,6 +150,8 @@ export default function FolderTree({
   onCreateChild?: (parentId?: string) => void;
   onRename?: (folder: FileFolderItem) => void;
   onDelete?: (folder: FileFolderItem) => void;
+  /** 点分组标题（我的文件 / 系统分类）时触发，用来切到该组的总览视图 */
+  onGroupSelect?: (groupKey: string) => void;
 }) {
   const folderNodes = useMemo(() => folders.filter(isFolderNode), [folders]);
 
@@ -191,13 +194,48 @@ export default function FolderTree({
       },
     });
 
-    // 两组并列，不再套「根目录 / 系统分类」两层空容器：
-    // 「我的文件」只在老师自己有时出现，其余分类归到「系统分类」组下。
+    // 两组并列，不再套「根目录 / 系统分类」两层空容器。
+    // 关键：父目录在返回集里时要真的挂成子节点，否则子目录会被压平到组根上。
     const all = folderNodes;
     const personal = all.filter((folder) => folder.ownerType === 'user');
     const catalog = all.filter((folder) => folder.ownerType !== 'user');
 
-    const groupNode = (key: string, label: string, items: FileFolderItem[], allowCreate: boolean): TreeDataNode | null => {
+    /** 在给定集合内递归成树：父不在集合里的当作本组顶层节点 */
+    const buildNodes = (items: FileFolderItem[], parentKey: string, depth: number): TreeDataNode[] => {
+      const inGroup = new Set(items.map((folder) => folder.id));
+      const childrenOf = new Map<string, FileFolderItem[]>();
+      items.forEach((folder) => {
+        const key = folder.parentId && inGroup.has(folder.parentId) ? folder.parentId : parentKey;
+        const list = childrenOf.get(key);
+        if (list) list.push(folder);
+        else childrenOf.set(key, [folder]);
+      });
+      const walk = (key: string, level: number): TreeDataNode[] =>
+        (childrenOf.get(key) ?? []).map((folder) => {
+          const childNodes = walk(folder.id, level + 1);
+          return {
+            key: folder.id,
+            title: (
+              <FolderLabel
+                folderName={folder.name || UNNAMED_FOLDER}
+                depth={level}
+                archived={Boolean(folder.archivedAt)}
+                menu={editable(folder) ? menuOf(folder) : undefined}
+              />
+            ),
+            children: childNodes.length > 0 ? childNodes : undefined,
+          };
+        });
+      return walk(parentKey, depth);
+    };
+
+    /** 分组标题：可点击（进入该组的总览视图），右键可新建 */
+    const groupNode = (
+      key: string,
+      label: string,
+      items: FileFolderItem[],
+      allowCreate: boolean,
+    ): TreeDataNode | null => {
       if (items.length === 0 && !allowCreate) return null;
       const labelNode = (
         <span style={ROOT_LABEL_STYLE}>
@@ -207,7 +245,6 @@ export default function FolderTree({
       );
       return {
         key,
-        selectable: false,
         title:
           canManage && allowCreate ? (
             <Dropdown
@@ -225,17 +262,7 @@ export default function FolderTree({
           ) : (
             labelNode
           ),
-        children: items.map((folder) => ({
-          key: folder.id,
-          title: (
-            <FolderLabel
-              folderName={folder.name || UNNAMED_FOLDER}
-              depth={1}
-              archived={Boolean(folder.archivedAt)}
-              menu={editable(folder) ? menuOf(folder) : undefined}
-            />
-          ),
-        })),
+        children: buildNodes(items, '__group_root_' + key, 2),
       };
     };
 
@@ -266,8 +293,11 @@ export default function FolderTree({
             onSelect={(keys) => {
               if (keys.length === 0) return;
               const key = String(keys[0]);
-              // 分组标题本身不是可进入的目录，点它不改变当前目录
-              if (key.startsWith('__group_')) return;
+              // 点分组标题 = 看该组的「总览」：清空目录筛选，回到根级
+              if (key.startsWith('__group_')) {
+                onGroupSelect?.(key);
+                return;
+              }
               onSelect(key);
             }}
             style={{ background: 'transparent', fontSize: 13 }}

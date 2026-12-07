@@ -380,8 +380,16 @@ export default function FileManager() {
   const canViewAllScope = can(authorities, PERMISSION_CODES.fileManage);
   const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
-  /** 系统抽屉与业务归档目录都不给手动增删改：前者由系统维护，后者跟随业务对象 */
-  const canManageFolder =
+  /**
+   * 左侧树的「能否右键操作」以权限本身为准，不再跟着当前选中目录变：
+   * 之前把「当前目录是否可编辑」当成整棵树的总开关，一旦选了系统目录，
+   * 全树的右键菜单都消失，孤儿目录也就再也删不掉了。
+   * 具体每个节点能不能改，由 FolderTree 内部按 ownerType 逐节点判断。
+   */
+  const canManageFolder = canFolder;
+
+  /** 当前选中目录本身是否可编辑（用于文件列表里的目录行按钮） */
+  const canEditSelectedFolder =
     canFolder && selectedFolder?.ownerType !== 'system' && selectedFolder?.ownerType !== 'biz';
   const canBatch = canDelete || canFolder;
   const showGrid = viewMode === 'grid';
@@ -1125,6 +1133,7 @@ export default function FileManager() {
               onCreateChild={openCreateFolder}
               onRename={openRenameFolder}
               onDelete={confirmDeleteFolder}
+              onGroupSelect={() => selectFolder(undefined)}
             />
           </RailSection>
         </LeftRail>
@@ -1199,12 +1208,12 @@ export default function FileManager() {
                   </Button>
                 </Upload>
               )}
-              {canManageFolder && (
+              {canFolder && (
                 <Button icon={<FolderAddOutlined />} onClick={() => openCreateFolder(folderId)}>
                   新建文件夹
                 </Button>
               )}
-              {canManageFolder && (
+              {canEditSelectedFolder && (
                 <Button
                   icon={<EditOutlined />}
                   disabled={!folderId}
