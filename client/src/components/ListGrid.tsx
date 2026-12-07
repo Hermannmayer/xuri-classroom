@@ -352,10 +352,10 @@ export function GridCellMeta({ items, inline = false }: { items: { label: string
   );
 }
 
-/** 网格卡片的操作区：贴卡片底部，按钮等宽排列 */
+/** 网格卡片的操作区：紧跟内容，按钮等宽排列；不再用 marginTop:auto 撑到底部，避免同行矮卡片留大片空白 */
 export function GridCellActions({ children }: { children: ReactNode }) {
   return (
-    <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
       {children}
     </div>
   );

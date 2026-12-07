@@ -357,6 +357,23 @@ export default function FileManager() {
     can(authorities, PERMISSION_CODES.fileUpload) || can(authorities, PERMISSION_CODES.fileImport);
   const canFolder = can(authorities, PERMISSION_CODES.fileFolder);
   const canManageStorage = can(authorities, PERMISSION_CODES.fileManage);
+
+  /** 管理员可清理孤儿目录：入口在这里放行，最终以后端校验为准 */
+  const canManageOrphan = canManageStorage;
+
+  /**
+   * 前端粗判孤儿目录：biz 目录带 biz_id 但业务对象已删（接口没回 bizId 时保守当作「在用」），
+   * 系统目录名字末尾带短码。真正能不能删由后端 requireOwn 再判一次。
+   */
+  const isOrphanFolder = (folder: FileFolderItem) => {
+    if (folder.ownerType === 'biz') {
+      return Boolean(folder.bizId);
+    }
+    if (folder.ownerType !== 'system') {
+      return false;
+    }
+    return /（[A-Za-z0-9_-]{2,32}）\s*$/.test(folder.name || '');
+  };
   const canShare = can(authorities, PERMISSION_CODES.fileShare);
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
@@ -826,7 +843,11 @@ export default function FileManager() {
 
   /** 文件夹卡片：整卡点击进入下一层，文件夹不参与框选与批量删除 */
   const folderCard = (folder: FileFolderItem) => {
-    const manage = canFolder && folder.ownerType !== 'system';
+    // 系统抽屉与业务归档目录默认不给手动增删改；但管理员可以清理「孤儿目录」
+    // （业务对象已删除的归档目录、或认不出考试/题库的自动目录），后端会二次校验。
+    const manage =
+      canFolder &&
+      (folder.ownerType !== 'system' && folder.ownerType !== 'biz' ? true : canManageOrphan && isOrphanFolder(folder));
     return (
       <GridCell
         key={'folder:' + folder.id}
@@ -861,10 +882,12 @@ export default function FileManager() {
             {folder.name || UNNAMED_FOLDER}
           </span>
         </GridCellTitle>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          <Tag color="blue">文件夹</Tag>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'nowrap', fontSize: 11 }}>
+          <Tag color="blue" style={{ marginInlineEnd: 0 }}>文件夹</Tag>
+          <span style={{ color: 'var(--bp-text-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {childFolderCount(folder.id)} 个子目录
+          </span>
         </div>
-        <GridCellMeta inline items={[{ label: '', value: childFolderCount(folder.id) + ' 个子目录' }]} />
         <GridCellActions>
           <span
             style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12 }}

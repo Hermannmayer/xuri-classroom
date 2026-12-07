@@ -170,8 +170,13 @@ export default function FolderTree({
       else children.set(parentKey, [folder]);
     });
 
-    /** 业务归档目录与系统抽屉一样不给手动增删改：它们跟随业务对象生命周期 */
-    const editable = (folder: FileFolderItem) => canManage && folder.ownerType !== 'biz';
+    /** 业务归档/系统目录默认不给手动增删改；孤儿目录（业务对象已删）对管理员放行，后端二次校验 */
+    const editable = (folder: FileFolderItem) => {
+      if (canManage && folder.ownerType !== 'biz' && folder.ownerType !== 'system') return true;
+      if (!canManage) return false;
+      if (folder.ownerType === 'biz') return Boolean(folder.bizId);
+      return /（[A-Za-z0-9_-]{2,32}）\s*$/.test(folder.name || '');
+    };
     const menuOf = (folder: FileFolderItem): MenuProps => ({
       items: [
         { key: 'create', label: '新建子目录' },

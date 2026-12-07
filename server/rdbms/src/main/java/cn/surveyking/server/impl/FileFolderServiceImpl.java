@@ -9,6 +9,8 @@ import cn.surveyking.server.domain.dto.FileFolderView;
 import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
+import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.service.FileCatalogService;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -50,6 +53,11 @@ public class FileFolderServiceImpl implements FileFolderService {
 	private static final String OWNER_TYPE_DEPT = "dept";
 
 	private static final String OWNER_TYPE_BIZ = "biz";
+
+	private static final String OWNER_TYPE_SYSTEM = "system";
+
+	/** 自动目录末尾的「（短码）」，与 FileCatalogServiceImpl 的命名格式一致 */
+	private static final Pattern AUTO_FOLDER_SHORT_CODE = Pattern.compile("（([A-Za-z0-9_-]{2,32})）\\s*$");
 
 	private static final String ARCHIVED_OWNER_PREFIX = "archived:";
 
@@ -78,6 +86,12 @@ public class FileFolderServiceImpl implements FileFolderService {
 	private final FileService fileService;
 
 	private final CacheManager cacheManager;
+
+	private final cn.surveyking.server.mapper.ProjectMapper projectMapper;
+
+	private final cn.surveyking.server.mapper.RepoMapper repoMapper;
+
+	private final cn.surveyking.server.mapper.ProjectSessionMapper projectSessionMapper;
 
 	/** 目录结构一变，业务目录缓存就不可信；这里统一清空，宁可多重建一次也不要写进死目录 */
 	private void evictFolders() {
@@ -536,11 +550,61 @@ public class FileFolderServiceImpl implements FileFolderService {
 		if (folder == null) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
-		if (!OWNER_TYPE_USER.equals(folder.getOwnerType())
-				|| !Objects.equals(SecurityContextUtils.getUserId(), folder.getOwnerId())) {
-			throw new AccessDeniedException("没有权限操作该目录");
+		if (OWNER_TYPE_USER.equals(folder.getOwnerType())
+				&& Objects.equals(SecurityContextUtils.getUserId(), folder.getOwnerId())) {
+			return folder;
 		}
-		return folder;
+		// 管理员可以清理「孤儿目录」：业务对象已删掉、或系统抽屉里认不出业务对象的自动目录。
+		// 正常在用的业务目录仍然不给删，避免把考试/题库的归档打散。
+		if (SecurityContextUtils.hasAuthority(FILE_MANAGE) && isOrphanFolder(folder)) {
+			return folder;
+		}
+		throw new AccessDeniedException("没有权限操作该目录");
+	}
+
+	/** 孤儿目录：业务对象已不存在（biz 目录），或名字带短码但认不出对应考试/题库的系统目录 */
+	private boolean isOrphanFolder(FileFolder folder) {
+		if (OWNER_TYPE_BIZ.equals(folder.getOwnerType())) {
+			return !bizObjectExists(folder.getBizType(), folder.getBizId());
+		}
+		if (!OWNER_TYPE_SYSTEM.equals(folder.getOwnerType()) || folder.getDepth() == null || folder.getDepth() < 2) {
+			return false;
+		}
+		Matcher matcher = AUTO_FOLDER_SHORT_CODE.matcher(folder.getName() == null ? "" : folder.getName());
+		if (!matcher.find()) {
+			return false;
+		}
+		return !shortCodeBelongsToAnyObject(matcher.group(1));
+	}
+
+	private boolean bizObjectExists(String bizType, String bizId) {
+		if (bizType == null || bizId == null || bizId.isBlank()) {
+			return false;
+		}
+		return switch (bizType) {
+			case "project", "answer", "session" -> {
+				if ("session".equals(bizType)) {
+					yield projectSessionMapper.selectById(bizId) != null;
+				}
+				yield projectMapper.selectById(bizId) != null;
+			}
+			case "repo" -> repoMapper.selectById(bizId) != null;
+			// 课程实体尚未落地，认不出的一律当作在用，避免误删
+			default -> true;
+		};
+	}
+
+	private boolean shortCodeBelongsToAnyObject(String shortCode) {
+		if (shortCode == null || shortCode.isBlank()) {
+			return false;
+		}
+		boolean project = projectMapper.selectCount(Wrappers.<Project>lambdaQuery()
+				.eq(Project::getId, shortCode).or().likeLeft(Project::getId, shortCode)) > 0;
+		if (project) {
+			return true;
+		}
+		return repoMapper.selectCount(Wrappers.<Repo>lambdaQuery()
+				.eq(Repo::getId, shortCode).or().likeLeft(Repo::getId, shortCode)) > 0;
 	}
 
 	/** 个人空间根目录「我的文件」：固定挂在根下、名字固定，允许清空内容但不允许删除自己 */
