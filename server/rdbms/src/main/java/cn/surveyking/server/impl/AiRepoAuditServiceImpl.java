@@ -92,7 +92,6 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 	private static final int DEFAULT_LIMIT = 40;
 
 
-	private static final int MAX_LIMIT = 120;
 
 
 	private static final int BATCH_SIZE = 20;
