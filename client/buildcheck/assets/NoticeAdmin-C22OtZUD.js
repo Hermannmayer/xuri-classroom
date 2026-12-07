@@ -1,1 +1,0 @@
-import e from"./NoticeCenter-BjACPWft.js";import{Tt as t}from"./index-DqLs4_1Z.js";var n=t();function r(){return(0,n.jsx)(e,{mode:`manage`})}export{r as default};

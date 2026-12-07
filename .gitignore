@@ -149,3 +149,6 @@ docs/.vitepress/cache/
 PROJECT-CARDS.md
 # Windows 保留设备名误建的空文件
 NUL
+
+# 临时构建产物（部署脚本验证用，不入库）
+client/buildcheck/

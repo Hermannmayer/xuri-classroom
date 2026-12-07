@@ -1,1 +1,0 @@
-import{Tt as e}from"./index-DqLs4_1Z.js";var t=e(),n={header:{cell:e=>(0,t.jsx)(`th`,{...e,style:{...e.style,borderBottom:`1px dashed var(--bp-line)`}})}};function r(e,t,n,r,i,a=e=>`共 ${e} 条`){return{current:e,pageSize:t,total:n,showSizeChanger:!0,showTotal:a,onChange:(e,t)=>{r(e),i(t)}}}export{r as n,n as t};

@@ -1,1 +1,0 @@
-function e(t,n=!1){if(t==null)return!0;if(typeof t==`string`)return n?t.trim()===``:t===``;if(Array.isArray(t))return t.length===0||n&&t.every(t=>e(t,!0));if(typeof t==`object`){let r=Object.values(t);return r.length===0||n&&r.every(t=>e(t,!0))}return!1}export{e as t};

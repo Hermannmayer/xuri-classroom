@@ -1,1 +1,0 @@
-import{Tt as e,mn as t,vn as n,yr as r}from"./index-DqLs4_1Z.js";var i=e();function a({to:e,label:a=`返回`,style:o,fallback:s=`/`}){let c=n();return(0,i.jsx)(r,{type:`text`,size:`small`,icon:(0,i.jsx)(t,{}),onClick:()=>{if(e){c(e);return}let t=window.history.state?.idx;typeof t==`number`&&t>0?c(-1):c(s,{replace:!0})},style:{paddingLeft:0,...o},children:a})}export{a as t};
