@@ -1,7 +1,8 @@
 // 题库标签管理：查看全部标签、审核 AI 新建的待确认标签、合并相近标签与改名
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Empty, Input, Popconfirm, Segmented, Space, Spin, Tag, message } from 'antd';
-import { MergeCellsOutlined } from '@ant-design/icons';
+import { MergeCellsOutlined, RobotOutlined } from '@ant-design/icons';
+import RepoTagOrganizeModal, { type OrganizePlan } from './RepoTagOrganizeModal';
 import { get, post } from '../../api';
 
 interface RepoTag {
@@ -22,6 +23,8 @@ export default function RepoTagPanel() {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [mergeTo, setMergeTo] = useState<string>();
+  const [organizing, setOrganizing] = useState(false);
+  const [plan, setPlan] = useState<OrganizePlan>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,6 +47,30 @@ export default function RepoTagPanel() {
   }, [load]);
 
   const pendingCount = useMemo(() => rows.filter((row) => row.status === 'pending').length, [rows]);
+
+  /** AI 整理：只拿方案，不动数据；用户在弹窗里确认后才同步到题目 */
+  const organize = async () => {
+    setOrganizing(true);
+    try {
+      const data = await get<OrganizePlan>('/api/repo/tag/organize/propose');
+      setPlan(data ?? {});
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setOrganizing(false);
+    }
+  };
+
+  const applyPlan = async (next: OrganizePlan) => {
+    try {
+      const result = await post<{ affectedQuestions: number }>('/api/repo/tag/organize/apply', next);
+      message.success('已同步，更新了 ' + (result?.affectedQuestions ?? 0) + ' 道题');
+      setPlan(undefined);
+      await load();
+    } catch (e) {
+      message.error((e as Error).message);
+    }
+  };
 
   const approve = async (ids: string[]) => {
     if (ids.length === 0) return;
@@ -118,6 +145,9 @@ export default function RepoTagPanel() {
             style={{ width: 200 }}
             onSearch={(value) => setKeyword(value)}
           />
+          <Button size="small" icon={<RobotOutlined />} loading={organizing} onClick={() => void organize()}>
+            AI 整理
+          </Button>
           {selected.length > 0 && (
             <>
               <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selected.length} 个</span>
@@ -197,6 +227,12 @@ export default function RepoTagPanel() {
           )}
         </Spin>
       </div>
+
+      <RepoTagOrganizeModal
+        plan={plan}
+        onApply={(next) => void applyPlan(next)}
+        onClose={() => setPlan(undefined)}
+      />
     </div>
   );
 }

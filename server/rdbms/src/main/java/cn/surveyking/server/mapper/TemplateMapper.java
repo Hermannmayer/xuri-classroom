@@ -20,4 +20,11 @@ public interface TemplateMapper extends BaseMapper<Template> {
 			+ "where tag is not null and tag <> '' "
 			+ "and json_contains(cast(tag as json), json_quote(#{from}))")
 	int renameTag(@Param("from") String from, @Param("to") String to);
+
+	/** 从每道题的标签数组里移除某个标签；数组删空时置空，不留 [] */
+	@Update("update t_template set tag = nullif(json_remove(cast(tag as json), json_unquote("
+			+ "json_search(cast(tag as json), 'one', #{name}))), json_array()) "
+			+ "where tag is not null and tag <> '' "
+			+ "and json_contains(cast(tag as json), json_quote(#{name}))")
+	int removeTag(@Param("name") String name);
 }

@@ -247,6 +247,20 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 接口：`GET /api/repo/tag/list`、`POST /api/repo/tag/approve|merge|rename`，
 实现在 `RepoTagServiceImpl`，页在 `client/src/pages/repo/RepoTagPanel.tsx`。
 
+**AI 整理**（`RepoTagOrganizeServiceImpl` + `POST /api/repo/tag/organize/propose|apply`）：
+
+| 能力 | 说明 |
+|---|---|
+| 合并同义 | 近义标签合成一个；`to` 必须是已有标签名 |
+| 删除无信息量 | 「其他」「知识点」这类；**使用次数 ≥ 3 的一律不删，只能合并** |
+| 建立层级 | 输出「大类 / 标签」两层，只展示不改题目 |
+| 重打标签 | 语义明显更准时才建议替换 |
+
+模型只出方案，`apply` 前必须在弹窗里逐条勾选（默认一项都不勾），确认后才写库。
+写库顺序：先合并（`json_replace`）→ 再重打 → 最后删除（`json_remove`），
+全程用 MySQL JSON 函数按数组元素操作，不会误伤相似标签名。
+
+
 ## 修改指南
 
 ### 改行为

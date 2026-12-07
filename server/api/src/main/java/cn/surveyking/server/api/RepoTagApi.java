@@ -1,6 +1,8 @@
 package cn.surveyking.server.api;
 
+import cn.surveyking.server.domain.dto.RepoTagOrganizeView;
 import cn.surveyking.server.domain.dto.RepoTagView;
+import cn.surveyking.server.service.RepoTagOrganizeService;
 import cn.surveyking.server.service.RepoTagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,6 +18,8 @@ import java.util.Map;
 public class RepoTagApi {
 
 	private final RepoTagService repoTagService;
+
+	private final RepoTagOrganizeService repoTagOrganizeService;
 
 	@GetMapping("/list")
 	@PreAuthorize("hasAuthority('repo:list')")
@@ -41,5 +45,19 @@ public class RepoTagApi {
 	@PreAuthorize("hasAuthority('repo:update')")
 	public void rename(@RequestBody Map<String, String> body) {
 		repoTagService.renameTag(body.get("id"), body.get("name"));
+	}
+
+	/** AI 整理：只生成方案，不写库 */
+	@GetMapping("/organize/propose")
+	@PreAuthorize("hasAuthority('repo:update')")
+	public RepoTagOrganizeView propose(@RequestParam(required = false) String repoId) {
+		return repoTagOrganizeService.propose(repoId);
+	}
+
+	/** 按方案同步到题目：合并、删除、重打标签 */
+	@PostMapping("/organize/apply")
+	@PreAuthorize("hasAuthority('repo:update')")
+	public Map<String, Object> applyOrganize(@RequestBody RepoTagOrganizeView plan) {
+		return Map.of("affectedQuestions", repoTagOrganizeService.apply(plan));
 	}
 }
