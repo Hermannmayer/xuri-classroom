@@ -114,6 +114,32 @@ public class AiJobService {
 		return view;
 	}
 
+	/**
+	 * 列出我发起的某个场景的任务（新的在前）。
+	 * 页面关掉再打开时靠它找回还在跑的任务，而不是要求用户一直盯着。
+	 */
+	public java.util.List<Map<String, Object>> listMine(String scene, String ownerId, int limit) {
+		pruneExpired();
+		boolean admin = cn.surveyking.server.core.uitls.SecurityContextUtils.isAdmin();
+		return JOBS.values().stream()
+				.filter(job -> scene == null || scene.equals(job.scene))
+				.filter(job -> admin || java.util.Objects.equals(job.ownerId, ownerId))
+				.sorted((left, right) -> Long.compare(right.createdAt, left.createdAt))
+				.limit(Math.max(1, limit))
+				.map(job -> {
+					Map<String, Object> view = new LinkedHashMap<>();
+					view.put("jobId", job.id);
+					view.put("scene", job.scene);
+					view.put("status", job.status);
+					view.put("progress", Integer.valueOf(job.progress));
+					view.put("error", job.error);
+					view.put("createdAt", Long.valueOf(job.createdAt));
+					view.put("finishedAt", Long.valueOf(job.finishedAt));
+					return view;
+				})
+				.collect(java.util.stream.Collectors.toList());
+	}
+
 	/** ====== 任务执行 ====== */
 
 	private void run(LocalJob job, JobTask task) {

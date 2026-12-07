@@ -1,6 +1,6 @@
 // 题库标签管理：查看全部标签、审核 AI 新建的待确认标签、合并相近标签与改名
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Empty, Input, Popconfirm, Segmented, Space, Spin, Tag, message } from 'antd';
+import { Alert, Button, Empty, Input, Popconfirm, Progress, Segmented, Space, Spin, Tag, message } from 'antd';
 import { MergeCellsOutlined, RobotOutlined } from '@ant-design/icons';
 import RepoTagOrganizeModal, { type OrganizePlan } from './RepoTagOrganizeModal';
 import { get, post } from '../../api';
@@ -16,6 +16,9 @@ interface RepoTag {
 
 type StatusFilter = 'all' | 'pending' | 'approved';
 
+/** 正在跑的整理任务 id 存在本地，关掉抽屉再打开可以接上 */
+const TAG_JOB_KEY = 'sk-repo-tag-organize-job';
+
 export default function RepoTagPanel() {
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<RepoTag[]>([]);
@@ -25,6 +28,11 @@ export default function RepoTagPanel() {
   const [mergeTo, setMergeTo] = useState<string>();
   const [organizing, setOrganizing] = useState(false);
   const [plan, setPlan] = useState<OrganizePlan>();
+  /** 正在跑的整理任务：关掉抽屉再打开也要能接上，所以进度存在这里并持久化到 localStorage */
+  const [jobId, setJobId] = useState<string>();
+  const [jobProgress, setJobProgress] = useState(0);
+  /** 改名的行内编辑：key 是标签 id，value 是输入框里的值 */
+  const [renaming, setRenaming] = useState<{ id: string; value: string }>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -49,41 +57,83 @@ export default function RepoTagPanel() {
   const pendingCount = useMemo(() => rows.filter((row) => row.status === 'pending').length, [rows]);
 
   /**
-   * AI 整理：先提交后台任务，再轮询结果。
-   * 模型整理上百个标签要一分多钟，同步等待会卡死页面、超时也拿不到可读错误。
+   * AI 整理：提交后台任务后只记下 jobId，进度靠一个常驻的轮询 effect 推进，
+   * 这样关掉抽屉、切走页面都不会丢任务；重新打开时按 jobId 自动接上。
    */
   const organize = async () => {
+    if (organizing) return;
     setOrganizing(true);
     try {
       const created = await post<{ jobId: string }>('/api/repo/tag/organize/propose', {});
-      const jobId = created?.jobId;
-      if (!jobId) {
+      const id = created?.jobId;
+      if (!id) {
         message.error('没能创建整理任务');
         return;
       }
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const job = await get<{
-          status?: string;
-          progress?: number;
-          result?: OrganizePlan;
-          error?: string;
-        }>('/api/ai/paper/job/' + encodeURIComponent(jobId));
-        if (job?.status === 'done') {
-          setPlan(job.result ?? {});
-          return;
-        }
-        if (job?.status === 'failed' || job?.status === 'canceled') {
-          message.error(job.error || 'AI 整理失败，请稍后重试');
-          return;
-        }
-      }
-      message.warning('整理耗时较长，请稍后再点一次「AI 整理」查看');
+      window.localStorage.setItem(TAG_JOB_KEY, id);
+      setJobId(id);
+      setJobProgress(0);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
       setOrganizing(false);
     }
+  };
+
+  /** 常驻轮询：只要还有 jobId 就每 2 秒问一次，组件卸载不影响任务本身 */
+  useEffect(() => {
+    if (!jobId) return;
+    let alive = true;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const job = await get<{ status?: string; progress?: number; result?: OrganizePlan; error?: string }>(
+          '/api/ai/paper/job/' + encodeURIComponent(jobId),
+        );
+        if (!alive) return;
+        setJobProgress(job?.progress ?? 0);
+        if (job?.status === 'done') {
+          window.localStorage.removeItem(TAG_JOB_KEY);
+          setPlan(job.result ?? {});
+          setJobId(undefined);
+          return;
+        }
+        if (job?.status === 'failed' || job?.status === 'canceled') {
+          window.localStorage.removeItem(TAG_JOB_KEY);
+          message.error(job.error || 'AI 整理失败，请稍后重试');
+          setJobId(undefined);
+          return;
+        }
+      } catch {
+        // 任务过期（服务重启）就放弃这次等待，不弹错打断用户
+        if (alive) {
+          window.localStorage.removeItem(TAG_JOB_KEY);
+          setJobId(undefined);
+        }
+        return;
+      }
+      timer = window.setTimeout(() => void tick(), 2000);
+    };
+    void tick();
+    return () => {
+      alive = false;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [jobId]);
+
+  /** 打开面板时接回上次没跑完的任务 */
+  useEffect(() => {
+    const saved = window.localStorage.getItem(TAG_JOB_KEY);
+    if (saved) {
+      setJobId(saved);
+      setJobProgress(0);
+    }
+  }, []);
+
+  /** 取消：只是不再等这个任务，服务端任务本身会自然结束 */
+  const cancelJob = async () => {
+    window.localStorage.removeItem(TAG_JOB_KEY);
+    setJobId(undefined);
   };
 
   const applyPlan = async (next: OrganizePlan) => {
@@ -137,6 +187,26 @@ export default function RepoTagPanel() {
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
           AI 体检新建的标签先进「待确认」，确认后才会成为体检时的候选词；相近的标签可以合并，题目会一起改过来。
         </div>
+
+        {jobId && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={'AI 正在整理标签（' + jobProgress + '%）'}
+            description={
+              <div>
+                <Progress percent={jobProgress} size="small" status="active" style={{ marginBottom: 4 }} />
+                <span>可以关掉这个面板去做别的，任务在后台继续；重新打开会接着显示进度。</span>
+              </div>
+            }
+            action={
+              <Button size="small" onClick={() => void cancelJob()}>
+                取消
+              </Button>
+            }
+          />
+        )}
 
         {pendingCount > 0 && status === 'pending' && (
           <Alert
@@ -215,16 +285,42 @@ export default function RepoTagPanel() {
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{row.name}</span>
                   <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{row.useCount ?? 0} 道题在用</span>
                   <div style={{ flex: 1 }} />
-                  <Button
-                    size="small"
-                    type="link"
-                    onClick={() => {
-                      const next = window.prompt('新的标签名', row.name);
-                      if (next) void rename(row.id, next);
-                    }}
-                  >
-                    改名
-                  </Button>
+                  {renaming?.id === row.id ? (
+                    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                      <Input
+                        size="small"
+                        autoFocus
+                        style={{ width: 160 }}
+                        value={renaming.value}
+                        onChange={(event) => setRenaming({ id: row.id, value: event.target.value })}
+                        onPressEnter={() => {
+                          if (renaming.value.trim()) {
+                            void rename(row.id, renaming.value);
+                            setRenaming(undefined);
+                          }
+                        }}
+                      />
+                      <Button
+                        size="small"
+                        type="link"
+                        onClick={() => {
+                          if (renaming.value.trim()) {
+                            void rename(row.id, renaming.value);
+                            setRenaming(undefined);
+                          }
+                        }}
+                      >
+                        保存
+                      </Button>
+                      <Button size="small" type="link" onClick={() => setRenaming(undefined)}>
+                        取消
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button size="small" type="link" onClick={() => setRenaming({ id: row.id, value: row.name })}>
+                      改名
+                    </Button>
+                  )}
                   {row.status === 'pending' && (
                     <Button size="small" type="link" onClick={() => void approve([row.id])}>
                       确认

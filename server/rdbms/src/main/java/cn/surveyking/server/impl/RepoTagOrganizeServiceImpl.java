@@ -1,5 +1,6 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.ai.core.AiJobService;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.RepoTagOrganizeView;
 import cn.surveyking.server.domain.model.RepoTag;
@@ -43,7 +44,7 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 
 	private final AiAssistSupport support;
 
-	private final cn.surveyking.server.ai.core.AiJobService aiJobService;
+	private final AiJobService aiJobService;
 
 	@Override
 	public String propose(String repoId) {
@@ -55,7 +56,7 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 					.setAuthentication(authentication);
 			try {
 				context.progress(10);
-				RepoTagOrganizeView view = buildPlan(repoId, userId);
+				RepoTagOrganizeView view = buildPlan(repoId, userId, context);
 				context.progress(95);
 				context.result(view);
 			}
@@ -65,7 +66,7 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 		});
 	}
 
-	private RepoTagOrganizeView buildPlan(String repoId, String userId) {
+	private RepoTagOrganizeView buildPlan(String repoId, String userId, AiJobService.JobContext context) {
 		List<RepoTag> tags = listTags(repoId);
 		Map<String, Integer> counts = new LinkedHashMap<>();
 		StringBuilder lines = new StringBuilder();
@@ -83,6 +84,8 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 			empty.setAffectedQuestions(0);
 			return empty;
 		}
+		// 模型这一趟要跑一分钟以上，先给到 30% 让用户看到确实在动
+		context.progress(30);
 		Map<String, String> vars = new LinkedHashMap<>();
 		vars.put("tags", lines.toString());
 		vars.put("protectCount", String.valueOf(PROTECT_USE_COUNT));
@@ -91,6 +94,7 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 				.userPrompt("请按上面的要求整理这套标签，只输出 JSON。").temperature(Double.valueOf(0.2D))
 				.background(true).build();
 		var completion = support.call(AiUsageService.SCENE_REPO_AUDIT, userId, request, true);
+		context.progress(80);
 		RepoTagOrganizeView view = parse(completion == null ? null : completion.getText());
 		fillCounts(view, counts);
 		return view;

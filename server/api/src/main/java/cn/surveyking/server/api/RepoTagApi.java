@@ -21,6 +21,8 @@ public class RepoTagApi {
 
 	private final RepoTagOrganizeService repoTagOrganizeService;
 
+	private final cn.surveyking.server.ai.core.AiJobService aiJobService;
+
 	@GetMapping("/list")
 	@PreAuthorize("hasAuthority('repo:list')")
 	public List<RepoTagView> list(@RequestParam(required = false) String status,
@@ -56,6 +58,14 @@ public class RepoTagApi {
 	}
 
 
+
+	/** 我发起的标签整理任务：页面关掉再打开时靠它找回还在跑的那一个 */
+	@GetMapping("/organize/jobs")
+	@PreAuthorize("hasAuthority('repo:update')")
+	public Object organizeJobs() {
+		return aiJobService.listMine(cn.surveyking.server.service.AiUsageService.SCENE_REPO_AUDIT,
+				cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId(), 5);
+	}
 
 	/** 按方案同步到题目：合并、删除、重打标签 */
 	@PostMapping("/organize/apply")
