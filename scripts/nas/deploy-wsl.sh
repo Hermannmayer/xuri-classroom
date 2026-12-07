@@ -59,8 +59,15 @@ ok "工作区干净 @ $(git rev-parse --short HEAD)"
 
 # ---------- 1. 推送 ----------
 say "1/6 推送到 NAS 裸仓库"
+LOCAL_SHA="$(git rev-parse HEAD)"
 git push -q nas main || die "git push nas main 失败"
-ok "已推送"
+# 推送后必须核对远端真的到了本地这个提交：曾出现过 push 被跳过、
+# 后面 reset 到旧提交、线上一直跑旧代码却全程「成功」的情况。
+REMOTE_SHA="$(git ls-remote nas main 2>/dev/null | awk '{print $1}' | head -1)"
+if [[ "$REMOTE_SHA" != "$LOCAL_SHA" ]]; then
+  die "推送后远端 ${REMOTE_SHA:0:8} 与本地 ${LOCAL_SHA:0:8} 不一致，先 git push nas main 再重试"
+fi
+ok "已推送 ${LOCAL_SHA:0:8}"
 
 # ---------- 2. NAS 同步 + 变更清单 ----------
 say "2/6 NAS 工作副本同步"

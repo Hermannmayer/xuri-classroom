@@ -591,7 +591,10 @@ export default function FileManager() {
   const confirmDeleteFolder = (folder: FileFolderItem) => {
     Modal.confirm({
       title: '删除目录「' + (folder.name || UNNAMED_FOLDER) + '」？',
-      content: '该目录及其所有子目录会一起删除；里面的文件会进回收站，30 天内可还原。',
+      content:
+        folder.ownerType === 'biz' || folder.ownerType === 'system'
+          ? '这个目录对应的考试/题库已经被删除，属于遗留目录。删除后目录进回收站，30 天内可还原；里面的文件也会进回收站。'
+          : '该目录及其所有子目录会一起删除；里面的文件会进回收站，30 天内可还原。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
