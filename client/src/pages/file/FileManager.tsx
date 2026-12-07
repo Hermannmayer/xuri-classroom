@@ -381,6 +381,16 @@ export default function FileManager() {
   const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
   /**
+   * 单个目录能否重命名/删除：普通目录自己可管；系统与业务目录只有「孤儿」才放行。
+   * 树与列表视图共用这一份判定，避免两边规则不一致（之前 system 孤儿在列表里没有按钮）。
+   */
+  const isFolderEditable = (folder: FileFolderItem) => {
+    if (!canFolder) return false;
+    if (folder.ownerType !== 'system' && folder.ownerType !== 'biz') return true;
+    return canManageOrphan && isOrphanFolder(folder);
+  };
+
+  /**
    * 左侧树的「能否右键操作」以权限本身为准，不再跟着当前选中目录变：
    * 之前把「当前目录是否可编辑」当成整棵树的总开关，一旦选了系统目录，
    * 全树的右键菜单都消失，孤儿目录也就再也删不掉了。
@@ -818,7 +828,7 @@ export default function FileManager() {
           {row.kind === 'folder' ? (
             <>
               <LinkAction onClick={() => selectFolder(row.folder.id)}>打开</LinkAction>
-              {canFolder && row.folder.ownerType !== 'system' && (
+              {canFolder && isFolderEditable(row.folder) && (
                 <>
                   <LinkAction onClick={() => openRenameFolder(row.folder)}>重命名</LinkAction>
                   <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(row.folder)}>
@@ -1327,6 +1337,7 @@ export default function FileManager() {
                         </Checkbox>
                         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
                           已选 {selectedIds.length} / 本页 {filteredRows.length}
+                          {childFolders.length > 0 ? '（文件夹不参与批量操作，请用行内「删除」）' : ''}
                         </span>
                       </div>
                     )}
