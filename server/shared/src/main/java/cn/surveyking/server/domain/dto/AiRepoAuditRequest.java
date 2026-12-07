@@ -31,4 +31,8 @@ public class AiRepoAuditRequest {
 
 	private Boolean includeAnalysis;
 
+
+	/** 跳过已经填好的题：补解析时跳过已有解析的题目，查重不受影响 */
+	private Boolean skipFilled;
+
 }

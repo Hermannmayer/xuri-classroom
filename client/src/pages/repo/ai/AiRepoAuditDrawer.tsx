@@ -6,9 +6,10 @@ import {
   Checkbox,
   Drawer,
   Empty,
+  InputNumber,
   Progress,
   Radio,
-  Select,
+  Segmented,
   Space,
   Switch,
   Tag,
@@ -39,9 +40,18 @@ import {
 
 
 
-const LIMIT_OPTIONS = [20, 40, 80, 120];
+/** 处理范围：按题数 / 按比例 / 全部，不再写死档位 */
+type AuditRangeMode = 'count' | 'percent' | 'all';
 
-const DEFAULT_OPTIONS: AuditOptions = { duplicates: true, analysis: true, limit: 40 };
+const DEFAULT_OPTIONS: AuditOptions = {
+  duplicates: true,
+  analysis: true,
+  limit: 0,
+  rangeMode: 'count',
+  count: 40,
+  percent: 50,
+  skipFilled: true,
+};
 
 
 interface TemplateRow {
@@ -58,12 +68,15 @@ interface TemplateRow {
 }
 
 type AuditOptions = {
-
   duplicates: boolean;
-
   analysis: boolean;
-
+  /** 最终要处理的题数，0 表示不限制（全部） */
   limit: number;
+  rangeMode: AuditRangeMode;
+  count: number;
+  percent: number;
+  /** 跳过已经填好的题：选了「补解析」就跳过已有解析的，查重无法跳过 */
+  skipFilled: boolean;
 };
 
 type Phase = 'idle' | 'running' | 'done' | 'failed';
@@ -219,9 +232,9 @@ async function loadOriginals(repoId: string, ids: string[]): Promise<Map<string,
 export interface AiRepoAuditDrawerProps {
   open: boolean;
   repoId: string;
-
+  /** 题库总题数：按比例体检时用来换算实际题数 */
+  totalQuestions?: number;
   canApply: boolean;
-
   onApplied: () => void;
   onClose: () => void;
 }
@@ -229,6 +242,7 @@ export interface AiRepoAuditDrawerProps {
 export default function AiRepoAuditDrawer({
   open,
   repoId,
+  totalQuestions = 0,
   canApply,
   onApplied,
   onClose,
@@ -256,6 +270,11 @@ export default function AiRepoAuditDrawer({
   const start = useCallback(
     async (next: AuditOptions) => {
       if (!repoId) return;
+      // 没勾任何检查项就别调用模型，白烧 token
+      if (!next.duplicates && !next.analysis) {
+        message.warning('请至少勾选「查重」或「补解析」');
+        return;
+      }
       runSeqRef.current += 1;
       const seq = runSeqRef.current;
       runningJobRef.current = undefined;
@@ -270,11 +289,20 @@ export default function AiRepoAuditDrawer({
       setUpdatedCount(0);
       setError(undefined);
       try {
+        // 范围换算：全部交给后端按实际题数取，前端只给「要多少题」，
+        // 这样题库题数变化时不需要改前端的固定档位。
+        const limit =
+          next.rangeMode === 'all'
+            ? undefined
+            : next.rangeMode === 'percent'
+              ? Math.max(1, Math.round((next.percent / 100) * (totalQuestions || 1)))
+              : next.count;
         const created = await auditAiRepo({
           repoId,
-          limit: next.limit,
+          limit,
           includeDuplicates: next.duplicates,
           includeAnalysis: next.analysis,
+          skipFilled: next.skipFilled,
         });
         if (runSeqRef.current !== seq) return;
         runningJobRef.current = created.jobId;
@@ -291,15 +319,16 @@ export default function AiRepoAuditDrawer({
 
 
 
+  // 打开面板只做准备，绝不自动开跑：AI 体检会消耗 token，必须由用户点「开始体检」。
+  // 只恢复上次的设置；若已有正在跑的同一题库任务，接着看进度即可。
   useEffect(() => {
     if (!open || !repoId) return;
     if (runningJobRef.current && jobRepoRef.current === repoId) {
       setPhase('running');
       return;
     }
-    setOptions(DEFAULT_OPTIONS);
-    void start(DEFAULT_OPTIONS);
-  }, [open, repoId, start]);
+    setPhase('idle');
+  }, [open, repoId]);
 
 
   useEffect(() => {
@@ -440,8 +469,14 @@ export default function AiRepoAuditDrawer({
       </span>
       <Space wrap>
         <Button onClick={onClose}>关闭</Button>
-        <Button icon={<ReloadOutlined />} loading={phase === 'running'} onClick={() => void start(options)}>
-          重新体检
+        <Button
+          // 未开始时是「开始体检」；跑过一次后才是「重新体检」
+          icon={phase === 'idle' ? undefined : <ReloadOutlined />}
+          type={phase === 'idle' ? 'primary' : 'default'}
+          loading={phase === 'running'}
+          onClick={() => void start(options)}
+        >
+          {phase === 'idle' ? '开始体检' : '重新体检'}
         </Button>
         <Button
           type="primary"
@@ -475,18 +510,54 @@ export default function AiRepoAuditDrawer({
           <Switch size="small" checked={options.analysis} onChange={(value) => changeOptions({ analysis: value })} />
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-          体检题数
-          <Select<number>
+          跳过已填好
+          <Switch
             size="small"
-            style={{ width: 88 }}
-            value={options.limit}
-            onChange={(value) => changeOptions({ limit: value })}
-            options={LIMIT_OPTIONS.map((value) => ({ value, label: value + ' 题' }))}
+            checked={options.skipFilled}
+            onChange={(value) => changeOptions({ skipFilled: value })}
           />
         </span>
       </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+        <span style={{ fontSize: 12 }}>处理范围</span>
+        <Segmented<AuditRangeMode>
+          size="small"
+          value={options.rangeMode}
+          onChange={(value) => changeOptions({ rangeMode: value })}
+          options={[
+            { value: 'count', label: '按题数' },
+            { value: 'percent', label: '按比例' },
+            { value: 'all', label: '全部' },
+          ]}
+        />
+        {options.rangeMode === 'count' && (
+          <InputNumber
+            size="small"
+            min={1}
+            max={5000}
+            style={{ width: 100 }}
+            value={options.count}
+            onChange={(value) => changeOptions({ count: value ?? 1 })}
+            addonAfter="题"
+          />
+        )}
+        {options.rangeMode === 'percent' && (
+          <InputNumber
+            size="small"
+            min={1}
+            max={100}
+            style={{ width: 100 }}
+            value={options.percent}
+            onChange={(value) => changeOptions({ percent: value ?? 50 })}
+            addonAfter="%"
+          />
+        )}
+        <span style={{ fontSize: 11, color: 'var(--bp-hint)' }}>
+          {options.rangeMode === 'all' ? '处理全部题目，逐题调用模型会较慢' : '按题目在上面的顺序依次处理'}
+        </span>
+      </div>
       <div style={{ fontSize: 11, color: 'var(--bp-hint)', margin: '8px 0 14px' }}>
-        改上面任意一项都会重新体检（每题都要模型看一遍，题数越多越慢）。
+        改完设置后点右下角「开始体检」才会调用模型；每题都要模型看一遍，题数越多越慢越费 token。
       </div>
 
       {phase === 'running' && (

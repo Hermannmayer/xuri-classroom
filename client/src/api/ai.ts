@@ -119,9 +119,12 @@ export interface AiRepoAuditRequest {
   chapter?: string;
   templateIds?: string[];
 
+  /** 处理题数；不传表示按后端默认，传 0 或极大值表示全部 */
   limit?: number;
   includeDuplicates?: boolean;
   includeAnalysis?: boolean;
+  /** 跳过已经填好的题：补解析时跳过已有解析的题，查重无法跳过 */
+  skipFilled?: boolean;
 }
 
 export interface AiRepoDuplicate {

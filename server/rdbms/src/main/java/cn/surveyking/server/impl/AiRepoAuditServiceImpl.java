@@ -184,8 +184,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		if (repo == null) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "题库不存在或已被删除");
 		}
-		int limit = request.getLimit() == null ? DEFAULT_LIMIT
-				: Math.max(1, Math.min(MAX_LIMIT, request.getLimit().intValue()));
+		// 不再写死上限：用户选了「全部」就真的全跑；只在没传时用默认值。
+		// 上限交给 AI 配额与用户自己的选择，避免「选了全部却只处理 120 题」的误导。
+		int limit = request.getLimit() == null ? DEFAULT_LIMIT : Math.max(1, request.getLimit());
 		boolean includeAnalysis = !Boolean.FALSE.equals(request.getIncludeAnalysis());
 		boolean includeDuplicates = !Boolean.FALSE.equals(request.getIncludeDuplicates());
 		List<String> templateIds = request.getTemplateIds() == null ? List.of()
@@ -196,8 +197,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 			support.assertQuota(userId);
 		}
+		boolean skipFilled = Boolean.TRUE.equals(request.getSkipFilled());
 		Options options = new Options(repoId, repo.getName(), chapter, templateIds, limit, includeAnalysis,
-				includeDuplicates, userId);
+				includeDuplicates, skipFilled, userId);
 
 
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -282,6 +284,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 				if (StringUtils.hasText(options.chapter()) && !options.chapter().equals(candidate.chapter())) {
 					continue;
 				}
+				if (!options.needsAudit(candidate)) {
+					continue;
+				}
 				picked.add(candidate);
 				if (picked.size() >= options.limit()) {
 					break;
@@ -316,7 +321,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			List<TemplateView> items = result.getList();
 			for (TemplateView item : items) {
 				Candidate candidate = toCandidate(item);
-				if (candidate != null) {
+				// 跳过已填好的题，避免重复消耗模型调用
+				if (candidate != null && options.needsAudit(candidate)) {
 					scanned.add(candidate);
 				}
 			}
@@ -1305,9 +1311,22 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 
 	private record Options(String repoId, String repoName, String chapter, List<String> templateIds, int limit,
-			boolean includeAnalysis, boolean includeDuplicates, String userId) {
-	}
+			boolean includeAnalysis, boolean includeDuplicates, boolean skipFilled, String userId) {
 
+		/**
+		 * 这题还需要体检吗：勾了「补解析」时，已有解析的题跳过；只查重时不跳过
+		 * （查重要跟其他题比对，跳过会让重复项漏判）。
+		 */
+		boolean needsAudit(Candidate candidate) {
+			if (!skipFilled || !includeAnalysis) {
+				return true;
+			}
+			SurveySchema schema = candidate.schema();
+			String analysis = schema == null || schema.getAttribute() == null ? null
+					: schema.getAttribute().getExamAnalysis();
+			return !StringUtils.hasText(analysis);
+		}
+	}
 
 	private record Scan(List<Candidate> items, boolean truncated) {
 	}

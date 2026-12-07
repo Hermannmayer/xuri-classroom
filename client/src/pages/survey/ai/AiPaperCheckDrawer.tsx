@@ -85,10 +85,11 @@ export default function AiPaperCheckDrawer({
   }, [projectId]);
 
 
+  // 打开只准备，不自动体检：试卷体检要调模型，必须由用户点「开始体检」决定何时消耗 */
   useEffect(() => {
     if (!open) return;
-    void start();
-  }, [open, start]);
+    setStatus('idle');
+  }, [open]);
 
 
   useEffect(() => {
@@ -229,15 +230,24 @@ export default function AiPaperCheckDrawer({
       extra={
         <Button
           size="small"
-          icon={<ReloadOutlined />}
+          type={status === 'idle' ? 'primary' : 'default'}
+          icon={status === 'idle' ? undefined : <ReloadOutlined />}
           loading={status === 'running'}
           onClick={() => void start()}
         >
-          重新体检
+          {status === 'idle' ? '开始体检' : '重新体检'}
         </Button>
       }
     >
-      {(status === 'idle' || status === 'running') && (
+      {status === 'idle' && (
+        <div style={{ padding: '10px 0' }}>
+          <div style={{ fontSize: 13, marginBottom: 10 }}>
+            点右上角「开始体检」才会调用模型；一起看重复题、缺分值、缺答案、难度分布与考点覆盖。
+          </div>
+        </div>
+      )}
+
+      {status === 'running' && (
         <div style={{ padding: '10px 0' }}>
           <div style={{ fontSize: 13, marginBottom: 10 }}>
             正在体检… 一起看重复题、缺分值、缺答案、难度分布与考点覆盖

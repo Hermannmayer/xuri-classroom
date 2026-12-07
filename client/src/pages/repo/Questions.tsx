@@ -1337,6 +1337,7 @@ export default function RepoQuestions() {
       <AiRepoAuditDrawer
         open={auditOpen}
         repoId={repoId}
+        totalQuestions={total}
         canApply={canApplyAiAudit}
         onClose={closeAudit}
         onApplied={() => void load()}
