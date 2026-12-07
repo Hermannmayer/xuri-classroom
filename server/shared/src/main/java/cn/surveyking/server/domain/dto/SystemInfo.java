@@ -216,6 +216,33 @@ public class SystemInfo {
 
 		private Boolean pauseAnswerPdfDuringExam;
 
+		/** 文件上传策略：按个人 / 老师 / 课程三档限制大小、类型与配额 */
+		private FilePolicy filePolicy;
+
+	}
+
+	/** 文件策略：三档规则，字段留空表示沿用全局 file-storage.* 默认值 */
+	@Data
+	public static class FilePolicy {
+
+		private FilePolicyRule personal;
+
+		private FilePolicyRule teacher;
+
+		private FilePolicyRule course;
+
+		@Data
+		public static class FilePolicyRule {
+
+			/** 单文件上限（MB），空或 <=0 表示沿用全局默认 */
+			private Long maxFileSizeMb;
+
+			/** 该档位总配额（MB），空或 <=0 表示不限制 */
+			private Long quotaMb;
+
+			/** 允许的扩展名，空表示沿用全局白名单 */
+			private List<String> allowedTypes;
+		}
 	}
 
 	@Data

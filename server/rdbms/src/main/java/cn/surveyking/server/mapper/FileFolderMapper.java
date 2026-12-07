@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -67,6 +68,25 @@ public interface FileFolderMapper extends BaseMapper<FileFolder> {
 	@Select("select f.id, f.create_by from t_file f join t_file_folder d on f.folder_id = d.id"
 			+ " where f.is_deleted = 0 and (d.id = #{id} or d.path like concat(#{path}, '/%'))")
 	List<Map<String, Object>> selectSubtreeFileOwners(@Param("id") String id, @Param("path") String path);
+
+	/** 回收站里超过保留期的目录（深的后代先出，避免父目录先被删后子树失去参照） */
+	@Select("select id, parent_id, name, path, depth, owner_type, owner_id, deleted_at from t_file_folder"
+			+ " where is_deleted = 1 and deleted_at is not null and deleted_at < #{cutoff}"
+			+ " order by depth desc, deleted_at asc limit #{limit}")
+	List<FileFolder> selectExpiredTrashedFolders(@Param("cutoff") Date cutoff, @Param("limit") int limit);
+
+	/** 子树里仍在回收站、尚未被文件清理任务收走的文件数；大于 0 时先不删目录 */
+	@Select("select count(*) from t_file f join t_file_folder d on f.folder_id = d.id"
+			+ " where f.is_deleted = 1 and (d.id = #{id} or d.path like concat(#{path}, '/%'))")
+	long countTrashedFilesInSubtree(@Param("id") String id, @Param("path") String path);
+
+	/** 疑似空目录：没有任何未删除文件、也没有未删除子目录；业务对象是否还在由服务层判断 */
+	@Select("select d.id, d.parent_id, d.path, d.depth, d.owner_type, d.owner_id from t_file_folder d"
+			+ " where d.is_deleted = 0 and d.owner_type = 'system' and d.depth >= 3"
+			+ " and not exists (select 1 from t_file f where f.folder_id = d.id and f.is_deleted = 0)"
+			+ " and not exists (select 1 from t_file_folder c where c.parent_id = d.id and c.is_deleted = 0)"
+			+ " order by d.depth desc limit 500")
+	List<FileFolder> selectEmptySystemFolders();
 
 	/** 子树（含根）的最大层级，移动前用它判断会不会超过 8 层 */
 	@Select("select max(depth) from t_file_folder where is_deleted = 0"

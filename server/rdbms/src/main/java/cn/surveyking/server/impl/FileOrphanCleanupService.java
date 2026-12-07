@@ -3,10 +3,16 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.constant.StorageTypeEnum;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.File;
+import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileRef;
+import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.mapper.AnswerMapper;
+import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileRefMapper;
+import cn.surveyking.server.mapper.ProjectMapper;
+import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.service.FileService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -63,16 +69,72 @@ public class FileOrphanCleanupService {
 
 	private final FileRefMapper fileRefMapper;
 
+	private final FileFolderMapper fileFolderMapper;
+
+	private final ProjectMapper projectMapper;
+
+	private final RepoMapper repoMapper;
+
+	/** 自动考试目录末尾的「（短码）」，短码取业务 id 的后 6 位 */
+	private static final java.util.regex.Pattern EXAM_SHORT_CODE = java.util.regex.Pattern
+			.compile("（([A-Za-z0-9_-]{2,32})）\\s*$");
+
 	/** 每天 03:47（避开 03:30 的匿名答卷清理），幂等可重跑 */
 	@Scheduled(cron = "0 47 3 * * ?")
 	public void purgeOrphanFiles() {
 		int orphanAnswers = purgeOrphanAnswerFiles();
 		int unboundUploads = purgeUnboundUploads();
 		int unboundImages = purgeUnboundQuestionImages();
+		int emptyFolders = purgeEmptyExamFolders();
 		if (orphanAnswers + unboundUploads + unboundImages > 0) {
 			log.info("[file-cleanup] 清理完成：失效答卷附件 {} 个，未绑定上传件 {} 个，未引用题目图片 {} 个", orphanAnswers,
 					unboundUploads, unboundImages);
 		}
+		if (emptyFolders > 0) {
+			log.info("[file-cleanup] 清理空考试目录 {} 个", emptyFolders);
+		}
+	}
+
+	/** 第四步：考试已被删、子树里又没有文件的自动目录，软删掉，避免幽灵目录堆积 */
+	private int purgeEmptyExamFolders() {
+		int removed = 0;
+		for (FileFolder folder : fileFolderMapper.selectEmptySystemFolders()) {
+			if (examFolderStillNeeded(folder)) {
+				continue;
+			}
+			FileFolder trash = new FileFolder();
+			trash.setId(folder.getId());
+			trash.setDeletedAt(new Date());
+			fileFolderMapper.updateById(trash);
+			fileFolderMapper.deleteById(folder.getId());
+			removed += 1;
+		}
+		return removed;
+	}
+
+	/**
+	 * 目录名末尾带「（短码）」，短码是业务 id 的末 6 位（FileCatalogServiceImpl#shortCode）。
+	 * 认不出短码的目录一律当作「还在用」，宁可留着也不误删。
+	 */
+	private boolean examFolderStillNeeded(FileFolder folder) {
+		String name = folder.getName();
+		if (name == null) {
+			return true;
+		}
+		java.util.regex.Matcher matcher = EXAM_SHORT_CODE.matcher(name);
+		if (!matcher.find()) {
+			return true;
+		}
+		String shortCode = matcher.group(1);
+		return existsIdEndingWith(shortCode);
+	}
+
+	/** 短码是 id 的末尾片段，所以用 like '%短码' 反查；命中任意一个就说明业务对象还在 */
+	private boolean existsIdEndingWith(String shortCode) {
+		return projectMapper.selectCount(Wrappers.<Project>lambdaQuery()
+				.likeLeft(Project::getId, shortCode).last("limit 1")) > 0
+				|| repoMapper.selectCount(Wrappers.<Repo>lambdaQuery()
+						.likeLeft(Repo::getId, shortCode).last("limit 1")) > 0;
 	}
 
 	/** 第一步：answer_id 非空、但 t_answer 里已经没有这份答卷的文件 */

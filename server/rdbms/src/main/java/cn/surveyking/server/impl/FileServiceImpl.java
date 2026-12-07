@@ -20,6 +20,7 @@ import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
 import cn.surveyking.server.service.FileCatalogService;
+import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.FileRefService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectService;
@@ -134,6 +135,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final String ORIGIN_MANAGED = "managed";
 
+	private static final String ORIGIN_COURSE = "course";
+
 	private static final String ANONYMOUS_ANSWERER = "匿名";
 
 	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
@@ -161,6 +164,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
 	private final AnswerMapper answerMapper;
+
+	private final cn.surveyking.server.service.ClassService classService;
+
+	private final FilePolicyService filePolicyService;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
 
@@ -359,7 +366,42 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			item.setBytes(numberOf(row.get("b")));
 			view.getByFolder().add(item);
 		}
+		fillTrashStat(view);
+		fillSceneStat(view);
 		return view;
+	}
+
+	/** 回收站占用与保留天数：让管理员知道这部分磁盘什么时候能回收 */
+	private void fillTrashStat(StorageStatView view) {
+		Map<String, Object> trash = getBaseMapper().selectTrashTotal();
+		if (trash != null) {
+			view.setTrashCount(numberOf(trash.get("c")));
+			view.setTrashBytes(numberOf(trash.get("b")));
+		}
+		view.setTrashRetentionDays(storageProperties.getTrashRetentionDays());
+	}
+
+	/** 三档配额：个人/老师看当前登录用户已用，课程看全部课程来源文件已用 */
+	private void fillSceneStat(StorageStatView view) {
+		String userId = SecurityContextUtils.getUserId();
+		long selfUsed = StringUtils.isBlank(userId) ? 0L
+				: Optional.ofNullable(getBaseMapper().selectTotalSizeByCreateBy(userId)).orElse(0L);
+		view.getByScene().add(sceneRow(FilePolicyService.SCENE_PERSONAL, "个人", selfUsed));
+		view.getByScene().add(sceneRow(FilePolicyService.SCENE_TEACHER, "老师", selfUsed));
+		view.getByScene().add(sceneRow(FilePolicyService.SCENE_COURSE, "课程",
+				Optional.ofNullable(getBaseMapper().selectTotalSizeByOrigin(ORIGIN_COURSE)).orElse(0L)));
+	}
+
+	private StorageStatView.SceneRow sceneRow(String scene, String name, long usedBytes) {
+		StorageStatView.SceneRow row = new StorageStatView.SceneRow();
+		row.setKey(scene);
+		row.setName(name);
+		row.setUsedBytes(usedBytes);
+		SystemInfo.FilePolicy.FilePolicyRule rule = filePolicyService.effectiveRule(scene);
+		row.setMaxFileSizeMb(rule.getMaxFileSizeMb());
+		Long quotaMb = rule.getQuotaMb();
+		row.setQuotaBytes(quotaMb == null || quotaMb <= 0 ? 0L : megabytesToBytes(quotaMb));
+		return row;
 	}
 
 	/** 按目录聚合的前 20 名（目录名前端自己查树补，这里只给 id） */
@@ -744,15 +786,36 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
+	/** 目录写入判定：系统抽屉只认 file:manage，班级目录只认本班老师，个人目录只认本人 */
 	private boolean isWritableFolder(FileFolder folder) {
-		if ("system".equals(folder.getOwnerType())) {
+		if (folder == null) {
+			return false;
+		}
+		String ownerType = folder.getOwnerType();
+		if ("system".equals(ownerType)) {
+			return SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
+		}
+		if ("biz".equals(ownerType)) {
+			return false;
+		}
+		if ("dept".equals(ownerType)) {
+			return StringUtils.isNotBlank(folder.getOwnerId()) && canManageClassFolder(folder.getOwnerId());
+		}
+		return "user".equals(ownerType) && Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId());
+	}
+
+	/** 班级目录只能班级管理员或有 file:manage 的人写；判定委托给教学模块，避免这里再抄一份口径 */
+	private boolean canManageClassFolder(String classId) {
+		if (SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
 			return true;
 		}
-		if ("dept".equals(folder.getOwnerType())) {
-			return StringUtils.isNotBlank(folder.getOwnerId());
+		try {
+			classService.assertManage(classId);
+			return true;
 		}
-		return "user".equals(folder.getOwnerType())
-				&& Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId());
+		catch (RuntimeException ex) {
+			return false;
+		}
 	}
 
 	private void fillRefCount(List<FileView> views) {
@@ -891,6 +954,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 		assertUploadAllowed(request, uploadSchema, originalName, extName);
 		assertUploadSize(request, uploadSchema, uploadFile.getSize());
+		assertPolicyQuota(request, uploadSchema, uploadFile.getSize());
 		if (Boolean.TRUE.equals(request.getPublicUpload())) {
 			assertPublicUploadRate(request.getProjectId());
 			assertProjectStorageQuota(request.getProjectId(), uploadFile.getSize());
@@ -1076,8 +1140,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return null;
 	}
 
+	/** 上传校验：先按题目配置拦，再按当前档位的文件策略拦（策略比题目更宽时以题目为准） */
 	private void assertUploadAllowed(UploadFileRequest request, SurveySchema uploadSchema, String originalName,
 			String extName) {
+		assertQuestionAccepts(uploadSchema, originalName, extName);
+		assertPolicyAccepts(request, uploadSchema, extName);
+	}
+
+	private void assertQuestionAccepts(SurveySchema uploadSchema, String originalName, String extName) {
 		if (uploadSchema != null) {
 			SurveySchema.Attribute attribute = getUploadAttribute(uploadSchema);
 			String fileAccept = attribute.getFileAccept();
@@ -1112,6 +1182,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		long limit = uploadSchema != null
 				? toBytes(getUploadAttribute(uploadSchema).getMaxFileSize(), storageProperties.getMaxPublicFileSizeMb())
 				: megabytesToBytes(storageProperties.getMaxFileSizeMb());
+		if (!SecurityContextUtils.isAdmin()) {
+			Long policyMb = filePolicyService.effectiveRule(policyScene(request, uploadSchema)).getMaxFileSizeMb();
+			if (policyMb != null && policyMb > 0) {
+				long policyLimit = megabytesToBytes(policyMb);
+				if (policyLimit > 0) {
+					limit = limit > 0 ? Math.min(limit, policyLimit) : policyLimit;
+				}
+			}
+		}
 		if (limit > 0 && size > limit) {
 			throw new ErrorCodeException(ErrorCode.FileSizeExceeded);
 		}
@@ -1119,6 +1198,60 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private boolean isAllowedExtension(String extName) {
 		return Arrays.stream(FileUtils.ALLOWED_EXTENSIONS).anyMatch(ext -> ext.equalsIgnoreCase(extName));
+	}
+
+	/** 档位扩展名限制：未配置表示沿用全局白名单；管理员不受档位限制 */
+	private void assertPolicyAccepts(UploadFileRequest request, SurveySchema uploadSchema, String extName) {
+		if (SecurityContextUtils.isAdmin()) {
+			return;
+		}
+		List<String> allowed = filePolicyService.effectiveRule(policyScene(request, uploadSchema)).getAllowedTypes();
+		if (allowed == null || allowed.isEmpty()) {
+			return;
+		}
+		boolean accepted = allowed.stream().anyMatch(type -> type.equalsIgnoreCase(extName));
+		if (!accepted) {
+			throw new ErrorCodeException(FileUploadError);
+		}
+	}
+
+	/** 档位判定：课程上传走课程规则，其余按当前登录身份（老师/个人） */
+	private String policyScene(UploadFileRequest request, SurveySchema uploadSchema) {
+		if (request != null && ORIGIN_COURSE.equals(request.getOwnerType())) {
+			return FilePolicyService.SCENE_COURSE;
+		}
+		return filePolicyService.currentScene();
+	}
+
+	/** 档位配额：按人（个人/老师）或按来源（课程）累计未删除文件的大小 */
+	private void assertPolicyQuota(UploadFileRequest request, SurveySchema uploadSchema, long size) {
+		if (SecurityContextUtils.isAdmin()) {
+			return;
+		}
+		String scene = policyScene(request, uploadSchema);
+		Long quotaMb = filePolicyService.effectiveRule(scene).getQuotaMb();
+		if (quotaMb == null || quotaMb <= 0) {
+			return;
+		}
+		long quota = megabytesToBytes(quotaMb);
+		if (quota <= 0) {
+			return;
+		}
+		long used;
+		if (FilePolicyService.SCENE_COURSE.equals(scene)) {
+			used = Optional.ofNullable(getBaseMapper().selectTotalSizeByOrigin(ORIGIN_COURSE)).orElse(0L);
+		}
+		else {
+			String userId = SecurityContextUtils.getUserId();
+			if (StringUtils.isBlank(userId) || AppConsts.ANONYMOUS_USER_ID.equals(userId)) {
+				// 匿名答题没有稳定身份，容量由项目配额兜底
+				return;
+			}
+			used = Optional.ofNullable(getBaseMapper().selectTotalSizeByCreateBy(userId)).orElse(0L);
+		}
+		if (exceedsQuota(used, size, quota)) {
+			throw new ErrorCodeException(ErrorCode.FileStorageQuotaExceeded);
+		}
 	}
 
 	private String resolveFolderId(String folderId, String origin, String projectId) {

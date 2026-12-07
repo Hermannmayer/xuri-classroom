@@ -1,6 +1,8 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.service.FileFolderService;
 import cn.surveyking.server.service.FileService;
+import cn.surveyking.server.storage.StorageProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,17 +16,31 @@ public class FileTrashCleanupService {
 
 	private final FileService fileService;
 
-	/** 每天 04:17 彻底删除超过保留期的回收站文件 */
+	private final FileFolderService fileFolderService;
+
+	private final StorageProperties storageProperties;
+
+	/** 每天 04:17 彻底删除超过保留期的回收站文件与目录，默认保留 30 天 */
 	@Scheduled(cron = "0 17 4 * * ?")
 	public void purgeTrashDaily() {
+		int retentionDays = storageProperties.getTrashRetentionDays();
 		try {
-			int count = fileService.purgeExpiredTrash();
-			if (count > 0) {
-				log.info("[file-trash] 回收站过期清理 {} 个", count);
+			int files = fileService.purgeExpiredTrash();
+			if (files > 0) {
+				log.info("[file-trash] 回收站过期清理 {} 个文件", files);
 			}
 		}
 		catch (Exception e) {
-			log.error("[file-trash] 回收站清理失败", e);
+			log.error("[file-trash] 回收站文件清理失败", e);
+		}
+		try {
+			int folders = fileFolderService.purgeExpiredTrash(retentionDays);
+			if (folders > 0) {
+				log.info("[file-trash] 回收站过期清理 {} 个目录", folders);
+			}
+		}
+		catch (Exception e) {
+			log.error("[file-trash] 回收站目录清理失败", e);
 		}
 	}
 

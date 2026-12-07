@@ -24,6 +24,18 @@ public interface FileMapper extends BaseMapper<File> {
 
 	Long selectTotalPublicSize();
 
+	/** 某个用户占用的字节数（未删除文件），个人/老师档位配额用 */
+	@Select("select coalesce(sum(file_size), 0) from t_file where is_deleted = 0 and create_by = #{createBy}")
+	Long selectTotalSizeByCreateBy(@Param("createBy") String createBy);
+
+	/** 某个来源占用的字节数（未删除文件），课程档位配额用 */
+	@Select("select coalesce(sum(file_size), 0) from t_file where is_deleted = 0 and origin = #{origin}")
+	Long selectTotalSizeByOrigin(@Param("origin") String origin);
+
+	/** 回收站占用：行数与字节数，用于看板提示「磁盘何时能回收」 */
+	@Select("select count(*) as c, coalesce(sum(file_size), 0) as b from t_file where is_deleted = 1")
+	java.util.Map<String, Object> selectTrashTotal();
+
 	@Select("select id, original_name, create_by, file_path, thumb_file_path, storage_type, storage_platform, answer_id, origin, shared, visibility, deleted_at, deleted_by"
 			+ " from t_file where id = #{id} and is_deleted = 1")
 	File selectTrashedById(@Param("id") String id);

@@ -758,6 +758,10 @@ public class SystemServiceImpl implements SystemService {
 			if (source.getPauseAnswerPdfDuringExam() != null) {
 				setting.setPauseAnswerPdfDuringExam(source.getPauseAnswerPdfDuringExam());
 			}
+
+			if (source.getFilePolicy() != null) {
+				setting.setFilePolicy(source.getFilePolicy());
+			}
 		}
 		if (request.getAiSetting() != null) {
 			SystemInfo.AiSetting source = request.getAiSetting();

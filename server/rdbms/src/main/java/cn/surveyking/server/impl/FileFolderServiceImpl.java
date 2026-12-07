@@ -75,6 +75,11 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private final CacheManager cacheManager;
 
+	/** 目录结构一变，业务目录缓存就不可信；这里统一清空，宁可多重建一次也不要写进死目录 */
+	private void evictFolders() {
+		fileCatalogService.evictAllProjectFolders();
+	}
+
 	@Override
 	public List<FileFolderView> tree() {
 		Set<String> catalogIds = new LinkedHashSet<>(fileCatalogService.catalog().keySet());
@@ -231,6 +236,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 		if (request.getSortCode() != null) {
 			folder.setSortCode(request.getSortCode());
 		}
+		evictFolders();
 		FileFolder update = new FileFolder();
 		update.setId(folder.getId());
 		update.setName(folder.getName());
@@ -271,6 +277,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 		catch (DuplicateKeyException ex) {
 			throw new ValidationException(DUPLICATE_NAME_MESSAGE);
 		}
+		evictFolders();
 	}
 
 	/** 删除目录：连同子目录一起软删；子树里的文件进回收站，动不了别人的文件时整批回滚 */
@@ -315,6 +322,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 			fileFolderMapper.updateById(trash);
 			fileFolderMapper.deleteById(folderId);
 		}
+		evictFolders();
 		FolderDeleteResult result = new FolderDeleteResult();
 		result.setFiles(trashedFileIds.size());
 		result.setFolders(folderIds.size());
@@ -378,6 +386,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 			rename.setName(uniqueRestoreName(restoredName, folder.getParentId()));
 			fileFolderMapper.updateById(rename);
 		}
+		evictFolders();
 		log.info("[file-folder] 还原目录 folderId={} orphan={}", folder.getId(), orphan);
 	}
 
@@ -394,8 +403,38 @@ public class FileFolderServiceImpl implements FileFolderService {
 			fileService.purgeAllFromTrash(trashedFiles);
 		}
 		int removed = fileFolderMapper.purgeSubtree(folder.getId(), folder.getPath());
+		evictFolders();
 		log.info("[file-folder] 彻底删除目录 folderId={} rows={} files={}", folder.getId(), removed,
 				trashedFiles.size());
+	}
+
+	/** 回收站目录到期清理：子树里还有未清理的回收站文件时跳过，等文件先到期，避免文件指向已删目录 */
+	@Override
+	public int purgeExpiredTrash(int retentionDays) {
+		if (retentionDays <= 0) {
+			return 0;
+		}
+		Date cutoff = new Date(System.currentTimeMillis() - retentionDays * 24L * 60L * 60L * 1000L);
+		List<FileFolder> expired = fileFolderMapper.selectExpiredTrashedFolders(cutoff, 200);
+		if (expired.isEmpty()) {
+			return 0;
+		}
+		int removed = 0;
+		for (FileFolder folder : expired) {
+			if (fileFolderMapper.selectTrashedById(folder.getId()) == null) {
+				// 父目录这轮已被连带删掉
+				continue;
+			}
+			if (fileFolderMapper.countTrashedFilesInSubtree(folder.getId(), folder.getPath()) > 0) {
+				continue;
+			}
+			removed += fileFolderMapper.purgeSubtree(folder.getId(), folder.getPath());
+		}
+		if (removed > 0) {
+			evictFolders();
+			log.info("[file-folder] 回收站目录过期清理 {} 行", removed);
+		}
+		return removed;
 	}
 
 	private void assertCanTouchFolder(FileFolder folder) {

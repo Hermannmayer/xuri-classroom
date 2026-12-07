@@ -178,7 +178,6 @@ export default function BasicLayout() {
       systemChildren.push({ key: '/system/notice', label: '公告管理' });
     }
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
-    if (allow(PERMISSION_CODES.fileManage)) systemChildren.push({ key: '/system/storage', label: '存储占用' });
     if (systemChildren.length > 0) {
       menu.push({ key: '/system', icon: <SettingOutlined />, label: t('menu.system', '系统管理'), children: systemChildren });
     }

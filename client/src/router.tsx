@@ -21,7 +21,6 @@ const SurveyList = lazy(() => import('./pages/survey/SurveyList'));
 const ProjectTrash = lazy(() => import('./pages/project/Trash'));
 const FileManager = lazy(() => import('./pages/file/FileManager'));
 const MyResources = lazy(() => import('./pages/my/MyResources'));
-const StorageStatPage = lazy(() => import('./pages/system/StorageStat'));
 const SurveyEditor = lazy(() => import('./pages/survey/Editor'));
 const SurveyPrint = lazy(() => import('./pages/survey/Print'));
 const SurveySetting = lazy(() => import('./pages/survey/Setting'));
@@ -167,7 +166,6 @@ export const router = createBrowserRouter([
         element: guard([PERMISSION_CODES.noticeManageSystem, PERMISSION_CODES.noticeManageClass], <NoticeAdmin />),
       },
       { path: 'system/audit', element: guard(PERMISSION_CODES.systemLogList, <SystemAudit />) },
-      { path: 'system/storage', element: guard(PERMISSION_CODES.fileManage, <StorageStatPage />) },
     ],
   },
 

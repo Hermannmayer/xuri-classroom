@@ -237,6 +237,7 @@ export function GridCell({
   title,
   style,
   marqueeId,
+  compact = false,
 }: {
   children: ReactNode;
   selected?: boolean;
@@ -246,6 +247,8 @@ export function GridCell({
   title?: string;
   style?: CSSProperties;
   marqueeId?: string;
+  /** 紧凑卡片：内边距与行距各减 2px，文件页这类要高密度的页面用 */
+  compact?: boolean;
 }) {
   const highlight = selected
     ? { borderColor: 'var(--bp-blue-strong)', background: 'var(--bp-selected-bg)' }
@@ -272,8 +275,8 @@ export function GridCell({
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
-        padding: 12,
+        gap: compact ? 6 : 8,
+        padding: compact ? 10 : 12,
         minWidth: 0,
         cursor: onClick ? 'pointer' : 'default',
         ...highlight,
@@ -320,13 +323,26 @@ export function GridCellTitle({ children, title }: { children: ReactNode; title?
   );
 }
 
-/** 网格卡片的元信息行：小号灰字，键值成对出现 */
-export function GridCellMeta({ items }: { items: { label: string; value?: ReactNode }[] }) {
+/** 网格卡片的元信息行：小号灰字，键值成对出现；inline 时并成一行，窄卡片用它省高度 */
+export function GridCellMeta({ items, inline = false }: { items: { label: string; value?: ReactNode }[]; inline?: boolean }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {items.map((item) => (
-        <div key={item.label} style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--bp-text-soft)', minWidth: 0 }}>
-          <span style={{ flex: '0 0 auto', opacity: 0.85 }}>{item.label}</span>
+    <div
+      style={
+        inline
+          ? { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 2, fontSize: 12, color: 'var(--bp-text-soft)', minWidth: 0 }
+          : { display: 'flex', flexDirection: 'column', gap: 4 }
+      }
+    >
+      {items.map((item, index) => (
+        <div
+          key={item.label || index}
+          style={
+            inline
+              ? { display: 'flex', gap: 4, fontSize: 12, color: 'var(--bp-text-soft)', minWidth: 0 }
+              : { display: 'flex', gap: 8, fontSize: 12, color: 'var(--bp-text-soft)', minWidth: 0 }
+          }
+        >
+          {item.label && <span style={{ flex: '0 0 auto', opacity: 0.85 }}>{item.label}</span>}
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--bp-text)' }}>
             {item.value ?? '—'}
           </span>

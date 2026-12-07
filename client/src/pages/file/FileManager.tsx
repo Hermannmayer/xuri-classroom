@@ -7,6 +7,8 @@ import {
   Card,
   Checkbox,
   DatePicker,
+  Drawer,
+  Dropdown,
   Empty,
   Input,
   InputNumber,
@@ -41,6 +43,7 @@ import {
   FileZipOutlined,
   FolderAddOutlined,
   FolderOutlined,
+  MoreOutlined,
   ReloadOutlined,
   UploadOutlined,
   VideoCameraOutlined,
@@ -78,6 +81,7 @@ import {
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../repo/table';
 import FolderTree from './FolderTree';
+import StoragePolicyPanel from './StoragePolicyPanel';
 import FilePreview from './FilePreview';
 import RefDrawer from './RefDrawer';
 import ShareModal from './ShareModal';
@@ -197,8 +201,11 @@ function FileKindIcon({ kind, size }: { kind: FileKind; size: number }) {
   );
 }
 
-/** 名称区最小高度：固定占两行标题的位置，文件名只有一行时网格也不会参差 */
-const TITLE_MIN_HEIGHT = 42;
+/** 名称区最小高度：固定占一行标题的位置，文件名只有一行时网格也不会参差 */
+const TITLE_MIN_HEIGHT = 22;
+
+/** 网格卡片顶部媒体区高度：压到 72 才能在同样宽度下多放两列，又仍能一眼认出图片 */
+const CARD_MEDIA_HEIGHT = 72;
 
 /** 网格卡片顶部的视觉区：图片铺缩略图，其它类型给类型图标与类型文字；高度固定，缩略图缺失时先回退原图再回退图标 */
 function FileCardMedia({ file }: { file: FileItem }) {
@@ -207,8 +214,8 @@ function FileCardMedia({ file }: { file: FileItem }) {
   return (
     <div
       style={{
-        height: 132,
-        margin: '-12px -12px 0',
+        height: CARD_MEDIA_HEIGHT,
+        margin: '-10px -10px 0',
         borderBottom: '1px solid var(--bp-line-soft)',
         background: 'var(--bp-panel-soft)',
         overflow: 'hidden',
@@ -222,10 +229,9 @@ function FileCardMedia({ file }: { file: FileItem }) {
         <>
           <div
             aria-hidden
-            style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}
+            style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}
           >
-            <FileKindIcon kind={kind} size={40} />
-            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
+            <FileKindIcon kind={kind} size={24} />
           </div>
           <img
             src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
@@ -242,9 +248,9 @@ function FileCardMedia({ file }: { file: FileItem }) {
           />
         </>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          <FileKindIcon kind={kind} size={40} />
-          <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <FileKindIcon kind={kind} size={24} />
+          <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
         </div>
       )}
     </div>
@@ -325,6 +331,7 @@ export default function FileManager() {
   const [zipping, setZipping] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
   const [filterKinds, setFilterKinds] = useState<FilterKindGroup[]>([]);
   const [sizeMinMb, setSizeMinMb] = useState<number | null>(null);
   const [sizeMaxMb, setSizeMaxMb] = useState<number | null>(null);
@@ -349,6 +356,7 @@ export default function FileManager() {
   const canUpload =
     can(authorities, PERMISSION_CODES.fileUpload) || can(authorities, PERMISSION_CODES.fileImport);
   const canFolder = can(authorities, PERMISSION_CODES.fileFolder);
+  const canManageStorage = can(authorities, PERMISSION_CODES.fileManage);
   const canShare = can(authorities, PERMISSION_CODES.fileShare);
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
@@ -822,12 +830,13 @@ export default function FileManager() {
         key={'folder:' + folder.id}
         title={folder.name || UNNAMED_FOLDER}
         onClick={() => selectFolder(folder.id)}
+        compact
       >
         {folder.coverFileId ? (
           <div
             style={{
-              height: 132,
-              margin: '-12px -12px 0',
+              height: CARD_MEDIA_HEIGHT,
+              margin: '-10px -10px 0',
               borderBottom: '1px solid var(--bp-line-soft)',
               background: 'var(--bp-panel-soft)',
               overflow: 'hidden',
@@ -853,24 +862,34 @@ export default function FileManager() {
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           <Tag color="blue">文件夹</Tag>
         </div>
-        <GridCellMeta
-          items={[
-            { label: '层级', value: (folder.depth || 1) + ' 层' },
-            { label: '子目录', value: childFolderCount(folder.id) + ' 个' },
-          ]}
-        />
+        <GridCellMeta inline items={[{ label: '', value: childFolderCount(folder.id) + ' 个子目录' }]} />
         <GridCellActions>
           <span
-            style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%', fontSize: 12 }}
+            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12 }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
             <LinkAction onClick={() => selectFolder(folder.id)}>打开</LinkAction>
-            {manage && <LinkAction onClick={() => openRenameFolder(folder)}>重命名</LinkAction>}
             {manage && (
-              <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(folder)}>
-                删除
-              </LinkAction>
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    { key: 'rename', label: '重命名' },
+                    { type: 'divider' },
+                    { key: 'delete', label: '删除', danger: true },
+                  ],
+                  onClick: ({ key, domEvent }) => {
+                    domEvent.stopPropagation();
+                    if (key === 'rename') openRenameFolder(folder);
+                    else if (key === 'delete') confirmDeleteFolder(folder);
+                  },
+                }}
+              >
+                <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
+                  <MoreOutlined rotate={90} style={{ cursor: 'pointer', fontSize: 14 }} />
+                </span>
+              </Dropdown>
             )}
           </span>
         </GridCellActions>
@@ -892,44 +911,84 @@ export default function FileManager() {
         selected={selectedIds.includes(row.id)}
         onSelectChange={(next) => toggleFileSelected(row.id, next)}
         onClick={() => setPreviewFile(row)}
+        compact
       >
         <FileCardMedia file={row} />
         <div style={{ minHeight: TITLE_MIN_HEIGHT }}>
           <GridCellTitle title={row.originalName}>{row.originalName || '(未命名)'}</GridCellTitle>
         </div>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          <Tag color={kind.color}>{kind.label}</Tag>
-          {origin ? <Tag color={origin.color}>{origin.text}</Tag> : row.origin ? <Tag>{row.origin}</Tag> : null}
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
+          <Tag color={kind.color} style={{ marginInlineEnd: 0 }}>
+            {kind.label}
+          </Tag>
+          {origin ? (
+            <span
+              title={origin.text}
+              style={{
+                fontSize: 11,
+                color: 'var(--bp-text-soft)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                minWidth: 0,
+              }}
+            >
+              {origin.text}
+            </span>
+          ) : row.origin ? (
+            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{row.origin}</span>
+          ) : null}
         </div>
         <GridCellMeta
+          inline
           items={[
-            { label: '大小', value: formatSize(row.fileSize) },
-            { label: '答卷', value: row.answererName || '—' },
-            { label: '引用', value: refCount > 0 ? refCount + ' 处' : '无引用' },
-            { label: '创建', value: row.createAt || '—' },
+            { label: '', value: formatSize(row.fileSize) },
+            { label: '', value: refCount > 0 ? '引用 ' + refCount : '未引用' },
           ]}
         />
         <GridCellActions>
           <span
-            style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%', fontSize: 12 }}
+            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12 }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
+            <LinkAction onClick={() => setPreviewFile(row)}>打开</LinkAction>
             <a href={fileUrl(row.id)} target="_blank" rel="noreferrer">
               下载
             </a>
-            {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
-            {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
-            {canDelete && (
-              <Popconfirm
-                title="移入回收站？"
-                description="删除后可在回收站还原。"
-                okText="删除"
-                cancelText="取消"
-                onConfirm={() => void removeFiles([row.id])}
-              >
-                <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-              </Popconfirm>
+            {(canShare || canFolder || canDelete) && (
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  ...(canShare ? [{ key: 'share', label: '分享链接' }] : []),
+                  ...(canFolder ? [{ key: 'move', label: '移动到…' }] : []),
+                  ...(canFolder ? [{ key: 'refs', label: '查看引用' }] : []),
+                  { type: 'divider' as const },
+                  ...(canDelete ? [{ key: 'delete', label: '移入回收站', danger: true }] : []),
+                ],
+                onClick: ({ key, domEvent }) => {
+                  domEvent.stopPropagation();
+                  if (key === 'share') setShareId(row.id);
+                  else if (key === 'move') openMove([row.id]);
+                  else if (key === 'refs') setRefFile(row);
+                  else if (key === 'delete') {
+                    Modal.confirm({
+                      title: '移入回收站？',
+                      content: '删除后可在回收站还原。',
+                      okText: '删除',
+                      okButtonProps: { danger: true },
+                      cancelText: '取消',
+                      onOk: () => removeFiles([row.id]),
+                    });
+                  }
+                },
+              }}
+            >
+              <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
+                <MoreOutlined rotate={90} style={{ cursor: 'pointer', fontSize: 14 }} />
+              </span>
+            </Dropdown>
             )}
           </span>
         </GridCellActions>
@@ -1021,6 +1080,9 @@ export default function FileManager() {
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadFiles()}>
           刷新
         </Button>
+        {canManageStorage && (
+          <Button onClick={() => setStorageOpen(true)}>存储与限制</Button>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
@@ -1231,7 +1293,7 @@ export default function FileManager() {
                         </span>
                       </div>
                     )}
-                    <ListGrid containerRef={gridRef} minWidth={240}>
+                    <ListGrid containerRef={gridRef} minWidth={190} gap={10}>
                       <MarqueeOverlay rect={marquee.rect} />
                       {childFolders.map(folderCard)}
                       {filteredRows.map(fileCard)}
@@ -1354,6 +1416,15 @@ export default function FileManager() {
         onClose={() => setRefFile(undefined)}
       />
       <FilePreview open={Boolean(previewFile)} file={previewFile} onClose={() => setPreviewFile(undefined)} />
+      <Drawer
+        open={storageOpen}
+        onClose={() => setStorageOpen(false)}
+        width={isMobile ? '100%' : 720}
+        title="存储与上传限制"
+        destroyOnHidden
+      >
+        <StoragePolicyPanel />
+      </Drawer>
     </div>
   );
 }

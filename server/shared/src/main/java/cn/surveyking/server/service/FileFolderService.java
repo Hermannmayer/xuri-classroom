@@ -37,4 +37,7 @@ public interface FileFolderService {
 	/** 彻底删除目录子树的行；子树里的文件仍留在文件回收站，需单独处理 */
 	void purge(String id);
 
+	/** 物理清理回收站里超过保留天数的目录，返回删除的目录行数 */
+	int purgeExpiredTrash(int retentionDays);
+
 }

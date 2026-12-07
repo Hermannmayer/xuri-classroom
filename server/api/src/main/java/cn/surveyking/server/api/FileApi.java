@@ -9,6 +9,7 @@ import cn.surveyking.server.domain.dto.MoveFileRequest;
 import cn.surveyking.server.domain.dto.StorageStatView;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
 import cn.surveyking.server.service.FileIngestService;
+import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.core.common.PaginationResponse;
 import lombok.AllArgsConstructor;
@@ -32,6 +33,8 @@ public class FileApi {
 	private final FileService fileService;
 
 	private final FileIngestService fileIngestService;
+
+	private final FilePolicyService filePolicyService;
 
 
 
@@ -164,11 +167,25 @@ public class FileApi {
 				.body(resource);
 	}
 
-	/** 存储占用看板 */
+	/** 存储占用看板 + 三档配额使用情况 */
 	@GetMapping("/storage")
 	@PreAuthorize("hasAuthority('file:manage')")
 	public StorageStatView storage() {
 		return fileService.storageStat();
+	}
+
+	/** 读取上传策略：个人 / 老师 / 课程三档的大小、类型与配额 */
+	@GetMapping("/policy")
+	@PreAuthorize("hasAuthority('file:manage')")
+	public cn.surveyking.server.domain.dto.SystemInfo.FilePolicy filePolicy() {
+		return filePolicyService.getPolicy();
+	}
+
+	/** 保存上传策略；字段留空表示沿用全局默认或不限制 */
+	@PostMapping("/policy")
+	@PreAuthorize("hasAuthority('file:manage')")
+	public void updateFilePolicy(@RequestBody cn.surveyking.server.domain.dto.SystemInfo.FilePolicy policy) {
+		filePolicyService.savePolicy(policy);
 	}
 
 	@GetMapping("/downloadTemplate")

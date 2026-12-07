@@ -56,7 +56,9 @@ source_globs:
   - client/src/api/file.ts
   - client/src/pages/file/**
   - client/src/pages/my/**
-  - client/src/pages/system/StorageStat.tsx
+  - client/src/pages/file/StoragePolicyPanel.tsx
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePolicyServiceImpl.java
+  - server/shared/src/main/java/cn/surveyking/server/service/FilePolicyService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
@@ -107,6 +109,9 @@ apis:
   - GET /api/public/preview/{attachmentId}
   - GET /api/system/backup
   - POST /api/system/backup/restore
+  - GET /api/file/storage
+  - GET /api/file/policy
+  - POST /api/file/policy
   - POST /api/teaching/classes/member/import
   - GET /api/teaching/classes/member/template
 tables:
@@ -121,7 +126,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-07
-verified_against: bd9e4b09d80181aa6b0899e8b58b1f34e858bf20
+verified_against: ""
 ---
 
 # 文件、附件与导入模板
@@ -334,7 +339,10 @@ verified_against: bd9e4b09d80181aa6b0899e8b58b1f34e858bf20
 考试附件 / 题目图片 / 试卷与题库 / 课程资料 / 系统资源 / 导入产物 / **导出产物** / **班级资料**
 
 - `班级资料` 下面按班自动建档：某班第一次用到时创建 `t_file_folder(owner_type='dept', owner_id=<班级id>)`，班级改名跟着改名，不靠手动建。
-- 班级目录对老师可写（`isWritableFolder` 认 `dept`），所以上传后能自动落进去。
+- **写入权限（v2.5.9 收紧）**：`isWritableFolder` 现在按目录类型分别判定——
+  `system` 只认 `file:manage`（此前对所有人放开，等于任何人都能往系统抽屉里塞文件）；
+  `dept` 要求是本班管理者（委托 `ClassService#assertManage`）或有 `file:manage`；
+  `user` 仍只认本人。业务归档目录（`biz`）不允许手动上传，只能由业务链路写入。
 
 ### 3.5 导出产物：默认临时，手动存档
 
@@ -348,6 +356,51 @@ verified_against: bd9e4b09d80181aa6b0899e8b58b1f34e858bf20
 
 默认**只解绑**：班级资源行删除、班级目录改名「XX（已删除）」，文件本体与引用都不动。
 需要清理时给 `deleteFiles=true`，文件进回收站（30 天可还原）。任何情况下都不物理删除。
+
+
+### 3.7 回收站自动清理（30 天）
+
+文件与目录都走同一套保留期 `file-storage.trash-retention-days`（默认 30），由每日 **04:17** 的
+`FileTrashCleanupService#purgeTrashDaily` 物理清理：
+
+| 对象 | 方法 | 行为 |
+|---|---|---|
+| 文件 | `FileService#purgeExpiredTrash` | 取 `deleted_at < cutoff` 的回收站行，逐条删 blob / 引用 / 分享 / 行 |
+| 目录 | `FileFolderService#purgeExpiredTrash` | 取同样到期的目录行，**子树里还有未清理的回收站文件时先跳过**，等文件先到期，避免文件指向已删目录 |
+
+> 目录回收站是 v2.5.8 新增的能力，此前**没有任何清理任务**，删掉的目录会永久留在
+> `t_file_folder` 里；现在与文件同期到期。
+
+### 3.8 上传限制与配额（个人 / 老师 / 课程）
+
+策略存在 `t_sys_info.setting.filePolicy`（JSON），**不新建表**。三档规则各含：
+
+| 字段 | 说明 |
+|---|---|
+| `maxFileSizeMb` | 单文件上限；留空沿用全局 `max-file-size-mb` / `max-public-file-size-mb` |
+| `quotaMb` | 该档总配额；留空表示不限制 |
+| `allowedTypes` | 允许的扩展名；留空沿用 `FileUtils.ALLOWED_EXTENSIONS` |
+
+**判定口径**（`FilePolicyServiceImpl`）：
+
+- 匿名答题与学员 → `personal`；
+- 老师 → `teacher`；**管理员不受任何档位限制**（避免把自己锁在外面）；
+- `ownerType=course` 的上传 → `course`（课程实体落地后启用，配额按 `origin='course'` 汇总）。
+
+**生效点**（`FileServiceImpl` 上传管线）：`assertPolicyAccepts`（类型）、`assertUploadSize`（大小，与题目上限取更小值）、
+`assertPolicyQuota`（配额：个人/老师按 `create_by` 累计，课程按 `origin` 累计；匿名上传没有稳定身份，交给项目配额兜底）。
+
+接口：`GET /api/file/policy`、`POST /api/file/policy`（均需 `file:manage`）。
+
+### 3.9 存储占用并入文件页
+
+原先独立的「系统管理 → 存储占用」页签已移除（`/system/storage` 路由与菜单项一起删掉），
+改为文件页工具栏的「存储与限制」抽屉（`client/src/pages/file/StoragePolicyPanel.tsx`），两个页签：
+
+- **空间占用**：总量、文件数、回收站占用与保留天数、三档配额进度、按来源、按目录前 20；
+- **上传限制**：三档规则的编辑表单（单文件上限 / 总配额 / 允许扩展名）。
+
+见 `GET /api/file/storage`：响应在原有字段上新增 `trashBytes`、`trashCount`、`trashRetentionDays`、`byScene`。
 
 ### 4. 删除
 
@@ -363,6 +416,13 @@ verified_against: bd9e4b09d80181aa6b0899e8b58b1f34e858bf20
 
 目录删除**不再要求目录为空**：早期实现会拦下「还有子目录 / 还有文件」，现在一次处理完并给数量提示；
 系统分类（`owner_type=system`，即 `系统分类 / 考试附件 / 题目图片 / …` 九个抽屉）仍然删不掉，这就是「除系统默认位置外都能删」的边界。
+
+> **自动建的考试目录为什么删不掉**（v2.5.9 起的已知边界）：`FileFolderServiceImpl#requireOwn` 只认
+> `owner_type=user` 且 `owner_id=当前用户`，而 `考试附件/<考试名（短码）>` 这类自动目录是 `owner_type=system`，
+> 因此**必然被拒**，前端 `canManageFolder` 也早就把入口隐藏了（`ownerType !== 'system'`）。
+> 这类目录的生命周期改为**跟随业务对象**：删考试只解引用、不动目录；每日 03:47 的清理任务新增第四步
+> `purgeEmptyExamFolders`，把「用户名末尾短码对应的考试已不存在、且子树无文件」的空目录软删。
+> 目录结构一变（建/改名/移动/删/还原）都会清 `PROJECT_FOLDERS` 缓存，避免把 `folder_id` 写进已不存在的目录。
 
 引用统计改成**一次批量查询**：`FileMapper#selectReferencedPaths` 用一条 UNION 把同一批 id 的 `file_path`/`thumb_file_path` 里仍被其它行占用的路径取回来，再决定哪些 blob 可删；`deleteByAnswers`、`purgeProjectFiles`、`deleteByOwner`、`replaceOwnerRefs` 全部走 `purgeBatch`，不再 per-file 全表扫。**`origin='managed'` 的文件在这些路径里只删引用、不删物理对象**（文件柜里的文件由用户自己管理）。
 

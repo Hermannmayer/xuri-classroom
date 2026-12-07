@@ -47,6 +47,21 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 		return ensureRoot().getId();
 	}
 
+	/** 目录被删/改名/移动后清掉业务目录缓存，否则后续上传会把 folder_id 指向已不存在的目录 */
+	@Override
+	public void evictProjectFolder(String origin, String projectId) {
+		if (projectId == null || projectId.isBlank()) {
+			return;
+		}
+		String drawerName = "answer".equals(origin) ? "考试附件" : "试卷与题库";
+		PROJECT_FOLDERS.remove(drawerName + "/" + projectId);
+	}
+
+	@Override
+	public void evictAllProjectFolders() {
+		PROJECT_FOLDERS.clear();
+	}
+
 	@Override
 	public String folderIdFor(String origin) {
 		FileFolder root = ensureRoot();

@@ -18,4 +18,10 @@ public interface FileCatalogService {
 	/** 预置的系统分类：返回 目录id -> 显示名 */
 	java.util.LinkedHashMap<String, String> catalog();
 
+	/** 清掉一场考试的业务目录缓存（目录被删/改名/移动后必须调用） */
+	void evictProjectFolder(String origin, String projectId);
+
+	/** 清空全部业务目录缓存，目录树被批量改动时用 */
+	void evictAllProjectFolders();
+
 }
