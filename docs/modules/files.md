@@ -439,6 +439,23 @@ verified_against: "97377dedf0acae94e5edaba745ef825076476c73"
 **存量搬迁**：`scripts/nas/migrate/` 下三件套——`02_p4_preview.sql`（只读预览）、
 `03_p4_apply.sql`（修改，含 `_p4_backup` 回滚表）、`99_p4_rollback.sql`（还原）。
 
+> 2026-12 实测：线上存量只有 1 个文件且已在新结构里，**搬迁脚本无需执行**；脚本保留给将来数据量变大时用。
+
+### 3.11 答卷附件按场次归位（2.6.2）
+
+上传发生在答题过程中，前端只带 `projectId`/`questionId`，**还不知道场次**；场次在交卷时才确定。
+所以走两步：
+
+1. 上传时落到 `考试附件/<试卷名（短码）>`（`biz_type=answer`）；
+2. **交卷后** `AnswerScoringService#beforeSaveAnswer` 调 `FileService#fileAnswerAttachmentsToSession`，
+   把该答卷的附件 `folder_id` 改到 `考试附件/<试卷>/<场次名（短码）>`（`biz_type=session`）。
+
+场次为空（未启用多场次）时保持在第 1 步的目录，不会建空层级。
+目录树为此增加第三层展开：抽屉 → 业务目录 → 场次目录。
+
+> 注意：`biz_type=session` 是内部类型，清理任务对认不出的 biz_type 一律保留，不会误删在用目录。
+
+
 ### 4. 删除
 
 删除是三段式，**`/delete` 不再物理删**：
