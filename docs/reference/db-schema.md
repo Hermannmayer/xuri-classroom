@@ -24,7 +24,7 @@
 | `t_class_resource` | id:varchar(64)<br>class_id:varchar(64)<br>resource_type:varchar(16)<br>resource_id:varchar(64)<br>share_token:varchar(64)<br>status:tinyint<br>start_at:datetime<br>end_at:datetime<br>assigned_by:varchar(64)<br>settings:text<br>is_deleted:tinyint(1)<br>create_at:timestamp |
 | `t_file` | id:varchar(64)<br>original_name:varchar(256)<br>file_name:varchar(256)<br>file_path:varchar(512)<br>thumb_file_path:varchar(512)<br>storage_type:int<br>shared:int<br>project_id:varchar(64)<br>question_id:varchar(64)<br>answer_id:varchar(64)<br>file_size:bigint<br>storage_platform:varchar(64) |
 | `t_file_ref` | id:varchar(64)<br>file_id:varchar(64)<br>owner_type:varchar(16)<br>owner_id:varchar(64)<br>question_id:varchar(64)<br>create_at:timestamp |
-| `t_file_folder` | id:varchar(64)<br>parent_id:varchar(64)<br>name:varchar(128)<br>path:varchar(768)<br>depth:tinyint<br>sort_code:int<br>owner_type:varchar(16)<br>owner_id:varchar(64)<br>storage_platform:varchar(64)<br>is_deleted:tinyint(1)<br>deleted_at:datetime<br>create_at:timestamp |
+| `t_file_folder` | id:varchar(64)<br>parent_id:varchar(64)<br>name:varchar(128)<br>path:varchar(768)<br>depth:tinyint<br>sort_code:int<br>owner_type:varchar(16)<br>owner_id:varchar(64)<br>biz_type:varchar(16)<br>biz_id:varchar(64)<br>archived_at:datetime<br>storage_platform:varchar(64) |
 | `t_file_acl` | id:varchar(64)<br>file_id:varchar(64)<br>folder_id:varchar(64)<br>subject_type:varchar(16)<br>subject_id:varchar(64)<br>permission:varchar(16)<br>expire_at:datetime<br>create_at:timestamp |
 | `t_file_share` | id:varchar(64)<br>file_id:varchar(64)<br>token:char(32)<br>expire_at:datetime<br>password_hash:varchar(128)<br>max_downloads:int<br>download_count:int<br>revoked:tinyint(1)<br>created_by:varchar(64)<br>create_at:timestamp |
 | `t_position` | id:varchar(64)<br>name:varchar(50)<br>code:varchar(20)<br>is_virtual:tinyint(1)<br>data_permission_type:varchar(256)<br>property_json:varchar(20)<br>is_deleted:tinyint(1)<br>create_at:timestamp<br>create_by:varchar(256)<br>update_at:timestamp<br>update_by:varchar(256) |
@@ -71,6 +71,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.4.5__file_management.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.5.1__project_session.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.5.3__session_default_unique.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.6.0__file_folder_biz.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

@@ -53,6 +53,8 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private static final String ROOT_PARENT_ID = "0";
 
+	private static final String PERSONAL_ROOT_NAME = "我的文件";
+
 	private static final int MAX_DEPTH = 8;
 
 	private static final int MAX_NAME_LENGTH = 64;
@@ -89,7 +91,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		Set<String> expandableDrawers = fileCatalogService.catalog().entrySet().stream()
 				.filter(entry -> "试卷与题库".equals(entry.getValue()) || "考试附件".equals(entry.getValue())
-						|| "班级资料".equals(entry.getValue()))
+						|| "班级资料".equals(entry.getValue()) || "课程资料".equals(entry.getValue()))
 				.map(java.util.Map.Entry::getKey).collect(Collectors.toSet());
 		if (!expandableDrawers.isEmpty()) {
 			folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
@@ -284,6 +286,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 	@Override
 	public FolderDeleteResult delete(String id) {
 		FileFolder folder = requireOwn(id);
+		if (isPersonalRoot(folder)) {
+			throw new ValidationException("「我的文件」是个人空间根目录，不能删除；请删里面的子目录");
+		}
 		List<String> folderIds = fileFolderMapper.selectSubtreeFolderIds(folder.getId(), folder.getPath());
 		if (folderIds.isEmpty()) {
 			folderIds = List.of(folder.getId());
@@ -525,6 +530,12 @@ public class FileFolderServiceImpl implements FileFolderService {
 		return folder;
 	}
 
+	/** 个人空间根目录「我的文件」：固定挂在根下、名字固定，允许清空内容但不允许删除自己 */
+	private static boolean isPersonalRoot(FileFolder folder) {
+		return folder != null && OWNER_TYPE_USER.equals(folder.getOwnerType())
+				&& PERSONAL_ROOT_NAME.equals(folder.getName()) && ROOT_PARENT_ID.equals(folder.getParentId());
+	}
+
 	private static boolean isRoot(String parentId) {
 		return !StringUtils.hasText(parentId) || ROOT_PARENT_ID.equals(parentId);
 	}
@@ -563,6 +574,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 		view.setSortCode(folder.getSortCode());
 		view.setOwnerType(folder.getOwnerType());
 		view.setOwnerId(folder.getOwnerId());
+		view.setBizType(folder.getBizType());
+		view.setBizId(folder.getBizId());
+		view.setArchivedAt(folder.getArchivedAt());
 		return view;
 	}
 

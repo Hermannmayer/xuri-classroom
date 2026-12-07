@@ -85,10 +85,13 @@ function isFolderNode(folder: FileFolderItem | null | undefined): folder is File
 function FolderLabel({
   folderName,
   depth,
+  archived = false,
   menu,
 }: {
   folderName: string;
   depth: number;
+  /** 业务对象已归档：整行降灰，提示只读 */
+  archived?: boolean;
   menu?: MenuProps;
 }) {
   const { name, code } = splitFolderName(folderName);
@@ -104,7 +107,8 @@ function FolderLabel({
               ...LABEL_NAME_STYLE,
               fontSize: 13,
               fontWeight: drawerLevel ? 600 : 400,
-              color: drawerLevel ? 'var(--bp-text)' : 'var(--bp-text-soft)',
+              color: archived ? 'var(--bp-text-faint, var(--bp-text-soft))' : drawerLevel ? 'var(--bp-text)' : 'var(--bp-text-soft)',
+              opacity: archived ? 0.6 : 1,
             }}
           >
             {name || UNNAMED_FOLDER}
@@ -166,6 +170,8 @@ export default function FolderTree({
       else children.set(parentKey, [folder]);
     });
 
+    /** 业务归档目录与系统抽屉一样不给手动增删改：它们跟随业务对象生命周期 */
+    const editable = (folder: FileFolderItem) => canManage && folder.ownerType !== 'biz';
     const menuOf = (folder: FileFolderItem): MenuProps => ({
       items: [
         { key: 'create', label: '新建子目录' },
@@ -189,7 +195,8 @@ export default function FolderTree({
             <FolderLabel
               folderName={folder.name || UNNAMED_FOLDER}
               depth={depth}
-              menu={canManage ? menuOf(folder) : undefined}
+              archived={Boolean(folder.archivedAt)}
+              menu={editable(folder) ? menuOf(folder) : undefined}
             />
           ),
           children: childNodes.length > 0 ? childNodes : undefined,

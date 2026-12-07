@@ -373,8 +373,11 @@ CREATE TABLE `t_file_folder` (
   `path` varchar(768) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'id 链：/id1/id2/id3，不含 name',
   `depth` tinyint NOT NULL DEFAULT '1' COMMENT '层级，上限 8',
   `sort_code` int NOT NULL DEFAULT '0',
-  `owner_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'user/dept/role',
+  `owner_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'user/dept/biz/system',
   `owner_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `biz_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '业务类型：repo/project/answer/class/course',
+  `biz_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '业务对象 id',
+  `archived_at` datetime DEFAULT NULL COMMENT '业务对象归档时间；非空表示目录只读',
   `storage_platform` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '空=继承',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
   `deleted_at` datetime DEFAULT NULL,
@@ -386,6 +389,7 @@ CREATE TABLE `t_file_folder` (
   UNIQUE KEY `uk_folder_name` (`owner_type`,`owner_id`,`parent_id`,`name`,`is_deleted`),
   KEY `idx_folder_parent` (`parent_id`),
   KEY `idx_folder_owner` (`owner_type`,`owner_id`,`parent_id`),
+  KEY `idx_folder_biz` (`biz_type`,`biz_id`),
   KEY `idx_folder_path` (`path`(255))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='文件柜目录';
 

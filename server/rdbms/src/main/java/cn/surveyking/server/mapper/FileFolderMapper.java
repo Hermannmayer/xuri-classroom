@@ -81,8 +81,9 @@ public interface FileFolderMapper extends BaseMapper<FileFolder> {
 	long countTrashedFilesInSubtree(@Param("id") String id, @Param("path") String path);
 
 	/** 疑似空目录：没有任何未删除文件、也没有未删除子目录；业务对象是否还在由服务层判断 */
-	@Select("select d.id, d.parent_id, d.path, d.depth, d.owner_type, d.owner_id from t_file_folder d"
-			+ " where d.is_deleted = 0 and d.owner_type = 'system' and d.depth >= 3"
+	@Select("select d.id, d.parent_id, d.path, d.depth, d.owner_type, d.owner_id, d.name, d.biz_type, d.biz_id"
+			+ " from t_file_folder d"
+			+ " where d.is_deleted = 0 and d.owner_type in ('system', 'biz') and d.depth >= 3"
 			+ " and not exists (select 1 from t_file f where f.folder_id = d.id and f.is_deleted = 0)"
 			+ " and not exists (select 1 from t_file_folder c where c.parent_id = d.id and c.is_deleted = 0)"
 			+ " order by d.depth desc limit 500")

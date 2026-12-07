@@ -363,7 +363,9 @@ export default function FileManager() {
   const canViewAllScope = can(authorities, PERMISSION_CODES.fileManage);
   const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
-  const canManageFolder = canFolder && selectedFolder?.ownerType !== 'system';
+  /** 系统抽屉与业务归档目录都不给手动增删改：前者由系统维护，后者跟随业务对象 */
+  const canManageFolder =
+    canFolder && selectedFolder?.ownerType !== 'system' && selectedFolder?.ownerType !== 'biz';
   const canBatch = canDelete || canFolder;
   const showGrid = viewMode === 'grid';
 

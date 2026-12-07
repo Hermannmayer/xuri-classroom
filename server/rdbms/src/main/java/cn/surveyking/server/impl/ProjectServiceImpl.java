@@ -75,6 +75,10 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 	@Lazy
 	private FileService fileService;
 
+	@Autowired
+	@Lazy
+	private cn.surveyking.server.service.FileCatalogService fileCatalogService;
+
 	private SpelExpressionParser spelParser = new SpelExpressionParser();
 
 	private List<String> projectSettingUpdateKeys;
@@ -459,6 +463,9 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				project.setStatus(project.getSetting().getStatus());
 			}
 			updateById(project);
+			if (request.getName() != null && !request.getName().isBlank()) {
+				fileCatalogService.renameBizFolder("project", request.getId(), request.getName());
+			}
 			if (request.getSurvey() != null) {
 				syncOwnerRefs(request.getId(), request.getSurvey());
 			}
@@ -484,6 +491,8 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		assertCanEditProject(request == null ? null : request.getId());
 		fileService.deleteByOwner("project", request.getId());
 		removeById(request.getId());
+		// 彻底删除考试：它的业务归档目录进目录回收站，30 天内可还原
+		fileCatalogService.trashBizFolder("project", request.getId());
 	}
 
 	private void syncOwnerRefs(String projectId, SurveySchema survey) {

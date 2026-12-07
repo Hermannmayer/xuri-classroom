@@ -261,6 +261,16 @@
       "_comment": "2.5.9 无数据库结构变更；AI 批量导题分段容错、配图匹配收紧、题库导入查重",
       "version": "2.5.9",
       "requires": []
+    },
+    {
+      "_comment": "2.6.0 文件柜 v3 地基：t_file_folder 增业务归属 biz_type/biz_id/archived_at 与 idx_folder_biz，并回填存量考试目录",
+      "version": "2.6.0",
+      "requires": [
+        "column:t_file_folder.biz_type",
+        "column:t_file_folder.biz_id",
+        "column:t_file_folder.archived_at",
+        "index:t_file_folder.idx_folder_biz"
+      ]
     }
   ]
 }

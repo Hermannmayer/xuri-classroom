@@ -32,6 +32,12 @@ export interface FileFolderItem {
   sortCode: number;
   ownerType?: string;
   ownerId?: string;
+  /** 业务归档类型：repo/project/answer/class/course；个人与系统目录为空 */
+  bizType?: string;
+  /** 业务对象 id */
+  bizId?: string;
+  /** 业务对象归档时间；非空表示目录只读 */
+  archivedAt?: string;
 }
 
 export interface FilePage {

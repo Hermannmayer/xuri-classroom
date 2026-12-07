@@ -1,0 +1,1 @@
+import{Tt as e,bn as t,gn as n}from"./index-C0l5fUIF.js";var r=e();function i(){let{id:e=``}=t();return(0,r.jsx)(n,{to:`/survey/${e}`,replace:!0})}export{i as default};

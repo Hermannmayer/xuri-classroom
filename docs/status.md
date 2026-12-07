@@ -17,7 +17,7 @@
 | `module-import` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 26 |
 | `module-mcp` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 31 |
 | `module-notice` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 18 |
-| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 111 |
+| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 114 |
 | `module-project` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 34 |
 | `module-repo` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 34 |
 | `module-survey` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 88 |

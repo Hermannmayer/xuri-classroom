@@ -30,6 +30,15 @@ public class FileFolder extends BaseModel {
 
 	private String ownerId;
 
+	/** 业务类型：repo/project/answer/class/course；空表示系统抽屉或个人目录 */
+	private String bizType;
+
+	/** 业务对象 id，与 bizType 一起定位业务归档目录 */
+	private String bizId;
+
+	/** 业务对象归档时间；非空表示目录只读 */
+	private java.util.Date archivedAt;
+
 	private String storagePlatform;
 
 	private Date deletedAt;

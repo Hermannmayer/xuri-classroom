@@ -99,6 +99,10 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 	@Lazy
 	private FileService fileService;
 
+	@Autowired
+	@Lazy
+	private cn.surveyking.server.service.FileCatalogService fileCatalogService;
+
 
 	private static final String UNCATEGORIZED_NAME = "未分类";
 
@@ -583,6 +587,9 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 	public void updateRepo(RepoRequest request) {
 		assertManageRepo(request.getId());
 		updateById(repoViewMapper.fromRequest(request));
+		if (request.getName() != null && !request.getName().isBlank()) {
+			fileCatalogService.renameBizFolder("repo", request.getId(), request.getName());
+		}
 
 
 		getBaseMapper().update(null, Wrappers.<Repo>lambdaUpdate().eq(Repo::getId, request.getId())
@@ -596,6 +603,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		String id = request.getId();
 		fileService.deleteByOwner("repo", id);
 		removeById(id);
+		// 彻底删除题库：它的业务归档目录进目录回收站，30 天内可还原
+		fileCatalogService.trashBizFolder("repo", id);
 
 		classResourceService.removeByResource(ClassResourceService.RESOURCE_TYPE_REPO, id);
 

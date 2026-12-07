@@ -117,6 +117,9 @@ public class FileOrphanCleanupService {
 	 * 认不出短码的目录一律当作「还在用」，宁可留着也不误删。
 	 */
 	private boolean examFolderStillNeeded(FileFolder folder) {
+		if ("biz".equals(folder.getOwnerType())) {
+			return bizFolderStillNeeded(folder);
+		}
 		String name = folder.getName();
 		if (name == null) {
 			return true;
@@ -127,6 +130,20 @@ public class FileOrphanCleanupService {
 		}
 		String shortCode = matcher.group(1);
 		return existsIdEndingWith(shortCode);
+	}
+
+	/** 业务归档目录：业务对象还在就保留；认不出的类型一律保留，宁可留着也不误删 */
+	private boolean bizFolderStillNeeded(FileFolder folder) {
+		String bizType = folder.getBizType();
+		String bizId = folder.getBizId();
+		if (bizType == null || bizId == null || bizId.isBlank()) {
+			return true;
+		}
+		return switch (bizType) {
+			case "project", "answer" -> projectMapper.selectById(bizId) != null;
+			case "repo" -> repoMapper.selectById(bizId) != null;
+			default -> true;
+		};
 	}
 
 	/** 短码是 id 的末尾片段，所以用 like '%短码' 反查；命中任意一个就说明业务对象还在 */

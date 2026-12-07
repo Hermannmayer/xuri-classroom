@@ -402,6 +402,43 @@ verified_against: "97377dedf0acae94e5edaba745ef825076476c73"
 
 见 `GET /api/file/storage`：响应在原有字段上新增 `trashBytes`、`trashCount`、`trashRetentionDays`、`byScene`。
 
+
+### 3.10 文件柜 v3：目录归属模型（2.6.0）
+
+`t_file_folder.owner_type` 现在有四种取值，各自的写入与生命周期完全不同：
+
+| owner_type | 含义 | 谁能写 | 谁负责删除 |
+|---|---|---|---|
+| `user` | 个人空间（`我的文件` + 自建子目录） | 仅本人 | 本人；`我的文件` 根目录**禁止删除** |
+| `dept` | 班级目录 | 本班管理者或 `file:manage` | 跟随班级 |
+| `biz` | 业务归档（`biz_type` + `biz_id` 定位） | **不允许手动写**，只能由业务链路落位 | 跟随业务对象 |
+| `system` | 系统抽屉 | 仅 `file:manage` | 不删（删了 `catalog()` 会重建） |
+
+**落位规则**（`FileServiceImpl#resolveFolderId`）：显式 `folderId` 优先 → 有业务归属的进
+`bizFolderId(bizType, bizId, 抽屉, 名字)` → 个人上传进 `我的文件` → 其余进系统抽屉。
+`bizFolderId` 按 `(biz_type, biz_id)` 唯一复用，**同一业务对象永远只有一个目录**。
+
+| 上传场景 | biz_type | 目录 |
+|---|---|---|
+| 题库题图/资料 | `repo` | 试卷与题库/题库名（短码） |
+| 试卷题图/资料 | `project` | 试卷与题库/试卷名（短码） |
+| 学员答卷附件 | `answer` | 考试附件/试卷名（短码） |
+| 课程资料/课件/视频 | `course` | 课程资料/课程名（短码） |
+| 个人随手传 | — | 我的文件/<当前用户> |
+
+**目录跟随业务对象**（`FileCatalogService`）：
+
+- 考试/题库**改名** → `renameBizFolder` 同步改名；
+- **彻底删除**考试/题库 → `trashBizFolder` 把目录连同子树软删进目录回收站，30 天内可还原；
+- **归档** → `archiveBizFolder` 置 `archived_at`，树里整行降灰只读；
+- 兜底：每日 03:47 的孤儿清理新增对 `biz` 目录的判定，业务对象已不存在且子树无文件的目录会被软删。
+
+前端：`FolderTree` 对 `owner_type=biz` 的节点不挂右键菜单（不能手动建/改名/删），
+`archivedAt` 非空的节点降灰；`FileManager#canManageFolder` 同时排除 `system` 与 `biz`。
+
+**存量搬迁**：`scripts/nas/migrate/` 下三件套——`02_p4_preview.sql`（只读预览）、
+`03_p4_apply.sql`（修改，含 `_p4_backup` 回滚表）、`99_p4_rollback.sql`（还原）。
+
 ### 4. 删除
 
 删除是三段式，**`/delete` 不再物理删**：

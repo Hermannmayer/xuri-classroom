@@ -137,6 +137,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final String ORIGIN_COURSE = "course";
 
+	/** 个人空间上传：不属于任何业务对象，落到「我的文件」 */
+	private static final String ORIGIN_PERSONAL = "personal";
+
 	private static final String ANONYMOUS_ANSWERER = "匿名";
 
 	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
@@ -160,6 +163,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final FileCatalogService fileCatalogService;
 
 	private final cn.surveyking.server.mapper.ProjectMapper projectMapper;
+
+	private final cn.surveyking.server.mapper.RepoMapper repoMapper;
 
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
@@ -432,6 +437,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private static String originLabel(String origin) {
 		return switch (origin == null ? "" : origin) {
 			case "answer" -> "答卷附件";
+			case "personal" -> "个人文件";
 			case "question" -> "题目图片";
 			case "project" -> "试卷与题库";
 			case "logo" -> "站点与品牌";
@@ -991,12 +997,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setOrigin(resolveOrigin(request, uploadSchema));
 		file.setMimeType(uploadFile.getContentType());
 		file.setStoragePlatform(storageProperties.getDefaultPlatform());
-		boolean projectOwner = "project".equals(request.getOwnerType());
+		String ownerType = request.getOwnerType();
+		String ownerId = request.getOwnerId();
 		String ownerProjectId = Boolean.TRUE.equals(request.getPublicUpload()) ? request.getProjectId()
-				: projectOwner ? request.getOwnerId() : null;
+				: "project".equals(ownerType) ? ownerId : null;
 		file.setProjectId(ownerProjectId);
 		boolean anonymousOwner = applyAnonymousUploadOwner(file);
-		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), ownerProjectId));
+		String bizType = bizTypeOf(request, file.getOrigin());
+		String bizId = bizIdOf(request, file.getOrigin(), ownerProjectId);
+		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), bizType, bizId, bizNameOf(bizType, bizId)));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
 		file.setSha256(duplicateHash);
@@ -1254,14 +1263,66 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
-	private String resolveFolderId(String folderId, String origin, String projectId) {
+	/** 落位：显式目录优先；有业务归属的进业务归档；个人上传进自己的「我的文件」；其余进系统抽屉 */
+	private String resolveFolderId(String folderId, String origin, String bizType, String bizId, String bizName) {
 		if (StringUtils.isNotBlank(folderId)) {
 			return folderId;
 		}
-		if (StringUtils.isNotBlank(projectId) && ("project".equals(origin) || "answer".equals(origin))) {
-			return fileCatalogService.projectFolderId(origin, projectId, projectNameOf(projectId));
+		if (StringUtils.isNotBlank(bizId) && StringUtils.isNotBlank(bizType)) {
+			String parent = fileCatalogService.folderIdFor(origin);
+			return fileCatalogService.bizFolderId(bizType, bizId, parent, bizName);
+		}
+		if (ORIGIN_PERSONAL.equals(origin)) {
+			String userId = SecurityContextUtils.getUserId();
+			String personal = StringUtils.isBlank(userId) ? null : fileCatalogService.personalFolderId(userId);
+			if (personal != null) {
+				return personal;
+			}
 		}
 		return resolveFolderId(folderId, origin);
+	}
+
+	/** 业务归档类型：答题上传归 answer，其余看 ownerType；普通上传没有业务归属 */
+	private String bizTypeOf(UploadFileRequest request, String origin) {
+		if (Boolean.TRUE.equals(request.getPublicUpload())) {
+			return "answer";
+		}
+		String ownerType = request.getOwnerType();
+		if ("repo".equals(ownerType) || "project".equals(ownerType) || ORIGIN_COURSE.equals(ownerType)) {
+			return ownerType;
+		}
+		return null;
+	}
+
+	private String bizIdOf(UploadFileRequest request, String origin, String ownerProjectId) {
+		if (Boolean.TRUE.equals(request.getPublicUpload())) {
+			return request.getProjectId();
+		}
+		String ownerType = request.getOwnerType();
+		if ("repo".equals(ownerType) || "project".equals(ownerType) || ORIGIN_COURSE.equals(ownerType)) {
+			return request.getOwnerId();
+		}
+		return ownerProjectId;
+	}
+
+	/** 业务目录显示名：题库/试卷取实体名，课程实体落地前用 id 兜底 */
+	private String bizNameOf(String bizType, String bizId) {
+		if (bizId == null || bizType == null) {
+			return null;
+		}
+		return switch (bizType) {
+			case "project", "answer" -> projectNameOf(bizId);
+			case "repo" -> repoNameOf(bizId);
+			default -> null;
+		};
+	}
+
+	private String repoNameOf(String repoId) {
+		if (StringUtils.isBlank(repoId)) {
+			return null;
+		}
+		cn.surveyking.server.domain.model.Repo repo = repoMapper.selectById(repoId);
+		return repo == null ? null : repo.getName();
 	}
 
 	private String projectNameOf(String projectId) {
@@ -1292,10 +1353,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return uploadSchema != null && SurveySchema.QuestionType.Barcode.equals(uploadSchema.getType())
 					? ORIGIN_QUESTION : ORIGIN_ANSWER;
 		}
+		if (ORIGIN_COURSE.equals(request.getOwnerType())) {
+			return ORIGIN_COURSE;
+		}
 		if ("project".equals(request.getOwnerType()) || "repo".equals(request.getOwnerType())) {
 			return ORIGIN_PROJECT;
 		}
-		return Boolean.TRUE.equals(request.getPublicRead()) ? ORIGIN_LOGO : ORIGIN_IMPORTED;
+		return Boolean.TRUE.equals(request.getPublicRead()) ? ORIGIN_LOGO : ORIGIN_PERSONAL;
 	}
 
 	private String sanitizeBasePath(String basePath) {
