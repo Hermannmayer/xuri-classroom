@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 318 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 319 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -191,7 +191,8 @@
 | POST | `/api/repo/tag/approve` | `RepoTagApi#approve` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/merge` | `RepoTagApi#merge` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/rename` | `RepoTagApi#rename` | `hasAuthority('repo:update')` | — |
-| GET | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
+| POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
+| GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
 | POST | `${api.prefix}/public/loadProject` | `SurveyApi#loadProject` | — | — |
 | POST | `${api.prefix}/public/projectOutline` | `SurveyApi#projectOutline` | — | — |
