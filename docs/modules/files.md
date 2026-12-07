@@ -455,6 +455,10 @@ verified_against: "97377dedf0acae94e5edaba745ef825076476c73"
 
 > 注意：`biz_type=session` 是内部类型，清理任务对认不出的 biz_type 一律保留，不会误删在用目录。
 
+**实测（2026-12）**：用真实场次 `2026-12-01 场次` 复现——附件从 `绑定验证-c423（V1rVWT）`（depth=2）
+挪到 `2026-12-01 场次（756098）`（depth=3，owner_type=biz，biz_type=session），
+`GET /api/file/folder/tree` 返回 18 个目录且场次目录正确出现；验证后已把数据还原。
+
 
 ### 4. 删除
 
