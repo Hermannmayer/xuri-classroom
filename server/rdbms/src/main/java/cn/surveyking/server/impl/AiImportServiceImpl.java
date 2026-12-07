@@ -186,6 +186,7 @@ public class AiImportServiceImpl implements AiImportService {
 	private String callTextModel(List<String> chunks, String fileType, List<ImportPreview.Warning> warnings) {
 		String userId = SecurityContextUtils.getUserId();
 		StringBuilder merged = new StringBuilder();
+		int failedChunks = 0;
 		for (int index = 0; index < chunks.size(); index++) {
 			Map<String, String> vars = new LinkedHashMap<>();
 			vars.put("index", String.valueOf(index + 1));
@@ -195,7 +196,25 @@ public class AiImportServiceImpl implements AiImportService {
 			AiRequest aiRequest = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_TEXT, vars))
 					.userPrompt("请把上面的文档内容转换成题目文本，只输出题目，不要解释。").temperature(0.2D)
 					.background(true).build();
-			String piece = stripFences(complete(userId, aiRequest));
+			String piece;
+			try {
+				piece = stripFences(complete(userId, aiRequest));
+			}
+			catch (ErrorCodeException strict) {
+				if (isQuotaOrAuthError(strict)) {
+					throw strict;
+				}
+				warnings.add(warn("AI_CHUNK_FAILED",
+						"第 " + (index + 1) + " / " + chunks.size() + " 段识别失败，已跳过：" + strict.getMessage()));
+				failedChunks += 1;
+				continue;
+			}
+			catch (RuntimeException runtime) {
+				warnings.add(warn("AI_CHUNK_FAILED",
+						"第 " + (index + 1) + " / " + chunks.size() + " 段识别失败，已跳过：" + runtime.getMessage()));
+				failedChunks += 1;
+				continue;
+			}
 			if (!StringUtils.hasText(piece) || NO_QUESTION.equals(piece.trim())) {
 				warnings.add(warn("AI_CHUNK_EMPTY", "第 " + (index + 1) + " / " + chunks.size() + " 段没有识别出题目内容"));
 				continue;
@@ -204,6 +223,14 @@ public class AiImportServiceImpl implements AiImportService {
 				merged.append("\n\n");
 			}
 			merged.append(piece);
+		}
+		if (failedChunks > 0) {
+			warnings.add(warn("AI_CHUNK_PARTIAL",
+					chunks.size() + " 段里有 " + failedChunks + " 段识别失败，已按成功的部分生成题目"));
+		}
+		if (merged.length() == 0 && failedChunks > 0) {
+			throw new ErrorCodeException(ErrorCode.ValidationError,
+					"全部 " + chunks.size() + " 段都识别失败了，请稍后重试或换一份文档");
 		}
 		return merged.toString();
 	}
@@ -270,7 +297,23 @@ public class AiImportServiceImpl implements AiImportService {
 			AiRequest aiRequest = AiRequest.builder().systemPrompt(systemPrompt.toString())
 					.userPrompt("请按上面的编号处理这些图片，只输出题目文本或「配图：」行，不要解释。")
 					.imageDataUrls(dataUrls).temperature(0.2D).background(true).build();
-			String output = stripFences(complete(userId, aiRequest));
+			String output;
+			try {
+				output = stripFences(complete(userId, aiRequest));
+			}
+			catch (ErrorCodeException strict) {
+				if (isQuotaOrAuthError(strict)) {
+					throw strict;
+				}
+				warnings.add(warn("AI_CHUNK_FAILED",
+						"第 " + batch + " / " + batchCount + " 批图片识别失败，已跳过：" + strict.getMessage()));
+				continue;
+			}
+			catch (RuntimeException runtime) {
+				warnings.add(warn("AI_CHUNK_FAILED",
+						"第 " + batch + " / " + batchCount + " 批图片识别失败，已跳过：" + runtime.getMessage()));
+				continue;
+			}
 			if (!StringUtils.hasText(output) || NO_QUESTION.equals(output.trim()) || IGNORE.equals(output.trim())) {
 				warnings.add(warn("AI_CHUNK_EMPTY", "第 " + batch + " / " + batchCount + " 批图片没有识别出题目内容"));
 				continue;
@@ -305,7 +348,7 @@ public class AiImportServiceImpl implements AiImportService {
 			mergePreview(preview, extra);
 		}
 		for (String figureLine : figureLines) {
-			applyFigure(preview, figureLine);
+			applyFigure(preview, figureLine, warnings);
 		}
 	}
 
@@ -353,7 +396,7 @@ public class AiImportServiceImpl implements AiImportService {
 		return result;
 	}
 
-	private void applyFigure(ImportPreview preview, String line) {
+	private void applyFigure(ImportPreview preview, String line, List<ImportPreview.Warning> warnings) {
 		Matcher token = IMAGE_TOKEN.matcher(line);
 		if (!token.find()) {
 			return;
@@ -363,18 +406,49 @@ public class AiImportServiceImpl implements AiImportService {
 				.trim();
 		String key = stemKey(keyword);
 		if (key.length() >= 2) {
+			SurveySchema exact = null;
 			for (SurveySchema question : preview.getFlat()) {
-				if (question.getTitle() != null && stemKey(question.getTitle()).contains(key)) {
-					appendTokens(question, imageToken);
-					return;
+				String stem = question.getTitle() == null ? "" : stemKey(question.getTitle());
+				if (!stem.isEmpty() && (stem.equals(key) || stem.endsWith(key))) {
+					exact = question;
+					break;
 				}
 			}
+			if (exact != null) {
+				appendTokens(exact, imageToken);
+				return;
+			}
+			SurveySchema fuzzy = null;
+			int hits = 0;
+			for (SurveySchema question : preview.getFlat()) {
+				String stem = question.getTitle() == null ? "" : stemKey(question.getTitle());
+				if (!stem.isEmpty() && stem.contains(key)) {
+					hits += 1;
+					fuzzy = question;
+				}
+			}
+			if (hits == 1) {
+				appendTokens(fuzzy, imageToken);
+				return;
+			}
+			if (hits > 1) {
+				warnings.add(warn("AI_FIGURE_UNMATCHED",
+						"「配图：" + keyword + "」命中 " + hits + " 道题，无法确定贴哪一道，已跳过这张图"));
+				return;
+			}
 		}
-		ImportPreview extra = buildPreview(imageToken, null);
-		if (extra.getFlat().isEmpty()) {
-			return;
+		warnings.add(warn("AI_FIGURE_UNMATCHED",
+				"「配图：" + (keyword.isEmpty() ? "未写关键词" : keyword) + "」没有匹配到题目，已跳过这张图"));
+	}
+
+	/** 配额、额度、鉴权这类错误要原样上抛，不要当成单段失败吞掉 */
+	private boolean isQuotaOrAuthError(RuntimeException error) {
+		if (!(error instanceof ErrorCodeException codeError)) {
+			return false;
 		}
-		mergePreview(preview, extra);
+		String message = String.valueOf(codeError.getMessage());
+		return message.contains("配额") || message.contains("额度") || message.contains("限额")
+				|| message.contains("未配置") || message.contains("鉴权") || message.contains("密钥");
 	}
 
 	private void appendTokens(SurveySchema question, String source) {

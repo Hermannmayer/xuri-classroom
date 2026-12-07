@@ -761,16 +761,28 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			throw new ErrorCodeException(ErrorCode.ValidationError,
 					"一次最多导入 " + MAX_IMPORT_QUESTIONS + " 道题，请分批导入");
 		}
+		Set<String> existing = existingQuestionKeys(request.getRepoId());
 		List<TemplateRequest> templates = new ArrayList<>();
 		int serial = 0;
+		int skipped = 0;
 		for (SurveySchema schema : questions) {
 			if (schema == null) {
 				continue;
 			}
 			RichTextSanitizer.sanitizeSchema(schema);
+			String name = SchemaHelper.trimHtmlTag(schema.getTitle());
+			String key = questionKey(name);
+			if (!key.isEmpty() && !existing.add(key)) {
+				skipped += 1;
+				continue;
+			}
 			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
-					.mode(ProjectModeEnum.exam).name(SchemaHelper.trimHtmlTag(schema.getTitle()))
+					.mode(ProjectModeEnum.exam).name(name)
 					.chapter(schema.getChapter()).difficulty(schema.getDifficulty()).template(schema).build());
+		}
+		if (skipped > 0) {
+			log.info("[repo-import] repoId={} 跳过 {} 道题干重复的题，实际导入 {} 道", request.getRepoId(), skipped,
+					templates.size());
 		}
 		if (templates.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "没有要导入的题目");
@@ -779,6 +791,38 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		repoTemplate.setRepoId(request.getRepoId());
 		repoTemplate.setTemplates(templates);
 		batchAddRepoTemplate(repoTemplate);
+	}
+
+	/** 题库里已有题目的题干指纹，用于导入时跳过重复题 */
+	private Set<String> existingQuestionKeys(String repoId) {
+		Set<String> keys = new LinkedHashSet<>();
+		if (!StringUtils.hasText(repoId)) {
+			return keys;
+		}
+		List<Template> existing = templateService
+				.list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId).select(Template::getName));
+		for (Template template : existing) {
+			String key = questionKey(template == null ? null : template.getName());
+			if (!key.isEmpty()) {
+				keys.add(key);
+			}
+		}
+		return keys;
+	}
+
+	/** 题干归一：去 HTML、去空白与标点、转小写，避免全角半角与空格差异造成误判 */
+	private static String questionKey(String name) {
+		String plain = SchemaHelper.trimHtmlTag(name);
+		if (!StringUtils.hasText(plain)) {
+			return "";
+		}
+		StringBuilder builder = new StringBuilder(plain.length());
+		for (char ch : plain.toCharArray()) {
+			if (Character.isLetterOrDigit(ch)) {
+				builder.append(Character.toLowerCase(ch));
+			}
+		}
+		return builder.toString();
 	}
 
 	/** Word 导入：题库只存题目本体，图片占位符去掉（题库题目不支持富题干） */
