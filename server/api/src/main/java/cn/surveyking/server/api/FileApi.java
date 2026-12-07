@@ -174,6 +174,13 @@ public class FileApi {
 		return fileService.storageStat();
 	}
 
+	/** 我上传过的文件：学员用来回看自己交过的答卷附件，老师用来找回自己的历史文件 */
+	@GetMapping("/mine")
+	@PreAuthorize("hasAuthority('file:list')")
+	public List<FileView> myUploads(FileQuery query) {
+		return fileService.myUploads(query);
+	}
+
 	/** 读取上传策略：个人 / 老师 / 课程三档的大小、类型与配额 */
 	@GetMapping("/policy")
 	@PreAuthorize("hasAuthority('file:manage')")

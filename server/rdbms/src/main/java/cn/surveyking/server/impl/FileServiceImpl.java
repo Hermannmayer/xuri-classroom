@@ -1276,7 +1276,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		if (ORIGIN_PERSONAL.equals(origin)) {
 			String userId = SecurityContextUtils.getUserId();
-			String personal = StringUtils.isBlank(userId) ? null : fileCatalogService.personalFolderId(userId);
+			// 学员没有个人空间：他们上传的都属于答卷，走「考试附件」；
+			// 只有老师/管理员需要放不属于任何考试的临时资料。
+			if (StringUtils.isBlank(userId) || !canHavePersonalSpace()) {
+				return fileCatalogService.folderIdFor(ORIGIN_IMPORTED);
+			}
+			String personal = fileCatalogService.personalFolderId(userId);
 			if (personal != null) {
 				return personal;
 			}
@@ -1325,6 +1330,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		cn.surveyking.server.domain.model.ProjectSession session = projectSessionMapper.selectById(sessionId);
 		return session == null ? null : session.getName();
+	}
+
+	/** 个人空间只对老师/管理员开放：学员的「我的文件」已下线，他们交的东西都挂在答卷上 */
+	private boolean canHavePersonalSpace() {
+		return SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)
+				|| SecurityContextUtils.hasAuthority("ROLE_teacher");
 	}
 
 	/** 业务归档类型：答题上传归 answer，其余看 ownerType；普通上传没有业务归属 */
@@ -1806,13 +1818,50 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return response;
 	}
 
+	/** 我上传过的文件：学员据此回看自己交过的答卷附件；只查 create_by=本人，不越权 */
 	@Override
+	public List<FileView> myUploads(FileQuery query) {
+		String userId = SecurityContextUtils.getUserId();
+		if (StringUtils.isBlank(userId)) {
+			return java.util.Collections.emptyList();
+		}
+		String keyword = StringUtils.trimToNull(query == null ? null : query.getKeyword());
+		var wrapper = Wrappers.<File>lambdaQuery()
+				.eq(File::getDeleted, false)
+				.eq(File::getCreateBy, userId)
+				.eq(query != null && query.getType() != null, File::getStorageType,
+						query == null ? null : query.getType())
+				.like(keyword != null, File::getOriginalName, keyword)
+				.orderByDesc(File::getCreateAt);
+		List<File> files = list(wrapper.last("limit " + storageProperties.getMaxPageSize()));
+		List<FileView> views = fileViewMapper.toView(files);
+		fillRefCount(views);
+		fillAnswerOwner(views);
+		return views;
+	}
+
+	/**
+	 * 文件选择器：既能挑「全站公开」的文件，也能挑「我自己上传」的文件（含我的文件空间），
+	 * 否则老师把自己传的私有资料挂到题目/课程上时根本选不到。
+	 */
 	public PaginationResponse<FileView> pickerPage(FileQuery query) {
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
 		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
 				Math.max(query.getCurrent(), 1), size);
 		var wrapper = pageWrapper(query, false, true);
-		wrapper.eq(File::getVisibility, 1).eq(File::getDeleted, false).orderByDesc(File::getCreateAt);
+		String userId = SecurityContextUtils.getUserId();
+		String currentFolderId = StringUtils.trimToNull(query.getFolderId());
+		if (currentFolderId != null) {
+			// 指定目录时按目录取（目录越权由下面的可读判定兜住）
+			wrapper.eq(File::getFolderId, currentFolderId).eq(File::getDeleted, false)
+					.orderByDesc(File::getCreateAt);
+		}
+		else {
+			wrapper.eq(File::getDeleted, false)
+					.and(w -> w.eq(File::getVisibility, 1)
+							.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)))
+					.orderByDesc(File::getCreateAt);
+		}
 		var result = getBaseMapper().selectPage(page, wrapper);
 		List<FileView> views = fileViewMapper.toView(result.getRecords());
 		fillRefCount(views);

@@ -6,6 +6,16 @@ import { useNavigate } from 'react-router-dom';
 import { get } from '../../api/request';
 import { fileUrl } from '../../api/file';
 
+/** 我上传过的文件（含答卷附件），后端 /api/file/mine 只返回本人的 */
+interface MyUpload {
+  id: string;
+  originalName?: string;
+  fileSize?: number;
+  createAt?: string;
+  answererName?: string;
+  origin?: string;
+}
+
 /** 学员端「我的资料」：按班级展示老师分配的考试、题库与文件 */
 type ResourceType = 'project' | 'repo' | 'file';
 
@@ -61,6 +71,27 @@ export default function MyResources() {
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<MyResource[]>([]);
   const [type, setType] = useState<'all' | ResourceType>('all');
+  const [uploads, setUploads] = useState<MyUpload[]>([]);
+  const [uploadsLoading, setUploadsLoading] = useState(false);
+
+  // 我上传过的文件：学员交作业的附件、老师找回自己传过的资料，都在这里
+  useEffect(() => {
+    let cancelled = false;
+    setUploadsLoading(true);
+    get<MyUpload[]>('/api/file/mine')
+      .then((data) => {
+        if (!cancelled) setUploads(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setUploads([]);
+      })
+      .finally(() => {
+        if (!cancelled) setUploadsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +141,44 @@ export default function MyResources() {
         <div className="bp-title" style={{ marginBottom: 4 }}>我的资料</div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 14 }}>
           班主任分配给本班的考试、题库与文件；只有开放中的才能进入
+        </div>
+        {/* 我上传过的文件：学员回看自己交过的作业附件，老师找回自己传过的资料 */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+            我上传过的文件 {uploads.length > 0 ? '(' + uploads.length + ')' : ''}
+          </div>
+          <Spin spinning={uploadsLoading}>
+            {uploads.length === 0 ? (
+              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', padding: '10px 0' }}>
+                还没有上传过文件。答题时提交的附件会自动出现在这里。
+              </div>
+            ) : (
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                {uploads.slice(0, 20).map((file) => (
+                  <div
+                    key={file.id}
+                    className="bp-card"
+                    style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}
+                  >
+                    <FileTextOutlined style={{ color: 'var(--bp-accent, #1f6feb)' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {file.originalName || '(未命名)'}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>
+                        {[file.createAt, formatBytes(file.fileSize), file.answererName]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    </div>
+                    <Button size="small" onClick={() => window.open(fileUrl(file.id), '_blank', 'noopener')}>
+                      下载
+                    </Button>
+                  </div>
+                ))}
+              </Space>
+            )}
+          </Spin>
         </div>
         <Segmented
           value={type}

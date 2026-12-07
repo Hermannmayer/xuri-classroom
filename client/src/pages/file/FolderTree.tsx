@@ -191,52 +191,58 @@ export default function FolderTree({
       },
     });
 
-    const build = (parentKey: string, depth: number): TreeDataNode[] =>
-      (children.get(parentKey) ?? []).map((folder) => {
-        const childNodes = build(folder.id, depth + 1);
-        return {
+    // 两组并列，不再套「根目录 / 系统分类」两层空容器：
+    // 「我的文件」只在老师自己有时出现，其余分类归到「系统分类」组下。
+    const all = folderNodes;
+    const personal = all.filter((folder) => folder.ownerType === 'user');
+    const catalog = all.filter((folder) => folder.ownerType !== 'user');
+
+    const groupNode = (key: string, label: string, items: FileFolderItem[], allowCreate: boolean): TreeDataNode | null => {
+      if (items.length === 0 && !allowCreate) return null;
+      const labelNode = (
+        <span style={ROOT_LABEL_STYLE}>
+          <FolderOutlined style={FOLDER_ICON_STYLE} />
+          {label}
+        </span>
+      );
+      return {
+        key,
+        selectable: false,
+        title:
+          canManage && allowCreate ? (
+            <Dropdown
+              menu={{
+                items: [{ key: 'create', label: '新建子目录' }],
+                onClick: ({ domEvent }) => {
+                  domEvent.stopPropagation();
+                  onCreateChild?.(undefined);
+                },
+              }}
+              trigger={['contextMenu']}
+            >
+              {labelNode}
+            </Dropdown>
+          ) : (
+            labelNode
+          ),
+        children: items.map((folder) => ({
           key: folder.id,
           title: (
             <FolderLabel
               folderName={folder.name || UNNAMED_FOLDER}
-              depth={depth}
+              depth={1}
               archived={Boolean(folder.archivedAt)}
               menu={editable(folder) ? menuOf(folder) : undefined}
             />
           ),
-          children: childNodes.length > 0 ? childNodes : undefined,
-        };
-      });
+        })),
+      };
+    };
 
-    const rootChildren = build(ROOT_KEY, 1);
-    const rootLabel = (
-      <span style={ROOT_LABEL_STYLE}>
-        <FolderOutlined style={FOLDER_ICON_STYLE} />
-        {rootTitle}
-      </span>
-    );
     return [
-      {
-        key: ROOT_KEY,
-        title: canManage ? (
-          <Dropdown
-            menu={{
-              items: [{ key: 'create', label: '新建子目录' }],
-              onClick: ({ domEvent }) => {
-                domEvent.stopPropagation();
-                onCreateChild?.(undefined);
-              },
-            }}
-            trigger={['contextMenu']}
-          >
-            {rootLabel}
-          </Dropdown>
-        ) : (
-          rootLabel
-        ),
-        children: rootChildren.length > 0 ? rootChildren : undefined,
-      },
-    ];
+      groupNode('__group_personal__', '我的文件', personal, canManage),
+      groupNode('__group_catalog__', '系统分类', catalog, false),
+    ].filter((node): node is TreeDataNode => node !== null);
   }, [folderNodes, canManage, rootTitle, onCreateChild, onRename, onDelete]);
 
   if (loading) {
@@ -256,11 +262,13 @@ export default function FolderTree({
             blockNode
             defaultExpandAll
             treeData={treeData}
-            selectedKeys={[selectedId ?? ROOT_KEY]}
+            selectedKeys={selectedId ? [selectedId] : []}
             onSelect={(keys) => {
               if (keys.length === 0) return;
               const key = String(keys[0]);
-              onSelect(key === ROOT_KEY ? undefined : key);
+              // 分组标题本身不是可进入的目录，点它不改变当前目录
+              if (key.startsWith('__group_')) return;
+              onSelect(key);
             }}
             style={{ background: 'transparent', fontSize: 13 }}
           />
@@ -271,7 +279,7 @@ export default function FolderTree({
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
             <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-              {canManage ? '还没有目录，右键根目录可新建' : '还没有目录'}
+              {canManage ? '还没有目录，右键分组可新建' : '还没有目录'}
             </span>
           }
           style={{ margin: '8px 0' }}

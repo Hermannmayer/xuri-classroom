@@ -98,10 +98,13 @@ public class FileFolderServiceImpl implements FileFolderService {
 		fileCatalogService.evictAllProjectFolders();
 	}
 
+	/**
+	 * 目录树：不再返回「根目录 / 系统分类」这两层纯容器，直接给出分类，
+	 * 前端按 ownerType 把它们分成「我的文件」与「系统分类」两组显示。
+	 */
 	@Override
 	public List<FileFolderView> tree() {
 		Set<String> catalogIds = new LinkedHashSet<>(fileCatalogService.catalog().keySet());
-		catalogIds.add(fileCatalogService.systemOwnerId());
 		List<FileFolder> folders = new ArrayList<>(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.in(FileFolder::getId, catalogIds)
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));

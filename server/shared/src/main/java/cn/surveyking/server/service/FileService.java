@@ -116,6 +116,9 @@ public interface FileService {
 	void validateAndBindAnswerFiles(String projectId, String answerId, SurveySchema survey,
 			LinkedHashMap<String, Object> answer, LinkedHashMap<String, Object> previousAnswer);
 
+	/** 我上传过的文件（默认只返回未删除的），支持按关键字与类型过滤 */
+	List<FileView> myUploads(FileQuery query);
+
 	/** 交卷后把答卷附件归位到场次子目录（答卷/<试卷>/<场次>）；场次为空时落在试卷目录下 */
 	void fileAnswerAttachmentsToSession(String answerId, String projectId, String sessionId);
 
