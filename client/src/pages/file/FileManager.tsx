@@ -6,11 +6,14 @@ import {
   Button,
   Card,
   Checkbox,
+  DatePicker,
   Empty,
   Input,
+  InputNumber,
   Modal,
   Pagination,
   Popconfirm,
+  Popover,
   Progress,
   Segmented,
   Space,
@@ -21,10 +24,13 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import type { Dayjs } from 'dayjs';
 import {
   AudioOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
+  FilterOutlined,
   FileExcelOutlined,
   FileImageOutlined,
   FileOutlined,
@@ -59,6 +65,7 @@ import {
   createFolder,
   deleteFiles,
   deleteFolder,
+  downloadFilesZip,
   fileUrl,
   listFilePage,
   listFolders,
@@ -128,6 +135,21 @@ const FILE_KIND_ICONS: Record<FileKind, ReactNode> = {
   text: <FileTextOutlined />,
   other: <FileOutlined />,
 };
+
+/** 筛选区给出的类型分组：后端不支持按类型查询，只用于当前页过滤 */
+type FilterKindGroup = 'image' | 'doc' | 'sheet' | 'slide' | 'archive' | 'media' | 'text';
+
+const FILTER_KIND_OPTIONS: { value: FilterKindGroup; label: string; kinds: FileKind[] }[] = [
+  { value: 'image', label: '图片', kinds: ['image'] },
+  { value: 'doc', label: '文档', kinds: ['word', 'pdf'] },
+  { value: 'sheet', label: '表格', kinds: ['excel'] },
+  { value: 'slide', label: '演示', kinds: ['ppt'] },
+  { value: 'archive', label: '压缩包', kinds: ['archive'] },
+  { value: 'media', label: '音视频', kinds: ['audio', 'video'] },
+  { value: 'text', label: '文本', kinds: ['text'] },
+];
+
+type FilterTimeRange = [Dayjs | null, Dayjs | null] | null;
 
 /** 取扩展名：只认最后一个点之后的部分，没有扩展名时返回空串 */
 function fileExtension(file: FileItem): string {
@@ -300,7 +322,13 @@ export default function FileManager() {
   const [loading, setLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [zipping, setZipping] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterKinds, setFilterKinds] = useState<FilterKindGroup[]>([]);
+  const [sizeMinMb, setSizeMinMb] = useState<number | null>(null);
+  const [sizeMaxMb, setSizeMaxMb] = useState<number | null>(null);
+  const [filterTime, setFilterTime] = useState<FilterTimeRange>(null);
   const [previewFile, setPreviewFile] = useState<FileItem>();
   const [shareId, setShareId] = useState<string>();
   const [refFile, setRefFile] = useState<FileItem>();
@@ -329,7 +357,7 @@ export default function FileManager() {
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
   const canManageFolder = canFolder && selectedFolder?.ownerType !== 'system';
   const canBatch = canDelete || canFolder;
-  const showGrid = !isMobile && viewMode === 'grid';
+  const showGrid = viewMode === 'grid';
 
   /** 当前目录的直接下级文件夹：目录树整棵已加载，按 parentId 归属即可，不再单独请求 */
   const childFolders = useMemo(() => {
@@ -360,15 +388,45 @@ export default function FileManager() {
     return chain;
   }, [folders, folderId]);
 
+  /** 筛选是否生效：后端 /api/file/page 暂不支持类型、大小、时间参数，只对当前页做前端过滤 */
+  const filterActive =
+    filterKinds.length > 0 || sizeMinMb !== null || sizeMaxMb !== null || Boolean(filterTime?.[0] || filterTime?.[1]);
+
+  /** 当前页按类型 / 大小 / 创建时间过滤后的文件；没有筛选条件时原样返回 */
+  const filteredRows = useMemo(() => {
+    if (!filterActive) return rows;
+    const kinds = new Set<FileKind>();
+    FILTER_KIND_OPTIONS.forEach((option) => {
+      if (filterKinds.includes(option.value)) option.kinds.forEach((kind) => kinds.add(kind));
+    });
+    const min = sizeMinMb === null ? undefined : sizeMinMb * 1024 * 1024;
+    const max = sizeMaxMb === null ? undefined : sizeMaxMb * 1024 * 1024;
+    const from = filterTime?.[0] ? filterTime[0].startOf('day').valueOf() : undefined;
+    const to = filterTime?.[1] ? filterTime[1].endOf('day').valueOf() : undefined;
+    return rows.filter((row) => {
+      if (kinds.size > 0 && !kinds.has(kindOf(row))) return false;
+      const size = Number(row.fileSize);
+      if (min !== undefined && !(Number.isFinite(size) && size >= min)) return false;
+      if (max !== undefined && !(Number.isFinite(size) && size <= max)) return false;
+      if (from !== undefined || to !== undefined) {
+        const at = row.createAt ? new Date(row.createAt.replace(' ', 'T')).getTime() : NaN;
+        if (!Number.isFinite(at)) return false;
+        if (from !== undefined && at < from) return false;
+        if (to !== undefined && at > to) return false;
+      }
+      return true;
+    });
+  }, [filterActive, filterKinds, rows, sizeMaxMb, sizeMinMb, filterTime]);
+
   const listRows = useMemo<ListRow[]>(
     () => [
       ...childFolders.map((folder) => ({ kind: 'folder' as const, key: 'folder:' + folder.id, folder })),
-      ...rows.map((row) => ({ kind: 'file' as const, key: row.id, file: row })),
+      ...filteredRows.map((row) => ({ kind: 'file' as const, key: row.id, file: row })),
     ],
-    [childFolders, rows],
+    [childFolders, filteredRows],
   );
 
-  const pageFileIds = rows.map((row) => row.id);
+  const pageFileIds = filteredRows.map((row) => row.id);
   const allPageSelected = pageFileIds.length > 0 && pageFileIds.every((id) => selectedIds.includes(id));
 
   /** 切换目录：目录树、面包屑、文件夹行、文件夹卡片共用，切换后清空选择并回到第一页 */
@@ -547,6 +605,18 @@ export default function FileManager() {
       message.error((e as Error).message);
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const downloadSelected = async () => {
+    if (zipping || selectedIds.length === 0) return;
+    setZipping(true);
+    try {
+      await downloadFilesZip(selectedIds);
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setZipping(false);
     }
   };
 
@@ -753,6 +823,27 @@ export default function FileManager() {
         title={folder.name || UNNAMED_FOLDER}
         onClick={() => selectFolder(folder.id)}
       >
+        {folder.coverFileId ? (
+          <div
+            style={{
+              height: 132,
+              margin: '-12px -12px 0',
+              borderBottom: '1px solid var(--bp-line-soft)',
+              background: 'var(--bp-panel-soft)',
+              overflow: 'hidden',
+            }}
+          >
+            <img
+              src={thumbUrl(folder.coverFileId)}
+              alt={folder.name || ''}
+              decoding="async"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none';
+              }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          </div>
+        ) : null}
         <GridCellTitle title={folder.name}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
@@ -846,6 +937,69 @@ export default function FileManager() {
     );
   };
 
+  const resetFilter = () => {
+    setFilterKinds([]);
+    setSizeMinMb(null);
+    setSizeMaxMb(null);
+    setFilterTime(null);
+  };
+
+  const filterContent = (
+    <div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div>
+        <div style={{ fontSize: 12, marginBottom: 6 }}>类型</div>
+        <Checkbox.Group<FilterKindGroup>
+          value={filterKinds}
+          onChange={(values) => setFilterKinds(values as FilterKindGroup[])}
+          options={FILTER_KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+        />
+      </div>
+      <div>
+        <div style={{ fontSize: 12, marginBottom: 6 }}>大小（MB）</div>
+        <Space size={6} wrap>
+          <InputNumber
+            min={0}
+            step={1}
+            placeholder="最小"
+            value={sizeMinMb}
+            onChange={(value) => setSizeMinMb(typeof value === 'number' ? value : null)}
+            style={{ width: 110 }}
+          />
+          <span style={{ color: 'var(--bp-text-soft)' }}>—</span>
+          <InputNumber
+            min={0}
+            step={1}
+            placeholder="最大"
+            value={sizeMaxMb}
+            onChange={(value) => setSizeMaxMb(typeof value === 'number' ? value : null)}
+            style={{ width: 110 }}
+          />
+        </Space>
+      </div>
+      <div>
+        <div style={{ fontSize: 12, marginBottom: 6 }}>创建时间</div>
+        <DatePicker.RangePicker
+          allowClear
+          allowEmpty={[true, true]}
+          format="YYYY-MM-DD"
+          placeholder={['起始日期', '截止日期']}
+          style={{ width: '100%' }}
+          value={filterTime}
+          onChange={(dates) => setFilterTime((dates ?? null) as FilterTimeRange)}
+        />
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', lineHeight: 1.5 }}>
+        后端暂不支持按类型 / 大小 / 时间查询，这里只过滤当前页；翻页后请重新确认结果。
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <LinkAction onClick={resetFilter}>重置</LinkAction>
+        <Button size="small" type="primary" onClick={() => setFilterOpen(false)}>
+          完成
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -928,8 +1082,12 @@ export default function FileManager() {
                   customRequest={async ({ file, onSuccess, onError }) => {
                     const raw = file as File;
                     try {
-                      await uploadFile(raw, { folderId });
-                      message.success('已上传：' + raw.name);
+                      const uploaded = await uploadFile(raw, { folderId });
+                      message.success(
+                        (uploaded as { duplicate?: boolean } | undefined)?.duplicate
+                          ? '已存在相同内容的文件，已复用：' + raw.name
+                          : '已上传：' + raw.name,
+                      );
                       onSuccess?.({});
                     } catch (e) {
                       message.error((e as Error).message);
@@ -986,6 +1144,11 @@ export default function FileManager() {
                 </Popconfirm>
               )}
               {selectedIds.length > 0 && (
+                <Button icon={<DownloadOutlined />} loading={zipping} onClick={() => void downloadSelected()}>
+                  打包下载
+                </Button>
+              )}
+              {selectedIds.length > 0 && (
                 <Button type="text" size="small" onClick={() => setSelectedIds([])}>
                   取消选择
                 </Button>
@@ -994,6 +1157,18 @@ export default function FileManager() {
               {selectedIds.length > 0 && (
                 <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selectedIds.length} 个</span>
               )}
+              <Popover
+                open={filterOpen}
+                onOpenChange={setFilterOpen}
+                trigger="click"
+                placement="bottomRight"
+                title="筛选当前页"
+                content={filterContent}
+              >
+                <Button icon={<FilterOutlined />} type={filterActive ? 'primary' : 'default'}>
+                  筛选
+                </Button>
+              </Popover>
               <Input.Search
                 allowClear
                 placeholder="搜索文件名（前缀匹配）"
@@ -1003,8 +1178,27 @@ export default function FileManager() {
                   setPage(1);
                 }}
               />
-              {!isMobile && <ViewToggle value={viewMode} onChange={setViewMode} />}
+              <ViewToggle value={viewMode} onChange={setViewMode} />
             </div>
+
+            {filterActive && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  fontSize: 11,
+                  color: 'var(--bp-text-soft)',
+                  marginBottom: 8,
+                }}
+              >
+                <span>
+                  筛选结果：本页 {filteredRows.length} / {rows.length} 个文件（仅筛当前页）
+                </span>
+                <LinkAction onClick={resetFilter}>清除筛选</LinkAction>
+              </div>
+            )}
 
             {uploading && (
               <div style={{ marginBottom: 12 }}>
@@ -1033,20 +1227,22 @@ export default function FileManager() {
                           {allPageSelected ? '取消全选' : '全选本页'}
                         </Checkbox>
                         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                          已选 {selectedIds.length} / 本页 {rows.length}
+                          已选 {selectedIds.length} / 本页 {filteredRows.length}
                         </span>
                       </div>
                     )}
                     <ListGrid containerRef={gridRef} minWidth={240}>
                       <MarqueeOverlay rect={marquee.rect} />
                       {childFolders.map(folderCard)}
-                      {rows.map(fileCard)}
+                      {filteredRows.map(fileCard)}
                     </ListGrid>
                   </>
                 ) : (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={keyword ? '没有匹配的文件' : '这个目录还没有文件'}
+                    description={
+                      filterActive ? '没有符合筛选条件的文件（仅筛当前页）' : keyword ? '没有匹配的文件' : '这个目录还没有文件'
+                    }
                   />
                 )}
               </Spin>
@@ -1063,7 +1259,9 @@ export default function FileManager() {
                   emptyText: (
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description={keyword ? '没有匹配的文件' : '这个目录还没有文件'}
+                      description={
+                        filterActive ? '没有符合筛选条件的文件（仅筛当前页）' : keyword ? '没有匹配的文件' : '这个目录还没有文件'
+                      }
                     />
                   ),
                 }}
@@ -1142,7 +1340,10 @@ export default function FileManager() {
       <TrashPanel
         open={trashOpen}
         onClose={() => setTrashOpen(false)}
-        onChanged={() => void loadFiles()}
+        onChanged={() => {
+          void loadFolderList();
+          void loadFiles();
+        }}
         folders={folders}
       />
       <ShareModal open={Boolean(shareId)} fileId={shareId} onClose={() => setShareId(undefined)} />

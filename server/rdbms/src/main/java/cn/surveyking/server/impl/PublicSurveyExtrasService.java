@@ -28,11 +28,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -50,6 +52,12 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @Component
 @RequiredArgsConstructor
 public class PublicSurveyExtrasService {
+
+	private static final String ANSWER_MODE_UPLOAD = "upload";
+
+	private static final String ANSWER_MODE_TEXT = "text";
+
+	private static final String ANSWER_MODE_CHOICE = "choice";
 
 	private final ProjectService projectService;
 
@@ -113,7 +121,138 @@ public class PublicSurveyExtrasService {
 			}
 		}
 		result.setMetaInfo(answerView.getMetaInfo());
+		result.setFileQuestions(collectFileQuestions(result.getSchema(), result.getAnswer()));
 		return result;
+	}
+
+	/** 成绩单里的文件资料题：只留有作答内容的题，不计分也不进答对答错统计 */
+	private List<PublicExamResult.FileQuestion> collectFileQuestions(SurveySchema schema, Map<?, ?> answer) {
+		if (schema == null || answer == null) {
+			return Collections.emptyList();
+		}
+		List<PublicExamResult.FileQuestion> questions = new ArrayList<>();
+		for (SurveySchema question : SchemaHelper.flatSurveySchemaWithFile(schema)) {
+			if (!SurveySchema.QuestionType.File.equals(question.getType())) {
+				continue;
+			}
+			PublicExamResult.FileQuestion view = toFileQuestion(question, answer.get(question.getId()));
+			if (view != null) {
+				questions.add(view);
+			}
+		}
+		return questions;
+	}
+
+	/** 一道文件资料题转成成绩单结构：上传 / 文本 / 选项分别取值；没有作答内容返回 null */
+	private PublicExamResult.FileQuestion toFileQuestion(SurveySchema question, Object value) {
+		Map<?, ?> answers = asAnswerValueMap(value);
+		SurveySchema.Attribute attribute = question.getAttribute() == null ? new SurveySchema.Attribute()
+				: question.getAttribute();
+		String answerMode = resolveAnswerMode(attribute, answers);
+		PublicExamResult.FileQuestion view = new PublicExamResult.FileQuestion();
+		view.setId(question.getId());
+		view.setTitle(question.getTitle());
+		view.setFileTitle(attribute.getFileTitle());
+		view.setAnswerMode(answerMode);
+		if (ANSWER_MODE_UPLOAD.equals(answerMode)) {
+			List<String> fileIds = collectFileIds(answers);
+			if (fileIds.isEmpty()) {
+				return null;
+			}
+			view.setFileIds(fileIds);
+			return view;
+		}
+		if (ANSWER_MODE_TEXT.equals(answerMode)) {
+			String text = collectText(answers);
+			if (isBlank(text)) {
+				return null;
+			}
+			view.setText(text);
+			return view;
+		}
+		if (ANSWER_MODE_CHOICE.equals(answerMode)) {
+			List<PublicExamResult.FileOption> options = buildFileOptions(question, answers);
+			if (options.stream().noneMatch(option -> Boolean.TRUE.equals(option.getSelected()))) {
+				return null;
+			}
+			view.setOptions(options);
+			return view;
+		}
+		return null;
+	}
+
+	/** 作答方式：显式配置的 upload/text/choice 优先，未配置时按答案形态判断 */
+	private String resolveAnswerMode(SurveySchema.Attribute attribute, Map<?, ?> answers) {
+		String answerMode = attribute.getAnswerMode();
+		if (ANSWER_MODE_UPLOAD.equals(answerMode) || ANSWER_MODE_TEXT.equals(answerMode)
+				|| ANSWER_MODE_CHOICE.equals(answerMode)) {
+			return answerMode;
+		}
+		if (answers.isEmpty()) {
+			return "";
+		}
+		if (answers.values().stream().anyMatch(value -> value instanceof Collection)) {
+			return ANSWER_MODE_UPLOAD;
+		}
+		if (answers.values().stream().anyMatch(Boolean.TRUE::equals)) {
+			return ANSWER_MODE_CHOICE;
+		}
+		return ANSWER_MODE_TEXT;
+	}
+
+	/** 文件题的答案统一成 { 空位/选项 id: 值 } 形态：历史数据可能直接存一段文本 */
+	private Map<?, ?> asAnswerValueMap(Object value) {
+		if (value instanceof Map) {
+			return (Map<?, ?>) value;
+		}
+		if (value instanceof CharSequence text && isNotBlank(text)) {
+			return Collections.singletonMap("", text);
+		}
+		return Collections.emptyMap();
+	}
+
+	/** 上传作答的文件 id：与 Upload 题一致，空位下挂一个文件 id 列表 */
+	private List<String> collectFileIds(Map<?, ?> answers) {
+		List<String> fileIds = new ArrayList<>();
+		for (Object value : answers.values()) {
+			if (value instanceof Collection) {
+				((Collection<?>) value).stream().filter(Objects::nonNull).map(Object::toString)
+						.filter(StringUtils::isNotBlank).forEach(fileIds::add);
+			}
+			else if (value != null && isNotBlank(value.toString())) {
+				fileIds.add(value.toString());
+			}
+		}
+		return fileIds;
+	}
+
+	/** 文本作答的内容：一个空位就是一段文本，多个空位按换行拼接 */
+	private String collectText(Map<?, ?> answers) {
+		return answers.values().stream().filter(Objects::nonNull).map(Object::toString)
+				.filter(StringUtils::isNotBlank).collect(Collectors.joining("\n")).trim();
+	}
+
+	/** 文件题选项来自 schema.dataSource，历史数据可能落在子节点；answer 里出现 key 即选中 */
+	private List<PublicExamResult.FileOption> buildFileOptions(SurveySchema question, Map<?, ?> answers) {
+		List<PublicExamResult.FileOption> options = new ArrayList<>();
+		if (question.getDataSource() != null) {
+			question.getDataSource().forEach(
+					dataSource -> options.add(fileOption(dataSource.getValue(), dataSource.getLabel(), answers)));
+		}
+		if (options.isEmpty() && question.getChildren() != null) {
+			question.getChildren().stream().filter(child -> isNotBlank(child.getTitle()))
+					.forEach(child -> options.add(fileOption(child.getId(), child.getTitle(), answers)));
+		}
+		return options;
+	}
+
+	/** 单个文件题选项：value 是答案里的 key */
+	private PublicExamResult.FileOption fileOption(String value, String label, Map<?, ?> answers) {
+		PublicExamResult.FileOption option = new PublicExamResult.FileOption();
+		option.setValue(value);
+		option.setLabel(label);
+		option.setSelected(answers.containsKey(value));
+		return option;
 	}
 
 	/** 递归检查一份 schema 里是否还带着正确答案 */

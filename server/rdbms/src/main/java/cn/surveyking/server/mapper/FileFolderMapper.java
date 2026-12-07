@@ -2,6 +2,7 @@ package cn.surveyking.server.mapper;
 
 import cn.surveyking.server.domain.model.FileFolder;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -23,6 +24,39 @@ public interface FileFolderMapper extends BaseMapper<FileFolder> {
 	@Select("select count(*) from t_file f join t_file_folder d on f.folder_id = d.id"
 			+ " where f.is_deleted = 0 and (d.id = #{id} or d.path like concat(#{path}, '/%'))")
 	long countFilesInSubtree(@Param("id") String id, @Param("path") String path);
+
+	/** 已删目录（回收站用）：绕过 @TableLogic 取 is_deleted = 1 的行，带原父目录名与子树内文件数 */
+	@Select("select d.id, d.name, d.parent_id, d.path, d.deleted_at, p.name as parent_name,"
+			+ " (select count(*) from t_file f where f.is_deleted = 1 and f.folder_id in"
+			+ " (select id from t_file_folder c where c.id = d.id or c.path like concat(d.path, '/%'))) as file_count"
+			+ " from t_file_folder d left join t_file_folder p on p.id = d.parent_id"
+			+ " where d.is_deleted = 1 order by d.deleted_at desc")
+	List<Map<String, Object>> selectTrashedFolders();
+
+	/** 还原目录子树：清 is_deleted 与 deleted_at；改名过的由服务层还原原名 */
+	@Update("update t_file_folder set is_deleted = 0, deleted_at = null"
+			+ " where id = #{id} or path like concat(#{path}, '/%')")
+	int restoreSubtree(@Param("id") String id, @Param("path") String path);
+
+	/** 彻底删除目录子树：物理删行 */
+	@Delete("delete from t_file_folder where id = #{id} or path like concat(#{path}, '/%')")
+	int purgeSubtree(@Param("id") String id, @Param("path") String path);
+
+	/** 子树里已经在回收站的文件 id，彻底删目录时一起清 */
+	@Select("select f.id from t_file f join t_file_folder d on f.folder_id = d.id"
+			+ " where f.is_deleted = 1 and (d.id = #{id} or d.path like concat(#{path}, '/%'))")
+	List<String> selectSubtreeTrashedFileIds(@Param("id") String id, @Param("path") String path);
+
+	/** 取已删目录（绕过 @TableLogic） */
+	@Select("select id, parent_id, name, path, depth, sort_code, owner_type, owner_id, storage_platform, deleted_at"
+			+ " from t_file_folder where id = #{id} and is_deleted = 1")
+	FileFolder selectTrashedById(@Param("id") String id);
+
+	/** 每个目录（含子目录）里第一张图片的 id，用于目录封面；一次查完避免 N+1 */
+	@Select("select folder_id, min(id) as cover_id from t_file where is_deleted = 0 and folder_id is not null"
+			+ " and (mime_type like 'image/%' or lower(original_name) regexp '\\.(png|jpe?g|gif|bmp|webp|ico|svg)$')"
+			+ " group by folder_id")
+	List<Map<String, Object>> selectFolderCovers();
 
 	/** 子树（含根）里还没删除的目录 id，删除目录时整棵一起软删 */
 	@Select("select id from t_file_folder where is_deleted = 0"

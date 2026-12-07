@@ -22,4 +22,7 @@ public class FileFolderView {
 
 	private String ownerId;
 
+	/** 目录子树里第一张图片的 id，网格里当封面用；没有图片时为 null */
+	private String coverFileId;
+
 }

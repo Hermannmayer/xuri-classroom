@@ -444,6 +444,59 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
 	}
 
+	/** 移动分类：整棵子树换前缀、题库归属同事务跟换，并拒绝移到自身或自己的子分类下 */
+	@Override
+	public void moveRepoCategory(String path, String newParentPath) {
+		String oldPath = normalizeCategoryPath(path);
+		if (!StringUtils.hasText(oldPath)) {
+			throw new ValidationException("分类不能为空");
+		}
+		String parentPath = normalizeCategoryPath(newParentPath);
+		int index = oldPath.lastIndexOf(CATEGORY_PATH_SEPARATOR);
+		String currentParent = index < 0 ? "" : oldPath.substring(0, index);
+		RepoMapper repoMapper = getBaseMapper();
+		if (repoCategoryMapper.countSubtree(oldPath) == 0 && repoMapper.countReposInCategory(oldPath) == 0) {
+			throw new ValidationException("分类不存在，请刷新后重试");
+		}
+		if (currentParent.equals(parentPath)) {
+			return;
+		}
+		if (StringUtils.hasText(parentPath)) {
+			if (parentPath.equals(oldPath) || parentPath.startsWith(oldPath + CATEGORY_PATH_SEPARATOR)) {
+				throw new ValidationException("不能移动到自身或自己的子分类下");
+			}
+			if (repoCategoryMapper.countSubtree(parentPath) == 0
+					&& repoMapper.countReposInCategory(parentPath) == 0) {
+				throw new ValidationException("目标分类不存在，请刷新后重试");
+			}
+		}
+		String name = oldPath.substring(index + 1);
+		String newPath = StringUtils.hasText(parentPath) ? parentPath + CATEGORY_PATH_SEPARATOR + name : name;
+		if (newPath.length() > MAX_CATEGORY_PATH_LENGTH) {
+			throw new ValidationException("分类层级过深");
+		}
+		if (repoCategoryMapper.countSubtree(newPath) > 0 || repoMapper.countReposInCategory(newPath) > 0) {
+			throw new ValidationException("目标位置已有同名分类");
+		}
+		Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
+		if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
+			throw new ValidationException("移动后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH
+					+ " 个字符，请换个浅一点的目标分类");
+		}
+		try {
+			repoCategoryMapper.updateSubtreePath(oldPath, newPath);
+			repoMapper.updateCategoryPrefix(oldPath, newPath);
+		}
+		catch (DuplicateKeyException e) {
+			throw new ValidationException("目标位置已有同名分类");
+		}
+		RepoCategory parent = StringUtils.hasText(parentPath)
+				? repoCategoryMapper.selectOne(
+						Wrappers.<RepoCategory>lambdaQuery().eq(RepoCategory::getPath, parentPath).last("limit 1"))
+				: null;
+		repoCategoryMapper.updateParentId(newPath, parent == null ? null : parent.getId());
+	}
+
 	/** 删除分类：子树里还有题库就整单拒绝，允许时连整棵子分类的登记行一起删 */
 	@Override
 	public void deleteRepoCategory(RepoCategoryRequest request) {

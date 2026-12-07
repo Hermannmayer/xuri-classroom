@@ -65,6 +65,14 @@ public class RepoApi {
 		repoService.renameRepoCategory(request);
 	}
 
+	/** 移动分类/文件夹：整棵子树与题库归属一起换到新的上级，不能移到自己或自己的子分类下 */
+	@PostMapping("/categories/move")
+	@PreAuthorize("hasAuthority('repo:create') or hasRole('admin')")
+	public void moveRepoCategory(@RequestBody java.util.Map<String, String> body) {
+		repoService.moveRepoCategory(body == null ? null : body.get("path"),
+				body == null ? null : body.get("newParentPath"));
+	}
+
 	/** 删除空分类/文件夹：分类及其子分类下还有题库时拒绝，允许时连子分类登记行一起删 */
 	@PostMapping("/categories/delete")
 	@PreAuthorize("hasAuthority('repo:create') or hasRole('admin')")

@@ -141,6 +141,29 @@ public class SchemaHelper {
 		return dataTypes;
 	}
 
+	/** 成绩单/结果查询要展示的题目：数据题 + 文件资料题，按原树顺序拍平；返回 题目 schema 列表 */
+	public static List<SurveySchema> flatSurveySchemaWithFile(SurveySchema schema) {
+		List<SurveySchema> questions = new ArrayList<>();
+		collectSurveySchemaWithFile(schema, questions);
+		return questions;
+	}
+
+	/** 递归收集数据题与文件资料题；File 属于 voidType，flatSurveySchema 取不到它 */
+	private static void collectSurveySchemaWithFile(SurveySchema schema, List<SurveySchema> questions) {
+		if (schema == null) {
+			return;
+		}
+		if (SurveySchema.QuestionType.dataType().contains(schema.getType())
+				|| SurveySchema.QuestionType.File.equals(schema.getType())) {
+			SurveySchema question = schema.deepCopy();
+			question.setTitle(trimHtmlTag(schema.getTitle()));
+			questions.add(question);
+		}
+		if (schema.getChildren() != null) {
+			schema.getChildren().forEach(child -> collectSurveySchemaWithFile(child, questions));
+		}
+	}
+
 	/** 转换答案为导出 excel 的行格式；返回 excel 行记录 */
 	public static List<Object> parseRowData(AnswerView answerInfo, List<SurveySchema> dataTypes, int index,
 			ProjectModeEnum mode) {

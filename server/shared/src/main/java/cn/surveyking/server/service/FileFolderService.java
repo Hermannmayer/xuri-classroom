@@ -1,6 +1,7 @@
 package cn.surveyking.server.service;
 
 import cn.surveyking.server.domain.dto.FileFolderRequest;
+import cn.surveyking.server.domain.dto.FileFolderTrashView;
 import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.dto.FileFolderView;
 
@@ -26,5 +27,14 @@ public interface FileFolderService {
 
 	/** 软删；有未删除的子目录时拒绝，不级联 */
 	FolderDeleteResult delete(String id);
+
+	/** 回收站里的目录列表：只看自己建的，file:manage 能看全部 */
+	List<FileFolderTrashView> listTrash();
+
+	/** 还原目录及其子树；原父目录也已删除时挂回根目录 */
+	void restore(String id);
+
+	/** 彻底删除目录子树的行；子树里的文件仍留在文件回收站，需单独处理 */
+	void purge(String id);
 
 }

@@ -5,6 +5,7 @@ import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.FileShareView;
 import cn.surveyking.server.domain.dto.FileView;
+import cn.surveyking.server.domain.dto.StorageStatView;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
 import org.springframework.core.io.Resource;
@@ -66,6 +67,12 @@ public interface FileService {
 
 	/** 从回收站还原；软删行用原生 SQL 绕过逻辑删除 */
 	void restore(String fileId);
+
+	/** 把若干文件打成 zip（只打包调用者能读的，跳过不能读的） */
+	org.springframework.core.io.Resource zipFiles(java.util.Collection<String> fileIds);
+
+	/** 存储占用统计：总量、按来源、按目录前 20 */
+	StorageStatView storageStat();
 
 	/** 批量从回收站还原：语义同 restore，单个失败不影响其它；返回 restored / failed */
 	java.util.Map<String, Integer> restoreAll(java.util.Collection<String> fileIds);

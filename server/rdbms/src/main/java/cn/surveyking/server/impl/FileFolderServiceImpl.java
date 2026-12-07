@@ -4,6 +4,7 @@ import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.FileFolderRequest;
+import cn.surveyking.server.domain.dto.FileFolderTrashView;
 import cn.surveyking.server.domain.dto.FileFolderView;
 import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.model.File;
@@ -11,6 +12,7 @@ import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.service.FileCatalogService;
+import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.FileFolderService;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -27,6 +29,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +71,8 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private final FileCatalogService fileCatalogService;
 
+	private final FileService fileService;
+
 	private final CacheManager cacheManager;
 
 	@Override
@@ -91,7 +96,45 @@ public class FileFolderServiceImpl implements FileFolderService {
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
 				.eq(FileFolder::getOwnerId, SecurityContextUtils.getUserId())
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
-		return folders.stream().map(FileFolderServiceImpl::toView).collect(Collectors.toList());
+		List<FileFolderView> views = folders.stream().map(FileFolderServiceImpl::toView)
+				.collect(Collectors.toList());
+		attachCovers(views);
+		return views;
+	}
+
+	/** 目录封面：底层目录优先用自己的第一张图，没有就用子目录里第一个有图的，逐层往上冒泡 */
+	private void attachCovers(List<FileFolderView> views) {
+		Map<String, String> own = new HashMap<>();
+		for (Map<String, Object> row : fileFolderMapper.selectFolderCovers()) {
+			String folderId = valueOf(row.get("folder_id"));
+			String coverId = valueOf(row.get("cover_id"));
+			if (folderId != null && coverId != null) {
+				own.put(folderId, coverId);
+			}
+		}
+		if (own.isEmpty()) {
+			return;
+		}
+		Map<String, FileFolderView> byId = new HashMap<>();
+		for (FileFolderView view : views) {
+			byId.put(view.getId(), view);
+		}
+		for (FileFolderView view : views) {
+			view.setCoverFileId(own.get(view.getId()));
+		}
+		for (int round = 0; round < MAX_DEPTH; round++) {
+			boolean changed = false;
+			for (FileFolderView view : views) {
+				FileFolderView parent = byId.get(view.getParentId());
+				if (parent != null && parent.getCoverFileId() == null && view.getCoverFileId() != null) {
+					parent.setCoverFileId(view.getCoverFileId());
+					changed = true;
+				}
+			}
+			if (!changed) {
+				break;
+			}
+		}
 	}
 
 	@Override
@@ -278,6 +321,134 @@ public class FileFolderServiceImpl implements FileFolderService {
 		log.info("[file-folder] 删除目录 folderId={} folders={} trashedFiles={}", folder.getId(), folderIds.size(),
 				trashedFileIds.size());
 		return result;
+	}
+
+	/** 回收站里的目录：自己建的；file:manage 看全部 */
+	@Override
+	public List<FileFolderTrashView> listTrash() {
+		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+		List<Map<String, Object>> rows = fileFolderMapper.selectTrashedFolders();
+		List<FileFolderTrashView> result = new ArrayList<>();
+		for (Map<String, Object> row : rows) {
+			String ownerId = valueOf(row.get("owner_id"));
+			if (!canManage && !Objects.equals(ownerId, userId)) {
+				continue;
+			}
+			FileFolderTrashView view = new FileFolderTrashView();
+			view.setId(valueOf(row.get("id")));
+			view.setName(stripTrashSuffix(valueOf(row.get("name")), valueOf(row.get("id"))));
+			view.setParentName(stripTrashSuffix(valueOf(row.get("parent_name")), valueOf(row.get("parent_id"))));
+			view.setPath(valueOf(row.get("path")));
+			view.setDeletedAt(asDate(row.get("deleted_at")));
+			view.setFileCount(asLong(row.get("file_count")));
+			result.add(view);
+		}
+		return result;
+	}
+
+	/** 还原目录子树；原父目录已删或已没了的，挂回根目录 */
+	@Override
+	public void restore(String id) {
+		FileFolder folder = fileFolderMapper.selectTrashedById(id);
+		if (folder == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertCanTouchFolder(folder);
+		FileFolder parent = StringUtils.hasText(folder.getParentId()) && !ROOT_PARENT_ID.equals(folder.getParentId())
+				? fileFolderMapper.selectById(folder.getParentId())
+				: null;
+		boolean orphan = parent == null;
+		fileFolderMapper.restoreSubtree(folder.getId(), folder.getPath());
+		if (orphan) {
+			int depth = folder.getDepth() == null ? 1 : folder.getDepth();
+			fileFolderMapper.updateSubtreePath(folder.getId(), folder.getPath(), "/" + folder.getId(), 1 - depth);
+		}
+		String restoredName = stripTrashSuffix(folder.getName(), folder.getId());
+		FileFolder rename = new FileFolder();
+		rename.setId(folder.getId());
+		rename.setName(restoredName);
+		if (orphan) {
+			rename.setParentId(ROOT_PARENT_ID);
+		}
+		try {
+			fileFolderMapper.updateById(rename);
+		}
+		catch (DuplicateKeyException ex) {
+			rename.setName(uniqueRestoreName(restoredName, folder.getParentId()));
+			fileFolderMapper.updateById(rename);
+		}
+		log.info("[file-folder] 还原目录 folderId={} orphan={}", folder.getId(), orphan);
+	}
+
+	/** 彻底删除目录子树的行；子树里的文件留在文件回收站 */
+	@Override
+	public void purge(String id) {
+		FileFolder folder = fileFolderMapper.selectTrashedById(id);
+		if (folder == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertCanTouchFolder(folder);
+		List<String> trashedFiles = fileFolderMapper.selectSubtreeTrashedFileIds(folder.getId(), folder.getPath());
+		if (!trashedFiles.isEmpty()) {
+			fileService.purgeAllFromTrash(trashedFiles);
+		}
+		int removed = fileFolderMapper.purgeSubtree(folder.getId(), folder.getPath());
+		log.info("[file-folder] 彻底删除目录 folderId={} rows={} files={}", folder.getId(), removed,
+				trashedFiles.size());
+	}
+
+	private void assertCanTouchFolder(FileFolder folder) {
+		if (SecurityContextUtils.hasAuthority(FILE_MANAGE)) {
+			return;
+		}
+		if (!Objects.equals(folder.getOwnerId(), SecurityContextUtils.getUserId())) {
+			throw new AccessDeniedException("无权限操作该目录");
+		}
+	}
+
+	/** 还原时同名目录已存在：补「(2)」「(3)」直到不撞 */
+	private String uniqueRestoreName(String base, String parentId) {
+		String name = StringUtils.hasText(base) ? base : "未命名目录";
+		for (int index = 2; index < 50; index++) {
+			String candidate = name + "(" + index + ")";
+			if (fileFolderMapper.selectCount(Wrappers.<FileFolder>lambdaQuery()
+					.eq(FileFolder::getParentId, parentId == null ? ROOT_PARENT_ID : parentId)
+					.eq(FileFolder::getName, candidate)) == 0) {
+				return candidate;
+			}
+		}
+		return name + "(" + IdWorker.getIdStr().substring(0, 4) + ")";
+	}
+
+	private static String stripTrashSuffix(String name, String id) {
+		if (name == null || id == null) {
+			return name;
+		}
+		String suffix = "~" + id;
+		return name.endsWith(suffix) ? name.substring(0, name.length() - suffix.length()) : name;
+	}
+
+	private static Date asDate(Object raw) {
+		if (raw instanceof Date date) {
+			return date;
+		}
+		if (raw instanceof java.sql.Timestamp timestamp) {
+			return new Date(timestamp.getTime());
+		}
+		return null;
+	}
+
+	private static long asLong(Object raw) {
+		if (raw instanceof Number number) {
+			return number.longValue();
+		}
+		try {
+			return raw == null ? 0L : Long.parseLong(String.valueOf(raw));
+		}
+		catch (NumberFormatException ex) {
+			return 0L;
+		}
 	}
 
 	private static String valueOf(Object raw) {

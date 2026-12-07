@@ -1,8 +1,10 @@
-import { get, http, post } from './request';
+import { ApiError, get, http, humanizeApiError, post } from './request';
 
 export interface FileItem {
   id: string;
   originalName: string;
+  /** 上传命中相同内容时后端复用已有文件并置 true */
+  duplicate?: boolean;
   fileSize?: number;
   storageType?: number;
   mimeType?: string;
@@ -20,6 +22,8 @@ export interface FileItem {
 }
 
 export interface FileFolderItem {
+  /** 目录子树里第一张图片的 id，网格里当封面 */
+  coverFileId?: string;
   id: string;
   parentId: string;
   name: string;
@@ -77,6 +81,22 @@ export const moveFolder = (id: string, newParentId: string) =>
 /** 删除目录：返回本次删掉的目录数（含子目录）与送进回收站的文件数 */
 export const deleteFolder = (id: string) =>
   post<{ files: number; folders: number }>('/api/file/folder/delete' + q({ id }));
+
+export interface FolderTrashItem {
+  id: string;
+  name?: string;
+  parentName?: string;
+  path?: string;
+  deletedAt?: string;
+  fileCount?: number;
+}
+
+/** 回收站的目录页：只回已删目录本身，fileCount 是子树里仍存活的文件数 */
+export const listFolderTrash = () => get<FolderTrashItem[]>('/api/file/folder/trash');
+
+export const restoreFolder = (id: string) => post<null>('/api/file/folder/restore' + q({ id }));
+
+export const purgeFolder = (id: string) => post<null>('/api/file/folder/purge' + q({ id }));
 
 export const moveFiles = (ids: string[], folderId?: string) => post<null>('/api/file/move', { ids, folderId });
 
@@ -201,6 +221,35 @@ export async function downloadFileByUrl(url: string, fallbackName: string): Prom
   const blob = await res.blob();
   if (!blob.size) throw new Error('下载内容为空');
   const name = dispositionName(res.headers.get('content-disposition')) || fallbackName;
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = name;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+/** 批量打包下载：POST 选中文件，文件名优先取响应头，兜底「文件.zip」 */
+export async function downloadFilesZip(ids: string[]): Promise<void> {
+  const res = await fetch('/api/file/download/zip', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/zip' },
+    body: JSON.stringify({ ids }),
+  });
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    const json = (await res.json().catch(() => undefined)) as { code?: number; message?: string } | undefined;
+    const code = json?.code ?? res.status;
+    throw new ApiError(code, humanizeApiError(code, json?.message));
+  }
+  if (!res.ok) throw new ApiError(res.status, '下载失败（HTTP ' + res.status + '）');
+  const blob = await res.blob();
+  if (!blob.size) throw new Error('打包内容为空');
+  const name = dispositionName(res.headers.get('content-disposition')) || '文件.zip';
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;

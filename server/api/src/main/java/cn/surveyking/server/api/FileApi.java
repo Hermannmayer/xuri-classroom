@@ -6,6 +6,7 @@ import cn.surveyking.server.domain.dto.FileShareView;
 import cn.surveyking.server.domain.dto.FileIngestResult;
 import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.domain.dto.MoveFileRequest;
+import cn.surveyking.server.domain.dto.StorageStatView;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
 import cn.surveyking.server.service.FileIngestService;
 import cn.surveyking.server.service.FileService;
@@ -148,6 +149,26 @@ public class FileApi {
 	public FileIngestResult ingest(@RequestParam(value = "platform", required = false) String platform,
 			@RequestParam(value = "prefix", required = false) String prefix) {
 		return fileIngestService.ingest(platform, prefix);
+	}
+
+	/** 批量下载：把选中的文件打成一个 zip */
+	@PostMapping("/download/zip")
+	@PreAuthorize("hasAuthority('file:detail')")
+	public ResponseEntity<Resource> downloadZip(@RequestBody MoveFileRequest request) {
+		Resource resource = fileService.zipFiles(request.getIds());
+		String fileName = "文件-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm").format(new java.util.Date()) + ".zip";
+		return ResponseEntity.ok()
+				.header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+						"attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fileName, java.nio.charset.StandardCharsets.UTF_8))
+				.contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))
+				.body(resource);
+	}
+
+	/** 存储占用看板 */
+	@GetMapping("/storage")
+	@PreAuthorize("hasAuthority('file:manage')")
+	public StorageStatView storage() {
+		return fileService.storageStat();
 	}
 
 	@GetMapping("/downloadTemplate")

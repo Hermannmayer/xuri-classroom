@@ -1,6 +1,6 @@
 /** 文件回收站抽屉：按进回收站时间筛选，列表与网格共用同一份选择，可单条或批量还原、彻底删除 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Drawer, Empty, message, Pagination, Popconfirm, Space, Spin, Table, Tag } from 'antd';
+import { Button, DatePicker, Drawer, Empty, message, Pagination, Popconfirm, Space, Spin, Table, Tabs, Tag } from 'antd';
 import type { Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
 import {
@@ -15,8 +15,17 @@ import {
   ViewToggle,
 } from '../../components/ListGrid';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { listTrashPage, purgeFile, purgeFiles, restoreFile, restoreFiles } from '../../api/file';
-import type { FileFolderItem, FileItem } from '../../api/file';
+import {
+  listFolderTrash,
+  listTrashPage,
+  purgeFile,
+  purgeFiles,
+  purgeFolder,
+  restoreFile,
+  restoreFiles,
+  restoreFolder,
+} from '../../api/file';
+import type { FileFolderItem, FileItem, FolderTrashItem } from '../../api/file';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { TABLE_COMPONENTS } from '../repo/table';
@@ -61,6 +70,10 @@ export default function TrashPanel({
   const [batching, setBatching] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [range, setRange] = useState<DateRange>(null);
+  const [tab, setTab] = useState<'file' | 'folder'>('file');
+  const [folderRows, setFolderRows] = useState<FolderTrashItem[]>([]);
+  const [folderLoading, setFolderLoading] = useState(false);
+  const [folderActingId, setFolderActingId] = useState<string>();
   const [authorities, setAuthorities] = useState<string[]>([]);
   const [viewMode, setViewMode] = useViewMode('file-trash');
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -71,6 +84,8 @@ export default function TrashPanel({
   }, []);
 
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
+  const canManage = can(authorities, PERMISSION_CODES.fileManage);
+  const canFolder = can(authorities, PERMISSION_CODES.fileFolder);
   const showGrid = !isMobile && viewMode === 'grid';
 
   /** 原目录：回收站记录只有 folderId，用已加载的目录树换名字，查不到就显示「—」 */
@@ -104,7 +119,12 @@ export default function TrashPanel({
       setLoading(true);
       setSelected([]);
       try {
-        const res = await listTrashPage({ current: target, pageSize: PAGE_SIZE, ...rangeQuery });
+        const res = await listTrashPage({
+          current: target,
+          pageSize: PAGE_SIZE,
+          ...rangeQuery,
+          scope: canManage ? 'admin' : undefined,
+        });
         setRows(Array.isArray(res?.list) ? res.list : []);
         setTotal(Number(res?.total ?? 0));
         setPage(target);
@@ -116,12 +136,29 @@ export default function TrashPanel({
         setLoading(false);
       }
     },
-    [rangeQuery],
+    [rangeQuery, canManage],
   );
 
   useEffect(() => {
     if (open) void load(1);
   }, [open, load]);
+
+  const loadFoldersTrash = useCallback(async () => {
+    setFolderLoading(true);
+    try {
+      const list = await listFolderTrash();
+      setFolderRows(Array.isArray(list) ? list : []);
+    } catch (e) {
+      message.error((e as Error).message);
+      setFolderRows([]);
+    } finally {
+      setFolderLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && canFolder && tab === 'folder') void loadFoldersTrash();
+  }, [open, tab, canFolder, loadFoldersTrash]);
 
   const afterMutate = async (target: number, removed = 1) => {
     await load(removed >= rows.length && target > 1 ? target - 1 : target);
@@ -192,8 +229,48 @@ export default function TrashPanel({
     }
   };
 
+  const restoreFolderRow = async (row: FolderTrashItem) => {
+    if (folderActingId) return;
+    setFolderActingId(row.id);
+    try {
+      await restoreFolder(row.id);
+      message.success('已还原目录');
+      await Promise.all([loadFoldersTrash(), load(page)]);
+      onChanged?.();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setFolderActingId(undefined);
+    }
+  };
+
+  const purgeFolderRow = async (row: FolderTrashItem) => {
+    if (folderActingId) return;
+    setFolderActingId(row.id);
+    try {
+      await purgeFolder(row.id);
+      message.success('已彻底删除目录，无法恢复');
+      await Promise.all([loadFoldersTrash(), load(page)]);
+      onChanged?.();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setFolderActingId(undefined);
+    }
+  };
+
   return (
-    <Drawer title="文件回收站" open={open} onClose={onClose} size="min(720px, 96vw)" destroyOnHidden>
+    <Drawer title="回收站" open={open} onClose={onClose} size="min(720px, 96vw)" destroyOnHidden>
+      <Tabs
+        activeKey={tab}
+        onChange={(key) => setTab(key === 'folder' ? 'folder' : 'file')}
+        items={[
+          { key: 'file', label: '文件' },
+          ...(canFolder ? [{ key: 'folder', label: '目录' }] : []),
+        ]}
+      />
+      {tab === 'file' && (
+        <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <RangePicker
           allowClear
@@ -352,6 +429,61 @@ export default function TrashPanel({
             : []),
         ]}
       />
+      )}
+        </>
+      )}
+      {tab === 'folder' && canFolder && (
+        <>
+          <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
+            目录删除时里面的文件同时进「文件」页；还原目录会连子目录一起恢复，文件需到「文件」页单独还原。
+          </div>
+          <Table<FolderTrashItem>
+            rowKey="id"
+            size="small"
+            loading={folderLoading}
+            dataSource={folderRows}
+            components={TABLE_COMPONENTS}
+            pagination={false}
+            locale={{ emptyText: <Empty description="回收站里没有目录" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+            columns={[
+              { title: '名称', dataIndex: 'name', render: (v?: string) => v || '未命名目录' },
+              {
+                title: '原位置',
+                dataIndex: 'parentName',
+                width: 140,
+                ellipsis: true,
+                render: (v?: string) => v || '根目录',
+              },
+              { title: '删除时间', dataIndex: 'deletedAt', width: 180, render: (v?: string) => v || '—' },
+              {
+                title: '文件数',
+                dataIndex: 'fileCount',
+                width: 90,
+                render: (v?: number) => (Number(v) || 0) + ' 个',
+              },
+              {
+                title: '操作',
+                key: 'ops',
+                width: 150,
+                render: (_: unknown, row: FolderTrashItem) => (
+                  <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+                    <LinkAction onClick={() => void restoreFolderRow(row)}>还原</LinkAction>
+                    <Popconfirm
+                      title={'彻底删除目录「' + (row.name || '未命名目录') + '」？'}
+                      description="彻底删除后不可恢复，子目录会一并清掉。"
+                      okText="彻底删除"
+                      okButtonProps={{ danger: true }}
+                      cancelText="取消"
+                      onConfirm={() => void purgeFolderRow(row)}
+                    >
+                      <LinkAction style={{ color: 'var(--bp-orange)' }}>彻底删除</LinkAction>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </>
       )}
     </Drawer>
   );

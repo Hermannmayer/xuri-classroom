@@ -2,13 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Spin, Switch, message } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, DownloadOutlined } from '@ant-design/icons';
 import { post } from '../../api';
+import { downloadFileByUrl, publicFileUrl } from '../../api/file';
 import { loadAuthorities } from '../../auth/permissions';
 import RichTextContent from '../../components/RichTextContent';
 import type { QuestionType, SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import type { FlatQuestion } from '../../schema/flatten';
+import { loadFileMeta, type FileMaterialMeta } from '../../renderer/questions/File';
 import type { AnswerValue } from '../../renderer/types';
 import {
   formatRank,
@@ -17,6 +19,22 @@ import {
   matchFreeText,
 } from '../../utils/scoring';
 import '../../styles/exam-result.css';
+
+interface FileOptionView {
+  value?: string;
+  label?: string;
+  selected?: boolean;
+}
+
+interface FileQuestionView {
+  id: string;
+  title?: string;
+  fileTitle?: string;
+  answerMode?: string;
+  text?: string;
+  fileIds?: string[];
+  options?: FileOptionView[];
+}
 
 interface PublicExamResult {
   name?: string;
@@ -29,6 +47,9 @@ interface PublicExamResult {
   examInfo?: {
     questionScore?: Record<string, number>;
   };
+
+
+  fileQuestions?: FileQuestionView[];
 
 
   tempSave?: number;
@@ -537,6 +558,147 @@ export function QuestionCard({ view }: { view: QuestionView }) {
   );
 }
 
+/** ---------------------------------------------------------------- 文件资料题 */
+
+/** 答卷附件：图片给缩略图，其余给下载按钮；元信息复用文件题的探测结果（答卷附件匿名可读） */
+export function FileAttachmentList({ fileIds }: { fileIds: string[] }) {
+  const [metas, setMetas] = useState<Record<string, FileMaterialMeta>>({});
+  const [downloading, setDownloading] = useState<Record<string, boolean>>({});
+  const fileKey = fileIds.join('|');
+
+  useEffect(() => {
+    let alive = true;
+    const ids = fileKey ? fileKey.split('|') : [];
+    void Promise.all(ids.map(async (fileId) => [fileId, await loadFileMeta(fileId)] as const)).then((entries) => {
+      if (!alive) return;
+      setMetas((previous) => {
+        const next = { ...previous };
+        for (const [fileId, meta] of entries) next[fileId] = meta;
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fileKey]);
+
+  const download = async (fileId: string, name: string) => {
+    setDownloading((previous) => ({ ...previous, [fileId]: true }));
+    try {
+      await downloadFileByUrl(publicFileUrl(fileId), name);
+    } catch {
+      message.error('下载失败，请稍后重试');
+    } finally {
+      setDownloading((previous) => {
+        const next = { ...previous };
+        delete next[fileId];
+        return next;
+      });
+    }
+  };
+
+  return (
+    <div className="sk-file-list">
+      {fileIds.map((fileId, index) => {
+        const meta = metas[fileId];
+        const name = meta?.name || `附件 ${index + 1}`;
+        if (meta?.kind === 'image') {
+          return (
+            <a
+              key={fileId}
+              href={publicFileUrl(fileId)}
+              target="_blank"
+              rel="noreferrer"
+              style={{ display: 'block', maxWidth: '100%', textDecoration: 'none' }}
+            >
+              <img className="sk-file-image" src={publicFileUrl(fileId)} alt={name} loading="lazy" />
+              <div
+                style={{
+                  marginTop: 4,
+                  fontSize: 12,
+                  lineHeight: 1.6,
+                  color: 'var(--bp-text-soft)',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {name}
+              </div>
+            </a>
+          );
+        }
+        return (
+          <div key={fileId} style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              loading={Boolean(downloading[fileId])}
+              onClick={() => void download(fileId, name)}
+              style={{ fontSize: 12 }}
+            >
+              下载
+            </Button>
+            <span style={{ fontSize: 12, color: 'var(--bp-text)', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+              {name}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 文件资料题卡片：只展示学员自己的作答，不计分、不参与答对答错统计 */
+export function FileAnswerCard({ view }: { view: FileQuestionView }) {
+  const options = view.options ?? [];
+  const picked = options.filter((option) => option.selected);
+  const answerMode = view.answerMode ?? '';
+
+  return (
+    <article className="sk-result-card bp-corners">
+      <div className="sk-result-card-head">
+        <span className="sk-q-type">文件资料题</span>
+        <span className="sk-opt-note" style={{ marginLeft: 'auto', color: 'var(--bp-text-soft)' }}>
+          本题不计分
+        </span>
+      </div>
+
+      <h2 className="sk-q-title">{view.title || '（未填写题干）'}</h2>
+      {view.fileTitle && (
+        <div style={{ marginBottom: 10, fontSize: 12, letterSpacing: '0.08em', color: 'var(--bp-text-soft)' }}>
+          {view.fileTitle}
+        </div>
+      )}
+
+      {answerMode === 'choice' && options.length > 0 ? (
+        <ul className="sk-opt-list">
+          {options.map((option, index) => (
+            <li className={`sk-opt${option.selected ? ' is-picked' : ''}`} key={option.value || String(index)}>
+              <span className="sk-opt-key">{LETTERS[index] ?? String(index + 1)}</span>
+              <span className="sk-opt-label">{option.label || option.value || '（未命名选项）'}</span>
+              {option.selected && (
+                <span className="sk-opt-notes">
+                  <span className="sk-opt-note is-picked">我的选择</span>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : answerMode === 'upload' && view.fileIds?.length ? (
+        <FileAttachmentList fileIds={view.fileIds} />
+      ) : (
+        <div className="sk-answer-rows">
+          <div className="sk-answer-row">
+            <span className="sk-answer-key">我的作答</span>
+            <span className="sk-answer-val">
+              {view.text || picked.map((option) => option.label || option.value || '').join('、') || '未作答'}
+            </span>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
 /** ---------------------------------------------------------------- 页面 */
 
 export default function ExamResult() {
@@ -593,6 +755,8 @@ export default function ExamResult() {
         (view) => view.judgeable && (view.status === 'wrong' || view.status === 'unanswered'),
       )
     : views;
+
+  const fileViews = onlyWrong ? [] : data?.fileQuestions ?? [];
 
   if (loading) {
     return (
@@ -723,11 +887,11 @@ export default function ExamResult() {
           </div>
         )}
 
-        {views.length === 0 ? (
+        {views.length === 0 && fileViews.length === 0 ? (
           <div className="sk-result-empty">
             <Empty description="发布方没有开放逐题答案" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           </div>
-        ) : shown.length === 0 ? (
+        ) : shown.length === 0 && fileViews.length === 0 ? (
           <div className="sk-result-empty">
             <Empty description="没有错题，全部答对了" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           </div>
@@ -735,9 +899,28 @@ export default function ExamResult() {
           shown.map((view) => <QuestionCard key={view.q.id} view={view} />)
         )}
 
-        {views.length > 0 && (
+        {fileViews.length > 0 && (
+          <div
+            style={{
+              margin: '20px 0 12px',
+              paddingTop: 14,
+              borderTop: '1px solid var(--bp-line)',
+              fontSize: 12,
+              letterSpacing: '0.18em',
+              color: 'var(--bp-text-soft)',
+            }}
+          >
+            FILE / 资料作答（不计分）
+          </div>
+        )}
+        {fileViews.map((view) => (
+          <FileAnswerCard key={view.id} view={view} />
+        ))}
+
+        {(views.length > 0 || fileViews.length > 0) && (
           <div className="sk-result-foot">
-            共 {stats.total} 题{onlyWrong ? `，当前只显示 ${shown.length} 题` : ''} · 判定以发布方设置为准
+            共 {stats.total} 题{onlyWrong ? `，当前只显示 ${shown.length} 题` : ''}
+            {fileViews.length > 0 ? ` · 另有 ${fileViews.length} 题资料作答不计分` : ''} · 判定以发布方设置为准
           </div>
         )}
       </div>

@@ -64,6 +64,9 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -223,6 +226,180 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				.eq(File::getCreateBy, userId).set(File::getDeleted, true).set(File::getDeletedAt, new Date())
 				.set(File::getDeletedBy, userId));
 		return updated;
+	}
+
+	/** 批量下载：只打包调用者能读的文件；读不了的写进 skipped.txt，不中断整个下载 */
+	@Override
+	@SneakyThrows
+	public org.springframework.core.io.Resource zipFiles(Collection<String> fileIds) {
+		List<String> ids = normalizeIds(fileIds == null ? List.of() : new ArrayList<>(fileIds));
+		if (ids.isEmpty()) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		if (ids.size() > storageProperties.getMaxListIds()) {
+			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+		List<File> files = new ArrayList<>();
+		List<String> skipped = new ArrayList<>();
+		for (String id : ids) {
+			File file = getById(id);
+			if (file == null) {
+				skipped.add(id + "：文件不存在");
+				continue;
+			}
+			if (!filePermissionEvaluator.canRead(file)) {
+				skipped.add(file.getOriginalName() + "：无读取权限");
+				continue;
+			}
+			files.add(file);
+		}
+		if (files.isEmpty()) {
+			throw new AccessDeniedException("选中的文件都没有读取权限");
+		}
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		Set<String> usedNames = new java.util.HashSet<>();
+		try (ZipOutputStream zout = new ZipOutputStream(buffer, StandardCharsets.UTF_8)) {
+			for (File file : files) {
+				String entryName = uniqueEntryName(file.getOriginalName(), usedNames);
+				zout.putNextEntry(new ZipEntry(entryName));
+				try (InputStream input = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
+					input.transferTo(zout);
+				}
+				zout.closeEntry();
+			}
+			if (!skipped.isEmpty()) {
+				zout.putNextEntry(new ZipEntry("skipped.txt"));
+				zout.write(String.join("\n", skipped).getBytes(StandardCharsets.UTF_8));
+				zout.closeEntry();
+			}
+		}
+		return new org.springframework.core.io.ByteArrayResource(buffer.toByteArray());
+	}
+
+	/** 只在文件不太大时算 sha256，避免把几十 MB 的附件整个读进内存 */
+	private String sha256Of(MultipartFile uploadFile) {
+		try {
+			if (uploadFile == null || uploadFile.getSize() <= 0 || uploadFile.getSize() > DEDUPE_MAX_BYTES) {
+				return null;
+			}
+			byte[] bytes = uploadFile.getBytes();
+			java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+			return java.util.HexFormat.of().formatHex(digest.digest(bytes));
+		}
+		catch (Exception e) {
+			log.debug("计算 sha256 失败，跳过查重", e);
+			return null;
+		}
+	}
+
+	/** 同内容且自己上传或全站可读时复用已有记录，只补一条归属引用 */
+	private FileView reuseSameContent(UploadFileRequest request, String hash) {
+		File existing = getOne(Wrappers.<File>lambdaQuery().eq(File::getSha256, hash)
+				.ne(File::getDeleted, true)
+				.and(w -> w.eq(File::getCreateBy, SecurityContextUtils.getUserId()).or().eq(File::getShared, 1))
+				.orderByAsc(File::getCreateAt).last("limit 1"));
+		if (existing == null) {
+			return null;
+		}
+		if (StringUtils.isNotBlank(request.getOwnerType()) && StringUtils.isNotBlank(request.getOwnerId())) {
+			fileRefService.bind(existing.getId(), request.getOwnerType(), request.getOwnerId(),
+					request.getQuestionId());
+		}
+		FileView view = fileViewMapper.toView(existing);
+		view.setDuplicate(true);
+		return view;
+	}
+
+	private static String uniqueEntryName(String originalName, Set<String> used) {
+		String name = StringUtils.isBlank(originalName) ? "file" : originalName.replaceAll("[\\\\/:*?\"<>|]", "_");
+		if (used.add(name)) {
+			return name;
+		}
+		String base = name;
+		String ext = "";
+		int dot = name.lastIndexOf('.');
+		if (dot > 0) {
+			base = name.substring(0, dot);
+			ext = name.substring(dot);
+		}
+		for (int i = 2;; i++) {
+			String candidate = base + "(" + i + ")" + ext;
+			if (used.add(candidate)) {
+				return candidate;
+			}
+		}
+	}
+
+	/** 存储占用：总量、按来源、按目录前 20（只统计未删除文件） */
+	@Override
+	public StorageStatView storageStat() {
+		StorageStatView view = new StorageStatView();
+		List<Map<String, Object>> totals = getBaseMapper().selectMaps(Wrappers.<File>query()
+				.select("count(*) as c", "coalesce(sum(file_size),0) as b").eq("is_deleted", 0));
+		if (!totals.isEmpty()) {
+			Map<String, Object> row = totals.get(0);
+			view.setFileCount(numberOf(row.get("c")));
+			view.setTotalBytes(numberOf(row.get("b")));
+		}
+		for (Map<String, Object> row : getBaseMapper().selectMaps(Wrappers.<File>query()
+				.select("origin as k", "count(*) as c", "coalesce(sum(file_size),0) as b").eq("is_deleted", 0)
+				.groupBy("origin").orderByDesc("b"))) {
+			StorageStatView.Row item = new StorageStatView.Row();
+			item.setKey(stringOf(row.get("k")));
+			item.setName(originLabel(stringOf(row.get("k"))));
+			item.setCount(numberOf(row.get("c")));
+			item.setBytes(numberOf(row.get("b")));
+			view.getByOrigin().add(item);
+		}
+		for (Map<String, Object> row : folderStatRows()) {
+			StorageStatView.Row item = new StorageStatView.Row();
+			item.setKey(stringOf(row.get("k")));
+			item.setName(stringOf(row.get("n")));
+			item.setCount(numberOf(row.get("c")));
+			item.setBytes(numberOf(row.get("b")));
+			view.getByFolder().add(item);
+		}
+		return view;
+	}
+
+	/** 按目录聚合的前 20 名（目录名前端自己查树补，这里只给 id） */
+	private List<Map<String, Object>> folderStatRows() {
+		return getBaseMapper().selectMaps(Wrappers.<File>query()
+				.select("folder_id as k", "(select d.name from t_file_folder d where d.id = t_file.folder_id) as n",
+						"count(*) as c", "coalesce(sum(file_size),0) as b")
+				.eq("is_deleted", 0).isNotNull("folder_id").ne("folder_id", "").groupBy("folder_id")
+				.orderByDesc("b").last("limit 20"));
+	}
+
+	private static long numberOf(Object raw) {
+		if (raw instanceof Number number) {
+			return number.longValue();
+		}
+		try {
+			return raw == null ? 0L : Long.parseLong(String.valueOf(raw));
+		}
+		catch (NumberFormatException ex) {
+			return 0L;
+		}
+	}
+
+	private static String stringOf(Object raw) {
+		return raw == null ? null : String.valueOf(raw);
+	}
+
+	private static String originLabel(String origin) {
+		return switch (origin == null ? "" : origin) {
+			case "answer" -> "答卷附件";
+			case "question" -> "题目图片";
+			case "project" -> "试卷与题库";
+			case "logo" -> "站点与品牌";
+			case "imported" -> "导入或纳管";
+			case "managed" -> "导入或纳管";
+			case "export" -> "导出产物";
+			case "legacy" -> "历史遗留";
+			case "system" -> "系统生成";
+			default -> "其他";
+		};
 	}
 
 	@Override
@@ -725,6 +902,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			request.setFile(uploadFile);
 		}
 
+		String duplicateHash = Boolean.TRUE.equals(request.getPublicUpload()) ? null : sha256Of(uploadFile);
+		if (duplicateHash != null) {
+			FileView reused = reuseSameContent(request, duplicateHash);
+			if (reused != null) {
+				return reused;
+			}
+		}
+
 		String fileName = getFileNameByStrategy(originalName);
 		String filePath = Boolean.TRUE.equals(request.getPublicUpload())
 				? buildPublicFilePath(request, fileId, fileName) : getFilePathByStrategy(request, fileId, fileName);
@@ -750,6 +935,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), ownerProjectId));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
+		file.setSha256(duplicateHash);
 
 		String platform = storageProperties.getDefaultPlatform();
 		String barcodeContent = null;
@@ -1740,6 +1926,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	}
 
+
+	/** 超过这个大小就不做内容查重，避免整文件读入内存 */
+	private static final long DEDUPE_MAX_BYTES = 8L * 1024 * 1024;
 
 	private static final class ByteArrayMultipartFile implements MultipartFile {
 

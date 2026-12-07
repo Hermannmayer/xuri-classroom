@@ -64,4 +64,7 @@ public class FileView {
 	@JsonIgnore
 	private String questionId;
 
+	/** 上传时命中了相同内容的已有文件（按 sha256），复用而没有重复落盘 */
+	private Boolean duplicate;
+
 }

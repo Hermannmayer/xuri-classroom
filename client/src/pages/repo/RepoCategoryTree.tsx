@@ -1,9 +1,9 @@
-// 题库左侧分类树：分类文件夹树 + 右键新建子分类/重命名/删除，长名称两行折行不撑破栏目
-import { useCallback, useMemo, useState } from 'react';
+// 题库左侧分类树：分类文件夹树 + 右键新建子分类/重命名/移动/删除，桌面可拖动调整层级，长名称两行折行不撑破栏目
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Button, ConfigProvider, Dropdown, Empty, Input, Modal, Spin, Tree, message } from 'antd';
+import { Button, ConfigProvider, Dropdown, Empty, Input, Modal, Spin, Tree, TreeSelect, message } from 'antd';
 import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
-import { FolderAddOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
+import { DragOutlined, FolderAddOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import { post } from '../../api';
 import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT, RailSection } from '../../components/LeftRail';
 
@@ -19,8 +19,16 @@ export interface RepoCategory {
 const ALL_KEY = '__all_repo_categories__';
 const UNCATEGORIZED_KEY = '__uncategorized__';
 const UNCATEGORIZED_LABEL = '未分类';
+const ROOT_TARGET_LABEL = '根目录';
 const NAME_MAX_LENGTH = 64;
 const SEPARATOR = '/';
+
+interface MoveOption {
+  value: string;
+  title: string;
+  disabled?: boolean;
+  children?: MoveOption[];
+}
 
 const TREE_THEME: ThemeConfig = { components: { Tree: { indentSize: RAIL_TREE_INDENT } } };
 
@@ -47,6 +55,12 @@ export function normalizeCategoryPath(value?: string): string {
     .replace(/\\/g, SEPARATOR)
     .replace(/\/{2,}/g, SEPARATOR)
     .replace(/^\/+|\/+$/g, '');
+}
+
+/** 直接上级路径：顶级分类返回空串 */
+function parentPathOf(path: string): string {
+  const normalized = normalizeCategoryPath(path);
+  return normalized.includes(SEPARATOR) ? normalized.slice(0, normalized.lastIndexOf(SEPARATOR)) : '';
 }
 
 /** 直接下级分类：父路径传空拿到全部顶级分类，传「A/B」只拿到 A/B 下面一层 */
@@ -124,6 +138,11 @@ export default function RepoCategoryTree({
   const [dialog, setDialog] = useState<CategoryDialog | null>(null);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<RepoCategory | null>(null);
+  const [moveParent, setMoveParent] = useState('');
+  const [moving, setMoving] = useState(false);
+  const [rootDragOver, setRootDragOver] = useState(false);
+  const draggingRef = useRef('');
 
   const selected = normalizeCategoryPath(selectedPath);
 
@@ -165,6 +184,88 @@ export default function RepoCategoryTree({
     [selected, onSelect, onChanged],
   );
 
+  const moveCategory = useCallback(
+    async (path: string, newParentPath: string): Promise<boolean> => {
+      const from = normalizeCategoryPath(path);
+      if (!from) return false;
+      const parentPath = normalizeCategoryPath(newParentPath);
+      const name = from.split(SEPARATOR).pop() || '';
+      const nextPath = parentPath ? `${parentPath}${SEPARATOR}${name}` : name;
+      if (nextPath === from) return true;
+      try {
+        await post<void>('/api/repo/categories/move', { path: from, newParentPath: parentPath });
+        message.success(`已移动到「${parentPath || ROOT_TARGET_LABEL}」`);
+        if (selected === from) onSelect(nextPath);
+        else if (selected.startsWith(`${from}${SEPARATOR}`)) onSelect(`${nextPath}${selected.slice(from.length)}`);
+        onChanged?.();
+        return true;
+      } catch (e) {
+        message.error((e as Error).message);
+        return false;
+      }
+    },
+    [selected, onSelect, onChanged],
+  );
+
+  const startMove = useCallback((category: RepoCategory) => {
+    const path = normalizeCategoryPath(category.path ?? category.name);
+    if (!path) return;
+    setMoveParent(parentPathOf(path));
+    setMoveTarget({ ...category, path });
+  }, []);
+
+  const allowDrop = useCallback(({ dragNode, dropNode }: { dragNode: { key: unknown }; dropNode: { key: unknown } }) => {
+    const from = normalizeCategoryPath(String(dragNode?.key ?? ''));
+    if (!from || from === ALL_KEY || from === UNCATEGORIZED_KEY) return false;
+    const to = String(dropNode?.key ?? '');
+    if (!to || to === UNCATEGORIZED_KEY) return false;
+    if (to === ALL_KEY) return true;
+    if (to === from) return false;
+    return !to.startsWith(`${from}${SEPARATOR}`);
+  }, []);
+
+  const handleDrop = useCallback(
+    (info: { node: { key: unknown }; dragNode: { key: unknown }; dropToGap: boolean }) => {
+      const from = normalizeCategoryPath(String(info.dragNode?.key ?? ''));
+      if (!from || from === ALL_KEY || from === UNCATEGORIZED_KEY) return;
+      const key = String(info.node?.key ?? '');
+      if (!key || key === UNCATEGORIZED_KEY) return;
+      const target = key === ALL_KEY ? '' : info.dropToGap ? parentPathOf(key) : normalizeCategoryPath(key);
+      if (target === parentPathOf(from)) return;
+      void moveCategory(from, target);
+    },
+    [moveCategory],
+  );
+
+  const submitMove = async () => {
+    const path = normalizeCategoryPath(moveTarget?.path ?? moveTarget?.name);
+    if (!path || moving) return;
+    if (parentPathOf(path) === normalizeCategoryPath(moveParent)) {
+      message.info('已经在该分类下');
+      return;
+    }
+    setMoving(true);
+    try {
+      if (await moveCategory(path, moveParent)) setMoveTarget(null);
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  const moveOptions = useMemo<MoveOption[]>(() => {
+    const movedPath = normalizeCategoryPath(moveTarget?.path ?? moveTarget?.name);
+    const build = (parentPath: string): MoveOption[] =>
+      childCategoriesOf(categories, parentPath).map((child) => {
+        const path = normalizeCategoryPath(child.path);
+        if (movedPath && (path === movedPath || path.startsWith(`${movedPath}${SEPARATOR}`))) {
+          return { value: path, title: `${child.name || path}（含自身，不可选）`, disabled: true };
+        }
+        const nested = build(path);
+        return { value: path, title: child.name || path, children: nested.length > 0 ? nested : undefined };
+      });
+    return build('');
+  }, [categories, moveTarget]);
+
   const built = useMemo(() => {
     const meta = new Map<string, RepoCategory>();
     const children = new Map<string, RepoCategory[]>();
@@ -195,12 +296,14 @@ export default function RepoCategoryTree({
       items: [
         { key: 'create', icon: <FolderAddOutlined />, label: '新建子分类' },
         { key: 'rename', label: '重命名' },
+        { key: 'move', icon: <DragOutlined />, label: '移动到…' },
         { key: 'delete', label: '删除', danger: true },
       ],
       onClick: ({ key, domEvent }) => {
         domEvent.stopPropagation();
         if (key === 'create') startCreate(category);
         else if (key === 'rename') startRename(category);
+        else if (key === 'move') startMove(category);
         else if (key === 'delete') confirmDelete(category);
       },
     });
@@ -256,9 +359,7 @@ export default function RepoCategoryTree({
     }
     const treeKey = categories.map((item) => normalizeCategoryPath(item.path ?? item.name)).join('|');
     return { data, meta, totalCount, treeKey };
-  }, [categories, canCreate, showActions, startCreate, startRename, confirmDelete]);
-
-  const parentOf = (path: string) => (path.includes(SEPARATOR) ? path.slice(0, path.lastIndexOf(SEPARATOR)) : '');
+  }, [categories, canCreate, showActions, startCreate, startRename, startMove, confirmDelete]);
 
   const submitDialog = async () => {
     if (!dialog || saving) return;
@@ -279,7 +380,7 @@ export default function RepoCategoryTree({
     try {
       if (dialog.mode === 'rename') {
         const path = normalizeCategoryPath(dialog.path);
-        const parentPath = parentOf(path);
+        const parentPath = parentPathOf(path);
         const nextPath = parentPath ? `${parentPath}${SEPARATOR}${value}` : value;
         if (nextPath !== path) {
           await post<void>('/api/repo/categories/rename', { path, name: value });
@@ -334,29 +435,73 @@ export default function RepoCategoryTree({
         </div>
       ) : (
         <>
-          <ConfigProvider theme={TREE_THEME}>
-            <Tree
-              key={built.treeKey}
-              blockNode
-              defaultExpandAll
-              treeData={[
-                { key: ALL_KEY, title: <CategoryNodeTitle name="全部分类" count={built.totalCount} /> },
-                ...built.data,
-              ]}
-              selectedKeys={[selected || ALL_KEY]}
-              onSelect={(keys) => {
-                if (keys.length === 0) return;
-                const key = String(keys[0]);
-                if (key === ALL_KEY) {
-                  onSelect(undefined);
-                  return;
+          {canCreate && !showActions && built.data.length > 0 && (
+            <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 6 }}>
+              拖动分类可调整层级，拖到空白处变成顶级分类
+            </div>
+          )}
+          <div
+            style={{
+              minHeight: canCreate ? 56 : undefined,
+              padding: 2,
+              borderRadius: 4,
+              border: rootDragOver ? '1px dashed var(--bp-blue)' : '1px dashed transparent',
+            }}
+            onDragOver={(event) => {
+              if (!canCreate || !draggingRef.current) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              if (!rootDragOver) setRootDragOver(true);
+            }}
+            onDragLeave={() => setRootDragOver(false)}
+            onDrop={(event) => {
+              setRootDragOver(false);
+              const from = draggingRef.current;
+              draggingRef.current = '';
+              if (!canCreate || !from) return;
+              event.preventDefault();
+              if (!parentPathOf(from)) return;
+              void moveCategory(from, '');
+            }}
+          >
+            <ConfigProvider theme={TREE_THEME}>
+              <Tree
+                key={built.treeKey}
+                blockNode
+                defaultExpandAll
+                draggable={
+                  canCreate
+                    ? (node: TreeDataNode) => node.key !== ALL_KEY && node.key !== UNCATEGORIZED_KEY
+                    : false
                 }
-                if (key === UNCATEGORIZED_KEY) return;
-                onSelect(key);
-              }}
-              style={{ background: 'transparent', fontSize: 13 }}
-            />
-          </ConfigProvider>
+                allowDrop={allowDrop}
+                onDragStart={(info) => {
+                  draggingRef.current = normalizeCategoryPath(String(info.node?.key ?? ''));
+                }}
+                onDragEnd={() => {
+                  draggingRef.current = '';
+                  setRootDragOver(false);
+                }}
+                onDrop={(info) => handleDrop(info)}
+                treeData={[
+                  { key: ALL_KEY, title: <CategoryNodeTitle name="全部分类" count={built.totalCount} /> },
+                  ...built.data,
+                ]}
+                selectedKeys={[selected || ALL_KEY]}
+                onSelect={(keys) => {
+                  if (keys.length === 0) return;
+                  const key = String(keys[0]);
+                  if (key === ALL_KEY) {
+                    onSelect(undefined);
+                    return;
+                  }
+                  if (key === UNCATEGORIZED_KEY) return;
+                  onSelect(key);
+                }}
+                style={{ background: 'transparent', fontSize: 13 }}
+              />
+            </ConfigProvider>
+          </div>
           {built.data.length === 0 && (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -382,7 +527,7 @@ export default function RepoCategoryTree({
         destroyOnHidden
       >
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
-          上级：{dialog?.mode === 'rename' ? parentOf(dialog.path) || '根目录' : dialog?.path || '根目录'}
+          上级：{dialog?.mode === 'rename' ? parentPathOf(dialog.path) || '根目录' : dialog?.path || '根目录'}
         </div>
         <Input
           value={name}
@@ -390,6 +535,35 @@ export default function RepoCategoryTree({
           placeholder="例如：安全生产"
           maxLength={NAME_MAX_LENGTH}
           onPressEnter={() => void submitDialog()}
+        />
+      </Modal>
+
+      <Modal
+        title={`移动分类「${moveTarget?.name ?? moveTarget?.path ?? ''}」`}
+        open={Boolean(moveTarget)}
+        onCancel={() => setMoveTarget(null)}
+        onOk={() => void submitMove()}
+        confirmLoading={moving}
+        okText="移动"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
+          当前上级：
+          {parentPathOf(normalizeCategoryPath(moveTarget?.path ?? moveTarget?.name)) || ROOT_TARGET_LABEL}
+          ；选中的分类会成为它的上级，留空则变成顶级分类。
+        </div>
+        <TreeSelect
+          style={{ width: '100%' }}
+          value={moveParent || undefined}
+          onChange={(value) => setMoveParent((value as string) || '')}
+          treeData={moveOptions}
+          placeholder={`${ROOT_TARGET_LABEL}（顶级分类）`}
+          showSearch
+          treeNodeFilterProp="title"
+          treeDefaultExpandAll
+          allowClear
+          styles={{ popup: { root: { maxHeight: 320, overflow: 'auto' } } }}
         />
       </Modal>
     </RailSection>

@@ -46,6 +46,7 @@ import cn.surveyking.server.service.UserService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,7 @@ import java.util.stream.Collectors;
 
 
 
+@Slf4j
 @Service
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
@@ -357,6 +359,31 @@ public class ClassServiceImpl implements ClassService {
 		dept.setStatus(disabled ? Dept.STATUS_DISABLED : null);
 		deptMapper.updateById(dept);
 		cascadeMemberStatus(classId, disabled);
+	}
+
+	/** 定时任务专用：把已过有效期、还没停用的教学班停用并级联成员；不做操作人与权限校验 */
+	@Transactional(rollbackFor = Exception.class)
+	public int expireClasses() {
+		Date now = new Date();
+		List<Dept> expired = deptMapper.selectList(Wrappers.<Dept>lambdaQuery()
+				.eq(Dept::getDeptType, Dept.TYPE_CLASS).eq(Dept::getClassKind, Dept.CLASS_KIND_TEACHING)
+				.isNotNull(Dept::getValidTo).lt(Dept::getValidTo, now)
+				.and(w -> w.isNull(Dept::getStatus).or().ne(Dept::getStatus, Dept.STATUS_DISABLED)));
+		int changed = 0;
+		for (Dept dept : expired) {
+			if (dept == null || !StringUtils.hasText(dept.getId())) {
+				continue;
+			}
+			Dept patch = new Dept();
+			patch.setId(dept.getId());
+			patch.setStatus(Dept.STATUS_DISABLED);
+			deptMapper.updateById(patch);
+			cascadeMemberStatus(dept.getId(), true);
+			changed += 1;
+			log.info("[class-expiry] 班级到期自动停用 classId={} name={} validTo={}", dept.getId(), dept.getName(),
+					dept.getValidTo());
+		}
+		return changed;
 	}
 
 	/** 班级停用/启用后同步成员账号：没有其他在册班级的学员一并停用，反过来在有班可读时恢复 */

@@ -47,6 +47,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -145,6 +146,73 @@ public class ClassResourceService {
 			return toFileViews(id, dept, resources, resourceIds, assigners);
 		}
 		return toProjectViews(id, dept, resources, resourceIds, assigners);
+	}
+
+	/** 学员视角：我所在班级分配给我的资源（考试/题库/文件），按班级与开放时间排序；未开始与已结束的也返回，由前端显示状态 */
+	public List<ClassResourceView> listForStudent(String resourceType) {
+		User student = loadStudent(SecurityContextUtils.getUserId());
+		if (student == null) {
+			return Collections.emptyList();
+		}
+		List<String> classIds = studentClassIds(student);
+		if (classIds.isEmpty()) {
+			return Collections.emptyList();
+		}
+		Map<String, Dept> classes = new LinkedHashMap<>();
+		for (Dept dept : deptMapper.selectBatchIds(classIds)) {
+			if (dept != null) {
+				classes.put(dept.getId(), dept);
+			}
+		}
+		if (classes.isEmpty()) {
+			return Collections.emptyList();
+		}
+		var wrapper = Wrappers.<ClassResource>lambdaQuery()
+				.in(ClassResource::getClassId, classes.keySet())
+				.eq(ClassResource::getStatus, 1);
+		String type = StringUtils.hasText(resourceType) ? normalizeResourceType(resourceType) : null;
+		if (type != null) {
+			wrapper.eq(ClassResource::getResourceType, type);
+		}
+		List<ClassResource> rows = classResourceMapper.selectList(wrapper);
+		if (rows.isEmpty()) {
+			return Collections.emptyList();
+		}
+		Map<String, User> assigners = loadUsers(rows.stream().map(ClassResource::getAssignedBy)
+				.filter(StringUtils::hasText).distinct().collect(Collectors.toList()));
+		Map<String, List<ClassResource>> grouped = new LinkedHashMap<>();
+		for (ClassResource row : rows) {
+			if (row == null || !StringUtils.hasText(row.getClassId())) {
+				continue;
+			}
+			grouped.computeIfAbsent(row.getClassId() + "|" + row.getResourceType(), key -> new ArrayList<>()).add(row);
+		}
+		List<ClassResourceView> result = new ArrayList<>();
+		for (Map.Entry<String, List<ClassResource>> entry : grouped.entrySet()) {
+			String[] parts = entry.getKey().split("\\|", 2);
+			Dept dept = classes.get(parts[0]);
+			if (dept == null) {
+				continue;
+			}
+			List<ClassResource> part = entry.getValue();
+			List<String> ids = part.stream().map(ClassResource::getResourceId).filter(StringUtils::hasText).distinct()
+					.collect(Collectors.toList());
+			if (ids.isEmpty()) {
+				continue;
+			}
+			if (RESOURCE_TYPE_REPO.equals(parts[1])) {
+				result.addAll(toRepoViews(parts[0], dept, part, ids, assigners));
+			}
+			else if (ClassResource.TYPE_FILE.equals(parts[1])) {
+				result.addAll(toFileViews(parts[0], dept, part, ids, assigners));
+			}
+			else {
+				result.addAll(toProjectViews(parts[0], dept, part, ids, assigners));
+			}
+		}
+		result.sort(Comparator.comparing((ClassResourceView view) -> StringUtils.hasText(view.getClassName()) ? view.getClassName() : "")
+				.thenComparing(view -> view.getStartAt() == null ? 0L : view.getStartAt().getTime()));
+		return result;
 	}
 
 	/** project 面板：带项目全局窗口、本班答卷数与「全局停用」状态 */

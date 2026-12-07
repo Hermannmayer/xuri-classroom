@@ -1,6 +1,7 @@
 package cn.surveyking.server.api;
 
 import cn.surveyking.server.domain.dto.FileFolderRequest;
+import cn.surveyking.server.domain.dto.FileFolderTrashView;
 import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.dto.FileFolderView;
 import cn.surveyking.server.service.FileFolderService;
@@ -41,6 +42,25 @@ public class FileFolderApi {
 	public void move(@RequestParam("id") String id,
 			@RequestParam(value = "newParentId", required = false) String newParentId) {
 		fileFolderService.move(id, newParentId);
+	}
+
+	/** 回收站里的目录：自己建的；管理员看全部 */
+	@GetMapping("/trash")
+	@PreAuthorize("hasAuthority('file:folder')")
+	public List<FileFolderTrashView> trash() {
+		return fileFolderService.listTrash();
+	}
+
+	@PostMapping("/restore")
+	@PreAuthorize("hasAuthority('file:folder')")
+	public void restore(@RequestParam("id") String id) {
+		fileFolderService.restore(id);
+	}
+
+	@PostMapping("/purge")
+	@PreAuthorize("hasAuthority('file:folder')")
+	public void purge(@RequestParam("id") String id) {
+		fileFolderService.purge(id);
 	}
 
 	/** 删除目录：连同子目录一起删，里面的文件进回收站；返回删除数量 */

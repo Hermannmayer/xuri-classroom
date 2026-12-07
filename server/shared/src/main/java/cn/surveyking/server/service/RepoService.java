@@ -23,6 +23,9 @@ public interface RepoService {
 	/** 重命名分类/文件夹：分类登记表与题库归属的 path 前缀在同一个事务里一起换 */
 	void renameRepoCategory(RepoCategoryRequest request);
 
+	/** 移动分类/文件夹：整棵子树的 path 与题库归属前缀在同一事务里一起换 */
+	void moveRepoCategory(String path, String newParentPath);
+
 	/** 删除空分类/文件夹：分类及其子分类下还有题库时拒绝，否则连子分类登记行一起删 */
 	void deleteRepoCategory(RepoCategoryRequest request);
 

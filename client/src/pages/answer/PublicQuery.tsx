@@ -3,11 +3,13 @@ import { Alert, Button, Card, Empty, Input, message, Spin, Tabs, Tag } from 'ant
 import { useLocation, useParams } from 'react-router-dom';
 import { post } from '../../api';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
+import { optionPlainText, optionsOf, selectedIds } from '../../renderer/questions/answers';
 import type { AnswerValue } from '../../renderer/types';
 import { isEmptyAnswer } from '../../schema/empty';
 import { flattenSchema, type FlatQuestion } from '../../schema/flatten';
-import type { SurveySchema } from '../../schema/types';
+import { DATA_TYPES, type SurveySchema } from '../../schema/types';
 import { EMPTY, formatAnswer, questionHeader } from '../survey/data/format';
+import { FileAttachmentList } from './ExamResult';
 
 
 const PASSWORD_FIELD_ID = 'password';
@@ -29,6 +31,87 @@ interface PublicQueryView {
   schema?: SurveySchema;
   answers?: QueryAnswerView[];
   fieldPermission?: Record<string, number>;
+}
+
+/** 文件资料题的一种作答方式；没有作答内容返回 undefined */
+interface FileAnswerRow {
+  mode: 'upload' | 'text' | 'choice';
+  fileIds: string[];
+  text: string;
+  labels: string[];
+}
+
+function fileAnswerRow(schema: SurveySchema, value: AnswerValue): FileAnswerRow | undefined {
+  if (typeof value === 'string') {
+    const text = value.trim();
+    return text ? { mode: 'text', fileIds: [], text, labels: [] } : undefined;
+  }
+  const record =
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const values = Object.values(record);
+  const configured = schema.attribute?.answerMode;
+  const mode =
+    configured === 'upload' || configured === 'text' || configured === 'choice'
+      ? configured
+      : values.some(Array.isArray)
+        ? 'upload'
+        : values.some((item) => item === true)
+          ? 'choice'
+          : values.some((item) => typeof item === 'string' && item.trim())
+            ? 'text'
+            : undefined;
+
+  if (mode === 'upload') {
+    const fileIds: string[] = [];
+    values.forEach((item) => {
+      if (Array.isArray(item)) item.forEach((sub) => typeof sub === 'string' && sub && fileIds.push(sub));
+      else if (typeof item === 'string' && item) fileIds.push(item);
+    });
+    return fileIds.length ? { mode, fileIds, text: '', labels: [] } : undefined;
+  }
+  if (mode === 'choice') {
+    const options = optionsOf(schema);
+    const picked = selectedIds(value, options);
+    const labels = options
+      .filter((option) => picked.includes(option.value))
+      .map((option) => optionPlainText(option.label));
+    return labels.length ? { mode, fileIds: [], text: '', labels } : undefined;
+  }
+  if (mode === 'text') {
+    const text = values
+      .filter((item): item is string => typeof item === 'string')
+      .join(', ')
+      .trim();
+    return text ? { mode, fileIds: [], text, labels: [] } : undefined;
+  }
+  return undefined;
+}
+
+/** 查询结果的展示顺序：数据题 + 有作答内容的文件资料题，按原树顺序；文件题不占题号 */
+function visibleQuestions(
+  root: SurveySchema,
+  answer: Record<string, unknown>,
+  hidden: Set<string>,
+): FlatQuestion[] {
+  const out: FlatQuestion[] = [];
+  let number = 0;
+  const walk = (node: SurveySchema) => {
+    for (const child of node.children ?? []) {
+      if (child.type === 'File') {
+        if (!hidden.has(child.id) && fileAnswerRow(child, answer[child.id] as AnswerValue)) {
+          out.push({ id: child.id, title: child.title, type: child.type, schema: child, index: out.length });
+        }
+      } else if (DATA_TYPES.has(child.type)) {
+        const seq = ++number;
+        if (!hidden.has(child.id)) {
+          out.push({ id: child.id, title: child.title, type: child.type, schema: child, index: out.length, number: seq });
+        }
+      }
+      if (child.children?.length) walk(child);
+    }
+  };
+  walk(root);
+  return out;
 }
 
 export default function PublicQuery() {
@@ -155,15 +238,13 @@ export default function PublicQuery() {
     void getResult(values);
   };
 
-  const resultQuestions: FlatQuestion[] = useMemo(() => {
-    if (!result?.schema) return [];
-    const hidden = new Set(
-      Object.entries(result.fieldPermission ?? {})
-        .filter(([, permission]) => permission === 0)
-        .map(([qId]) => qId),
-    );
-    return flattenSchema(result.schema).filter((q) => !hidden.has(q.id));
-  }, [result]);
+  const hiddenIds = useMemo(() => {
+    const hidden = new Set<string>();
+    Object.entries(result?.fieldPermission ?? {}).forEach(([qId, permission]) => {
+      if (permission === 0) hidden.add(qId);
+    });
+    return hidden;
+  }, [result?.fieldPermission]);
 
   const criteria = useMemo(
     () =>
@@ -176,17 +257,29 @@ export default function PublicQuery() {
     [conditionQuestions, submitted],
   );
 
+  const renderFileAnswer = (row: FileAnswerRow) => {
+    if (row.mode === 'upload') return <FileAttachmentList fileIds={row.fileIds} />;
+    if (row.mode === 'choice') return row.labels.join('、') || EMPTY;
+    return row.text || EMPTY;
+  };
+
   const renderAnswerBody = (answer: QueryAnswerView) => {
-    if (!resultQuestions.length) {
+    const questions = result?.schema
+      ? visibleQuestions(result.schema, answer.answer ?? {}, hiddenIds)
+      : [];
+    if (!questions.length) {
       return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有可展示的题目" />;
     }
     return (
       <div style={{ display: 'grid', gap: 14 }}>
-        {resultQuestions.map((q) => {
+        {questions.map((q) => {
           const value = (answer.answer ?? {})[q.id] as AnswerValue;
+          const file = q.type === 'File' ? fileAnswerRow(q.schema, value) : undefined;
           return (
             <div key={q.id} style={{ borderBottom: '1px dashed var(--bp-line-soft)', paddingBottom: 10 }}>
-              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{questionHeader(q)}</div>
+              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                {file ? `文件资料题 · ${q.title || '未命名'} · 不计分` : questionHeader(q)}
+              </div>
               <div
                 style={{
                   marginTop: 4,
@@ -196,7 +289,7 @@ export default function PublicQuery() {
                   overflowWrap: 'anywhere',
                 }}
               >
-                {formatAnswer(q, value)}
+                {file ? renderFileAnswer(file) : formatAnswer(q, value)}
               </div>
             </div>
           );
