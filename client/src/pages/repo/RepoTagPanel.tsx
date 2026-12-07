@@ -48,12 +48,37 @@ export default function RepoTagPanel() {
 
   const pendingCount = useMemo(() => rows.filter((row) => row.status === 'pending').length, [rows]);
 
-  /** AI 整理：只拿方案，不动数据；用户在弹窗里确认后才同步到题目 */
+  /**
+   * AI 整理：先提交后台任务，再轮询结果。
+   * 模型整理上百个标签要一分多钟，同步等待会卡死页面、超时也拿不到可读错误。
+   */
   const organize = async () => {
     setOrganizing(true);
     try {
-      const data = await get<OrganizePlan>('/api/repo/tag/organize/propose');
-      setPlan(data ?? {});
+      const created = await post<{ jobId: string }>('/api/repo/tag/organize/propose', {});
+      const jobId = created?.jobId;
+      if (!jobId) {
+        message.error('没能创建整理任务');
+        return;
+      }
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const job = await get<{
+          status?: string;
+          progress?: number;
+          result?: OrganizePlan;
+          error?: string;
+        }>('/api/ai/paper/job/' + encodeURIComponent(jobId));
+        if (job?.status === 'done') {
+          setPlan(job.result ?? {});
+          return;
+        }
+        if (job?.status === 'failed' || job?.status === 'canceled') {
+          message.error(job.error || 'AI 整理失败，请稍后重试');
+          return;
+        }
+      }
+      message.warning('整理耗时较长，请稍后再点一次「AI 整理」查看');
     } catch (e) {
       message.error((e as Error).message);
     } finally {

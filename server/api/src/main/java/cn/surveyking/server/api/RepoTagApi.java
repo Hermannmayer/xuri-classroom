@@ -47,12 +47,15 @@ public class RepoTagApi {
 		repoTagService.renameTag(body.get("id"), body.get("name"));
 	}
 
-	/** AI 整理：只生成方案，不写库 */
-	@GetMapping("/organize/propose")
+	/** AI 整理：提交后台任务，立即返回 jobId；方案用 GET /api/ai/paper/job/{jobId} 取 */
+	@PostMapping("/organize/propose")
 	@PreAuthorize("hasAuthority('repo:update')")
-	public RepoTagOrganizeView propose(@RequestParam(required = false) String repoId) {
-		return repoTagOrganizeService.propose(repoId);
+	public Map<String, String> propose(@RequestBody(required = false) Map<String, String> body) {
+		String repoId = body == null ? null : body.get("repoId");
+		return Map.of("jobId", repoTagOrganizeService.propose(repoId));
 	}
+
+
 
 	/** 按方案同步到题目：合并、删除、重打标签 */
 	@PostMapping("/organize/apply")

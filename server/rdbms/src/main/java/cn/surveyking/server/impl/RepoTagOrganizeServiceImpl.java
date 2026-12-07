@@ -43,8 +43,29 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 
 	private final AiAssistSupport support;
 
+	private final cn.surveyking.server.ai.core.AiJobService aiJobService;
+
 	@Override
-	public RepoTagOrganizeView propose(String repoId) {
+	public String propose(String repoId) {
+		String userId = SecurityContextUtils.getUserId();
+		var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext()
+				.getAuthentication();
+		return aiJobService.submit(AiUsageService.SCENE_REPO_AUDIT, userId, context -> {
+			org.springframework.security.core.context.SecurityContextHolder.getContext()
+					.setAuthentication(authentication);
+			try {
+				context.progress(10);
+				RepoTagOrganizeView view = buildPlan(repoId, userId);
+				context.progress(95);
+				context.result(view);
+			}
+			finally {
+				org.springframework.security.core.context.SecurityContextHolder.clearContext();
+			}
+		});
+	}
+
+	private RepoTagOrganizeView buildPlan(String repoId, String userId) {
 		List<RepoTag> tags = listTags(repoId);
 		Map<String, Integer> counts = new LinkedHashMap<>();
 		StringBuilder lines = new StringBuilder();
@@ -69,7 +90,7 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 				.systemPrompt(support.prompts().render(PROMPT, vars))
 				.userPrompt("请按上面的要求整理这套标签，只输出 JSON。").temperature(Double.valueOf(0.2D))
 				.background(true).build();
-		var completion = support.call(AiUsageService.SCENE_REPO_AUDIT, SecurityContextUtils.getUserId(), request, true);
+		var completion = support.call(AiUsageService.SCENE_REPO_AUDIT, userId, request, true);
 		RepoTagOrganizeView view = parse(completion == null ? null : completion.getText());
 		fillCounts(view, counts);
 		return view;
