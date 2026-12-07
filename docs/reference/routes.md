@@ -20,6 +20,7 @@
 | `/project` | `ProjectEntry` | `project:list` |
 | `/project/trash` | `ProjectTrash` | `project:list` |
 | `/file` | `FileManager` | `file:list` |
+| `/my/resources` | `MyResources` | `course:resource:read` |
 | `/project/:id` | `Placeholder` | 公开/仅登录 |
 | `/exercise` | `ExerciseList` | `exercise:list` |
 | `/exercise/practice/:repoId` | `Practice` | `exercise:list` |
@@ -46,6 +47,7 @@
 | `/system/setting` | `SystemSetting` | `system:role:list` |
 | `/system/notice` | `NoticeAdmin` | `notice:manage:system`<br>`notice:manage:class` |
 | `/system/audit` | `SystemAudit` | `system:log:list` |
+| `/system/storage` | `StorageStatPage` | `file:manage` |
 | `/s/:id` | `PublicAnswer` | 公开/仅登录 |
 | `/s/:id/:answerId` | `PublicAnswer` | 公开/仅登录 |
 | `/s/:id/exam-result/:answerId` | `ExamResult` | 公开/仅登录 |

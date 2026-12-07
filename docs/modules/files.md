@@ -55,6 +55,8 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - client/src/api/file.ts
   - client/src/pages/file/**
+  - client/src/pages/my/**
+  - client/src/pages/system/StorageStat.tsx
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileRefServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
@@ -118,8 +120,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-12-01
-verified_against: 2615fe2ec67bea6397730a7e725ab93ab63ff5a3
+last_verified: 2026-12-07
+verified_against: bd9e4b09d80181aa6b0899e8b58b1f34e858bf20
 ---
 
 # 文件、附件与导入模板
@@ -268,6 +270,15 @@ verified_against: 2615fe2ec67bea6397730a7e725ab93ab63ff5a3
 - **拖动框选**：桌面网格里可按住拖出选框批量选中（`useMarqueeSelection`），命中带 `data-marquee-id` 的卡片，
   Ctrl/Cmd/Shift 追加，拖动结束会抑制那次点击（不会误开文件）；与「全选本页」共用同一份 `selectedIds`。
 - **回收站**：新增「原目录」列（`folderId` 换成目录名），并支持网格视角与框选，批量还原/彻底删除沿用原按钮。
+  抽屉分「文件 / 目录」两页：目录页列名称、原位置、删除时间与子树内仍在回收站的文件数，可整棵子树还原或彻底删除；
+  有 `file:manage` 时管理员看全站，普通老师只看自己删的。
+- **文件夹封面**：目录树节点带 `coverFileId`（子树第一张图片，逐层向上冒泡），网格里文件夹卡片用它当封面，没有图时退回文件夹图标。
+- **筛选与打包下载**：工具栏「筛选」支持类型 / 大小 / 时间三组条件（当前只筛当前页，Popover 内已注明）；
+  选中文件后出现「打包下载」，走 `POST /api/file/download/zip`，没有读取权限的文件写进 `skipped.txt`。
+- **上传查重**：净化后的字节算 sha256 落库，命中「同内容 + 本人或全站可读」时复用已有文件、只补一条归属引用，
+  响应带 `duplicate=true`，前端提示「已存在相同内容的文件，已复用」；公开（匿名）上传不参与查重，避免带出他人归属。
+- **来源标签**：`origin` 真实取值是 `answer / question / project / logo / imported / managed / export / legacy / system`，
+  看板里的中文名按这张表映射，不再是「其他」。
 
 ### 3.2.2 文件页的列表范围（我的 / 全站）
 
