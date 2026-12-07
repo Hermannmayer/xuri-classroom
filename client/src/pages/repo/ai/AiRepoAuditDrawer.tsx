@@ -395,10 +395,9 @@ export default function AiRepoAuditDrawer({
   }, [open, jobId, repoId, canApply]);
 
   /** 改开关/题数就重跑：结果只对这一组设置有效，混着看会让人以为少了问题 */
+  // 改设置只记下来，绝不自动开跑：体检要调模型，什么时候消耗 token 由用户点「开始体检」决定。
   const changeOptions = (patch: Partial<AuditOptions>) => {
-    const next = { ...options, ...patch };
-    setOptions(next);
-    void start(next);
+    setOptions((prev) => ({ ...prev, ...patch }));
   };
 
   const patches = result?.patches ?? [];
