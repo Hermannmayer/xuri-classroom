@@ -48,6 +48,13 @@ function appBuildMeta(): Plugin {
   };
 }
 
+/** 只有命令行显式带 --watch 才进入监听模式。
+ *  NAS 的 web-watch 容器用 `vite build --watch`；CI 与本地发布用 `vite build`。
+ *  早期把 build.watch 写死在这里，导致 CI 里 npm run build 构建完就挂在监听状态、
+ *  GitHub Actions 的「构建前端」永远不结束。
+ */
+const isWatchMode = process.argv.includes('--watch') || process.argv.includes('-w');
+
 export default defineConfig({
   plugins: [react(), appBuildMeta()],
   server: {
@@ -69,9 +76,13 @@ export default defineConfig({
     outDir: 'dist',
     // vite build --watch 默认只监听 src 下的模块；VERSION / package.json 变了不会重建，
     // 导致常驻的 web-watch 容器升版后仍输出旧 app-version（前后端版本比对就会误报）。
-    watch: {
-      include: ['src/**', 'index.html', 'vite.config.ts', 'package.json', '../VERSION', 'VERSION'],
-    },
+    ...(isWatchMode
+      ? {
+          watch: {
+            include: ['src/**', 'index.html', 'vite.config.ts', 'package.json', '../VERSION', 'VERSION'],
+          },
+        }
+      : {}),
     // 生产用 web-watch 常驻 vite build --watch，nginx 直接读 dist。
     // 默认 emptyOutDir=true 会在每次构建开始时清空目录：一旦构建失败（例如依赖还没装好、
     // 或某次改动有语法错误），线上首页立刻 403，而且旧产物也没了。
