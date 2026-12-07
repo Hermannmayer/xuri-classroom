@@ -72,6 +72,10 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 
 	private final AnswerMapper answerMapper;
 
+	@org.springframework.beans.factory.annotation.Autowired
+	@org.springframework.context.annotation.Lazy
+	private cn.surveyking.server.service.FileCatalogService fileCatalogService;
+
 	@Override
 	public List<ProjectSessionView> list(String projectId) {
 		if (!StringUtils.hasText(projectId)) {
@@ -119,6 +123,10 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		session.setClassIds(normalizeClassIds(request.getClassIds()));
 		assertWindow(session.getStartAt(), session.getEndAt());
 		updateById(session);
+		// 场次改名：它下面的答卷附件目录跟着改名
+		if (StringUtils.hasText(session.getName())) {
+			fileCatalogService.renameBizFolder("session", session.getId(), session.getName());
+		}
 		return toView(session, null);
 	}
 
@@ -129,6 +137,8 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 			throw new ValidationException("默认场次不能删除");
 		}
 		removeById(session.getId());
+		// 场次删除：目录进目录回收站，里面的附件仍在、30 天内可还原
+		fileCatalogService.trashBizFolder("session", session.getId());
 	}
 
 	@Override

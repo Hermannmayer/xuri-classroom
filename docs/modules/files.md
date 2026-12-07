@@ -455,9 +455,17 @@ verified_against: "97377dedf0acae94e5edaba745ef825076476c73"
 
 > 注意：`biz_type=session` 是内部类型，清理任务对认不出的 biz_type 一律保留，不会误删在用目录。
 
-**实测（2026-12）**：用真实场次 `2026-12-01 场次` 复现——附件从 `绑定验证-c423（V1rVWT）`（depth=2）
-挪到 `2026-12-01 场次（756098）`（depth=3，owner_type=biz，biz_type=session），
-`GET /api/file/folder/tree` 返回 18 个目录且场次目录正确出现；验证后已把数据还原。
+**实测（2026-12，真实链路）**：建临时考试（Upload 题）→ 匿名 `POST /api/public/upload` 上传图片 →
+`POST /api/public/saveAnswer` 带场次 token 交卷，结果：
+
+- 附件 `answer_id` 正确绑定到该答卷；
+- `folder_id` 指向 `E2E场次A（545730）`，`owner_type=biz`、`biz_type=session`、`depth=4`
+  （系统分类 → 考试附件 → 试卷 → 场次）；
+- 测试数据已全部清理，试卷总数回到 90。
+
+> **答案结构要求**：上传题的答案必须是 Map —— `{题目id: {空位id: [fileId]}}`。
+> 直接写 `{题目id: [fileId]}` 时 `extractFileIds` 取不到值（它只遍历 Map 的 values），
+> 文件不会被绑定、也就不会归位到场次目录。这是排查时踩过的坑。
 
 
 ### 4. 删除
