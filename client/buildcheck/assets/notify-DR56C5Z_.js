@@ -1,0 +1,1 @@
+import{Bn as e}from"./index-DqLs4_1Z.js";var t=new Map;function n(n,r,i=3e3){let a=r??n,o=Date.now(),s=t.get(a);if(!(s!==void 0&&o-s<i)){if(t.set(a,o),t.size>50)for(let[e,n]of t)o-n>i&&t.delete(e);e.error(n)}}export{n as t};
