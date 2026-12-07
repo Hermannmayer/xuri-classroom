@@ -556,7 +556,11 @@ public class FileFolderServiceImpl implements FileFolderService {
 		}
 		// 管理员可以清理「孤儿目录」：业务对象已删掉、或系统抽屉里认不出业务对象的自动目录。
 		// 正常在用的业务目录仍然不给删，避免把考试/题库的归档打散。
-		if (SecurityContextUtils.hasAuthority(FILE_MANAGE) && isOrphanFolder(folder)) {
+		boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+		boolean orphan = isOrphanFolder(folder);
+		log.info("[file-folder] requireOwn folder={} ownerType={} bizType={} bizId={} canManage={} orphan={}",
+				folder.getName(), folder.getOwnerType(), folder.getBizType(), folder.getBizId(), canManage, orphan);
+		if (canManage && orphan) {
 			return folder;
 		}
 		throw new AccessDeniedException("没有权限操作该目录");
