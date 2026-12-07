@@ -60,8 +60,14 @@ export default function RepoTagPanel() {
    * AI 整理：提交后台任务后只记下 jobId，进度靠一个常驻的轮询 effect 推进，
    * 这样关掉抽屉、切走页面都不会丢任务；重新打开时按 jobId 自动接上。
    */
+  /** 只要还有任务在跑就不许再点：之前只在「提交的那 0.1 秒」禁用，跑起来后又能点，会不断重置任务 */
+  const busy = organizing || Boolean(jobId);
+
   const organize = async () => {
-    if (organizing) return;
+    if (busy) {
+      message.info('已经有一个整理任务在跑，请等它结束或先取消');
+      return;
+    }
     setOrganizing(true);
     try {
       const created = await post<{ jobId: string }>('/api/repo/tag/organize/propose', {});
@@ -104,11 +110,13 @@ export default function RepoTagPanel() {
           setJobId(undefined);
           return;
         }
-      } catch {
-        // 任务过期（服务重启）就放弃这次等待，不弹错打断用户
+      } catch (e) {
+        // 任务过期（服务重启）就放弃这次等待，不弹错打断用户，但必须把状态清掉，
+        // 否则按钮会一直以为还有任务在跑而无法再点。
         if (alive) {
           window.localStorage.removeItem(TAG_JOB_KEY);
           setJobId(undefined);
+          message.warning('上次的整理任务已失效，可以重新发起');
         }
         return;
       }
@@ -240,8 +248,8 @@ export default function RepoTagPanel() {
             style={{ width: 200 }}
             onSearch={(value) => setKeyword(value)}
           />
-          <Button size="small" icon={<RobotOutlined />} loading={organizing} onClick={() => void organize()}>
-            AI 整理
+          <Button size="small" icon={<RobotOutlined />} loading={busy} disabled={busy} onClick={() => void organize()}>
+            {busy ? '整理中' : 'AI 整理'}
           </Button>
           {selected.length > 0 && (
             <>

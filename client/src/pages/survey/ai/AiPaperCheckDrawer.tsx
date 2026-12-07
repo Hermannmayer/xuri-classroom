@@ -233,9 +233,10 @@ export default function AiPaperCheckDrawer({
           type={status === 'idle' ? 'primary' : 'default'}
           icon={status === 'idle' ? undefined : <ReloadOutlined />}
           loading={status === 'running'}
+          disabled={status === 'running'}
           onClick={() => void start()}
         >
-          {status === 'idle' ? '开始体检' : '重新体检'}
+          {status === 'running' ? '体检中' : status === 'idle' ? '开始体检' : '重新体检'}
         </Button>
       }
     >

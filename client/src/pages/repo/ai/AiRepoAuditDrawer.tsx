@@ -494,9 +494,11 @@ export default function AiRepoAuditDrawer({
           icon={phase === 'idle' ? undefined : <ReloadOutlined />}
           type={phase === 'idle' ? 'primary' : 'default'}
           loading={phase === 'running'}
+          // loading 的按钮仍可点击，必须显式 disabled，否则连点会反复重置任务
+          disabled={phase === 'running'}
           onClick={() => void start(options)}
         >
-          {phase === 'idle' ? '开始体检' : '重新体检'}
+          {phase === 'running' ? '体检中' : phase === 'idle' ? '开始体检' : '重新体检'}
         </Button>
         <Button
           type="primary"
