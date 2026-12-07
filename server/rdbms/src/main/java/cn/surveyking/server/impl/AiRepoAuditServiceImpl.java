@@ -96,6 +96,9 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	private static final int BATCH_SIZE = 20;
 
+	/** 并行跑几批：模型服务有限流，压在 3 比较稳；调大只会让请求一起被拒 */
+	private static final int AUDIT_PARALLEL = 3;
+
 
 	private static final int MAX_SCAN_TEMPLATES = 1000;
 
@@ -460,28 +463,57 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		// 只从本批题取会让模型看不到已有词表，只能不断发明新标签，几万题就变成几万个标签。
 		String tags = joinTags(candidates, options.repoId());
 		int batches = (candidates.size() + BATCH_SIZE - 1) / BATCH_SIZE;
-		int failed = 0;
-		for (int index = 0; index < batches; index++) {
-			int from = index * BATCH_SIZE;
-			List<Candidate> batch = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
-			context.progress(30 + 55 * index / Math.max(1, batches));
-			try {
-				patches.addAll(askPatches(batch, byId, chapters, tags, options.repoId(), options.userId()));
-			}
-			catch (ErrorCodeException e) {
-
-				if (isQuotaExceeded(e)) {
-					throw e;
-				}
-				failed++;
-				log.warn("题库体检：第 {} 批题目模型没给出结果：{}", index + 1, AiAssistSupport.messageOf(e));
-			}
-			catch (RuntimeException e) {
-				failed++;
-				log.warn("题库体检：第 {} 批题目异常：{}", index + 1, AiAssistSupport.messageOf(e));
-			}
+		if (batches == 0) {
+			return 0;
 		}
-		return failed;
+
+		// 并行跑批：以前串行，1000 题 50 批 × 70 秒要将近一小时。
+		// 只并行「等模型」这一段，结果收集仍在当前线程做，避免并发写 patches。
+		// 并发度压在 3：模型服务本身有限流，开太大只会一起被拒。
+		int parallelism = Math.min(AUDIT_PARALLEL, batches);
+		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(parallelism,
+				runnable -> {
+					Thread thread = new Thread(runnable, "repo-audit-batch");
+					thread.setDaemon(true);
+					return thread;
+				});
+		java.util.List<java.util.concurrent.Future<List<AiRepoAuditView.Patch>>> futures = new ArrayList<>();
+		try {
+			for (int index = 0; index < batches; index++) {
+				int from = index * BATCH_SIZE;
+				List<Candidate> batch = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
+				futures.add(pool.submit(
+						() -> askPatches(batch, byId, chapters, tags, options.repoId(), options.userId())));
+			}
+			int failed = 0;
+			// 并行后各批完成顺序不定，必须按批号收回，前端才是「按题目顺序」展示
+			for (int index = 0; index < futures.size(); index++) {
+				try {
+					patches.addAll(futures.get(index).get());
+				}
+				catch (java.util.concurrent.ExecutionException e) {
+					Throwable cause = e.getCause() == null ? e : e.getCause();
+					// 配额超了要立刻停，不能把剩下的批继续烧
+					if (cause instanceof ErrorCodeException code && isQuotaExceeded(code)) {
+						futures.forEach(future -> future.cancel(true));
+						throw code;
+					}
+					failed++;
+					log.warn("题库体检：第 {} 批题目模型没给出结果：{}", index + 1,
+							AiAssistSupport.messageOf(cause instanceof RuntimeException re ? re : e));
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					futures.forEach(future -> future.cancel(true));
+					throw new ErrorCodeException(ErrorCode.ValidationError, "体检被中断，请重试");
+				}
+				context.progress(30 + 55 * (index + 1) / Math.max(1, batches));
+			}
+			return failed;
+		}
+		finally {
+			pool.shutdownNow();
+		}
 	}
 
 	private List<AiRepoAuditView.Patch> askPatches(List<Candidate> batch, Map<String, Candidate> byId, String chapters,

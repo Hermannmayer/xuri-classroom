@@ -95,6 +95,9 @@ const FIELD_LABEL: Record<PatchKey, string> = {
 };
 
 
+/** 把在跑的体检任务记在本地，抽屉关闭重开后能接上（key 带 repoId，一个题库一个） */
+const AUDIT_JOB_KEY = 'sk-repo-audit-job:';
+
 const DIFFICULTY_LABEL: Record<string, string> = {
   easy: '易',
   medium: '中',
@@ -307,6 +310,7 @@ export default function AiRepoAuditDrawer({
         if (runSeqRef.current !== seq) return;
         runningJobRef.current = created.jobId;
         setJobId(created.jobId);
+        window.localStorage.setItem(AUDIT_JOB_KEY + repoId, created.jobId + '|running');
       } catch (e) {
         if (runSeqRef.current !== seq) return;
 
@@ -321,11 +325,27 @@ export default function AiRepoAuditDrawer({
 
   // 打开面板只做准备，绝不自动开跑：AI 体检会消耗 token，必须由用户点「开始体检」。
   // 只恢复上次的设置；若已有正在跑的同一题库任务，接着看进度即可。
+  // 抽屉关掉会被销毁（destroyOnHidden），runningJobRef 也跟着没了，
+  // 所以 jobs 还得记到 localStorage 里：重开时据此接回还在跑的那一个。
   useEffect(() => {
     if (!open || !repoId) return;
-    if (runningJobRef.current && jobRepoRef.current === repoId) {
-      setPhase('running');
-      return;
+    const saved = window.localStorage.getItem(AUDIT_JOB_KEY + repoId);
+    if (saved) {
+      const [savedJobId, savedPhase] = saved.split('|');
+      if (savedJobId && savedPhase === 'running') {
+        runningJobRef.current = savedJobId;
+        jobRepoRef.current = repoId;
+        setJobId(savedJobId);
+        setPhase('running');
+        return;
+      }
+      if (savedJobId && savedPhase === 'done') {
+        // 上次跑完了但没来得及看结果：直接把 jobId 接回来，轮询会立刻拉到结果
+        jobRepoRef.current = repoId;
+        setJobId(savedJobId);
+        setPhase('running');
+        return;
+      }
     }
     setPhase('idle');
   }, [open, repoId]);
@@ -350,6 +370,7 @@ export default function AiRepoAuditDrawer({
         if (view.status === 'done') {
           stop();
           runningJobRef.current = undefined;
+          window.localStorage.setItem(AUDIT_JOB_KEY + repoId, jobId + '|done');
           const data: AiRepoAuditResult = view.result ?? {};
           const patches = (data.patches ?? []).filter((patch) => Boolean(patch?.id) && patchFields(patch).length > 0);
           // 原值读失败不该挡住建言展示：对应行默认不勾就行
