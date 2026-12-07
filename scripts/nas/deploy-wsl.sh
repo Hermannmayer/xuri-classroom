@@ -110,22 +110,30 @@ fi
 # ---------- 5. 前端产物 ----------
 say "5/6 前端产物"
 if has_change "^client/"; then
-  BEFORE="$(ssh_nas "docker logs xuri-live-web-watch 2>&1 | wc -l" | tr -d '[:space:]')"
-  BEFORE="${BEFORE:-0}"
-  echo "  web-watch 日志基线 $BEFORE 行，等这次构建完成"
+  # 判据用「产物入口文件的指纹」而不是日志关键字：
+  # vite 的 "built in Nms" 可能因日志滚动/截断抓不到，产物变化才是构建真正完成的证据。
+  BEFORE_HASH="$(ssh_nas "docker exec xuri-live-web-watch sh -c 'cat /web/dist/index.html 2>/dev/null | md5sum'" | cut -d' ' -f1 || true)"
+  echo "  构建前入口指纹: ${BEFORE_HASH:-未知}"
   DEADLINE=$(( $(date +%s) + 300 ))
   READY=0
   while [[ $(date +%s) -lt $DEADLINE ]]; do
-    TAIL="$(ssh_nas "docker logs xuri-live-web-watch 2>&1 | tail -n +$((BEFORE + 1))" || true)"
-    # vite 构建成功的标志是 "built in Nms"；FRONTEND_READY 是脚本上层的标记，不一定出现
-    if printf '%s' "$TAIL" | grep -qE 'built in [0-9.]+m?s'; then
-      ok "$(printf '%s' "$TAIL" | grep -E 'built in [0-9.]+m?s' | tail -1)"
+    NOW_HASH="$(ssh_nas "docker exec xuri-live-web-watch sh -c 'cat /web/dist/index.html 2>/dev/null | md5sum'" | cut -d' ' -f1 || true)"
+    if [[ -n "$NOW_HASH" && "$NOW_HASH" != "$BEFORE_HASH" ]]; then
+      ok "产物指纹已更新: ${NOW_HASH:0:12}"
       READY=1
       break
     fi
     sleep 5
   done
-  [[ $READY -eq 1 ]] || die "等待前端构建超时（5 分钟）；看 docker logs xuri-live-web-watch"
+  if [[ $READY -ne 1 ]]; then
+    # 指纹没变可能是「内容恰好一致」（例如只改后端），给出日志佐证而不是直接失败
+    TAIL="$(ssh_nas "docker logs --tail 60 xuri-live-web-watch 2>&1" || true)"
+    if printf '%s' "$TAIL" | grep -qE 'built in [0-9.]+m?s'; then
+      ok "构建已完成（$(printf '%s' "$TAIL" | grep -E 'built in [0-9.]+m?s' | tail -1)），产物无变化"
+    else
+      die "等待前端构建超时（5 分钟）；看 docker logs xuri-live-web-watch"
+    fi
+  fi
 else
   echo "  无变化，跳过"
 fi
