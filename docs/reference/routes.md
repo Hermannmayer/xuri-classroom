@@ -20,7 +20,6 @@
 | `/project` | `ProjectEntry` | `project:list` |
 | `/project/trash` | `ProjectTrash` | `project:list` |
 | `/file` | `FileManager` | `file:list` |
-| `/my/resources` | `MyResources` | `course:resource:read` |
 | `/project/:id` | `Placeholder` | 公开/仅登录 |
 | `/exercise` | `ExerciseList` | `exercise:list` |
 | `/exercise/practice/:repoId` | `Practice` | `exercise:list` |

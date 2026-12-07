@@ -55,7 +55,7 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - client/src/api/file.ts
   - client/src/pages/file/**
-  - client/src/pages/my/**
+  - client/src/pages/file/**
   - client/src/pages/file/StoragePolicyPanel.tsx
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePolicyServiceImpl.java
   - server/shared/src/main/java/cn/surveyking/server/service/FilePolicyService.java
