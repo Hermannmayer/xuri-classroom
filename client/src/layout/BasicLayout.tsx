@@ -17,6 +17,7 @@ import { PERMISSION_CODES } from '../auth/permission-codes';
 import { AiAssistantFloat, AiAssistantProvider } from '../components/AiAssistant';
 import HelpCenter from '../components/HelpCenter';
 import { resolveHelpRoles } from '../help/roles';
+import { isStudentRole, isTeacherRole } from '../auth/roles';
 
 const { Header, Sider, Content } = Layout;
 
@@ -119,7 +120,9 @@ export default function BasicLayout() {
 
 
 
-    const canTeach = allow(PERMISSION_CODES.projectList) || allow(PERMISSION_CODES.classList);
+    // 用统一角色判定：学员也有 project:list（要看考试），不能据此当老师
+    const canTeach = isTeacherRole(authorities);
+    const studentOnly = isStudentRole(authorities);
     if (canTeach) {
 
 
@@ -152,12 +155,9 @@ export default function BasicLayout() {
       menu.push({ key: '/repo/book', icon: <ReadOutlined />, label: t('menu.repo.book', '练习册') });
     }
 
-    if (allow(PERMISSION_CODES.fileList)) {
+    // 学员不给「文件」入口：他们的资料在考试/班级详情里看，个人空间只对老师开放
+    if (allow(PERMISSION_CODES.fileList) && !studentOnly) {
       menu.push({ key: '/file', icon: <FolderOpenOutlined />, label: '文件' });
-    }
-
-    if (allow(PERMISSION_CODES.courseResourceRead)) {
-      menu.push({ key: '/my/resources', icon: <ReadOutlined />, label: '我的资料' });
     }
 
 

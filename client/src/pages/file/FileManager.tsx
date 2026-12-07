@@ -8,7 +8,6 @@ import {
   Checkbox,
   DatePicker,
   Drawer,
-  Dropdown,
   Empty,
   Input,
   InputNumber,
@@ -17,7 +16,6 @@ import {
   Popconfirm,
   Popover,
   Progress,
-  Segmented,
   Space,
   Spin,
   Table,
@@ -43,7 +41,6 @@ import {
   FileZipOutlined,
   FolderAddOutlined,
   FolderOutlined,
-  MoreOutlined,
   ReloadOutlined,
   UploadOutlined,
   VideoCameraOutlined,
@@ -307,10 +304,10 @@ const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
 
 /** 文件范围：mine 只看本人，admin 看全站（需要 file:manage，与后端 FileServiceImpl#listPage 同口径） */
 const FILE_SCOPES = ['mine', 'admin'] as const;
+// 顶部不再给「我的文件 / 全站」切换：范围由权限决定（有 file:manage 看全站，否则只看自己的），
+// 「我的文件」入口只保留在左侧目录树里。
 
 type FileScope = (typeof FILE_SCOPES)[number];
-
-const SCOPE_LABELS: Record<FileScope, string> = { mine: '我的文件', admin: '全站' };
 
 const DEFAULT_FILE_SCOPE: FileScope = 'mine';
 
@@ -327,6 +324,8 @@ export default function FileManager() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  /** 勾选的目录 id：与文件分开存，批量删除时分别走「删目录」和「删文件」 */
+  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -346,7 +345,6 @@ export default function FileManager() {
   const [folderForm, setFolderForm] = useState<{ mode: 'create' | 'rename'; parentId?: string; id?: string }>();
   const [folderName, setFolderName] = useState('');
   const [savingFolder, setSavingFolder] = useState(false);
-  const [scopeChoice, setScopeChoice] = useState<FileScope>();
   const uploadRef = useRef({ total: 0, done: 0 });
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
   const [viewMode, setViewMode] = useViewMode('file-list');
@@ -378,7 +376,8 @@ export default function FileManager() {
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
   const canViewAllScope = can(authorities, PERMISSION_CODES.fileManage);
-  const effectiveScope: FileScope = scopeChoice ?? (canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE);
+  /** 列表范围：有 file:manage 默认看全站，否则只看自己的；不再在界面上切换 */
+  const effectiveScope: FileScope = canViewAllScope ? 'admin' : DEFAULT_FILE_SCOPE;
   const selectedFolder = folders.find((folder) => folder.id === folderId) as FolderNode | undefined;
   /**
    * 单个目录能否重命名/删除：普通目录自己可管；系统与业务目录只有「孤儿」才放行。
@@ -472,7 +471,13 @@ export default function FileManager() {
   );
 
   const pageFileIds = filteredRows.map((row) => row.id);
-  const allPageSelected = pageFileIds.length > 0 && pageFileIds.every((id) => selectedIds.includes(id));
+  /** 可批量操作的目录：与行内「删除」同一判定（孤儿目录才放行） */
+  const isFolderSelectable = (folder: FileFolderItem) => canFolder && isFolderEditable(folder);
+  const selectableFolderIds = childFolders.filter(isFolderSelectable).map((f) => f.id);
+  const allPageSelected =
+    pageFileIds.length + selectableFolderIds.length > 0 &&
+    pageFileIds.every((id) => selectedIds.includes(id)) &&
+    selectableFolderIds.every((id) => selectedFolderIds.includes(id));
 
   /** 切换目录：目录树、面包屑、文件夹行、文件夹卡片共用，切换后清空选择并回到第一页 */
   const selectFolder = useCallback((next?: string) => {
@@ -862,7 +867,32 @@ export default function FileManager() {
     },
   ];
 
-  /** 文件夹卡片：整卡点击进入下一层，文件夹不参与框选与批量删除 */
+  /** 可批量操作的目录：与行内「删除」同一判定（孤儿目录才放行） */
+  const toggleFolderSelected = (folderId: string, next: boolean) => {
+    setSelectedFolderIds((prev) => (next ? [...new Set([...prev, folderId])] : prev.filter((id) => id !== folderId)));
+  };
+
+  /** 批量删除：先删文件夹（含子树），再删文件；任一失败也继续处理剩下的 */
+  const removeSelection = async () => {
+    const folderIds = [...selectedFolderIds];
+    const fileIds = [...selectedIds];
+    setSelectedFolderIds([]);
+    for (const id of folderIds) {
+      try {
+        await deleteFolder(id);
+      } catch (e) {
+        message.error((e as Error).message);
+      }
+    }
+    if (fileIds.length > 0) {
+      await removeFiles(fileIds);
+    } else {
+      await loadFolderList();
+      await loadFiles();
+    }
+  };
+
+  /** 文件夹卡片：整卡点击进入下一层，可批量操作的目录带复选框 */
   const folderCard = (folder: FileFolderItem) => {
     // 系统抽屉与业务归档目录默认不给手动增删改；但管理员可以清理「孤儿目录」
     // （业务对象已删除的归档目录、或认不出考试/题库的自动目录），后端会二次校验。
@@ -872,7 +902,11 @@ export default function FileManager() {
     return (
       <GridCell
         key={'folder:' + folder.id}
+        marqueeId={'folder:' + folder.id}
         title={folder.name || UNNAMED_FOLDER}
+        selectable={manage}
+        selected={selectedFolderIds.includes(folder.id)}
+        onSelectChange={(next) => toggleFolderSelected(folder.id, next)}
         onClick={() => selectFolder(folder.id)}
         compact
       >
@@ -917,25 +951,12 @@ export default function FileManager() {
           >
             <LinkAction onClick={() => selectFolder(folder.id)}>打开</LinkAction>
             {manage && (
-              <Dropdown
-                trigger={['click']}
-                menu={{
-                  items: [
-                    { key: 'rename', label: '重命名' },
-                    { type: 'divider' },
-                    { key: 'delete', label: '删除', danger: true },
-                  ],
-                  onClick: ({ key, domEvent }) => {
-                    domEvent.stopPropagation();
-                    if (key === 'rename') openRenameFolder(folder);
-                    else if (key === 'delete') confirmDeleteFolder(folder);
-                  },
-                }}
-              >
-                <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-                  <MoreOutlined rotate={90} style={{ cursor: 'pointer', fontSize: 14 }} />
-                </span>
-              </Dropdown>
+              <>
+                <LinkAction onClick={() => openRenameFolder(folder)}>重命名</LinkAction>
+                <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(folder)}>
+                  删除
+                </LinkAction>
+              </>
             )}
           </span>
         </GridCellActions>
@@ -1002,39 +1023,19 @@ export default function FileManager() {
             <a href={fileUrl(row.id)} target="_blank" rel="noreferrer">
               下载
             </a>
-            {(canShare || canFolder || canDelete) && (
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  ...(canShare ? [{ key: 'share', label: '分享链接' }] : []),
-                  ...(canFolder ? [{ key: 'move', label: '移动到…' }] : []),
-                  ...(canFolder ? [{ key: 'refs', label: '查看引用' }] : []),
-                  { type: 'divider' as const },
-                  ...(canDelete ? [{ key: 'delete', label: '移入回收站', danger: true }] : []),
-                ],
-                onClick: ({ key, domEvent }) => {
-                  domEvent.stopPropagation();
-                  if (key === 'share') setShareId(row.id);
-                  else if (key === 'move') openMove([row.id]);
-                  else if (key === 'refs') setRefFile(row);
-                  else if (key === 'delete') {
-                    Modal.confirm({
-                      title: '移入回收站？',
-                      content: '删除后可在回收站还原。',
-                      okText: '删除',
-                      okButtonProps: { danger: true },
-                      cancelText: '取消',
-                      onOk: () => removeFiles([row.id]),
-                    });
-                  }
-                },
-              }}
-            >
-              <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-                <MoreOutlined rotate={90} style={{ cursor: 'pointer', fontSize: 14 }} />
-              </span>
-            </Dropdown>
+            {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
+            {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
+            <LinkAction onClick={() => setRefFile(row)}>引用</LinkAction>
+            {canDelete && (
+              <Popconfirm
+                title="移入回收站？"
+                description="删除后可在回收站还原。"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={() => void removeFiles([row.id])}
+              >
+                <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
+              </Popconfirm>
             )}
           </span>
         </GridCellActions>
@@ -1167,18 +1168,6 @@ export default function FileManager() {
               <Breadcrumb items={crumbItems} style={{ fontSize: 12 }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              {canViewAllScope && (
-                <Segmented<FileScope>
-                  size="small"
-                  value={effectiveScope}
-                  options={FILE_SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
-                  onChange={(value) => {
-                    setScopeChoice(value);
-                    setPage(1);
-                    setSelectedIds([]);
-                  }}
-                />
-              )}
               {canUpload && (
                 <Upload
                   multiple
@@ -1240,14 +1229,24 @@ export default function FileManager() {
               )}
               {canDelete && (
                 <Popconfirm
-                  title={'删除选中的 ' + selectedIds.length + ' 个文件？'}
+                  title={
+                    '删除选中的 ' +
+                    (selectedIds.length + selectedFolderIds.length) +
+                    ' 项？' +
+                    (selectedFolderIds.length > 0 ? '（含 ' + selectedFolderIds.length + ' 个文件夹）' : '')
+                  }
                   description="删除后可在回收站还原。"
                   okText="删除"
                   cancelText="取消"
-                  disabled={selectedIds.length === 0}
-                  onConfirm={() => void removeFiles(selectedIds)}
+                  disabled={selectedIds.length + selectedFolderIds.length === 0}
+                  onConfirm={() => void removeSelection()}
                 >
-                  <Button danger icon={<DeleteOutlined />} disabled={selectedIds.length === 0} loading={deleting}>
+                  <Button
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={selectedIds.length + selectedFolderIds.length === 0}
+                    loading={deleting}
+                  >
                     删除
                   </Button>
                 </Popconfirm>
@@ -1330,8 +1329,16 @@ export default function FileManager() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                         <Checkbox
                           checked={allPageSelected}
-                          indeterminate={!allPageSelected && selectedIds.length > 0}
-                          onChange={() => setSelectedIds(allPageSelected ? [] : pageFileIds)}
+                          indeterminate={!allPageSelected && selectedIds.length + selectedFolderIds.length > 0}
+                          onChange={() => {
+                            if (allPageSelected) {
+                              setSelectedIds([]);
+                              setSelectedFolderIds([]);
+                            } else {
+                              setSelectedIds(pageFileIds);
+                              setSelectedFolderIds(selectableFolderIds);
+                            }
+                          }}
                         >
                           {allPageSelected ? '取消全选' : '全选本页'}
                         </Checkbox>
@@ -1376,9 +1383,15 @@ export default function FileManager() {
                   ),
                 }}
                 rowSelection={{
-                  selectedRowKeys: selectedIds,
-                  getCheckboxProps: (row) => ({ disabled: row.kind !== 'file' }),
-                  onChange: (keys) => setSelectedIds(keys.map(String).filter((key) => !key.startsWith('folder:'))),
+                  selectedRowKeys: [...selectedIds, ...selectedFolderIds.map((id) => 'folder:' + id)],
+                  getCheckboxProps: (row) => ({
+                    disabled: row.kind === 'folder' ? !isFolderSelectable(row.folder) : !canBatch,
+                  }),
+                  onChange: (keys) => {
+                    const names = keys.map(String);
+                    setSelectedIds(names.filter((key) => !key.startsWith('folder:')));
+                    setSelectedFolderIds(names.filter((key) => key.startsWith('folder:')).map((key) => key.slice(7)));
+                  },
                 }}
                 pagination={false}
                 columns={tableColumns}

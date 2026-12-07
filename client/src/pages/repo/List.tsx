@@ -21,7 +21,7 @@ import {
   Table,
   Tag,
 } from 'antd';
-import { DatabaseOutlined, FolderOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -40,7 +40,7 @@ import {
 } from '../../components/ListGrid';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
-import { get, getWithPagination, post } from '../../api';
+import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { pager, TABLE_COMPONENTS } from './table';
 import GrantModal from './GrantModal';
@@ -196,6 +196,8 @@ export default function RepoList() {
   const hasPermission = (permission: string) => can(authorities, permission);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deletingBatch, setDeletingBatch] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [batchGrantIds, setBatchGrantIds] = useState<string[]>([]);
 
 
@@ -477,6 +479,55 @@ export default function RepoList() {
     }
   };
 
+  /** 批量删除：逐个调用已有删除接口，失败的收集起来一次性告知，不中断整批 */
+  const batchRemove = async () => {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setDeletingBatch(true);
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await post<void>('/api/repo/delete', { id });
+      } catch (e) {
+        failed.push((e as Error).message);
+      }
+    }
+    setDeletingBatch(false);
+    setSelectedIds([]);
+    refreshTree();
+    await load();
+    if (failed.length === 0) {
+      message.success('已删除 ' + ids.length + ' 个题库');
+    } else {
+      message.warning('已删除 ' + (ids.length - failed.length) + ' 个，' + failed.length + ' 个失败：' + failed[0]);
+    }
+  };
+
+  /**
+   * 批量导出：导出要先取 exportToken（可能还要导出密码），所以先向服务端换一次 token，
+   * 再逐个触发下载；顺序执行避免同一 token 并发被限流。
+   */
+  const batchExport = async () => {
+    const rows = displayRows.filter((row) => selectedIds.includes(row.id));
+    if (rows.length === 0) return;
+    setExporting(true);
+    try {
+      const tokenRes = await post<{ exportToken?: string }>('/api/repo/export/token', {});
+      for (const row of rows) {
+        await download(
+          '/api/repo/export',
+          { id: row.id, exportToken: tokenRes?.exportToken },
+          (row.name || '题库') + '题目.xlsx',
+        );
+      }
+      message.success('已开始导出 ' + rows.length + ' 个题库，请查看浏览器下载');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /** 题库名称与「题目」入口统一走这里：没有 canOpen 时名称退化成纯文本，不给出无效点击 */
   const openRepo = (row: RepoView) => {
     if (!canOpen) return;
@@ -551,14 +602,6 @@ export default function RepoList() {
               : '浏览题库题目；练习记录在「我的练习」。'}
           </div>
         </div>
-        {!isMobile && canUpdate && selectedIds.length > 0 && (
-          <Button onClick={() => setMoveOpen(true)}>移动到分类（{selectedIds.length}）</Button>
-        )}
-        {!isMobile && canGrant && selectedIds.length > 0 && (
-          <Button icon={<TeamOutlined />} onClick={() => setBatchGrantIds(selectedIds)}>
-            批量授权（{selectedIds.length}）
-          </Button>
-        )}
         {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             新建题库
@@ -575,6 +618,37 @@ export default function RepoList() {
           </Button>
         )}
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {total} 个题库</span>
+        {/* 批量操作跟文件页一致：放在列表上方的操作条里，不挤在「新建题库」旁边 */}
+        {selectedIds.length > 0 && (
+          <>
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selectedIds.length} 个</span>
+            {canUpdate && <Button size="small" onClick={() => setMoveOpen(true)}>移动到分类</Button>}
+            {canGrant && (
+              <Button size="small" icon={<TeamOutlined />} onClick={() => setBatchGrantIds(selectedIds)}>
+                批量授权
+              </Button>
+            )}
+            <Button size="small" onClick={() => void batchExport()} loading={exporting} icon={<ExportOutlined />}>
+              导出
+            </Button>
+            {canDelete && (
+              <Popconfirm
+                title={'删除选中的 ' + selectedIds.length + ' 个题库？'}
+                description="题库及其题目会一并删除，且不可恢复。"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={() => void batchRemove()}
+              >
+                <Button size="small" danger icon={<DeleteOutlined />} loading={deletingBatch}>
+                  删除
+                </Button>
+              </Popconfirm>
+            )}
+            <Button size="small" type="text" onClick={() => setSelectedIds([])}>
+              取消选择
+            </Button>
+          </>
+        )}
         <div style={{ flex: 1 }} />
         {gridSortActive && (
           <Space size={6} wrap>
@@ -657,7 +731,8 @@ export default function RepoList() {
               ]}
             />
           </div>
-          {subCategories.length > 0 && (
+          {/* 桌面端左侧已有分类树，这一排分类按钮是重复的；只在移动端（树被收起）时显示 */}
+          {isMobile && subCategories.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
               {subCategories.map((child) => (
                 <Button

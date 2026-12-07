@@ -284,16 +284,25 @@ export function GridCell({
       }}
     >
       {selectable && (
+        // 点击区域比复选框本身大一圈：此前只有精确点中 16px 方框才会勾上，很难点
         <span
-          style={{ position: 'absolute', top: 8, right: 8, zIndex: 1 }}
-          onClick={(event) => event.stopPropagation()}
+          role="presentation"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            zIndex: 2,
+            padding: '6px 8px 14px 18px',
+            cursor: 'pointer',
+            lineHeight: 0,
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelectChange?.(!selected);
+          }}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          <Checkbox
-            checked={selected}
-            aria-label={title ? `选择 ${title}` : '选择'}
-            onChange={(event) => onSelectChange?.(event.target.checked)}
-          />
+          <Checkbox checked={selected} aria-label={title ? `选择 ${title}` : '选择'} />
         </span>
       )}
       {children}
