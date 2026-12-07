@@ -73,6 +73,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.5.3__session_default_unique.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.6.0__file_folder_biz.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.6.1__file_folder_biz_fix.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.6.2__file_folder_migrate.sql`
 
 ## 历史运维脚本（只读，不再维护）
 
