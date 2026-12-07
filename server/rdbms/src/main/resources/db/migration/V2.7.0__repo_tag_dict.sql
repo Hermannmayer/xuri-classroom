@@ -16,3 +16,14 @@ CREATE TABLE IF NOT EXISTS `t_repo_tag` (
   UNIQUE KEY `uk_repo_tag` (`repo_id`, `normalized`),
   KEY `idx_repo_tag_status` (`repo_id`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='题库标签字典';
+
+-- 回填存量标签：把每题 tag JSON 数组里的元素展开成字典行。
+-- 幂等：uk_repo_tag 唯一键 + INSERT IGNORE，重跑不会重复插入。
+-- 不写死 repo_id，按题目当前归属归类；空标签与纯空白跳过。
+INSERT IGNORE INTO `t_repo_tag` (`id`, `repo_id`, `name`, `normalized`, `status`, `source`, `use_count`, `create_at`)
+SELECT REPLACE(UUID(),'-',''), t.repo_id, jt.tag,
+       LOWER(REPLACE(TRIM(jt.tag),' ','')), 'approved', 'manual', 1, NOW()
+FROM `t_template` t,
+JSON_TABLE(CAST(t.tag AS JSON), '$[*]' COLUMNS (tag VARCHAR(64) PATH '$')) jt
+WHERE t.tag IS NOT NULL AND t.tag <> ''
+  AND jt.tag IS NOT NULL AND TRIM(jt.tag) <> '';

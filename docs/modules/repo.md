@@ -32,6 +32,7 @@ keywords:
 source_globs:
   - client/src/pages/repo/**
   - server/api/src/main/java/cn/surveyking/server/api/RepoApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/RepoTagApi.java
   - server/api/src/main/java/cn/surveyking/server/api/TemplateApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/RepoServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/RepoPartnerServiceImpl.java
@@ -59,9 +60,12 @@ entrypoints:
   - client/src/pages/repo/BatchRepoCategoryModal.tsx
   - client/src/pages/repo/Questions.tsx
   - client/src/pages/repo/RepoExportModal.tsx
+  - client/src/pages/repo/RepoTagPanel.tsx
   - client/src/pages/repo/GrantModal.tsx
   - server/api/src/main/java/cn/surveyking/server/api/RepoApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/RepoTagApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/RepoServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/RepoTagServiceImpl.java
 apis:
   - GET /api/repo/list
   - GET /api/repo/categories
@@ -217,6 +221,31 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 3. **判定**：题库创建者/admin 全权；`RepoServiceImpl.assertManageRepo` 对题库内容写操作要求 access_level>=2（level1 只读）；`RepoPartnerServiceImpl.assertManagePermission` 对「改成员/改级别」要求 access_level>=3。组授权一条 `dept_id` 记录，组员按主组+附加组+祖先链继承级别；个人授权按 `user_id`。
 4. **前端**：`GrantModal` 新增级别下拉（1 可查看/2 可编辑/3 可授权）与成员行级别 Tag/修改；`RepoList` 的授权入口仍按 `repo:grant` 渲染。`RepoView` 没有 `myAccessLevel`，level1/2 仍可能看到全局「授权/编辑」按钮，点下去后端 403 兜底。
 5. **已知**：级别只对 `t_repo_partner` 行有意义，owner 记录迁移/新建写 3；共享题库（`shared=1`）所有能进题库列表的人可读，不受级别限制；班级分配是另一条可见性/读闸门，不参与 partner level；授权级别 2 可改题库内容但不能改成员。
+
+
+### 题库标签字典与 AI 标签治理（2026-12）
+
+标签在题目上仍以 JSON 数组存在 `t_template.tag`，但**标签池由 `t_repo_tag` 管理**：
+
+| 字段 | 用途 |
+|---|---|
+| `normalized` | 规范化后的比对键（去空白、全半角、大小写），(repo_id, normalized) 唯一 |
+| `status` | `approved` 已确认 / `pending` AI 新建待确认 |
+| `merged_to` | 被合并到的标签 id，有值即视为废弃 |
+| `use_count` | 被多少题使用，按题库重算 |
+
+**为什么要有它**：AI 体检原来只把「当前这批题」的标签当候选（最多 60 个），
+全站已有词表根本没给模型，模型只能不断发明新词——几万题就会散出几万个近似标签。
+
+**现在的规则**：
+1. 候选池 = 本批题目的标签 + 全站 `approved` 标签；
+2. AI 给出的新标签一律落为 `pending`：照常写到题目上，但确认前不进候选池；
+3. 写入前统一规范化，`无菌操作` 与 `无菌 操作` 视为同一个；
+4. 合并与改名用 MySQL JSON 函数按数组元素替换，不会把「保育」误伤成「保育员」；
+5. 题库页「标签管理」审核待确认、改名、合并（合并会批量改题并返回影响题数）。
+
+接口：`GET /api/repo/tag/list`、`POST /api/repo/tag/approve|merge|rename`，
+实现在 `RepoTagServiceImpl`，页在 `client/src/pages/repo/RepoTagPanel.tsx`。
 
 ## 修改指南
 
