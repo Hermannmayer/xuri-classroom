@@ -282,3 +282,5 @@ export const restoreFiles = (ids: string[]) =>
 
 export const purgeFiles = (ids: string[]) =>
   post<{ deleted: number; failed: number }>('/api/file/purge/batch', { ids });
+
+/* deploy-probe 1796640050 */
