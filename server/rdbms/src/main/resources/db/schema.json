@@ -271,6 +271,11 @@
         "column:t_file_folder.archived_at",
         "index:t_file_folder.idx_folder_biz"
       ]
+    },
+    {
+      "_comment": "2.6.1 无结构变更；修正 v2.6.0 回填只写 biz_id 未改 owner_type 的问题",
+      "version": "2.6.1",
+      "requires": []
     }
   ]
 }

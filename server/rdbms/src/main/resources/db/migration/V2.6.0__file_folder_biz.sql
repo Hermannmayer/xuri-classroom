@@ -36,22 +36,32 @@ DEALLOCATE PREPARE stmt;
 
 -- ---------- 3. 存量考试目录回填业务归属：按名字末尾「（短码）」匹配项目/题库 ----------
 -- 只处理 owner_type=system 且 biz_id 为空、名字带短码的目录；认不出来的一律不动。
+-- 注意：owner_type 必须一起改成 biz，否则目录仍走系统抽屉分支（前端不给操作、清理任务也可能误判）。
 UPDATE t_file_folder f
-JOIN t_project p ON RIGHT(p.id, 6) = SUBSTRING_INDEX(SUBSTRING_INDEX(f.name, '（', -1), '）', 1)
+JOIN t_project p ON p.id = SUBSTRING_INDEX(SUBSTRING_INDEX(f.name, '（', -1), '）', 1)
 SET f.biz_type = IF(f.name LIKE '考试附件%', 'answer', 'project'),
-    f.biz_id = p.id
+    f.biz_id = p.id,
+    f.owner_type = 'biz'
 WHERE f.owner_type = 'system'
   AND f.biz_id IS NULL
   AND f.is_deleted = 0
+  AND f.depth >= 2
   AND f.name LIKE '%（%'
   AND f.name LIKE '%）';
 
 UPDATE t_file_folder f
-JOIN t_repo r ON RIGHT(r.id, 6) = SUBSTRING_INDEX(SUBSTRING_INDEX(f.name, '（', -1), '）', 1)
+JOIN t_repo r ON r.id = SUBSTRING_INDEX(SUBSTRING_INDEX(f.name, '（', -1), '）', 1)
 SET f.biz_type = 'repo',
-    f.biz_id = r.id
+    f.biz_id = r.id,
+    f.owner_type = 'biz'
 WHERE f.owner_type = 'system'
   AND f.biz_id IS NULL
   AND f.is_deleted = 0
+  AND f.depth >= 2
   AND f.name LIKE '%（%'
   AND f.name LIKE '%）';
+
+-- 已经回填过 biz_id 但仍停在 system 的目录（首次迁移的旧版本留下的），只补类型
+UPDATE t_file_folder
+SET owner_type = 'biz'
+WHERE owner_type = 'system' AND biz_id IS NOT NULL AND biz_id <> '' AND is_deleted = 0 AND depth >= 2;

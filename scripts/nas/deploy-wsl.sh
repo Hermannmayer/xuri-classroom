@@ -117,8 +117,9 @@ if has_change "^client/"; then
   READY=0
   while [[ $(date +%s) -lt $DEADLINE ]]; do
     TAIL="$(ssh_nas "docker logs xuri-live-web-watch 2>&1 | tail -n +$((BEFORE + 1))" || true)"
-    if printf '%s' "$TAIL" | grep -q 'FRONTEND_READY'; then
-      ok "$(printf '%s' "$TAIL" | grep 'FRONTEND_READY' | tail -1)"
+    # vite 构建成功的标志是 "built in Nms"；FRONTEND_READY 是脚本上层的标记，不一定出现
+    if printf '%s' "$TAIL" | grep -qE 'built in [0-9.]+m?s'; then
+      ok "$(printf '%s' "$TAIL" | grep -E 'built in [0-9.]+m?s' | tail -1)"
       READY=1
       break
     fi
