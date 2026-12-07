@@ -57,6 +57,7 @@ public class AnswerScoringService {
 						: project.getSurvey();
 		fileService.validateAndBindAnswerFiles(answer.getProjectId(), answer.getId(), answerSurvey, answer.getAnswer(),
 				previousAnswer == null ? null : previousAnswer.getAnswer());
+		fileService.fileAnswerAttachmentsToSession(answer.getId(), answer.getProjectId(), answer.getSessionId());
 		sanitizeRichTextAnswers(answerSurvey, answer.getAnswer());
 		sanitizeRichTextAnswers(answerSurvey, answer.getTempAnswer());
 		computeExamScore(answer, project, previousAnswer);

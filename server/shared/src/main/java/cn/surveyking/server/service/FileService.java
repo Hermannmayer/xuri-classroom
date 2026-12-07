@@ -116,6 +116,9 @@ public interface FileService {
 	void validateAndBindAnswerFiles(String projectId, String answerId, SurveySchema survey,
 			LinkedHashMap<String, Object> answer, LinkedHashMap<String, Object> previousAnswer);
 
+	/** 交卷后把答卷附件归位到场次子目录（答卷/<试卷>/<场次>）；场次为空时落在试卷目录下 */
+	void fileAnswerAttachmentsToSession(String answerId, String projectId, String sessionId);
+
 	/** 是否支持该格式的图片上传 */
 	default boolean isSupportImage(String fileName) {
 		String extType = fileName.substring(fileName.lastIndexOf(".") + 1);

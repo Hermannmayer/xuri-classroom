@@ -49,6 +49,8 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private static final String OWNER_TYPE_DEPT = "dept";
 
+	private static final String OWNER_TYPE_BIZ = "biz";
+
 	private static final String ARCHIVED_OWNER_PREFIX = "archived:";
 
 	private static final String ROOT_PARENT_ID = "0";
@@ -94,10 +96,21 @@ public class FileFolderServiceImpl implements FileFolderService {
 						|| "班级资料".equals(entry.getValue()) || "课程资料".equals(entry.getValue()))
 				.map(java.util.Map.Entry::getKey).collect(Collectors.toSet());
 		if (!expandableDrawers.isEmpty()) {
-			folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+			List<FileFolder> drawerChildren = fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 					.in(FileFolder::getParentId, expandableDrawers)
 					.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
-					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName));
+			folders.addAll(drawerChildren);
+			// 第三层：场次目录（答卷/<试卷>/<场次>）与课程下的二级目录
+			Set<String> bizParents = drawerChildren.stream()
+					.filter(child -> OWNER_TYPE_BIZ.equals(child.getOwnerType()))
+					.map(FileFolder::getId).collect(Collectors.toSet());
+			if (!bizParents.isEmpty()) {
+				folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+						.in(FileFolder::getParentId, bizParents)
+						.eq(FileFolder::getOwnerType, OWNER_TYPE_BIZ)
+						.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+			}
 		}
 		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)

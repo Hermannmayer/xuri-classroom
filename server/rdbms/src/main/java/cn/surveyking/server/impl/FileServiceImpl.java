@@ -166,6 +166,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final cn.surveyking.server.mapper.RepoMapper repoMapper;
 
+	private final cn.surveyking.server.mapper.ProjectSessionMapper projectSessionMapper;
+
 	private final FilePermissionEvaluator filePermissionEvaluator;
 
 	private final AnswerMapper answerMapper;
@@ -1280,6 +1282,49 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 		}
 		return resolveFolderId(folderId, origin);
+	}
+
+	/**
+	 * 交卷后把该答卷的附件归位到场次子目录：答卷/<试卷>/<场次>。
+	 * 上传时前端还不知道场次（答题过程中），所以只能在这里补一次；场次为空就留在试卷目录下。
+	 */
+	@Override
+	@CacheEvict(cacheNames = "fileCache", allEntries = true)
+	public void fileAnswerAttachmentsToSession(String answerId, String projectId, String sessionId) {
+		if (StringUtils.isBlank(answerId) || StringUtils.isBlank(projectId)) {
+			return;
+		}
+		List<File> attachments = list(Wrappers.<File>lambdaQuery()
+				.eq(File::getAnswerId, answerId)
+				.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
+		if (attachments.isEmpty()) {
+			return;
+		}
+		String sessionName = sessionNameOf(sessionId);
+		String parentId;
+		if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(sessionName)) {
+			parentId = fileCatalogService.projectFolderId(ORIGIN_ANSWER, projectId, projectNameOf(projectId));
+		}
+		else {
+			String answerRoot = fileCatalogService.projectFolderId(ORIGIN_ANSWER, projectId, projectNameOf(projectId));
+			parentId = fileCatalogService.bizFolderId("session", sessionId, answerRoot, sessionName);
+		}
+		if (StringUtils.isBlank(parentId)) {
+			return;
+		}
+		List<String> ids = attachments.stream().map(File::getId).toList();
+		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.set(File::getFolderId, parentId));
+		log.debug("[file-upload] 答卷附件归位场次 answerId={} sessionId={} folderId={} files={}", answerId, sessionId,
+				parentId, ids.size());
+	}
+
+	private String sessionNameOf(String sessionId) {
+		if (StringUtils.isBlank(sessionId)) {
+			return null;
+		}
+		cn.surveyking.server.domain.model.ProjectSession session = projectSessionMapper.selectById(sessionId);
+		return session == null ? null : session.getName();
 	}
 
 	/** 业务归档类型：答题上传归 answer，其余看 ownerType；普通上传没有业务归属 */
