@@ -228,6 +228,16 @@ npm run docs:check
 - 前端 `PublicAnswer` 在服务端没回 `answerId` 时同步 `removeAnswerId(id)`，清掉 localStorage 里指向已删除答卷的 `sk-answer-<projectId>`，避免下一次交卷又带着失效 id。
 - 续答闸门刻意不复用 `validateProject`：回收上限、登录/密码/白名单/限次属于「能不能开始答」，对已经答过的人不该再拦一次。
 
+## 2026-12-08 结构题补齐到答题页 / 打印 / 导出（survey）
+
+- **结构题（说明 / 分割线 / 题组）曾只在编辑器可见**：答题页 `flowNodes` 只收 `DATA_TYPES` 与 `File`，`Remark`/`SplitLine`/`QuestionSet` 在遍历里被跳过；`PublicProjectLoader#collectPublicQuestions` 也只下发数据题与 `File`，两处同时缺，所以实际试卷看不到。
+- **后端补 narrowly**：`collectPublicQuestions` 增加 `isStructureNode`（`Remark`/`SplitLine`/`QuestionSet`）。`PublicQuestionOutline` 新增 `title` 与 `content`（说明正文在 `attribute.content`，不在 `title`）。**数据题仍不下发 title/content**，题干不在 outline 阶段泄漏；`loadPublicQuestion` 的归属校验同时覆盖结构题，跨卷取题仍被拒绝。
+- **题号与必填不受影响**：结构题在 outline 里 `number=null`、`required=false`，答题页 `visibleQuestions` 只收 `kind=question`，因此题号连续、答题卡与必填统计都不含结构题。
+- **题组只当标题占位**：`structureNodeForCanvas` 清空 `children`，避免子题已被拍平成独立节点后又整棵子树重渲染一次。
+- **编辑器要能选中才改得动**：画布点击靠 `[data-qid]`，`SchemaRenderer` 给 `QuestionSet`/`Remark`/`SplitLine` 补上 `data-qid`（空说明给占位文案）；大纲 `isOutlineNode` 原本只认数据题与 `QuestionSet`，改为 `DATA_TYPES ∪ VOID_TYPES`，结构题才有删除与上移/下移入口。
+- **打印与 Word/PDF 导出同源修复**：`Print.tsx` 的 `containers` 把说明/分割线当容器吞掉，改为独立排版块（不占题号）；`PaperDocxExporter`/`AnswerPdfExporter` 读的是 `Remark` 的 `title`（通常为空），改为优先读 `attribute.content`。
+- **预览不再叠加主界面**：预览 iframe 内 `/s/:id?preview=1` 的「返回上一级」走 `navigate(-1)`，会把编辑器页装进弹窗。`canGoBack` 现在要求 `!previewMode`，`goBack` 在预览态直接 return。真实答题页（非预览）行为不变。
+
 ## 2026-11-24 交卷快照与时间窗（survey）
 
 - **考试模式由服务端存题目快照**：`AnswerScoringService#stampServerSnapshot` 在首次保存时把 `project.getSurvey()` 深拷贝进 `t_answer.survey`（不信任客户端上报的 survey；随机抽题/乱序已有自己的快照，跳过）。改卷、重导入后回看旧答卷，题目仍能对上，不再出现「答案凭空少了」。
