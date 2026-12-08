@@ -103,6 +103,8 @@ const TYPE_LABEL: Partial<Record<QuestionType, string>> = {
   QuestionSet: '题组',
   Pagination: '分页',
   Survey: '问卷',
+  Remark: '说明',
+  File: '文件资料',
 };
 
 function OutlineRow({

@@ -1,4 +1,4 @@
-import { DATA_TYPES } from '../schema/types';
+import { DATA_TYPES, VOID_TYPES } from '../schema/types';
 import type { SurveySchema } from '../schema/types';
 
 /** 不可变树操作：所有函数返回新树，不修改入参 */
@@ -89,11 +89,11 @@ export interface OutlineItem {
   node: SurveySchema;
 }
 
-/** 大纲里应该出现哪些节点 */
+/** 大纲里应该出现哪些节点：数据题 + 全部结构题（题组/说明/分割线/文件资料），否则这些节点在大纲里没有删除与移动入口 */
 function isOutlineNode(node: SurveySchema): boolean {
   if (!node?.type) return false;
   if (node.type === 'Option') return false;
-  return DATA_TYPES.has(node.type) || node.type === 'QuestionSet';
+  return DATA_TYPES.has(node.type) || VOID_TYPES.has(node.type);
 }
 
 /** 大纲是扁平列表（带 parentId/depth），拖拽排序按同级数组重排；折叠的节点不下钻子项 */

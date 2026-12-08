@@ -145,8 +145,11 @@ public final class PaperDocxExporter {
 				renderNodes(doc, node.getChildren(), questions, number, imageResolver);
 			}
 			else if (type == QuestionType.Remark) {
-				if (hasText(node.getTitle())) {
-					paragraph(doc, stripHtml(node.getTitle()), 10, false);
+				// 说明题的正文在 attribute.content，title 通常为空，读 title 会导出成空段落
+				String content = node.getAttribute() == null ? null : node.getAttribute().getContent();
+				String text = hasText(content) ? content : node.getTitle();
+				if (hasText(text)) {
+					richParagraph(doc, text, 10, false, MAX_IMAGE_WIDTH, imageResolver);
 				}
 			}
 			else if (type == QuestionType.SplitLine || type == QuestionType.Option || type == QuestionType.RandomSurvey) {

@@ -109,11 +109,30 @@ type AnswerOutlineItem = PublicQuestionOutline & {
   rows?: number;
 };
 
-type AnswerFlowNode = { kind: 'question'; question: FlatQuestion } | { kind: 'material'; schema: SurveySchema };
+type AnswerFlowNode =
+  | { kind: 'question'; question: FlatQuestion }
+  | { kind: 'material'; schema: SurveySchema }
+  | { kind: 'structure'; schema: SurveySchema };
 
 /** 文件题只有 upload / text / choice 三种作答方式要进答题流，none 与空值仍然只展示资料 */
 function fileAnswerable(answerMode?: string): boolean {
   return answerMode === 'upload' || answerMode === 'text' || answerMode === 'choice';
+}
+
+/** 题组只作为大标题占位：子题已经被拍平成各自的节点，留着 children 会把整棵子树再渲染一遍 */
+function structureNodeForCanvas(node: SurveySchema): SurveySchema {
+  if (node.type !== 'QuestionSet') return node;
+  return { ...node, children: [] };
+}
+
+/** 结构题（说明/分割线/题组）原地渲染用的 schema；正文与标题随 outline 一起下发，不再单独请求 */
+function structureSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
+  return {
+    id: item.id,
+    title: item.title ?? '',
+    type: item.type,
+    attribute: item.type === 'Remark' ? { content: item.content ?? '' } : {},
+  };
 }
 
 function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
@@ -654,7 +673,8 @@ export default function PublicAnswer() {
     setPracticeTouched((prev) => (prev[qId] ? prev : { ...prev, [qId]: true }));
   };
 
-  const canGoBack = loggedIn === true;
+  /** 预览内嵌在编辑器的弹窗里，返回会在 iframe 内加载主界面并叠一层，预览态直接不给返回入口 */
+  const canGoBack = loggedIn === true && !previewMode;
 
   /** 从「我的答卷」里选一条：考试走现有成绩单路由，问卷走答题页的 answerId 路由 */
   const openPickedAnswer = (pickedId: string) => {
@@ -687,6 +707,8 @@ export default function PublicAnswer() {
             } else {
               nodes.push({ kind: 'material', schema: child });
             }
+          } else if (child.type === 'Remark' || child.type === 'SplitLine' || child.type === 'QuestionSet') {
+            nodes.push({ kind: 'structure', schema: structureNodeForCanvas(child) });
           }
           if (child.children?.length) walk(child);
         }
@@ -695,6 +717,9 @@ export default function PublicAnswer() {
       return nodes;
     }
     return (project?.outline ?? []).map<AnswerFlowNode>((item: AnswerOutlineItem, index) => {
+      if (item.type === 'Remark' || item.type === 'SplitLine' || item.type === 'QuestionSet') {
+        return { kind: 'structure', schema: structureSchemaFromOutline(item) };
+      }
       if (item.type === 'File') {
         const cached = questionCache[item.id];
         if (!cached && !fileAnswerable(item.answerMode)) {
@@ -845,6 +870,10 @@ export default function PublicAnswer() {
         schemas.push(node.schema);
         continue;
       }
+      if (node.kind === 'structure') {
+        schemas.push(node.schema);
+        continue;
+      }
       if (visibleIds.has(node.question.id)) {
         const schema = questionCache[node.question.id];
         if (schema) schemas.push(schema);
@@ -858,7 +887,7 @@ export default function PublicAnswer() {
     if (!onePage || !currentQuestion) return [];
     const materials: SurveySchema[] = [];
     for (const node of flowNodes) {
-      if (node.kind === 'material') {
+      if (node.kind === 'material' || node.kind === 'structure') {
         materials.push(node.schema);
         continue;
       }
@@ -871,7 +900,7 @@ export default function PublicAnswer() {
   const trailingMaterials = useMemo<SurveySchema[]>(() => {
     const materials: SurveySchema[] = [];
     for (const node of flowNodes) {
-      if (node.kind === 'material') materials.push(node.schema);
+      if (node.kind === 'material' || node.kind === 'structure') materials.push(node.schema);
       else materials.length = 0;
     }
     return materials;
@@ -1364,6 +1393,7 @@ export default function PublicAnswer() {
 
 
   const goBack = () => {
+    if (previewMode) return;
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
     else navigate('/home');
@@ -2098,7 +2128,9 @@ export default function PublicAnswer() {
             <QuestionFavoriteContext.Provider value={favoriteApi}>
             <QuestionMarkContext.Provider value={onePage ? null : markApi}>
               {(onePage ? (schemaForCanvas.children ?? []) : visibleFlowSchemas).map((schema, index) => {
-                const isMaterial = schema.type === 'File';
+                const isStructure =
+                  schema.type === 'Remark' || schema.type === 'SplitLine' || schema.type === 'QuestionSet';
+                const isMaterial = schema.type === 'File' || isStructure;
                 const questionIndex = isMaterial
                   ? -1
                   : onePage

@@ -14,6 +14,12 @@ public class PublicQuestionOutline {
 
 	private Boolean required;
 
+	/** 结构题（说明/题组/文件资料）的标题；数据题不下发，避免题干提前泄漏 */
+	private String title;
+
+	/** 说明题正文（富文本 HTML）；其它题型为 null */
+	private String content;
+
 	/** 文件资料题的附件（其它题型为 null），省得前端再为每道题多跑一次请求 */
 	private java.util.List<String> fileIds;
 

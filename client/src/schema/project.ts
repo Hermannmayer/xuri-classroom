@@ -152,6 +152,10 @@ export interface PublicQuestionOutline {
   type: import('./types').QuestionType;
   number: number;
   required: boolean;
+  /** 结构题（说明/题组/文件资料）的标题，数据题不下发 */
+  title?: string;
+  /** 说明题正文（富文本 HTML） */
+  content?: string;
 }
 
 

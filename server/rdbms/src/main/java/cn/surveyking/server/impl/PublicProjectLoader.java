@@ -299,7 +299,7 @@ public class PublicProjectLoader {
 		return toOutlineView(validateProject(query));
 	}
 
-	/** 公开答题要下发的节点：数据题 + 文件资料题（File 属于 voidType，flatSurveySchema 取不到它） */
+	/** 公开答题要下发的节点：数据题 + 结构题（File 属于 voidType，flatSurveySchema 取不到它） */
 	private List<SurveySchema> flatPublicQuestions(SurveySchema schema) {
 		List<SurveySchema> collected = new ArrayList<>();
 		collectPublicQuestions(schema, collected);
@@ -311,12 +311,19 @@ public class PublicProjectLoader {
 			return;
 		}
 		if (SurveySchema.QuestionType.dataType().contains(schema.getType())
-				|| SurveySchema.QuestionType.File.equals(schema.getType())) {
+				|| SurveySchema.QuestionType.File.equals(schema.getType())
+				|| isStructureNode(schema.getType())) {
 			out.add(schema);
 		}
 		if (schema.getChildren() != null) {
 			schema.getChildren().forEach(child -> collectPublicQuestions(child, out));
 		}
+	}
+
+	/** 卷面上要占位的结构题：说明与分割线原地渲染，题组只渲染标题 */
+	private boolean isStructureNode(SurveySchema.QuestionType type) {
+		return SurveySchema.QuestionType.Remark.equals(type) || SurveySchema.QuestionType.SplitLine.equals(type)
+				|| SurveySchema.QuestionType.QuestionSet.equals(type);
 	}
 
 	private PublicProjectView toOutlineView(PublicProjectView view) {
@@ -336,6 +343,12 @@ public class PublicProjectLoader {
 				item.setNumber(++number);
 			}
 			item.setRequired(question.getAttribute() != null && Boolean.TRUE.equals(question.getAttribute().getRequired()));
+			if (isStructureNode(question.getType())) {
+				item.setTitle(question.getTitle());
+			}
+			if (SurveySchema.QuestionType.Remark.equals(question.getType()) && question.getAttribute() != null) {
+				item.setContent(question.getAttribute().getContent());
+			}
 			if (SurveySchema.QuestionType.File.equals(question.getType()) && question.getAttribute() != null) {
 				item.setFileIds(question.getAttribute().getFileIds());
 				item.setFileTitle(question.getAttribute().getFileTitle());

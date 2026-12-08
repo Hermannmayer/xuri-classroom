@@ -3,6 +3,7 @@ import { Button, Checkbox, Drawer, Input, Segmented, Select, Spin, Typography, m
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { download, getProject, updateProject } from '../../api';
+import RichTextContent from '../../components/RichTextContent';
 import type { SurveySchema } from '../../schema/types';
 
 const LETTERS = 'ABCDEFGH';
@@ -15,6 +16,18 @@ interface PrintBlock {
 
 function stripHtml(text?: string) {
   return (text || '').replace(/<[^>]+>/g, '').trim();
+}
+
+/** 说明与分割线不参与题号，按卷面位置单独排版 */
+function StructureBlock({ node }: { node: SurveySchema }) {
+  if (node.type === 'SplitLine') {
+    return <hr style={{ border: 0, borderTop: '1px solid #000', margin: '10px 0 12px' }} />;
+  }
+  return (
+    <div style={{ fontSize: 13, lineHeight: 1.8, marginBottom: 12, breakInside: 'avoid' }}>
+      <RichTextContent html={node.attribute?.content ?? ''} zoomable={false} />
+    </div>
+  );
 }
 
 function QuestionBlock({ question, number, answerArea }: { question: SurveySchema; number: number; answerArea: 'line' | 'blank' }) {
@@ -197,7 +210,7 @@ export default function SurveyPrintPage() {
   };
 
   const groups = useMemo(() => {
-    const containers = new Set(['Survey', 'QuestionSet', 'Pagination', 'Remark', 'SplitLine', 'Option', 'RandomSurvey']);
+    const containers = new Set(['Survey', 'QuestionSet', 'Pagination', 'Option', 'RandomSurvey']);
     const result: { id: string; title?: string; children?: SurveySchema[] }[] = [];
     const flat: SurveySchema[] = [];
     const walk = (nodes?: SurveySchema[]) => {
@@ -294,6 +307,10 @@ export default function SurveyPrintPage() {
         });
       }
       for (const question of group.children ?? []) {
+        if (question.type === 'Remark' || question.type === 'SplitLine') {
+          list.push({ key: question.id, node: <StructureBlock node={question} /> });
+          continue;
+        }
         number += 1;
         list.push({
           key: question.id,

@@ -77,7 +77,7 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
       switch (node.type) {
         case 'QuestionSet':
           return (
-            <section key={node.id} style={styles.group} data-node-id={node.id}>
+            <section key={node.id} style={styles.group} data-node-id={node.id} data-qid={node.id} data-type={node.type}>
               {node.title ? (
                 <div style={styles.groupTitle}>
                   <TitleContent schema={node} />
@@ -87,17 +87,21 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
             </section>
           );
         case 'Remark':
-
-
-          return node.attribute?.content ? (
-            <RichTextContent
-              key={node.id}
-              html={node.attribute.content}
-              style={styles.remark}
-            />
-          ) : null;
+          return (
+            <div key={node.id} data-qid={node.id} data-type={node.type}>
+              {node.attribute?.content ? (
+                <RichTextContent html={node.attribute.content} style={styles.remark} />
+              ) : (
+                <div style={{ ...styles.remark, color: 'var(--bp-hint)' }}>（空说明）</div>
+              )}
+            </div>
+          );
         case 'SplitLine':
-          return <hr key={node.id} style={styles.splitLine} />;
+          return (
+            <div key={node.id} data-qid={node.id} data-type={node.type}>
+              <hr style={styles.splitLine} />
+            </div>
+          );
         case 'File': {
           const FileQuestion = getQuestionComponent(node.type);
           if (!FileQuestion) return <Fragment key={node.id}>{renderNodes(node.children)}</Fragment>;

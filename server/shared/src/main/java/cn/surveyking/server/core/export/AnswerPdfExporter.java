@@ -415,9 +415,11 @@ public final class AnswerPdfExporter {
 			return;
 		}
 		if (type == QuestionType.Remark) {
-			String title = SchemaHelper.trimHtmlTag(node.getTitle());
-			if (hasText(title)) {
-				out.add(new QuestionItem(null, title, 0));
+			// 说明题的正文在 attribute.content，title 通常为空，读 title 会导出成空行
+			String content = node.getAttribute() == null ? null : node.getAttribute().getContent();
+			String text = SchemaHelper.trimHtmlTag(hasText(content) ? content : node.getTitle());
+			if (hasText(text)) {
+				out.add(new QuestionItem(null, text, 0));
 			}
 			return;
 		}
