@@ -290,6 +290,11 @@
         "index:t_repo_tag.uk_repo_tag",
         "index:t_repo_tag.idx_repo_tag_status"
       ]
+    },
+    {
+      "_comment": "2.7.1 无结构变更；仅修结构题在答题页/打印/导出的显示与预览浮窗返回",
+      "version": "2.7.1",
+      "requires": []
     }
   ]
 }
