@@ -184,9 +184,6 @@
 | POST | `${api.prefix}/repo/book/delete` | `RepoApi#deleteUserBook` | `hasAuthority('repo:book')` | — |
 | GET | `${api.prefix}/repo/export` | `RepoApi#exportRepoQuestions` | `hasAuthority('repo:export')` | — |
 | POST | `${api.prefix}/repo/export/token` | `RepoApi#exportToken` | `hasAuthority('repo:export') or hasAuthority('answer:export')` | — |
-| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | GET | `/api/repo/tag/list` | `RepoTagApi#list` | `hasAuthority('repo:list')` | — |
 | POST | `/api/repo/tag/approve` | `RepoTagApi#approve` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/merge` | `RepoTagApi#merge` | `hasAuthority('repo:update')` | — |
@@ -194,6 +191,9 @@
 | POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
 | GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
+| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | POST | `${api.prefix}/public/loadProject` | `SurveyApi#loadProject` | — | — |
 | POST | `${api.prefix}/public/projectOutline` | `SurveyApi#projectOutline` | — | — |
 | POST | `${api.prefix}/public/validateProjectOutline` | `SurveyApi#validateProjectOutline` | — | — |
