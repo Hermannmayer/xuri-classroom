@@ -17,13 +17,17 @@ keywords:
 source_globs:
   - client/src/api/schedule.ts
   - client/src/pages/teaching/schedule/**
+  - client/src/pages/tasks/StudentSchedule.tsx
+  - client/src/pages/tasks/StudentLessonDrawer.tsx
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleExamApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleStudentApi.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseService.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - server/shared/src/main/java/cn/surveyking/server/service/ScheduleService.java
   - server/shared/src/main/java/cn/surveyking/server/service/ScheduleExamService.java
+  - server/shared/src/main/java/cn/surveyking/server/service/ScheduleStudentService.java
   - server/rdbms/src/main/java/cn/surveyking/server/service/ScheduleExamGateway.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
@@ -32,6 +36,7 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ProjectScheduleExamGatewayImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleExamServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleExamDispatchJob.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleStudentServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/Course.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/SchedulePeriod.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/ClassSchedule.java
@@ -46,9 +51,11 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/Schedule*.java
 entrypoints:
   - client/src/pages/teaching/schedule/ScheduleWorkspace.tsx
+  - client/src/pages/tasks/StudentSchedule.tsx
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleExamApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleStudentApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleServiceImpl.java
@@ -74,6 +81,8 @@ apis:
   - POST /api/schedule/exam/dispatch
   - POST /api/schedule/exam/cancel
   - POST /api/schedule/exam/retry
+  - GET /api/schedule/student/week
+  - GET /api/schedule/student/item/{id}
 tables:
   - t_course
   - t_schedule_period

@@ -249,3 +249,60 @@ export const dispatchScheduleExam = (data: {
 
 export const cancelScheduleExam = (id: string) => post<void>('/api/schedule/exam/cancel', { id });
 export const retryScheduleExam = (id: string) => post<void>('/api/schedule/exam/retry', { id });
+
+export interface StudentLessonExamView {
+  projectId: string;
+  projectName?: string;
+  sessionId?: string;
+  classId: string;
+  dispatchStatus: 'PENDING' | 'DISPATCHED';
+  examStartAt?: string;
+  examEndAt?: string;
+  examStatus: 'NOT_STARTED' | 'OPEN' | 'SUBMITTED' | 'ENDED';
+  attemptCount?: number;
+  bestScore?: number;
+  latestAnswerId?: string;
+}
+
+export interface StudentScheduleItemView {
+  id: string;
+  classId: string;
+  className?: string;
+  courseId: string;
+  courseName?: string;
+  teacherName?: string;
+  lessonTitle?: string;
+  lessonDate: string;
+  dayOfWeek: number;
+  startAt: string;
+  endAt: string;
+  location?: string;
+  status: 'NORMAL' | 'CANCELLED' | 'RESCHEDULED';
+  materialCount?: number;
+  repoIds?: string[];
+  exams?: StudentLessonExamView[];
+}
+
+export interface CourseMaterialView {
+  fileId: string;
+  courseId?: string;
+  folderId?: string;
+  originalName: string;
+  fileSize?: number;
+  mimeType?: string;
+  url: string;
+  createAt?: string;
+}
+
+export interface StudentScheduleItemDetailView extends StudentScheduleItemView {
+  courseDescription?: string;
+  summary?: string;
+  materials: CourseMaterialView[];
+  repos: { id: string; name: string }[];
+}
+
+export const getStudentScheduleWeek = (startDate: string, endDate: string) =>
+  get<StudentScheduleItemView[]>('/api/schedule/student/week', { startDate, endDate });
+
+export const getStudentScheduleItemDetail = (id: string) =>
+  get<StudentScheduleItemDetailView>(`/api/schedule/student/item/${id}`);

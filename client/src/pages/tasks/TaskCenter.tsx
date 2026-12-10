@@ -6,6 +6,7 @@ import { can, loadAuthorities } from '../../auth/permissions';
 import ProjectList from '../project/List';
 import ExerciseList from '../exercise/List';
 import MyReport from './MyReport';
+import StudentSchedule from './StudentSchedule';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 /** 我的任务：把原来左侧「我的考试」和「我的练习」两个入口合并成一个 */
@@ -27,12 +28,16 @@ export default function TaskCenter() {
   if (teachingView || can(authorities, PERMISSION_CODES.portalAdmin)) {
     return <Navigate to="/teaching/exam" replace />;
   }
+  const canSchedule = can(authorities, PERMISSION_CODES.scheduleStudentView);
   const canExam = can(authorities, PERMISSION_CODES.projectList);
   const canPractice = can(authorities, PERMISSION_CODES.exerciseList);
   const canReport = can(authorities, PERMISSION_CODES.projectReport);
 
   const items = useMemo(() => {
     const tabs: { key: string; label: string; children: JSX.Element }[] = [];
+    if (canSchedule) {
+      tabs.push({ key: 'schedule', label: '我的课表', children: <StudentSchedule /> });
+    }
     if (canExam) {
       tabs.push({ key: 'exam', label: '考试安排', children: <ProjectList /> });
     }
@@ -44,7 +49,7 @@ export default function TaskCenter() {
       tabs.push({ key: 'report', label: '我的成绩', children: <MyReport /> });
     }
     return tabs;
-  }, [canExam, canPractice, canReport]);
+  }, [canSchedule, canExam, canPractice, canReport]);
 
   if (!ready) {
     return <div style={{ padding: 40, textAlign: 'center', color: 'var(--bp-text-soft)' }}>加载中…</div>;

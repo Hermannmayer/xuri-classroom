@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 342 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 344 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -215,6 +215,8 @@
 | POST | `${api.prefix}/schedule/exam/dispatch` | `ScheduleExamApi#dispatch` | `hasAuthority('schedule:exam:dispatch') or hasRole('admin')` | — |
 | POST | `${api.prefix}/schedule/exam/cancel` | `ScheduleExamApi#cancel` | `hasAuthority('schedule:exam:dispatch') or hasRole('admin')` | — |
 | POST | `${api.prefix}/schedule/exam/retry` | `ScheduleExamApi#retry` | `hasAuthority('schedule:exam:dispatch') or hasRole('admin')` | — |
+| GET | `${api.prefix}/schedule/student/week` | `ScheduleStudentApi#listWeek` | `hasAuthority('schedule:student:view') or hasRole('admin')` | — |
+| GET | `${api.prefix}/schedule/student/item/{id}` | `ScheduleStudentApi#getItemDetail` | `hasAuthority('schedule:student:view') or hasRole('admin')` | — |
 | GET | `${api.prefix}/public/setup/status` | `SetupApi#status` | — | — |
 | POST | `${api.prefix}/public/setup/init` | `SetupApi#init` | — | — |
 | POST | `${api.prefix}/public/loadProject` | `SurveyApi#loadProject` | — | — |
