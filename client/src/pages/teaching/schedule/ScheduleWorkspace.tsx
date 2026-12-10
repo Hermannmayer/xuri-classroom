@@ -20,6 +20,7 @@ import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import CourseManageDrawer from './CourseManageDrawer';
 import ScheduleBatchModal from './ScheduleBatchModal';
+import ScheduleExamTab from './ScheduleExamTab';
 import ScheduleItemDrawer from './ScheduleItemDrawer';
 import ScheduleMobileTimeline from './ScheduleMobileTimeline';
 import ScheduleWeekGrid from './ScheduleWeekGrid';
@@ -376,6 +377,9 @@ export default function ScheduleWorkspace() {
         canAssignTeacher={canAssignTeacher}
         isMobile={isMobile}
         onSaved={() => void loadItems()}
+        renderExamTab={(item) => (
+          <ScheduleExamTab item={item} isMobile={isMobile} onChanged={() => void loadItems()} />
+        )}
       />
 
       <Modal

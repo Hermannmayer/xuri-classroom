@@ -199,3 +199,53 @@ export const updateScheduleItemStatus = (id: string, status: 'NORMAL' | 'CANCELL
   post<ScheduleItemSaveResultView>('/api/schedule/item/status', { id, status });
 
 export const deleteScheduleItem = (id: string) => post<void>('/api/schedule/item/delete', { id });
+
+export interface ScheduleSelectableExamView {
+  id: string;
+  name: string;
+  status: number;
+  recommended?: boolean;
+}
+
+export interface ScheduleExamBindingView {
+  id: string;
+  scheduleItemId: string;
+  projectId: string;
+  projectName?: string;
+  sessionName?: string;
+  sessionId?: string;
+  classResourceId?: string;
+  dispatchMode: 'IMMEDIATE' | 'FIXED_TIME' | 'RELATIVE_TO_LESSON';
+  relativeAnchor?: 'BEFORE_START' | 'BEFORE_END' | 'AFTER_END';
+  offsetMinutes?: number;
+  triggerAt: string;
+  examStartAt?: string;
+  examEndAt?: string;
+  dispatchStatus: 'PENDING' | 'PROCESSING' | 'DISPATCHED' | 'CANCELLED' | 'FAILED';
+  errorMsg?: string;
+  dispatchedAt?: string;
+  submittedCount?: number;
+  totalStudents?: number;
+}
+
+export const listSelectableScheduleExams = (courseId?: string, keyword?: string) =>
+  get<ScheduleSelectableExamView[]>('/api/schedule/exam/selectable', { courseId, keyword });
+
+export const listScheduleExamBindings = (scheduleItemId: string) =>
+  get<ScheduleExamBindingView[]>('/api/schedule/exam/list', { scheduleItemId });
+
+export const dispatchScheduleExam = (data: {
+  scheduleItemId: string;
+  projectId: string;
+  sessionName?: string;
+  dispatchMode: 'IMMEDIATE' | 'FIXED_TIME' | 'RELATIVE_TO_LESSON';
+  relativeAnchor?: 'BEFORE_START' | 'BEFORE_END' | 'AFTER_END';
+  offsetMinutes?: number;
+  triggerAt?: string;
+  examStartAt?: string;
+  examEndAt?: string;
+  autoNotify?: boolean;
+}) => post<ScheduleExamBindingView>('/api/schedule/exam/dispatch', data);
+
+export const cancelScheduleExam = (id: string) => post<void>('/api/schedule/exam/cancel', { id });
+export const retryScheduleExam = (id: string) => post<void>('/api/schedule/exam/retry', { id });

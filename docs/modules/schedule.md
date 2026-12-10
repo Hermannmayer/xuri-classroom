@@ -19,13 +19,19 @@ source_globs:
   - client/src/pages/teaching/schedule/**
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleExamApi.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseService.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - server/shared/src/main/java/cn/surveyking/server/service/ScheduleService.java
+  - server/shared/src/main/java/cn/surveyking/server/service/ScheduleExamService.java
+  - server/rdbms/src/main/java/cn/surveyking/server/service/ScheduleExamGateway.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/SchedulePermissionEvaluator.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ProjectScheduleExamGatewayImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleExamServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleExamDispatchJob.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/Course.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/SchedulePeriod.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/ClassSchedule.java
@@ -42,6 +48,7 @@ entrypoints:
   - client/src/pages/teaching/schedule/ScheduleWorkspace.tsx
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleExamApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleServiceImpl.java
@@ -62,6 +69,11 @@ apis:
   - POST /api/schedule/item/status
   - POST /api/schedule/item/delete
   - POST /api/schedule/item/check-conflict
+  - GET /api/schedule/exam/selectable
+  - GET /api/schedule/exam/list
+  - POST /api/schedule/exam/dispatch
+  - POST /api/schedule/exam/cancel
+  - POST /api/schedule/exam/retry
 tables:
   - t_course
   - t_schedule_period
