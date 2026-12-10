@@ -2,6 +2,12 @@
 # 写成不带斜杠的形式 = 任意层级都忽略：将来若在子目录里放同名笔记，也不会被 git add -A 误带进提交。
 AGENTS.md
 AGENTS.local.md
+.agents/
+.claude/
+.cursor/
+.gemini/
+CLAUDE.md
+GEMINI.md
 
 # AI 协作文档只保留本地，不随仓库分发
 /docs/ai/

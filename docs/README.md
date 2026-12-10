@@ -51,7 +51,7 @@ npm run docs:dev                     # 本地预览
 
 | 层 | 位置 | 规则 |
 |---|---|---|
-| 入口 | `AGENTS.md`、本页 | 短、稳定、只放路由、硬规则和红线 |
+| 入口 | 本页 | 短、稳定、只放路由、硬规则和红线 |
 | 模块 | `docs/modules/*.md` | 手写；必须带 frontmatter；150~300 行 |
 | 流程 | `docs/flows/*.md` | 跨模块的端到端链路 |
 | 参考 | `docs/reference/*.md` | **生成**，不要手改（`routes/api/permissions/db-schema`） |

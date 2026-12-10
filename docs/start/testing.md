@@ -31,7 +31,7 @@ cd server
 ./gradlew :api:bootJar -x test
 ~~~
 
-本机 JDK 在 `%LOCALAPPDATA%\jdk25`；如果 `java` 不在 PATH，按 `AGENTS.md` 0.5 显式设置 `JAVA_HOME`。不要跳过编译直接发布。
+运行测试与构建需要 JDK 25；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。不要跳过编译直接发布。
 
 ## 文档
 

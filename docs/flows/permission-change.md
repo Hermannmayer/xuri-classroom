@@ -64,7 +64,7 @@ verified_against: "765fc89"
 
 1. 改 `server/rdbms/src/main/resources/scripts/init-mysql.sql` 里三个内置角色的 `authority`（**只对新库生效**）。
 2. 新增 `scripts/nas/migrate/NN-xxx.sql`，给已有库补/删权限串，必须幂等（见第 5 节）。
-3. 不要只改 `init-mysql.sql`：线上库不会重跑建库脚本，`AGENTS.md` 有明确红线。
+3. 不要只改 `init-mysql.sql`：线上库不会重跑建库脚本，必须同步新增幂等迁移并登记 `schema.json`。
 
 ### 2.5 文档与生成物
 

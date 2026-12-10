@@ -39,7 +39,7 @@ npm run check        # tsc --noEmit
 npm run build        # tsc + vite build
 ~~~
 
-本机 JDK 在 `%LOCALAPPDATA%\jdk25`；如果 `java` 不在 PATH，按 `AGENTS.md` 0.5 显式设置 `JAVA_HOME`。发布脚本会执行 :api:bootJar。
+编译与打包需要 JDK 25；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。发布脚本会执行 :api:bootJar。
 
 ## 端口与代理
 
