@@ -7,12 +7,14 @@ import cn.surveyking.server.domain.dto.ClassScheduleView;
 import cn.surveyking.server.domain.dto.ScheduleBatchResultView;
 import cn.surveyking.server.domain.dto.ScheduleConflictCheckRequest;
 import cn.surveyking.server.domain.dto.ScheduleConflictView;
+import cn.surveyking.server.domain.dto.ScheduleImportResultView;
 import cn.surveyking.server.domain.dto.ScheduleItemBatchRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemQuery;
 import cn.surveyking.server.domain.dto.ScheduleItemSaveRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemSaveResultView;
 import cn.surveyking.server.domain.dto.ScheduleItemStatusRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemView;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -44,5 +46,12 @@ public interface ScheduleService {
 
 	/** 逻辑删除课次 */
 	void deleteItem(String id);
+
+	/** 生成课表 Excel 导入模板（含系统课程、节次、教职工参考） */
+	byte[] buildImportTemplate();
+
+	/** 从 Excel 批量导入课次到指定班级课表 */
+	ScheduleImportResultView importItems(String scheduleId, MultipartFile file, String conflictPolicy,
+			boolean autoCreateCourse);
 
 }

@@ -1,12 +1,14 @@
 // 班级课表与排课 REST 控制器。
 package cn.surveyking.server.api;
 
+import cn.surveyking.server.core.uitls.HTTPUtils;
 import cn.surveyking.server.domain.dto.ClassSchedulePublishRequest;
 import cn.surveyking.server.domain.dto.ClassScheduleSaveRequest;
 import cn.surveyking.server.domain.dto.ClassScheduleView;
 import cn.surveyking.server.domain.dto.ScheduleBatchResultView;
 import cn.surveyking.server.domain.dto.ScheduleConflictCheckRequest;
 import cn.surveyking.server.domain.dto.ScheduleConflictView;
+import cn.surveyking.server.domain.dto.ScheduleImportResultView;
 import cn.surveyking.server.domain.dto.ScheduleItemBatchRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemQuery;
 import cn.surveyking.server.domain.dto.ScheduleItemSaveRequest;
@@ -16,6 +18,11 @@ import cn.surveyking.server.domain.dto.ScheduleItemView;
 import cn.surveyking.server.service.ScheduleService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -86,6 +94,26 @@ public class ScheduleApi {
 	@PreAuthorize("hasAuthority('schedule:manage') or hasRole('admin')")
 	public List<ScheduleConflictView> checkConflicts(@Valid @RequestBody ScheduleConflictCheckRequest request) {
 		return scheduleService.checkConflicts(request);
+	}
+
+	@GetMapping("/item/template")
+	@PreAuthorize("hasAuthority('schedule:manage') or hasRole('admin')")
+	public ResponseEntity<Resource> downloadImportTemplate() {
+		byte[] bytes = scheduleService.buildImportTemplate();
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION, HTTPUtils.getContentDispositionValue("课表导入模板.xlsx"))
+			.contentType(
+					MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+			.body(new ByteArrayResource(bytes));
+	}
+
+	@PostMapping(value = "/item/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@PreAuthorize("hasAuthority('schedule:manage') or hasRole('admin')")
+	public ScheduleImportResultView importItems(@RequestParam("scheduleId") String scheduleId,
+			@RequestParam("file") MultipartFile file,
+			@RequestParam(value = "conflictPolicy", defaultValue = "SKIP") String conflictPolicy,
+			@RequestParam(value = "autoCreateCourse", defaultValue = "false") boolean autoCreateCourse) {
+		return scheduleService.importItems(scheduleId, file, conflictPolicy, autoCreateCourse);
 	}
 
 }

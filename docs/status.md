@@ -17,9 +17,9 @@
 | `module-import` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 26 |
 | `module-mcp` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 31 |
 | `module-notice` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 18 |
-| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 124 |
+| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 127 |
 | `module-project` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 34 |
 | `module-repo` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 37 |
-| `module-schedule` | 2026-12-11 | `ea0d45e19c3f0bd911760af216e80e496fdc28ef` | 60 |
+| `module-schedule` | 2026-12-11 | `b88498f6ea257b97f9e384be4b3e160dd3d02437` | 65 |
 | `module-survey` | 2026-12-10 | `8f0a860f83e46a71a4e6dca9a4b4f43464e05715` | 90 |
-| `module-teaching` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 50 |
+| `module-teaching` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 53 |

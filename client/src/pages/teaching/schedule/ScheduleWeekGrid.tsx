@@ -1,140 +1,365 @@
-// 桌面端 7 列周课表网格组件。
-import { Empty, Tag } from 'antd';
-import type { ScheduleItemView } from '../../../api/schedule';
-import { formatHm, formatYmd, getWeekDays } from './dateUtils';
+// 桌面端高信息密度二维周日历课表组件（节次纵轴 + 周一至周日横轴）。
+import { Fragment, useMemo, useState } from 'react';
+import { Popover, Tag } from 'antd';
+import type { ScheduleItemView, SchedulePeriodView } from '../../../api/schedule';
+import { formatHm, formatYmd, getCourseTone, getWeekDays } from './dateUtils';
 
 interface Props {
   weekStart: Date;
+  periods: SchedulePeriodView[];
   items: ScheduleItemView[];
   onSelectItem: (item: ScheduleItemView) => void;
-  onQuickAddDate?: (dateStr: string) => void;
+  onQuickAddDate?: (dateStr: string, periodNo?: number) => void;
   canQuickAdd?: boolean;
+  showClassMeta?: boolean;
 }
 
-export default function ScheduleWeekGrid({ weekStart, items, onSelectItem, onQuickAddDate, canQuickAdd }: Props) {
+interface TimeRow {
+  key: string;
+  label: string;
+  subLabel?: string;
+  periodNo?: number;
+}
+
+function resolvePeriodNo(item: ScheduleItemView, periods: SchedulePeriodView[]): number | undefined {
+  if (item.periodNo && periods.some((p) => p.periodNo === item.periodNo)) {
+    return item.periodNo;
+  }
+  const startHm = formatHm(item.startAt);
+  const matched = periods.find((p) => p.startTime === startHm);
+  return matched?.periodNo;
+}
+
+export default function ScheduleWeekGrid({
+  weekStart,
+  periods,
+  items,
+  onSelectItem,
+  onQuickAddDate,
+  canQuickAdd,
+  showClassMeta = true,
+}: Props) {
   const days = getWeekDays(weekStart);
   const todayStr = formatYmd(new Date());
+  const [hoverCell, setHoverCell] = useState<string>();
+
+  const rows = useMemo<TimeRow[]>(() => {
+    const sorted = [...periods].sort((a, b) => (a.sortCode ?? a.periodNo) - (b.sortCode ?? b.periodNo));
+    const list: TimeRow[] = sorted.map((p) => ({
+      key: `p-${p.periodNo}`,
+      label: p.name || `第${p.periodNo}节`,
+      subLabel: `${p.startTime}-${p.endTime}`,
+      periodNo: p.periodNo,
+    }));
+    const hasUnmatched = items.some((it) => resolvePeriodNo(it, sorted) === undefined);
+    if (list.length === 0 || hasUnmatched) {
+      list.push({
+        key: 'other',
+        label: list.length === 0 ? '全天时段' : '其他时段',
+        subLabel: '自定义时间',
+      });
+    }
+    return list;
+  }, [periods, items]);
+
+  const cellMap = useMemo(() => {
+    const map = new Map<string, ScheduleItemView[]>();
+    for (const item of items) {
+      const pNo = resolvePeriodNo(item, periods);
+      const rowKey = pNo !== undefined ? `p-${pNo}` : 'other';
+      const k = `${rowKey}|${item.lessonDate}`;
+      const arr = map.get(k) || [];
+      arr.push(item);
+      map.set(k, arr);
+    }
+    return map;
+  }, [items, periods]);
+
+  const renderPopoverContent = (item: ScheduleItemView) => {
+    const dispatched = Math.max(0, (item.examCount ?? 0) - (item.pendingExamCount ?? 0));
+    return (
+      <div style={{ maxWidth: 260, fontSize: 12, lineHeight: 1.6 }}>
+        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{item.courseName || '未命名课程'}</div>
+        {item.lessonTitle ? <div style={{ color: 'var(--bp-text)' }}>主题：{item.lessonTitle}</div> : null}
+        <div style={{ color: 'var(--bp-text-soft)' }}>
+          时间：{item.lessonDate} {formatHm(item.startAt)}-{formatHm(item.endAt)}
+        </div>
+        {item.className ? <div style={{ color: 'var(--bp-text-soft)' }}>班级：{item.className}</div> : null}
+        {item.teacherName ? <div style={{ color: 'var(--bp-text-soft)' }}>教师：{item.teacherName}</div> : null}
+        {item.location ? <div style={{ color: 'var(--bp-text-soft)' }}>教室：{item.location}</div> : null}
+        <div style={{ marginTop: 6, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {item.status === 'CANCELLED' ? <Tag color="default">已停课</Tag> : null}
+          {item.scheduleStatus === 'DRAFT' ? <Tag color="orange">草稿</Tag> : null}
+          {(item.pendingExamCount ?? 0) > 0 ? <Tag color="gold">待发卷 {item.pendingExamCount}</Tag> : null}
+          {dispatched > 0 ? <Tag color="green">已发卷 {dispatched}</Tag> : null}
+          {(item.config?.fileIds?.length ?? 0) > 0 ? (
+            <Tag color="blue">课件 {item.config?.fileIds?.length}</Tag>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
       style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-        gap: 10,
-        alignItems: 'stretch',
+        background: 'var(--bp-surface)',
+        border: '1px solid var(--bp-line, #e5e7eb)',
+        borderRadius: 10,
+        overflowX: 'auto',
       }}
     >
-      {days.map((day) => {
-        const dayItems = items.filter((item) => item.lessonDate === day.date);
-        const isToday = day.date === todayStr;
-        return (
-          <div
-            key={day.date}
-            style={{
-              background: 'var(--bp-surface)',
-              border: isToday ? '1.5px solid var(--bp-orange, #1677ff)' : '1px solid var(--bp-line, #e5e7eb)',
-              borderRadius: 10,
-              padding: 10,
-              minHeight: 260,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
+      <div
+        style={{
+          minWidth: 920,
+          display: 'grid',
+          gridTemplateColumns: '92px repeat(7, minmax(0, 1fr))',
+        }}
+      >
+        <div
+          style={{
+            padding: '10px 8px',
+            fontSize: 11,
+            fontWeight: 600,
+            color: 'var(--bp-text-soft)',
+            background: 'var(--bp-surface-2)',
+            borderBottom: '1px solid var(--bp-line, #e5e7eb)',
+            borderRight: '1px solid var(--bp-line, #e5e7eb)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          节次 / 时段
+        </div>
+        {days.map((day, idx) => {
+          const isToday = day.date === todayStr;
+          const dayCount = items.filter((it) => it.lessonDate === day.date && it.status !== 'CANCELLED').length;
+          return (
             <div
+              key={day.date}
               style={{
+                padding: '8px 10px',
+                background: isToday ? 'rgba(234, 88, 12, 0.08)' : 'var(--bp-surface-2)',
+                borderBottom: isToday
+                  ? '2px solid var(--bp-orange, #ea580c)'
+                  : '1px solid var(--bp-line, #e5e7eb)',
+                borderRight: idx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
                 display: 'flex',
-                justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingBottom: 6,
-                borderBottom: '1px solid var(--bp-line, #e5e7eb)',
+                justifyContent: 'space-between',
               }}
             >
               <div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{day.label}</div>
-                <div style={{ fontSize: 11, color: isToday ? 'var(--bp-orange, #1677ff)' : 'var(--bp-text-soft)' }}>
-                  {day.date.slice(5)}
-                </div>
-              </div>
-              {canQuickAdd && onQuickAddDate ? (
-                    <button
-                  type="button"
-                  onClick={() => onQuickAddDate(day.date)}
+                <div
                   style={{
-                    border: 'none',
-                    background: 'var(--bp-surface-2)',
-                    color: 'var(--bp-orange, #1677ff)',
-                    borderRadius: 6,
-                    padding: '2px 7px',
-                    fontSize: 12,
-                    cursor: 'pointer',
+                    fontWeight: 600,
+                    fontSize: 13,
+                    color: isToday ? 'var(--bp-orange, #ea580c)' : 'var(--bp-text)',
                   }}
                 >
-                  +
-                </button>
+                  {day.label}
+                  {isToday ? (
+                    <span
+                      style={{
+                        marginLeft: 4,
+                        fontSize: 10,
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        background: 'var(--bp-orange, #ea580c)',
+                        color: '#fff',
+                      }}
+                    >
+                      今
+                    </span>
+                  ) : null}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{day.date.slice(5)}</div>
+              </div>
+              {dayCount > 0 ? (
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--bp-text-soft)',
+                    background: 'var(--bp-surface)',
+                    border: '1px solid var(--bp-line, #e5e7eb)',
+                    borderRadius: 10,
+                    padding: '0 6px',
+                  }}
+                >
+                  {dayCount}节
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+
+        {rows.map((row, rowIdx) => (
+          <Fragment key={row.key}>
+            <div
+              style={{
+                padding: '8px 6px',
+                borderRight: '1px solid var(--bp-line, #e5e7eb)',
+                borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                background: 'var(--bp-surface-2)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                alignItems: 'center',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 12, color: 'var(--bp-text)' }}>{row.label}</div>
+              {row.subLabel ? (
+                <div style={{ fontSize: 10, color: 'var(--bp-text-soft)', marginTop: 2 }}>{row.subLabel}</div>
               ) : null}
             </div>
 
-            {dayItems.length === 0 ? (
-              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={false} />
-              </div>
-            ) : (
-              dayItems.map((item) => {
-                const cancelled = item.status === 'CANCELLED';
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => onSelectItem(item)}
-                    style={{
-                      padding: 8,
-                      borderRadius: 8,
-                      cursor: 'pointer',
-                      background: cancelled ? 'var(--bp-surface-2)' : 'rgba(22, 119, 255, 0.06)',
-                      borderLeft: cancelled ? '3px solid #999' : '3px solid var(--bp-orange, #1677ff)',
-                      opacity: cancelled ? 0.65 : 1,
-                    }}
-                  >
-                    <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 2 }}>
-                      {formatHm(item.startAt)} - {formatHm(item.endAt)}
-                    </div>
-                    <div
+            {days.map((day, dayIdx) => {
+              const cellKey = `${row.key}|${day.date}`;
+              const cellItems = cellMap.get(cellKey) || [];
+              const isToday = day.date === todayStr;
+              const isHovered = hoverCell === cellKey;
+              return (
+                <div
+                  key={cellKey}
+                  onMouseEnter={() => setHoverCell(cellKey)}
+                  onMouseLeave={() => setHoverCell(undefined)}
+                  style={{
+                    minHeight: 74,
+                    padding: 4,
+                    position: 'relative',
+                    background: isToday ? 'rgba(234, 88, 12, 0.025)' : 'var(--bp-surface)',
+                    borderRight: dayIdx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                    borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  {cellItems.map((item) => {
+                    const cancelled = item.status === 'CANCELLED';
+                    const isDraft = item.scheduleStatus === 'DRAFT';
+                    const tone = getCourseTone(item.courseId || item.courseName);
+                    const hasExam = (item.examCount ?? 0) > 0;
+                    const hasFiles = (item.config?.fileIds?.length ?? 0) > 0;
+                    return (
+                      <Popover key={item.id} content={renderPopoverContent(item)} placement="rightTop" mouseEnterDelay={0.25}>
+                        <div
+                          onClick={() => onSelectItem(item)}
+                          style={{
+                            padding: '5px 7px',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
+                            border: isDraft ? `1px dashed ${tone.border}` : '1px solid transparent',
+                            borderLeft: cancelled ? '3px solid #9ca3af' : `3px solid ${tone.border}`,
+                            opacity: cancelled ? 0.6 : 1,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                            <span
+                              style={{
+                                fontWeight: 600,
+                                fontSize: 12,
+                                lineHeight: 1.3,
+                                color: cancelled ? 'var(--bp-text-soft)' : tone.text,
+                                textDecoration: cancelled ? 'line-through' : 'none',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.courseName || '未命名课程'}
+                            </span>
+                            <span style={{ display: 'inline-flex', gap: 2, flexShrink: 0 }}>
+                              {hasExam ? (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    lineHeight: '14px',
+                                    padding: '0 3px',
+                                    borderRadius: 3,
+                                    background: (item.pendingExamCount ?? 0) > 0 ? '#fef3c7' : '#dcfce7',
+                                    color: (item.pendingExamCount ?? 0) > 0 ? '#b45309' : '#15803d',
+                                  }}
+                                >
+                                  考
+                                </span>
+                              ) : null}
+                              {hasFiles ? (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    lineHeight: '14px',
+                                    padding: '0 3px',
+                                    borderRadius: 3,
+                                    background: '#dbeafe',
+                                    color: '#1d4ed8',
+                                  }}
+                                >
+                                  件
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: 'var(--bp-text-soft)',
+                              marginTop: 2,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {row.periodNo === undefined ? `${formatHm(item.startAt)}-${formatHm(item.endAt)} ` : ''}
+                            {item.location || item.lessonTitle || '待定地点'}
+                          </div>
+                          {showClassMeta && (item.className || item.teacherName) ? (
+                            <div
+                              style={{
+                                fontSize: 10,
+                                color: 'var(--bp-text-soft)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {[item.className, item.teacherName].filter(Boolean).join(' · ')}
+                            </div>
+                          ) : null}
+                        </div>
+                      </Popover>
+                    );
+                  })}
+
+                  {canQuickAdd && onQuickAddDate && isHovered ? (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddDate(day.date, row.periodNo)}
                       style={{
-                        fontWeight: 600,
-                        fontSize: 13,
-                        lineHeight: 1.35,
-                        textDecoration: cancelled ? 'line-through' : 'none',
+                        alignSelf: 'flex-end',
+                        marginTop: 'auto',
+                        border: '1px dashed var(--bp-line, #d1d5db)',
+                        background: 'var(--bp-surface-2)',
+                        color: 'var(--bp-orange, #ea580c)',
+                        borderRadius: 4,
+                        padding: '0 6px',
+                        fontSize: 11,
+                        lineHeight: '18px',
+                        cursor: 'pointer',
                       }}
                     >
-                      {item.courseName || '未命名课程'}
-                    </div>
-                    {item.lessonTitle ? (
-                      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>{item.lessonTitle}</div>
-                    ) : null}
-                    <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-                      {item.className}
-                      {item.teacherName ? ` · ${item.teacherName}` : ''}
-                    </div>
-                    {item.location ? (
-                      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{item.location}</div>
-                    ) : null}
-                    <div style={{ marginTop: 5, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      {cancelled ? <Tag color="default">已停课</Tag> : null}
-                      {item.scheduleStatus === 'DRAFT' ? <Tag color="orange">草稿</Tag> : null}
-                      {(item.pendingExamCount ?? 0) > 0 ? (
-                        <Tag color="gold">待发卷 {item.pendingExamCount}</Tag>
-                      ) : null}
-                      {(item.examCount ?? 0) - (item.pendingExamCount ?? 0) > 0 ? (
-                        <Tag color="green">已发卷 {(item.examCount ?? 0) - (item.pendingExamCount ?? 0)}</Tag>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        );
-      })}
+                      + 排课
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }

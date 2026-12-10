@@ -33,6 +33,7 @@ interface Props {
   scheduleId: string;
   item?: ScheduleItemView | null;
   defaultDate?: string;
+  defaultPeriodNo?: number;
   courses: CourseView[];
   teachers: { id: string; name: string }[];
   periods: SchedulePeriodView[];
@@ -49,6 +50,7 @@ export default function ScheduleItemDrawer({
   scheduleId,
   item,
   defaultDate,
+  defaultPeriodNo,
   courses,
   teachers,
   periods,
@@ -97,16 +99,18 @@ export default function ScheduleItemDrawer({
       });
     } else {
       form.resetFields();
+      const matchedPeriod = defaultPeriodNo ? periods.find((p) => p.periodNo === defaultPeriodNo) : undefined;
       form.setFieldsValue({
         lessonDate: defaultDate,
-        startTime: '08:30',
-        endTime: '10:00',
+        periodNo: matchedPeriod?.periodNo,
+        startTime: matchedPeriod?.startTime || '08:30',
+        endTime: matchedPeriod?.endTime || '10:00',
         allowTeacherOverlap: false,
         fileIds: [],
         repoIds: [],
       });
     }
-  }, [open, item, defaultDate, form]);
+  }, [open, item, defaultDate, defaultPeriodNo, periods, form]);
 
   const buildDateTimeStr = (dateStr: string, hm: string) => `${dateStr} ${hm}:00`;
 

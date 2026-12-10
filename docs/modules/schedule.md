@@ -76,6 +76,8 @@ apis:
   - POST /api/schedule/item/status
   - POST /api/schedule/item/delete
   - POST /api/schedule/item/check-conflict
+  - GET /api/schedule/item/template
+  - POST /api/schedule/item/import
   - GET /api/schedule/exam/selectable
   - GET /api/schedule/exam/list
   - POST /api/schedule/exam/dispatch
@@ -104,7 +106,7 @@ depends_on:
 tests:
   - server/shared/src/test/java/cn/surveyking/server/core/constant/PermissionEnumTest.java
 last_verified: 2026-12-11
-verified_against: ea0d45e19c3f0bd911760af216e80e496fdc28ef
+verified_against: b88498f6ea257b97f9e384be4b3e160dd3d02437
 ---
 
 # 课程与课表
@@ -121,11 +123,12 @@ verified_against: ea0d45e19c3f0bd911760af216e80e496fdc28ef
 
 ## 代码地图
 
-- 控制器：`server/api/src/main/java/cn/surveyking/server/api/CourseApi.java`
-- 服务实现：`server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java`、`CourseFileServiceImpl.java`
+- 控制器：`server/api/src/main/java/cn/surveyking/server/api/CourseApi.java`、`ScheduleApi.java`、`ScheduleExamApi.java`、`ScheduleStudentApi.java`
+- 服务实现：`server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java`、`CourseFileServiceImpl.java`、`ScheduleServiceImpl.java`、`ScheduleImportService.java`
+- 前端工作台：`ScheduleWorkspace.tsx`（二维周日历 `ScheduleWeekGrid`、月日历 `ScheduleMonthGrid`、卡片 `ScheduleCardList`、Excel 导入 `ScheduleImportModal`）及学员端 `StudentSchedule.tsx`
 - 文件权限：`server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java`
 - 实体与 Mapper：`Course` / `SchedulePeriod` / `ClassSchedule` / `ScheduleItem` / `ScheduleExamBinding`
-- 迁移脚本：`V2.9.0__course_schedule.sql`、`V2.9.1__schedule_permissions.sql`
+- 迁移脚本：`V2.9.0__course_schedule.sql`
 
 ## 关键流程
 

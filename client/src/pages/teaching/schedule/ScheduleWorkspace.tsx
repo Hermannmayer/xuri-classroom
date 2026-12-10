@@ -1,7 +1,16 @@
-// 老师与教辅课程表工作台主容器组件（桌面周网格 + 手机端时间轴）。
+// 老师与教辅课程表工作台主容器组件（桌面二维周日历/月日历/日程卡片 + 手机端时间轴）。
 import { useCallback, useEffect, useState } from 'react';
-import { App, Button, Form, Input, Modal, Segmented, Select, Space, Spin, Tag } from 'antd';
-import { BookOutlined, CalendarOutlined, CheckCircleOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
+import { App, Button, Dropdown, Form, Input, Modal, Segmented, Select, Space, Spin, Tag, type MenuProps } from 'antd';
+import {
+  BookOutlined,
+  CalendarOutlined,
+  CheckCircleOutlined,
+  LeftOutlined,
+  MoreOutlined,
+  PlusOutlined,
+  RightOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import { get } from '../../../api';
 import {
   listClassSchedules,
@@ -20,18 +29,33 @@ import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import CourseManageDrawer from './CourseManageDrawer';
 import ScheduleBatchModal from './ScheduleBatchModal';
+import ScheduleCardList from './ScheduleCardList';
 import ScheduleExamTab from './ScheduleExamTab';
+import ScheduleImportModal from './ScheduleImportModal';
 import ScheduleItemDrawer from './ScheduleItemDrawer';
 import ScheduleMobileTimeline from './ScheduleMobileTimeline';
+import ScheduleMonthGrid from './ScheduleMonthGrid';
 import ScheduleWeekGrid from './ScheduleWeekGrid';
-import { addDays, formatYmd, getMondayOfWeek, getWeekTitle } from './dateUtils';
+import {
+  addDays,
+  addMonths,
+  formatYmd,
+  getMondayOfWeek,
+  getMonthGridDays,
+  getMonthTitle,
+  getWeekTitle,
+} from './dateUtils';
+
+type DisplayMode = 'WEEK' | 'MONTH' | 'CARD';
 
 export default function ScheduleWorkspace() {
   const { message } = App.useApp();
   const isMobile = useIsMobile();
   const [authorities, setAuthorities] = useState<string[]>();
   const [viewMode, setViewMode] = useState<'MY' | 'CLASS' | 'TEACHER'>('MY');
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('WEEK');
   const [weekStart, setWeekStart] = useState<Date>(() => getMondayOfWeek(new Date()));
+  const [monthBase, setMonthBase] = useState<Date>(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>();
@@ -48,9 +72,11 @@ export default function ScheduleWorkspace() {
 
   const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<ScheduleItemView | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string>();
+  const [quickAddPeriodNo, setQuickAddPeriodNo] = useState<number>();
 
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleForm] = Form.useForm();
@@ -122,6 +148,10 @@ export default function ScheduleWorkspace() {
       setItems([]);
       return;
     }
+    const monthCells = !isMobile && displayMode === 'MONTH' ? getMonthGridDays(monthBase) : undefined;
+    const startDate = monthCells ? monthCells[0].date : formatYmd(weekStart);
+    const endDate = monthCells ? monthCells[monthCells.length - 1].date : formatYmd(addDays(weekStart, 6));
+
     setLoading(true);
     try {
       const data = await listScheduleItems({
@@ -129,14 +159,14 @@ export default function ScheduleWorkspace() {
         classId: viewMode === 'CLASS' ? selectedClassId : undefined,
         scheduleId: viewMode === 'CLASS' ? selectedScheduleId : undefined,
         teacherId: viewMode === 'TEACHER' ? selectedTeacherId : undefined,
-        startDate: formatYmd(weekStart),
-        endDate: formatYmd(addDays(weekStart, 6)),
+        startDate,
+        endDate,
       });
       setItems(data || []);
     } finally {
       setLoading(false);
     }
-  }, [authorities, viewMode, selectedClassId, selectedScheduleId, selectedTeacherId, weekStart]);
+  }, [authorities, viewMode, selectedClassId, selectedScheduleId, selectedTeacherId, weekStart, monthBase, displayMode, isMobile]);
 
   useEffect(() => {
     void loadItems();
@@ -144,6 +174,7 @@ export default function ScheduleWorkspace() {
 
   const currentSchedule = classSchedules.find((s) => s.id === selectedScheduleId);
   const canEditCurrentSchedule = Boolean(currentSchedule?.canManage);
+  const canOperateClassSchedule = viewMode === 'CLASS' && canEditCurrentSchedule && Boolean(selectedScheduleId);
 
   const handleSaveClassSchedule = async () => {
     const values = await scheduleForm.validateFields();
@@ -171,6 +202,56 @@ export default function ScheduleWorkspace() {
     await loadItems();
   };
 
+  const openQuickAdd = (dateStr: string, periodNo?: number) => {
+    setActiveItem(null);
+    setQuickAddDate(dateStr);
+    setQuickAddPeriodNo(periodNo);
+    setItemDrawerOpen(true);
+  };
+
+  const moreMenuItems: MenuProps['items'] = [
+    ...(canOperateClassSchedule
+      ? [
+          {
+            key: 'batch',
+            icon: <CalendarOutlined />,
+            label: '按周批量排课',
+            onClick: () => setBatchModalOpen(true),
+          },
+          {
+            key: 'publish',
+            icon: <CheckCircleOutlined />,
+            label: currentSchedule?.status === 'PUBLISHED' ? '归档当前课表' : '发布当前课表',
+            onClick: () => void handleTogglePublish(),
+          },
+        ]
+      : []),
+    ...(canManageSchedule
+      ? [
+          {
+            key: 'new-schedule',
+            icon: <PlusOutlined />,
+            label: '新建班级课表',
+            onClick: () => {
+              scheduleForm.resetFields();
+              scheduleForm.setFieldsValue({
+                classId: selectedClassId,
+                startDate: formatYmd(weekStart),
+                endDate: formatYmd(addDays(weekStart, 90)),
+              });
+              setScheduleModalOpen(true);
+            },
+          },
+        ]
+      : []),
+    {
+      key: 'courses',
+      icon: <BookOutlined />,
+      label: '课程库与作息节次',
+      onClick: () => setCourseDrawerOpen(true),
+    },
+  ];
+
   if (!authorities) {
     return (
       <div style={{ padding: 48, textAlign: 'center' }}>
@@ -189,15 +270,16 @@ export default function ScheduleWorkspace() {
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: 10,
-            marginBottom: 14,
+            marginBottom: 12,
             background: 'var(--bp-surface)',
-            border: '1px solid var(--bp-border)',
+            border: '1px solid var(--bp-line, #e5e7eb)',
             borderRadius: 10,
-            padding: '10px 14px',
+            padding: '8px 12px',
           }}
         >
-          <Space wrap>
+          <Space size={8} wrap>
             <Segmented
+              size="small"
               value={viewMode}
               onChange={(v) => setViewMode(v as 'MY' | 'CLASS' | 'TEACHER')}
               options={[
@@ -209,7 +291,8 @@ export default function ScheduleWorkspace() {
             {viewMode === 'CLASS' ? (
               <>
                 <Select
-                  style={{ width: 180 }}
+                  size="small"
+                  style={{ width: 170 }}
                   showSearch
                   optionFilterProp="label"
                   placeholder="选择班级"
@@ -218,7 +301,8 @@ export default function ScheduleWorkspace() {
                   options={classes.map((c) => ({ value: c.id, label: c.name }))}
                 />
                 <Select
-                  style={{ width: 220 }}
+                  size="small"
+                  style={{ width: 200 }}
                   placeholder="选择班级课表"
                   value={selectedScheduleId}
                   onChange={setSelectedScheduleId}
@@ -228,7 +312,7 @@ export default function ScheduleWorkspace() {
                   }))}
                 />
                 {currentSchedule ? (
-                  <Tag color={currentSchedule.status === 'PUBLISHED' ? 'green' : 'orange'}>
+                  <Tag color={currentSchedule.status === 'PUBLISHED' ? 'green' : 'orange'} style={{ marginRight: 0 }}>
                     {currentSchedule.status === 'PUBLISHED' ? '已发布' : currentSchedule.status === 'ARCHIVED' ? '已归档' : '草稿'}
                   </Tag>
                 ) : null}
@@ -236,7 +320,8 @@ export default function ScheduleWorkspace() {
             ) : null}
             {viewMode === 'TEACHER' ? (
               <Select
-                style={{ width: 190 }}
+                size="small"
+                style={{ width: 170 }}
                 showSearch
                 optionFilterProp="label"
                 placeholder="选择老师"
@@ -247,48 +332,65 @@ export default function ScheduleWorkspace() {
             ) : null}
           </Space>
 
-          <Space wrap>
-            <Button icon={<LeftOutlined />} onClick={() => setWeekStart(addDays(weekStart, -7))} />
-            <Button onClick={() => setWeekStart(getMondayOfWeek(new Date()))}>{getWeekTitle(weekStart)} · 本周</Button>
-            <Button icon={<RightOutlined />} onClick={() => setWeekStart(addDays(weekStart, 7))} />
-            <Button icon={<BookOutlined />} onClick={() => setCourseDrawerOpen(true)}>
-              课程库/节次
+          <Space size={6} wrap>
+            <Button
+              size="small"
+              icon={<LeftOutlined />}
+              onClick={() =>
+                displayMode === 'MONTH'
+                  ? setMonthBase(addMonths(monthBase, -1))
+                  : setWeekStart(addDays(weekStart, -7))
+              }
+            />
+            <Button
+              size="small"
+              onClick={() => {
+                const now = new Date();
+                setWeekStart(getMondayOfWeek(now));
+                setMonthBase(new Date(now.getFullYear(), now.getMonth(), 1));
+              }}
+            >
+              {displayMode === 'MONTH' ? `${getMonthTitle(monthBase)} · 今月` : `${getWeekTitle(weekStart)} · 本周`}
             </Button>
-            {canManageSchedule ? (
-              <Button
-                icon={<CalendarOutlined />}
-                onClick={() => {
-                  scheduleForm.resetFields();
-                  scheduleForm.setFieldsValue({
-                    classId: selectedClassId,
-                    startDate: formatYmd(weekStart),
-                    endDate: formatYmd(addDays(weekStart, 90)),
-                  });
-                  setScheduleModalOpen(true);
-                }}
-              >
-                新建课表
-              </Button>
-            ) : null}
-            {viewMode === 'CLASS' && canEditCurrentSchedule && selectedScheduleId ? (
+            <Button
+              size="small"
+              icon={<RightOutlined />}
+              onClick={() =>
+                displayMode === 'MONTH'
+                  ? setMonthBase(addMonths(monthBase, 1))
+                  : setWeekStart(addDays(weekStart, 7))
+              }
+            />
+            <Segmented
+              size="small"
+              value={displayMode}
+              onChange={(v) => setDisplayMode(v as DisplayMode)}
+              options={[
+                { label: '周历', value: 'WEEK' },
+                { label: '月历', value: 'MONTH' },
+                { label: '卡片', value: 'CARD' },
+              ]}
+            />
+            {canOperateClassSchedule ? (
               <>
-                <Button icon={<CheckCircleOutlined />} onClick={() => void handleTogglePublish()}>
-                  {currentSchedule?.status === 'PUBLISHED' ? '归档' : '发布课表'}
+                <Button size="small" icon={<UploadOutlined />} onClick={() => setImportModalOpen(true)}>
+                  Excel 导入
                 </Button>
-                <Button onClick={() => setBatchModalOpen(true)}>批量排课</Button>
                 <Button
+                  size="small"
                   type="primary"
                   icon={<PlusOutlined />}
-                  onClick={() => {
-                    setActiveItem(null);
-                    setQuickAddDate(formatYmd(new Date()));
-                    setItemDrawerOpen(true);
-                  }}
+                  onClick={() => openQuickAdd(formatYmd(new Date()))}
                 >
                   排课
                 </Button>
               </>
             ) : null}
+            <Dropdown menu={{ items: moreMenuItems }} trigger={['click']}>
+              <Button size="small" icon={<MoreOutlined />}>
+                更多
+              </Button>
+            </Dropdown>
           </Space>
         </div>
       ) : null}
@@ -315,23 +417,43 @@ export default function ScheduleWorkspace() {
               setItemDrawerOpen(true);
             }}
             onOpenCourses={() => setCourseDrawerOpen(true)}
-            canAddItem={viewMode === 'CLASS' && canEditCurrentSchedule && Boolean(selectedScheduleId)}
-            onAddItem={(dateStr) => {
-              setActiveItem(null);
-              setQuickAddDate(dateStr);
+            canAddItem={canOperateClassSchedule}
+            onAddItem={(dateStr) => openQuickAdd(dateStr)}
+          />
+        ) : displayMode === 'MONTH' ? (
+          <ScheduleMonthGrid
+            monthBase={monthBase}
+            items={items}
+            canQuickAdd={canOperateClassSchedule}
+            onQuickAddDate={(dateStr) => openQuickAdd(dateStr)}
+            onDrillDownDate={(dateStr) => {
+              const d = new Date(`${dateStr}T00:00:00`);
+              if (!Number.isNaN(d.getTime())) {
+                setWeekStart(getMondayOfWeek(d));
+                setDisplayMode('WEEK');
+              }
+            }}
+            onSelectItem={(item) => {
+              setActiveItem(item);
+              setItemDrawerOpen(true);
+            }}
+          />
+        ) : displayMode === 'CARD' ? (
+          <ScheduleCardList
+            items={items}
+            onSelectItem={(item) => {
+              setActiveItem(item);
               setItemDrawerOpen(true);
             }}
           />
         ) : (
           <ScheduleWeekGrid
             weekStart={weekStart}
+            periods={periods}
             items={items}
-            canQuickAdd={viewMode === 'CLASS' && canEditCurrentSchedule && Boolean(selectedScheduleId)}
-            onQuickAddDate={(dateStr) => {
-              setActiveItem(null);
-              setQuickAddDate(dateStr);
-              setItemDrawerOpen(true);
-            }}
+            showClassMeta={viewMode !== 'CLASS'}
+            canQuickAdd={canOperateClassSchedule}
+            onQuickAddDate={openQuickAdd}
             onSelectItem={(item) => {
               setActiveItem(item);
               setItemDrawerOpen(true);
@@ -349,19 +471,31 @@ export default function ScheduleWorkspace() {
       />
 
       {selectedScheduleId ? (
-        <ScheduleBatchModal
-          open={batchModalOpen}
-          onClose={() => setBatchModalOpen(false)}
-          scheduleId={selectedScheduleId}
-          defaultStartDate={currentSchedule?.startDate}
-          defaultEndDate={currentSchedule?.endDate}
-          courses={courses}
-          teachers={teachers}
-          periods={periods}
-          canAssignTeacher={canAssignTeacher}
-          isMobile={isMobile}
-          onSuccess={() => void loadItems()}
-        />
+        <>
+          <ScheduleBatchModal
+            open={batchModalOpen}
+            onClose={() => setBatchModalOpen(false)}
+            scheduleId={selectedScheduleId}
+            defaultStartDate={currentSchedule?.startDate}
+            defaultEndDate={currentSchedule?.endDate}
+            courses={courses}
+            teachers={teachers}
+            periods={periods}
+            canAssignTeacher={canAssignTeacher}
+            isMobile={isMobile}
+            onSuccess={() => void loadItems()}
+          />
+          <ScheduleImportModal
+            open={importModalOpen}
+            scheduleId={selectedScheduleId}
+            scheduleName={currentSchedule?.name}
+            onClose={() => setImportModalOpen(false)}
+            onImported={() => {
+              void loadItems();
+              void loadBaseMeta();
+            }}
+          />
+        </>
       ) : null}
 
       <ScheduleItemDrawer
@@ -370,6 +504,7 @@ export default function ScheduleWorkspace() {
         scheduleId={selectedScheduleId || activeItem?.scheduleId || ''}
         item={activeItem}
         defaultDate={quickAddDate}
+        defaultPeriodNo={quickAddPeriodNo}
         courses={courses}
         teachers={teachers}
         periods={periods}

@@ -27,7 +27,7 @@ interface CrumbItem {
   path?: string;
 }
 
-function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
+function buildBreadcrumbs(pathname: string, _search: string): CrumbItem[] {
   if (pathname === '/' || pathname === '/home') return [{ title: '首页' }];
   if (pathname === '/teaching/exam') return [{ title: '教学' }, { title: '试卷' }];
   if (pathname === '/teaching/schedule') return [{ title: '教学' }, { title: '课程表' }];
@@ -59,7 +59,7 @@ function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
   if (pathname === '/file') return [{ title: '文件管理' }];
   if (pathname.startsWith('/system/access')) return [{ title: '系统管理' }, { title: '用户与权限' }];
   if (pathname === '/system/setting') {
-    return [{ title: '系统管理' }, { title: search.includes('tab=oauth') ? '第三方登录' : '系统设置' }];
+    return [{ title: '系统管理' }, { title: '系统设置' }];
   }
   if (pathname === '/system/notice') return [{ title: '系统管理' }, { title: '公告管理' }];
   if (pathname === '/system/audit') return [{ title: '系统管理' }, { title: '操作日志' }];
@@ -67,8 +67,7 @@ function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
   return [{ title: '工作台' }];
 }
 
-function resolveSelectedKey(pathname: string, search: string): string {
-  if (pathname === '/system/setting' && search.includes('tab=oauth')) return '/system/setting?tab=oauth';
+function resolveSelectedKey(pathname: string, _search: string): string {
   if (pathname.startsWith('/teaching/classes')) return '/teaching/classes';
   if (pathname === '/teaching/schedule') return '/teaching/schedule';
   if (pathname.startsWith('/teaching/')) return '/teaching/exam';
@@ -227,7 +226,6 @@ export default function BasicLayout() {
     }
     if (allow(PERMISSION_CODES.systemRoleList)) {
       systemChildren.push({ key: '/system/setting', label: t('menu.system.setting', '系统设置') });
-      systemChildren.push({ key: '/system/setting?tab=oauth', label: '第三方登录' });
     }
 
     if (allow(PERMISSION_CODES.noticeManageSystem) || allow(PERMISSION_CODES.noticeManageClass)) {

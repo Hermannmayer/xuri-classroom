@@ -10,6 +10,7 @@ import cn.surveyking.server.domain.dto.ClassScheduleView;
 import cn.surveyking.server.domain.dto.ScheduleBatchResultView;
 import cn.surveyking.server.domain.dto.ScheduleConflictCheckRequest;
 import cn.surveyking.server.domain.dto.ScheduleConflictView;
+import cn.surveyking.server.domain.dto.ScheduleImportResultView;
 import cn.surveyking.server.domain.dto.ScheduleItemBatchRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemConfig;
 import cn.surveyking.server.domain.dto.ScheduleItemQuery;
@@ -40,6 +41,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
@@ -78,6 +80,8 @@ public class ScheduleServiceImpl implements ScheduleService {
 	private final ClassPartnerMapper classPartnerMapper;
 
 	private final SchedulePermissionEvaluator permissionEvaluator;
+
+	private final ScheduleImportService scheduleImportService;
 
 	private final ObjectMapper objectMapper;
 
@@ -474,6 +478,18 @@ public class ScheduleServiceImpl implements ScheduleService {
 		}
 		cancelPendingBindings(item.getId(), "关联课次已删除");
 		scheduleItemMapper.deleteById(item.getId());
+	}
+
+	@Override
+	public byte[] buildImportTemplate() {
+		return scheduleImportService.buildImportTemplate();
+	}
+
+	@Override
+	@Transactional(rollbackFor = Exception.class)
+	public ScheduleImportResultView importItems(String scheduleId, MultipartFile file, String conflictPolicy,
+			boolean autoCreateCourse) {
+		return scheduleImportService.importItems(scheduleId, file, conflictPolicy, autoCreateCourse, this::saveItem);
 	}
 
 	private void ensureTeacherReadOnlyClassPartner(String classId, String teacherId) {

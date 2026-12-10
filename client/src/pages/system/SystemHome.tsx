@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { Result, Spin } from 'antd';
 import {
   AuditOutlined,
-  LinkOutlined,
   NotificationOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
@@ -32,14 +31,6 @@ const ENTRIES: Entry[] = [
     path: '/system/setting',
     permissions: [PERMISSION_CODES.systemRoleList],
     icon: <SettingOutlined />,
-  },
-  {
-    key: 'oauth',
-    title: '第三方登录',
-    description: '微信、企微、钉钉、QQ、飞书接入与配置教程',
-    path: '/system/setting?tab=oauth',
-    permissions: [PERMISSION_CODES.systemRoleList],
-    icon: <LinkOutlined />,
   },
   {
     key: 'role',

@@ -1,5 +1,5 @@
 // 课程目录、作息节次与班级课表前端接口封装。
-import { get, getWithPagination, post } from './index';
+import { download, get, getWithPagination, post } from './index';
 
 export interface CourseView {
   id: string;
@@ -306,3 +306,20 @@ export const getStudentScheduleWeek = (startDate: string, endDate: string) =>
 
 export const getStudentScheduleItemDetail = (id: string) =>
   get<StudentScheduleItemDetailView>(`/api/schedule/student/item/${id}`);
+
+export interface ScheduleImportRowError {
+  rowNo: number;
+  message: string;
+}
+
+export interface ScheduleImportResultView {
+  importedCount: number;
+  skippedCount: number;
+  errors: ScheduleImportRowError[];
+}
+
+export const downloadScheduleImportTemplate = () =>
+  download('/api/schedule/item/template', undefined, '课表导入模板.xlsx');
+
+export const importScheduleItems = (formData: FormData) =>
+  post<ScheduleImportResultView>('/api/schedule/item/import', formData);
