@@ -1,7 +1,6 @@
 package cn.surveyking.server.core.lock;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -13,7 +12,6 @@ import java.util.function.Supplier;
 
 /** 基于 MySQL 会话级 GET_LOCK / RELEASE_LOCK 的分布式锁默认实现 */
 @Component
-@ConditionalOnMissingBean(DistributedLock.class)
 @RequiredArgsConstructor
 public class MysqlDistributedLock implements DistributedLock {
 

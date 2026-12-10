@@ -1,6 +1,5 @@
 package cn.surveyking.server.core.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayDeque;
@@ -16,7 +15,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 
 @Component
-@ConditionalOnMissingBean(RateLimiter.class)
 public class InMemoryRateLimiter implements RateLimiter {
 
 	private final Map<String, Deque<Long>> windows = new ConcurrentHashMap<>();

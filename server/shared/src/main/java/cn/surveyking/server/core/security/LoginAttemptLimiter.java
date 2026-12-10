@@ -2,7 +2,6 @@ package cn.surveyking.server.core.security;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -12,7 +11,6 @@ import java.util.Locale;
 
 
 @Component
-@ConditionalOnMissingBean(LoginAttemptStore.class)
 public class LoginAttemptLimiter implements LoginAttemptStore {
 
 	private static final int MAX_FAILURES = 10;
