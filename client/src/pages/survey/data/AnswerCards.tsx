@@ -2,6 +2,8 @@
 import { Button, Checkbox, Tag } from 'antd';
 import type { Answer } from '../../../schema/project';
 import type { FlatQuestion } from '../../../schema/flatten';
+import type { AnswerValue } from '../../../renderer/types';
+import AnswerMediaCell, { isMediaQuestionType } from './AnswerMediaCell';
 import { EMPTY } from './format';
 
 export interface AnswerCardsProps {
@@ -14,9 +16,12 @@ export interface AnswerCardsProps {
   onDetail: (row: Answer) => void;
   onEdit: (row: Answer) => void;
   onDelete: (row: Answer) => void;
+  onGrade?: (row: Answer) => void;
+  gradeStatusOf?: (row: Answer) => string | undefined;
 
   canEdit?: boolean;
   canDelete?: boolean;
+  canGrade?: boolean;
 }
 
 const CARD_STYLE = {
@@ -41,8 +46,11 @@ export default function AnswerCards({
   onDetail,
   onEdit,
   onDelete,
+  onGrade,
+  gradeStatusOf,
   canEdit = true,
   canDelete = true,
+  canGrade = false,
 }: AnswerCardsProps) {
   return (
     <div>
@@ -54,11 +62,13 @@ export default function AnswerCards({
           .slice(0, 3);
         const summary = (answered.length ? answered : questions.slice(0, 3)).map((q) => ({
           id: q.id,
+          question: q,
           title: q.title || q.type,
           text: texts[q.id] ?? EMPTY,
         }));
         const checked = selected.includes(row.id);
         const who = row.isAnonymous ? '匿名' : row.createByName || row.createBy?.slice(0, 8) || '匿名';
+        const gradeStatus = gradeStatusOf?.(row);
 
         return (
           <div
@@ -95,11 +105,19 @@ export default function AnswerCards({
 
             <div style={{ marginTop: 8 }}>
               {summary.map((item) => (
-                <div key={item.id} style={{ display: 'flex', gap: 4, fontSize: 12, lineHeight: '20px', minWidth: 0 }}>
+                <div key={item.id} style={{ display: 'flex', gap: 4, fontSize: 12, lineHeight: '20px', minWidth: 0, alignItems: 'center' }}>
                   <span style={{ ...ELLIPSIS, color: 'var(--bp-text-soft)', flex: '0 0 auto', maxWidth: '45%' }}>
                     {item.title}：
                   </span>
-                  <span style={ELLIPSIS}>{item.text}</span>
+                  {isMediaQuestionType(item.question.type) ? (
+                    <AnswerMediaCell
+                      type={item.question.type}
+                      value={(row.answer ?? {})[item.id] as AnswerValue}
+                      compact
+                    />
+                  ) : (
+                    <span style={ELLIPSIS}>{item.text}</span>
+                  )}
                 </div>
               ))}
               {summary.length === 0 && (
@@ -111,6 +129,11 @@ export default function AnswerCards({
               <Button style={{ height: 36, flex: 1 }} onClick={() => onDetail(row)}>
                 详情
               </Button>
+              {canGrade && onGrade && gradeStatus && gradeStatus !== 'none' && (
+                <Button type="primary" ghost style={{ height: 36, flex: 1 }} onClick={() => onGrade(row)}>
+                  {gradeStatus === 'pending' ? '批改' : '复核'}
+                </Button>
+              )}
               {canEdit && (
                 <Button style={{ height: 36, flex: 1 }} onClick={() => onEdit(row)}>
                   编辑

@@ -10,8 +10,10 @@ import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import type { Answer } from '../../../schema/project';
 import { flattenSchema } from '../../../schema/flatten';
 import type { AnswerValue } from '../../../renderer/types';
+import type { QuestionType } from '../../../schema/types';
 import { formatScore } from '../../../utils/scoring';
 import RichTextContent from '../../../components/RichTextContent';
+import AnswerMediaCell, { isMediaQuestionType } from './AnswerMediaCell';
 import { EMPTY, flattenText, formatAnswer } from './format';
 
 
@@ -29,6 +31,8 @@ export interface GradeDrawerProps {
   open: boolean;
 
   answerId?: string;
+  queueIds?: string[];
+  onSelectAnswer?: (id: string) => void;
   onClose: () => void;
 
   onChanged?: () => void;
@@ -236,7 +240,7 @@ function suggestionConfidence(value?: number): string | undefined {
   return `把握 ${Math.round(Math.min(percent, 100))}%`;
 }
 
-export default function GradeDrawer({ open, answerId, onClose, onChanged }: GradeDrawerProps) {
+export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, onClose, onChanged }: GradeDrawerProps) {
   const { message } = App.useApp();
   const [detail, setDetail] = useState<GradeDetail>();
   const [loading, setLoading] = useState(false);
@@ -595,6 +599,9 @@ export default function GradeDrawer({ open, answerId, onClose, onChanged }: Grad
       ? '主观题批改 · 匿名答卷'
       : '主观题批改';
 
+  const queueIndex = answerId && queueIds?.length ? queueIds.indexOf(answerId) : -1;
+  const hasQueue = Boolean(queueIds && queueIds.length > 1 && queueIndex >= 0 && onSelectAnswer);
+
   return (
     <Drawer
       title={title}
@@ -603,6 +610,29 @@ export default function GradeDrawer({ open, answerId, onClose, onChanged }: Grad
       open={open}
       onClose={onClose}
       destroyOnHidden
+      extra={
+        hasQueue && queueIds && onSelectAnswer ? (
+          <Space size={6}>
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
+              第 {queueIndex + 1} / {queueIds.length} 份
+            </span>
+            <Button
+              size="small"
+              disabled={queueIndex <= 0}
+              onClick={() => onSelectAnswer(queueIds[queueIndex - 1])}
+            >
+              上一份
+            </Button>
+            <Button
+              size="small"
+              disabled={queueIndex >= queueIds.length - 1}
+              onClick={() => onSelectAnswer(queueIds[queueIndex + 1])}
+            >
+              下一份
+            </Button>
+          </Space>
+        ) : null
+      }
       footer={
         detail ? (
           <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
@@ -735,7 +765,14 @@ export default function GradeDrawer({ open, answerId, onClose, onChanged }: Grad
                           paddingLeft: 2,
                         }}
                       >
-                        {answerText(item)}
+                        {isMediaQuestionType((questionById.get(item.questionId)?.type ?? item.type) as QuestionType) ? (
+                          <AnswerMediaCell
+                            type={(questionById.get(item.questionId)?.type ?? item.type) as QuestionType}
+                            value={item.answer as AnswerValue}
+                          />
+                        ) : (
+                          answerText(item)
+                        )}
                       </div>
                       {item.correctAnswer ? (
                         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>

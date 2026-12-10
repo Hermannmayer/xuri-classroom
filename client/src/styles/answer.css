@@ -161,6 +161,8 @@
   flex: 0 0 200px;
   position: sticky;
   top: 64px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
   align-self: flex-start;
   border: 1px solid var(--bp-line);
   padding: 12px;

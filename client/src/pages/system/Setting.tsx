@@ -219,6 +219,7 @@ export default function SystemSetting() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<TabKey>();
+  const [dirty, setDirty] = useState(false);
 
   const [fetchingModels, setFetchingModels] = useState(false);
   const [modelFetchError, setModelFetchError] = useState<string>();
@@ -371,9 +372,24 @@ export default function SystemSetting() {
   const restoreReady = Boolean(restoreFile) && restoreConfirmed && restoreKeyword === 'RESTORE';
 
   const changeTab = (key: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('tab', key);
-    setSearchParams(next, { replace: true });
+    if (key === activeTab) return;
+    const apply = () => {
+      setDirty(false);
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', key);
+      setSearchParams(next, { replace: true });
+    };
+    if (!dirty) {
+      apply();
+      return;
+    }
+    Modal.confirm({
+      title: '当前标签页有未保存修改',
+      content: '切换标签页不会自动保存表单内容，确认放弃修改并切换吗？',
+      okText: '切换',
+      cancelText: '留在此页',
+      onOk: apply,
+    });
   };
 
   useEffect(() => {
@@ -907,6 +923,7 @@ export default function SystemSetting() {
 
       if (key === 'system') void loadUpdateInfo();
       if (key === 'ai') await loadAiOverview();
+      setDirty(false);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -968,7 +985,14 @@ export default function SystemSetting() {
         }
         styles={isMobile ? { body: { padding: 0 } } : undefined}
       >
-        <Form form={form} layout="vertical" size="small" requiredMark={false} disabled={!canUpdate}>
+        <Form
+          form={form}
+          layout="vertical"
+          size="small"
+          requiredMark={false}
+          disabled={!canUpdate}
+          onValuesChange={() => setDirty(true)}
+        >
 
 
 

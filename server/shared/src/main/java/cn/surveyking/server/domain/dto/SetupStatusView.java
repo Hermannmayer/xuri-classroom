@@ -14,4 +14,6 @@ public class SetupStatusView {
 
 	private String version;
 
+	private String publicKey;
+
 }

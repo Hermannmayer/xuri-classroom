@@ -819,6 +819,9 @@ public class SystemServiceImpl implements SystemService {
 			if (source.getFilePolicy() != null) {
 				setting.setFilePolicy(source.getFilePolicy());
 			}
+			if (source.getSetupCompleted() != null) {
+				setting.setSetupCompleted(source.getSetupCompleted());
+			}
 		}
 		if (request.getAiSetting() != null) {
 			SystemInfo.AiSetting source = request.getAiSetting();

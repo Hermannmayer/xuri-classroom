@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { can } from '../auth/permissions';
+import { isTeacherRole } from '../auth/roles';
 import { t } from '../i18n';
 import { PERMISSION_CODES } from '../auth/permission-codes';
 
@@ -26,8 +27,7 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
-  const canTeach =
-    can(authorities, PERMISSION_CODES.projectList) || can(authorities, PERMISSION_CODES.classList);
+  const canTeach = isTeacherRole(authorities);
 
   const tabs: TabItem[] = [
     {

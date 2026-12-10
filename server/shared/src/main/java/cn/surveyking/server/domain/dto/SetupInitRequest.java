@@ -12,4 +12,8 @@ public class SetupInitRequest {
 
 	private String adminPassword;
 
+	private Boolean registerEnabled;
+
+	private Boolean captchaEnabled;
+
 }

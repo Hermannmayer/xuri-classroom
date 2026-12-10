@@ -29,7 +29,8 @@ setUnauthorizedHandler(() => {
   if (path.startsWith('/s/') || path === '/setup' || path.startsWith('/user/')) {
     return;
   }
-  window.location.replace('/user/login');
+  const redirect = encodeURIComponent(window.location.pathname + window.location.search);
+  window.location.replace(`/user/login?redirect=${redirect}`);
 });
 
 

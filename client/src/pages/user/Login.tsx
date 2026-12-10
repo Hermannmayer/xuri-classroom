@@ -75,6 +75,14 @@ export default function Login() {
   };
 
   useEffect(() => {
+    get<{ initialized?: boolean }>('/api/public/setup/status')
+      .then((res) => {
+        if (res && res.initialized === false) {
+          navigate('/setup', { replace: true });
+        }
+      })
+      .catch(() => undefined);
+
     getSystem()
       .then(setSystem)
       .catch(() => message.error('系统信息加载失败，请确认后端已启动'));
@@ -82,7 +90,7 @@ export default function Login() {
     get<RegisterOptions>('/api/public/registerOptions')
       .then(setRegisterOptions)
       .catch(() => setRegisterOptions(undefined));
-  }, []);
+  }, [navigate]);
 
   const onFinish = async (values: { username: string; password: string }) => {
     if (!system?.publicKey) {
@@ -103,7 +111,12 @@ export default function Login() {
       await getCurrentUser();
 
       notifyAuthChanged();
-      navigate('/home', { replace: true });
+      const rawRedirect = searchParams.get('redirect') || '';
+      const target =
+        rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/user/login')
+          ? rawRedirect
+          : '/home';
+      navigate(target, { replace: true });
     } catch (e) {
       if (captchaEnabled) {
         setCaptchaVerification(undefined);
@@ -185,12 +198,12 @@ export default function Login() {
           <hr className="bp-dim" style={{ margin: '0 0 22px' }} />
 
           <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
-            <Form.Item name="username" label="USERNAME" rules={[{ required: true, message: '请输入用户名' }]}>
-              <Input prefix={<UserOutlined />} placeholder="用户名" autoComplete="username" />
+            <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
+              <Input prefix={<UserOutlined />} placeholder="请输入用户名" autoComplete="username" />
             </Form.Item>
             <Form.Item
               name="password"
-              label="PASSWORD"
+              label="密码"
               rules={[{ required: true, message: t('pages.login.password.required', '请输入密码！') }]}
             >
               <Input.Password
@@ -223,6 +236,9 @@ export default function Login() {
                 </LinkAction>
               </div>
             )}
+            <div style={{ marginTop: 10, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
+              忘记密码？请联系管理员在系统管理中重置
+            </div>
           </Form>
 
           {availableOAuth.length > 0 && (

@@ -527,6 +527,11 @@ export default function Signature(props: QuestionComponentProps) {
                 </Button>
               </div>
             )}
+            {!locked && inkCount > 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: 'var(--bp-orange)' }}>
+                已手写签名，请点击「保存签名」以写入答卷
+              </div>
+            )}
           </>
         ) : (
           <div className="sk-sign-thumb-wrap">

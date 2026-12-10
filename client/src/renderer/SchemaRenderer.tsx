@@ -145,7 +145,7 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
     return (
       <div key={node.id} style={styles.question} data-qid={node.id} data-type={node.type}>
         <div style={styles.titleRow}>
-          {number !== undefined && <span className="bp-tag">{number}</span>}
+          {number !== undefined && <span className="bp-tag sk-question-number">{number}</span>}
           <span style={styles.title}>
             <TitleContent schema={node} />
           </span>

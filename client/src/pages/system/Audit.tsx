@@ -80,6 +80,8 @@ export default function SystemAudit() {
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [operator, setOperator] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [debouncedOperator, setDebouncedOperator] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [resultStatus, setResultStatus] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [retention, setRetention] = useState<AuditRetention>();
@@ -96,8 +98,8 @@ export default function SystemAudit() {
         action,
         startTime: range?.[0]?.format('YYYY-MM-DDTHH:mm:ss'),
         endTime: range?.[1]?.format('YYYY-MM-DDTHH:mm:ss'),
-        operator: operator.trim() || undefined,
-        keyword: keyword.trim() || undefined,
+        operator: debouncedOperator.trim() || undefined,
+        keyword: debouncedKeyword.trim() || undefined,
         result: resultStatus,
       });
       setRows(res.data);
@@ -107,7 +109,15 @@ export default function SystemAudit() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, action, range, operator, keyword, resultStatus, message]);
+  }, [page, pageSize, action, range, debouncedOperator, debouncedKeyword, resultStatus, message]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedOperator(operator);
+      setDebouncedKeyword(keyword);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [operator, keyword]);
 
   useEffect(() => {
     void load();

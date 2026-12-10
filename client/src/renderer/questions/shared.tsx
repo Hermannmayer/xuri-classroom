@@ -108,7 +108,7 @@ export function QuestionFrame({
     <QuestionA11yContext.Provider value={a11y}>
       <div style={{ marginBottom: 22 }}>
         <div className="sk-question-head" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {number !== undefined && <span className="bp-tag">{String(number).padStart(2, '0')}</span>}
+          {number !== undefined && <span className="bp-tag sk-question-number">{String(number).padStart(2, '0')}</span>}
           <div
             id={labelId}
             className="sk-question-title"

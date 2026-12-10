@@ -39,7 +39,7 @@ export default function RequirePerm({
       <Result
         status="403"
         title="没有访问权限"
-        subTitle={`当前账号缺少 ${perms.join(' 或 ')} 权限，请联系管理员分配角色。`}
+        subTitle="当前账号暂无访问此页面的权限，如需开通请联系管理员。"
         extra={
           <Button type="primary" onClick={() => navigate('/home')}>
             回首页

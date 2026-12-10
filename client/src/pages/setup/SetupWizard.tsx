@@ -1,13 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Form, Input, message, Result, Space, Spin, Steps } from 'antd';
+import { Alert, Button, Card, Descriptions, Form, Input, message, Result, Space, Spin, Steps, Switch } from 'antd';
 import { get, post } from '../../api';
+import { encryptPassword } from '../../utils/crypto';
 
 interface SetupStatusView {
   initialized: boolean;
   siteName?: string;
   description?: string;
   version?: string;
+  publicKey?: string;
 }
 
 /** 首次部署初始化向导：未初始化站点配置品牌与管理员密码，已初始化站点自动锁定 */
@@ -15,27 +17,37 @@ export default function SetupWizard() {
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<SetupStatusView>();
   const [step, setStep] = useState(0);
+  const watchedSiteName = Form.useWatch('siteName', form);
+  const watchedDesc = Form.useWatch('description', form);
+  const watchedRegister = Form.useWatch('registerEnabled', form);
+  const watchedCaptcha = Form.useWatch('captchaEnabled', form);
+
+  const loadStatus = useCallback(() => {
+    setLoading(true);
+    setLoadError(undefined);
+    get<SetupStatusView>('/api/public/setup/status')
+      .then((res) => setStatus(res))
+      .catch((e: Error) => setLoadError(e.message || '无法读取初始化状态'))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    let alive = true;
-    get<SetupStatusView>('/api/public/setup/status')
-      .then((res) => {
-        if (!alive) return;
-        setStatus(res);
-        form.setFieldsValue({
-          siteName: res?.siteName || '旭日云课堂',
-          description: res?.description || '',
-        });
-      })
-      .catch((e: Error) => message.error(e.message))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-  }, [form]);
+    loadStatus();
+  }, [loadStatus]);
+
+  useEffect(() => {
+    if (loading || !status || status.initialized) return;
+    form.setFieldsValue({
+      siteName: status.siteName || '旭日云课堂',
+      description: status.description || '',
+      registerEnabled: true,
+      captchaEnabled: false,
+    });
+  }, [loading, status, form]);
 
   const handleNext = async () => {
     try {
@@ -51,7 +63,13 @@ export default function SetupWizard() {
   };
 
   const handleSubmit = async () => {
-    let values: { siteName: string; description?: string; adminPassword: string };
+    let values: {
+      siteName: string;
+      description?: string;
+      adminPassword: string;
+      registerEnabled?: boolean;
+      captchaEnabled?: boolean;
+    };
     try {
       values = await form.validateFields();
     } catch {
@@ -59,10 +77,15 @@ export default function SetupWizard() {
     }
     setSubmitting(true);
     try {
+      const encodedPassword = status?.publicKey
+        ? encryptPassword(values.adminPassword, status.publicKey)
+        : values.adminPassword;
       await post('/api/public/setup/init', {
         siteName: values.siteName,
         description: values.description || '',
-        adminPassword: values.adminPassword,
+        adminPassword: encodedPassword,
+        registerEnabled: values.registerEnabled,
+        captchaEnabled: values.captchaEnabled,
       });
       message.success('初始化完成，请使用新密码登录');
       navigate('/user/login', { replace: true });
@@ -135,7 +158,25 @@ export default function SetupWizard() {
     );
   }
 
-  if (status?.initialized) {
+  if (loadError || !status) {
+    return shell(
+      <Result
+        status="error"
+        title="无法读取初始化状态"
+        subTitle={loadError || '请确认后端服务已启动后重试'}
+        extra={
+          <Space>
+            <Button type="primary" onClick={loadStatus}>
+              重试
+            </Button>
+            <Button onClick={() => navigate('/user/login', { replace: true })}>前往登录</Button>
+          </Space>
+        }
+      />,
+    );
+  }
+
+  if (status.initialized) {
     return shell(
       <>
         <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>
@@ -180,6 +221,14 @@ export default function SetupWizard() {
             <Form.Item name="description" label="站点简介">
               <Input.TextArea rows={3} placeholder="选填：用于登录页与分享海报展示" maxLength={120} />
             </Form.Item>
+            <Space size={24} wrap>
+              <Form.Item name="registerEnabled" label="开放用户注册" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+              <Form.Item name="captchaEnabled" label="登录滑块验证" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </Space>
           </div>
 
           <div style={{ display: step === 1 ? 'block' : 'none' }}>
@@ -194,7 +243,7 @@ export default function SetupWizard() {
               label="管理员新密码"
               rules={[
                 { required: true, message: '请输入新密码' },
-                { min: 6, message: '密码至少 6 位' },
+                { min: 8, message: '密码至少 8 位' },
                 {
                   validator(_, value: string) {
                     if (value === '123456') return Promise.reject(new Error('不能继续使用默认密码 123456'));
@@ -203,7 +252,7 @@ export default function SetupWizard() {
                 },
               ]}
             >
-              <Input.Password placeholder="至少 6 位，勿使用 123456" autoComplete="new-password" />
+              <Input.Password placeholder="至少 8 位，勿使用 123456" autoComplete="new-password" />
             </Form.Item>
             <Form.Item
               name="confirmPassword"
@@ -224,6 +273,13 @@ export default function SetupWizard() {
           </div>
 
           <div style={{ display: step === 2 ? 'block' : 'none' }}>
+            <Descriptions size="small" column={1} bordered style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="站点名称">{watchedSiteName || '旭日云课堂'}</Descriptions.Item>
+              <Descriptions.Item label="站点简介">{watchedDesc || '未填写'}</Descriptions.Item>
+              <Descriptions.Item label="开放用户注册">{watchedRegister === false ? '关闭' : '开启'}</Descriptions.Item>
+              <Descriptions.Item label="登录滑块验证">{watchedCaptcha ? '开启' : '关闭'}</Descriptions.Item>
+              <Descriptions.Item label="管理员账号">admin（已设置新密码）</Descriptions.Item>
+            </Descriptions>
             <Alert
               type="warning"
               showIcon

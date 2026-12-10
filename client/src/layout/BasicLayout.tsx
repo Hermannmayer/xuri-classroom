@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Button, Dropdown, Layout, Menu, Spin } from 'antd';
+import { Avatar, Breadcrumb, Button, Drawer, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { get, getCurrentUser, getSystem, logout } from '../api';
 import type { SystemInfo, UserInfo } from '../api';
@@ -18,30 +18,77 @@ import { AiAssistantFloat, AiAssistantProvider } from '../components/AiAssistant
 import HelpCenter from '../components/HelpCenter';
 import { resolveHelpRoles } from '../help/roles';
 import { isStudentRole, isTeacherRole } from '../auth/roles';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 const { Header, Sider, Content } = Layout;
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
+interface CrumbItem {
+  title: string;
+  path?: string;
+}
 
-/** 用 matchMedia 而不是读 innerWidth，避免滚动/键盘引起的宽度抖动；767.98 与 antd md 断点对齐，覆盖 767.x 的小数视口 */
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
+  if (pathname === '/' || pathname === '/home') return [{ title: '首页' }];
+  if (pathname === '/teaching/exam') return [{ title: '教学' }, { title: '试卷' }];
+  if (pathname === '/teaching/classes') return [{ title: '教学' }, { title: '班级' }];
+  if (pathname.startsWith('/teaching/classes/')) {
+    return [{ title: '教学' }, { title: '班级', path: '/teaching/classes' }, { title: '班级详情' }];
+  }
+  if (pathname === '/survey/list') return [{ title: '问卷' }];
+  if (pathname.startsWith('/survey/')) {
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[1];
+    const sub = parts[2];
+    const base = { title: '问卷/试卷', path: '/survey/list' };
+    if (!sub) return [base, { title: '项目设置' }];
+    const subMap: Record<string, string> = {
+      edit: '题目设计',
+      data: '答卷数据',
+      report: '统计报表',
+      print: '打印预览',
+    };
+    return [base, { title: '项目设置', path: `/survey/${id}` }, { title: subMap[sub] || sub }];
+  }
+  if (pathname === '/tasks') return [{ title: '我的任务' }];
+  if (pathname === '/repo/index') return [{ title: '题库中心' }];
+  if (pathname === '/repo/book') return [{ title: '练习册' }];
+  if (pathname.startsWith('/repo/')) {
+    return [{ title: '题库中心', path: '/repo/index' }, { title: '题库详情' }];
+  }
+  if (pathname === '/file') return [{ title: '文件管理' }];
+  if (pathname.startsWith('/system/access')) return [{ title: '系统管理' }, { title: '用户与权限' }];
+  if (pathname === '/system/setting') {
+    return [{ title: '系统管理' }, { title: search.includes('tab=oauth') ? '第三方登录' : '系统设置' }];
+  }
+  if (pathname === '/system/notice') return [{ title: '系统管理' }, { title: '公告管理' }];
+  if (pathname === '/system/audit') return [{ title: '系统管理' }, { title: '操作日志' }];
+  if (pathname.startsWith('/account')) return [{ title: '个人中心' }];
+  return [{ title: '工作台' }];
+}
 
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
+function resolveSelectedKey(pathname: string, search: string): string {
+  if (pathname === '/system/setting' && search.includes('tab=oauth')) return '/system/setting?tab=oauth';
+  if (pathname.startsWith('/teaching/classes')) return '/teaching/classes';
+  if (pathname.startsWith('/teaching/')) return '/teaching/exam';
+  if (pathname.startsWith('/survey/')) return '/survey/list';
+  if (pathname.startsWith('/repo/book')) return '/repo/book';
+  if (pathname.startsWith('/repo/')) return '/repo/index';
+  if (pathname.startsWith('/system/access')) return '/system/access';
+  return pathname;
+}
 
-  return isMobile;
+interface QuickNavItem {
+  key: string;
+  label: string;
 }
 
 export default function BasicLayout() {
   const [user, setUser] = useState<UserInfo>();
   const [system, setSystem] = useState<SystemInfo>();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickKeyword, setQuickKeyword] = useState('');
   const [loading, setLoading] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const navigate = useNavigate();
@@ -82,7 +129,10 @@ export default function BasicLayout() {
         }
         document.title = s?.name || '旭日云课堂';
       })
-      .catch(() => navigate('/user/login', { replace: true }))
+      .catch(() => {
+        const redirect = encodeURIComponent(location.pathname + location.search);
+        navigate(`/user/login?redirect=${redirect}`, { replace: true });
+      })
       .finally(() => setLoading(false));
   }, [navigate]);
 
@@ -189,6 +239,50 @@ export default function BasicLayout() {
     return menu;
   }, [user]);
 
+  const quickNavItems = useMemo(() => {
+    const out: QuickNavItem[] = [];
+    const walk = (list: NonNullable<MenuProps['items']>, prefix = '') => {
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const entry = item as { key?: string; label?: string; children?: NonNullable<MenuProps['items']> };
+        if (entry.children?.length) {
+          walk(entry.children, entry.label ? `${entry.label} / ` : prefix);
+        } else if (entry.key && entry.label) {
+          out.push({ key: String(entry.key), label: `${prefix}${entry.label}` });
+        }
+      }
+    };
+    walk(items);
+    out.push({ key: '/account/settings', label: '个人资料与密码' });
+    return out;
+  }, [items]);
+
+  const filteredQuickItems = useMemo(() => {
+    const q = quickKeyword.trim().toLowerCase();
+    if (!q) return quickNavItems;
+    return quickNavItems.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.key.toLowerCase().includes(q),
+    );
+  }, [quickNavItems, quickKeyword]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuickKeyword('');
+        setQuickOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const selectedKey = resolveSelectedKey(location.pathname, location.search);
+  const breadcrumbs = useMemo(
+    () => buildBreadcrumbs(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
+
   if (loading) {
     return (
       <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -268,16 +362,36 @@ export default function BasicLayout() {
             mode="inline"
             theme={mode}
             items={items}
-            selectedKeys={[
-              location.pathname === '/system/setting' && location.search.includes('tab=oauth')
-                ? '/system/setting?tab=oauth'
-                : location.pathname,
-            ]}
-            defaultOpenKeys={['/repo', '/system']}
+            selectedKeys={[selectedKey]}
+            defaultOpenKeys={['/teaching', '/system']}
             onClick={({ key }) => navigate(key)}
             style={{ background: 'transparent', borderInlineEnd: 0 }}
           />
         </Sider>
+      )}
+
+      {isMobile && (
+        <Drawer
+          title={system?.name || '旭日云课堂'}
+          placement="left"
+          size={240}
+          open={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
+          styles={{ body: { padding: 0 } }}
+        >
+          <Menu
+            mode="inline"
+            theme={mode}
+            items={items}
+            selectedKeys={[selectedKey]}
+            defaultOpenKeys={['/teaching', '/system']}
+            onClick={({ key }) => {
+              setMobileNavOpen(false);
+              navigate(key);
+            }}
+            style={{ background: 'transparent', borderInlineEnd: 0 }}
+          />
+        </Drawer>
       )}
 
 
@@ -305,18 +419,27 @@ export default function BasicLayout() {
           }}
         >
           {isMobile ? (
-            <span
-              className="bp-title"
-              style={{
-                fontSize: 13,
-                letterSpacing: '0.08em',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {system?.name || '旭日云课堂'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <Button
+                type="text"
+                size="small"
+                icon={<MenuOutlined />}
+                aria-label="打开导航菜单"
+                onClick={() => setMobileNavOpen(true)}
+              />
+              <span
+                className="bp-title"
+                style={{
+                  fontSize: 13,
+                  letterSpacing: '0.08em',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {system?.name || '旭日云课堂'}
+              </span>
+            </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <Button
@@ -327,22 +450,37 @@ export default function BasicLayout() {
                 title={collapsed ? '展开侧栏菜单' : '收起侧栏菜单'}
                 onClick={() => setCollapsed((c) => !c)}
               />
-              <span
-                style={{
-                  fontSize: 10,
-                  letterSpacing: '0.18em',
-                  color: 'var(--bp-text-soft)',
-                  textTransform: 'uppercase',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {location.pathname.replace(/^\//, '').replace(/\//g, ' / ') || 'dashboard'}
-              </span>
+              <Breadcrumb
+                style={{ fontSize: 12 }}
+                items={breadcrumbs.map((item) => ({
+                  title: item.path ? (
+                    <a
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(item.path!);
+                      }}
+                    >
+                      {item.title}
+                    </a>
+                  ) : (
+                    item.title
+                  ),
+                }))}
+              />
             </div>
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8 }}>
+            <Button
+              type="text"
+              size="small"
+              aria-label="快速跳转 (Ctrl+K)"
+              title="快速跳转 (Ctrl+K)"
+              icon={<SearchOutlined />}
+              onClick={() => {
+                setQuickKeyword('');
+                setQuickOpen(true);
+              }}
+            />
 
             <Button
               type="text"
@@ -397,6 +535,53 @@ export default function BasicLayout() {
           roles={helpRoles}
           authorities={authorities}
         />
+
+        <Modal
+          title="快速跳转（Ctrl+K）"
+          open={quickOpen}
+          onCancel={() => setQuickOpen(false)}
+          footer={null}
+          width={420}
+          destroyOnHidden
+        >
+          <Input
+            autoFocus
+            allowClear
+            prefix={<SearchOutlined />}
+            placeholder="输入菜单名称或路径关键词"
+            value={quickKeyword}
+            onChange={(e) => setQuickKeyword(e.target.value)}
+            onPressEnter={() => {
+              const first = filteredQuickItems[0];
+              if (first) {
+                setQuickOpen(false);
+                navigate(first.key);
+              }
+            }}
+          />
+          <div style={{ marginTop: 10, maxHeight: 280, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {filteredQuickItems.map((item) => (
+              <Button
+                key={item.key}
+                type="text"
+                block
+                style={{ justifyContent: 'space-between', display: 'flex' }}
+                onClick={() => {
+                  setQuickOpen(false);
+                  navigate(item.key);
+                }}
+              >
+                <span>{item.label}</span>
+                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{item.key}</span>
+              </Button>
+            ))}
+            {filteredQuickItems.length === 0 && (
+              <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                没有匹配的菜单项
+              </div>
+            )}
+          </div>
+        </Modal>
 
         <Content
           style={

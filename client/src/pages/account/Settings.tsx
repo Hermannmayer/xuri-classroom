@@ -3,9 +3,9 @@ import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag } from 'antd';
-import { LinkOutlined, SaveOutlined } from '@ant-design/icons';
-import { get, getCurrentUser, post } from '../../api';
-import { can, loadAuthorities } from '../../auth/permissions';
+import { LinkOutlined, LogoutOutlined, SaveOutlined } from '@ant-design/icons';
+import { get, getCurrentUser, logout, post } from '../../api';
+import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import {
   formatOAuthError,
@@ -18,10 +18,10 @@ import {
 import type { SystemInfo, UserInfo } from '../../api/types';
 
 
-const PASSWORD_PATTERN = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[a-zA-Z0-9]{8,16}$/;
+const PASSWORD_PATTERN = /^.{8,32}$/;
 const PASSWORD_RULE = {
   pattern: PASSWORD_PATTERN,
-  message: '8-16 位，需同时包含大写字母、小写字母和数字，不能使用特殊字符',
+  message: '密码长度需为 8-32 位',
 };
 
 /** 账号设置：个人资料 + 修改密码 */
@@ -112,9 +112,19 @@ export default function AccountSettings() {
     setSavingProfile(true);
     try {
       await post('/api/user', { name: v.name, phone: v.phone, email: v.email, gender: v.gender });
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: String(v.name ?? prev.name ?? ''),
+              phone: v.phone ? String(v.phone) : undefined,
+              email: v.email ? String(v.email) : undefined,
+              gender: v.gender ? String(v.gender) : undefined,
+            }
+          : prev,
+      );
+      notifyAuthChanged();
       message.success('已保存');
-
-      setTimeout(() => location.reload(), 400);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -234,7 +244,7 @@ export default function AccountSettings() {
             <Input.Password placeholder="当前登录密码" autoComplete="current-password" />
           </Form.Item>
           <Form.Item name="password" label="新密码" rules={[{ required: true, message: '请输入新密码' }, PASSWORD_RULE]}>
-            <Input.Password placeholder="8-16 位，含大小写字母和数字" autoComplete="new-password" />
+            <Input.Password placeholder="8-32 位字符" autoComplete="new-password" />
           </Form.Item>
           <Form.Item
             name="confirmPassword"
@@ -365,6 +375,26 @@ export default function AccountSettings() {
         </div>
       </Card>
       <WechatQrModal open={Boolean(wechatQr)} title="微信扫码绑定" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
+      <Card
+        className="bp-corners"
+        style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)', marginTop: 14 }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>当前账号：{profile?.name || profile?.userId}</span>
+          <Popconfirm
+            title="确认退出当前账号？"
+            onConfirm={async () => {
+              await logout().catch(() => undefined);
+              notifyAuthChanged();
+              navigate('/user/login', { replace: true });
+            }}
+          >
+            <Button danger icon={<LogoutOutlined />}>
+              退出登录
+            </Button>
+          </Popconfirm>
+        </div>
+      </Card>
     </div>
   );
 }

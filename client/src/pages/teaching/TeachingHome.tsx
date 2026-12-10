@@ -93,7 +93,7 @@ export default function TeachingHome() {
           教学与班级
         </h2>
         <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-          {isMobile ? '上方' : '左侧'}「试卷」管考试与问卷，「班级」管成员与班级资源。
+          {isMobile ? '上方' : '左侧'}「试卷」管考试与练习，「班级」管成员与班级资源（问卷请在「问卷」菜单管理）。
         </div>
         {isMobile && authorities && can(authorities, PERMISSION_CODES.projectList) ? (
           <Button type="link" size="small" onClick={() => navigate('/survey/list')} style={{ paddingLeft: 0, marginTop: 2 }}>

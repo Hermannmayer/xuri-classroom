@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Radio, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
+import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Popconfirm, Radio, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
 import {
   ArrowLeftOutlined,
   AuditOutlined,
@@ -12,6 +12,7 @@ import {
   EyeOutlined,
   FolderOpenOutlined,
   ImportOutlined,
+  MoreOutlined,
   PrinterOutlined,
   RedoOutlined,
   RobotOutlined,
@@ -171,7 +172,9 @@ function OutlineRow({
       >
         <UpOutlined style={{ fontSize: 10 }} onClick={() => onMove(item.id, -1)} />
         <DownOutlined style={{ fontSize: 10 }} onClick={() => onMove(item.id, 1)} />
-        <DeleteOutlined style={{ fontSize: 10 }} onClick={() => onRemove(item.id)} />
+        <Popconfirm title="确认删除该节点？" okText="删除" cancelText="取消" onConfirm={() => onRemove(item.id)}>
+          <DeleteOutlined style={{ fontSize: 10 }} />
+        </Popconfirm>
       </span>
     </div>
   );
@@ -548,19 +551,34 @@ export default function SurveyEditor() {
     }
   };
 
-  const publish = async () => {
+  const togglePublish = async (nextStatus: number) => {
     setPublishing(true);
     try {
-      const nextSetting = { ...setting, status: 1 };
+      const nextSetting = { ...setting, status: nextStatus };
       await updateProject({ id, name, survey: normalizeSchema(survey), setting: nextSetting });
       setSetting(nextSetting);
       baselineRef.current = JSON.stringify({ name, survey });
-      message.success('已发布考试');
+      const label = setting.mode === 'survey' ? '问卷' : '考试';
+      message.success(nextStatus === 1 ? `已发布${label}` : `已暂停发布${label}`);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
       setPublishing(false);
     }
+  };
+
+  const publish = () => {
+    if (setting.status === 1) {
+      Modal.confirm({
+        title: setting.mode === 'survey' ? '暂停发布问卷？' : '暂停发布考试？',
+        content: '暂停后外部答题链接将暂时无法访问，随时可重新发布。',
+        okText: '暂停发布',
+        cancelText: '取消',
+        onOk: () => togglePublish(0),
+      });
+      return;
+    }
+    void togglePublish(1);
   };
 
   const applyTypeScores = () => {
@@ -652,11 +670,10 @@ export default function SurveyEditor() {
     [survey, setSurvey],
   );
 
-  const handleContextAction = (key: string) => {
-    const menu = contextMenu;
-    if (!menu) return;
+  const handleContextAction = (key: string, targetId?: string) => {
+    const nodeId = targetId ?? contextMenu?.id;
+    if (!nodeId) return;
     setContextMenu(null);
-    const nodeId = menu.id;
 
     if (key === 'edit') {
       setSelectedId(nodeId);
@@ -865,6 +882,32 @@ export default function SurveyEditor() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 's') {
+        event.preventDefault();
+        void save();
+        return;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      const typing =
+        active &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      if (typing) return;
+      if (key === 'z' && !event.shiftKey && canUndo) {
+        event.preventDefault();
+        undo();
+      } else if ((key === 'y' || (key === 'z' && event.shiftKey)) && canRedo) {
+        event.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canUndo, canRedo, undo, redo, save]);
+
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx;
     if (typeof idx === 'number' && idx > 0) navigate(-1);
@@ -965,11 +1008,16 @@ export default function SurveyEditor() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           variant="borderless"
-          style={{ width: 280, fontWeight: 600, letterSpacing: '0.04em' }}
+          style={{ width: 240, fontWeight: 600, letterSpacing: '0.04em' }}
           placeholder="问卷/考试名称"
         />
-        <span className="bp-tag">DRAFT</span>
-        <Space size={2} style={{ marginLeft: 10 }}>
+        <span className="bp-tag">{setting.status === 1 ? '已发布' : '草稿'}</span>
+        {dirty && (
+          <span className="bp-tag" style={{ borderColor: 'var(--bp-orange)', color: 'var(--bp-orange)' }}>
+            未保存
+          </span>
+        )}
+        <Space size={2} style={{ marginLeft: 8 }}>
           <Button size="small" type="text" style={{ background: 'var(--bp-selected-bg)', color: 'var(--bp-selected-text)' }}>
             编辑
           </Button>
@@ -991,28 +1039,7 @@ export default function SurveyEditor() {
           <Button icon={<RedoOutlined />} disabled={!canRedo} onClick={redo} />
         </Tooltip>
         <Button icon={<EyeOutlined />} onClick={() => void openAnswerPreview()}>
-          预览答题页
-        </Button>
-        <Button
-          icon={<BgColorsOutlined />}
-          onClick={() => {
-            setThemeText({
-              backgroundImage: survey.attribute?.backgroundImage ?? '',
-              headerImage: survey.attribute?.headerImage ?? '',
-            });
-            setThemeOpen(true);
-          }}
-        >
-          主题
-        </Button>
-        <Button
-          icon={<CodeOutlined />}
-          onClick={() => {
-            setJsonText(JSON.stringify(survey, null, 2));
-            setJsonOpen(true);
-          }}
-        >
-          JSON
+          预览
         </Button>
 
         {canAi && (
@@ -1055,23 +1082,43 @@ export default function SurveyEditor() {
             导入 <DownOutlined />
           </Button>
         </Dropdown>
-        <Button icon={<PrinterOutlined />} onClick={() => void leaveTo('/survey/' + id + '/print')}>
-          打印
-        </Button>
-        <Button
-          icon={<DownloadOutlined />}
-          onClick={() =>
-            setExportTarget({ id, name, mode: setting.mode === 'survey' ? 'survey' : 'exam' })
-          }
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'theme', icon: <BgColorsOutlined />, label: '主题设置' },
+              { key: 'json', icon: <CodeOutlined />, label: '查看/编辑 JSON' },
+              { key: 'print', icon: <PrinterOutlined />, label: '试卷打印' },
+              { key: 'export', icon: <DownloadOutlined />, label: '导出文件' },
+            ],
+            onClick: ({ key }) => {
+              if (key === 'theme') {
+                setThemeText({
+                  backgroundImage: survey.attribute?.backgroundImage ?? '',
+                  headerImage: survey.attribute?.headerImage ?? '',
+                });
+                setThemeOpen(true);
+              } else if (key === 'json') {
+                setJsonText(JSON.stringify(survey, null, 2));
+                setJsonOpen(true);
+              } else if (key === 'print') {
+                void leaveTo('/survey/' + id + '/print');
+              } else if (key === 'export') {
+                setExportTarget({ id, name, mode: setting.mode === 'survey' ? 'survey' : 'exam' });
+              }
+            },
+          }}
         >
-          导出
-        </Button>
+          <Button icon={<MoreOutlined />}>更多</Button>
+        </Dropdown>
         <Button type="primary" ghost loading={publishing} onClick={publish}>
-          {setting.status === 1 ? '已发布' : '发布考试'}
+          {setting.status === 1 ? '已发布' : setting.mode === 'survey' ? '发布问卷' : '发布考试'}
         </Button>
-        <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
-          保存
-        </Button>
+        <Tooltip title="保存 (Ctrl+S)">
+          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
+            保存
+          </Button>
+        </Tooltip>
       </div>
 
 
@@ -1214,6 +1261,40 @@ export default function SurveyEditor() {
           }}
           styles={{ body: { padding: 20 } }}
         >
+          {selectedId && selected && (
+            <div
+              style={{
+                maxWidth: 760,
+                marginBottom: 12,
+                padding: '6px 10px',
+                border: '1px solid var(--bp-line)',
+                background: 'var(--bp-panel-strong)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: 12, color: 'var(--bp-text-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 320 }}>
+                已选中：{selected.title || selected.type}
+              </span>
+              <Space size={4} wrap>
+                <Button size="small" icon={<UpOutlined />} onClick={() => handleContextAction('up', selectedId)}>
+                  上移
+                </Button>
+                <Button size="small" icon={<DownOutlined />} onClick={() => handleContextAction('down', selectedId)}>
+                  下移
+                </Button>
+                <Button size="small" icon={<CopyOutlined />} onClick={() => handleContextAction('copy', selectedId)}>
+                  复制
+                </Button>
+                <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleContextAction('delete', selectedId)}>
+                  删除
+                </Button>
+              </Space>
+            </div>
+          )}
           <div
             ref={canvasRef}
             className="sk-canvas"
@@ -1404,10 +1485,10 @@ export default function SurveyEditor() {
                       <Button block onClick={openRequireModal}>
                         批量设置必填
                       </Button>
-                      <Button block onClick={() => navigate('/survey/' + id)}>
+                      <Button block onClick={() => void leaveTo('/survey/' + id)}>
                         查看全部设置
                       </Button>
-                      <Button block onClick={() => navigate('/survey/' + id + '/print')}>
+                      <Button block onClick={() => void leaveTo('/survey/' + id + '/print')}>
                         试卷打印
                       </Button>
                     </Space>

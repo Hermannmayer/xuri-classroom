@@ -211,7 +211,15 @@ function practiceVerdict(schema: SurveySchema, value: AnswerValue): boolean | nu
   if (schema.type === 'FillBlank' || schema.type === 'Textarea') {
     const expected = practiceCorrectText(schema);
     if (!expected) return null;
-    const actual = typeof value === 'string' ? value.trim() : '';
+    let actual = '';
+    if (typeof value === 'string') {
+      actual = value.trim();
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const first = Object.values(value as Record<string, unknown>).find(
+        (v) => typeof v === 'string' && v.trim(),
+      );
+      if (typeof first === 'string') actual = first.trim();
+    }
     if (!actual) return null;
     const candidates = expected
       .split('\n')
@@ -373,7 +381,28 @@ export default function PublicAnswer() {
     setNeedPassword(false);
     setNeedLogin(false);
 
-    setStartedAt(Date.now());
+    const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
+    let restoredStartedAt: number | null = null;
+    if (!freshAttempt) {
+      try {
+        const raw = sessionStorage.getItem(timerKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { startedAt?: number };
+          if (typeof parsed.startedAt === 'number' && parsed.startedAt > 0) {
+            restoredStartedAt = parsed.startedAt;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+    const nextStartedAt = restoredStartedAt ?? Date.now();
+    try {
+      sessionStorage.setItem(timerKey, JSON.stringify({ startedAt: nextStartedAt }));
+    } catch {
+      // ignore storage errors
+    }
+    setStartedAt(nextStartedAt);
     setExamLocked(false);
     if (freshAttempt) {
 
@@ -1171,6 +1200,11 @@ export default function PublicAnswer() {
       setResultSurvey(submissionSurvey);
       setResult(res);
       removeDraft(id);
+      try {
+        sessionStorage.removeItem(`sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`);
+      } catch {
+        // ignore storage errors
+      }
 
       setMarks({});
       writeMarks(id, {});
@@ -1242,7 +1276,25 @@ export default function PublicAnswer() {
   useEffect(() => {
     const minutes = project?.setting?.examSetting?.maxSubmitMinutes;
     if (!minutes) return;
-    const deadline = Date.now() + minutes * 60_000;
+    const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
+    let deadline = Date.now() + minutes * 60_000;
+    if (!freshAttempt) {
+      try {
+        const raw = sessionStorage.getItem(timerKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { startedAt?: number; deadline?: number };
+          if (typeof parsed.deadline === 'number' && parsed.deadline > 0) {
+            deadline = parsed.deadline;
+          } else {
+            sessionStorage.setItem(timerKey, JSON.stringify({ ...parsed, deadline }));
+          }
+        } else {
+          sessionStorage.setItem(timerKey, JSON.stringify({ startedAt, deadline }));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
     const tick = () => {
       const left = deadline - Date.now();
       setRemainMs(left);
@@ -1586,23 +1638,32 @@ export default function PublicAnswer() {
   }
 
   if (fatal) {
-    const retry = (keepClassToken: boolean) => {
-      removeAnswerId(id);
-      removeDraft(id);
+    const retry = (keepClassToken: boolean, clearLocalDraft: boolean) => {
+      if (clearLocalDraft) {
+        removeAnswerId(id);
+        removeDraft(id);
+      }
+      try {
+        sessionStorage.removeItem(`sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`);
+      } catch {
+        // ignore storage errors
+      }
       const params = new URLSearchParams();
       if (keepClassToken && classToken) params.set('classToken', classToken);
       if (sessionToken) params.set('s', sessionToken);
-      params.set('fresh', '1');
-      navigate('/s/' + id + '?' + params.toString(), { replace: true });
+      if (clearLocalDraft) params.set('fresh', '1');
+      const qs = params.toString();
+      navigate('/s/' + id + (qs ? '?' + qs : ''), { replace: true });
     };
     return (
       <div style={{ maxWidth: 480, margin: '80px auto', padding: 16 }}>
         <Alert type="warning" showIcon title="无法打开这份问卷" description={fatal} />
         <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <Button type="primary" onClick={() => retry(true)}>
-            重新填写
+          <Button type="primary" onClick={() => retry(true, false)}>
+            刷新重试
           </Button>
-          <Button onClick={() => retry(false)}>去掉班级参数重试</Button>
+          <Button onClick={() => retry(true, true)}>清空草稿重试</Button>
+          {classToken && <Button onClick={() => retry(false, false)}>去掉班级参数重试</Button>}
         </div>
       </div>
     );
@@ -1638,7 +1699,11 @@ export default function PublicAnswer() {
           title="需要登录后作答"
           description="这份问卷要求登录，请先登录再回到这个链接。"
           action={
-            <Button size="small" type="primary" href={`/user/login?redirect=${encodeURIComponent(location.pathname)}`}>
+            <Button
+              size="small"
+              type="primary"
+              href={`/user/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}
+            >
               去登录
             </Button>
           }
@@ -1809,7 +1874,7 @@ export default function PublicAnswer() {
       />
 
 
-      {!showQuestionNumber && <style>{'.sk-answer .bp-tag{display:none!important}'}</style>}
+      {!showQuestionNumber && <style>{'.sk-answer .sk-question-number{display:none!important}'}</style>}
       {previewMode && (
         <div
           style={{

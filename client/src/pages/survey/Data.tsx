@@ -40,6 +40,7 @@ import type { AnswerValue } from '../../renderer/types';
 import { TABLE_COMPONENTS } from '../repo/table';
 import AnswerEditorModal from './data/AnswerEditorModal';
 import AnswerCards from './data/AnswerCards';
+import AnswerMediaCell, { isMediaQuestionType } from './data/AnswerMediaCell';
 import TrashDrawer from './data/TrashDrawer';
 import GradeDrawer, { type GradableAnswer } from './data/GradeDrawer';
 import AiGradeBatchModal from './data/AiGradeBatchModal';
@@ -518,7 +519,7 @@ export default function SurveyData() {
               width: 76,
               sorter: (a: Answer, b: Answer) => (a.examScore ?? 0) - (b.examScore ?? 0),
               render: (v?: number) =>
-                typeof v === 'number' && v > 0 ? (
+                typeof v === 'number' ? (
                   <span style={{ color: 'var(--bp-orange)' }}>{v}</span>
                 ) : (
                   <span style={{ color: 'var(--bp-text-soft)' }}>{EMPTY}</span>
@@ -536,6 +537,9 @@ export default function SurveyData() {
       sorter: (a: Answer, b: Answer) =>
         compareText(cells.get(a.id)?.[q.id] ?? EMPTY, cells.get(b.id)?.[q.id] ?? EMPTY),
       render: (_: unknown, row: Answer) => {
+        if (isMediaQuestionType(q.type)) {
+          return <AnswerMediaCell type={q.type} value={(row.answer ?? {})[q.id] as AnswerValue} compact />;
+        }
         const text = cells.get(row.id)?.[q.id] ?? EMPTY;
         return (
           <span style={{ fontSize: 12, color: text === EMPTY ? 'var(--bp-text-soft)' : undefined }}>
@@ -841,8 +845,11 @@ export default function SurveyData() {
                   onDetail={setDetail}
                   onEdit={(row) => setEditor({ mode: 'edit', row })}
                   onDelete={(row) => removeRows([row.id])}
+                  onGrade={(row) => setGrading(row.id)}
+                  gradeStatusOf={gradeStatusOf}
                   canEdit={canUpdate}
                   canDelete={canDelete}
+                  canGrade={canGrade}
                 />
               )}
             </Spin>
@@ -996,6 +1003,13 @@ export default function SurveyData() {
       <GradeDrawer
         open={Boolean(grading)}
         answerId={grading}
+        queueIds={filtered
+          .filter((r) => {
+            const gs = gradeStatusOf(r);
+            return Boolean(gs && gs !== 'none');
+          })
+          .map((r) => r.id)}
+        onSelectAnswer={setGrading}
         onClose={() => setGrading(undefined)}
         onChanged={() => void load()}
       />
@@ -1012,7 +1026,7 @@ export default function SurveyData() {
             <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
               提交时间 {detail.createAt || EMPTY}
               {detail.answererName || detail.createByName ? ` · ${detail.answererName || detail.createByName}` : ''}
-              {scoringEnabled && typeof detail.examScore === 'number' && detail.examScore > 0
+              {scoringEnabled && typeof detail.examScore === 'number'
                 ? ` · 得分 ${detail.examScore}`
                 : ''}
             </div>
@@ -1044,7 +1058,11 @@ export default function SurveyData() {
                     </Tag>
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--bp-text)', paddingLeft: 2 }}>
-                    {formatAnswer(q, (detail.answer ?? {})[q.id] as AnswerValue)}
+                    {isMediaQuestionType(q.type) ? (
+                      <AnswerMediaCell type={q.type} value={(detail.answer ?? {})[q.id] as AnswerValue} />
+                    ) : (
+                      formatAnswer(q, (detail.answer ?? {})[q.id] as AnswerValue)
+                    )}
                   </div>
                 </div>
               );

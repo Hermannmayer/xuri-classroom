@@ -159,11 +159,11 @@ function WeakLevelTag({ rate }: { rate: number | null }) {
   return <Tag color="green">简单</Tag>;
 }
 
-/** 逐题分析难度标签：rate 为空时显示占位，≥80 易，≥40 中，其余难 */
+/** 逐题分析难度标签：rate 为空时显示占位，≥85 易，≥60 中，其余难 */
 function ItemLevelTag({ rate }: { rate: number | null }) {
   if (rate === null) return <Tag>—</Tag>;
-  if (rate >= 80) return <Tag color="green">易</Tag>;
-  if (rate >= 40) return <Tag color="orange">中</Tag>;
+  if (rate >= 85) return <Tag color="green">易</Tag>;
+  if (rate >= 60) return <Tag color="orange">中</Tag>;
   return <Tag color="red">难</Tag>;
 }
 

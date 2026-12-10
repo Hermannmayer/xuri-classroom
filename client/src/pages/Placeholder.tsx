@@ -4,11 +4,12 @@ import { useNavigate } from 'react-router-dom';
 /** 一期占位：保持路由与菜单可点，避免整棵路由树联调时报 404 */
 export default function Placeholder({ title, public: isPublic }: { title: string; public?: boolean }) {
   const navigate = useNavigate();
+  const isNotFound = title === '页面不存在';
   return (
     <Result
-      status="info"
+      status={isNotFound ? '404' : 'info'}
       title={title}
-      subTitle={isPublic ? '公开页面，待 P3 实现' : '待后续阶段实现'}
+      subTitle={isNotFound ? '您访问的页面不存在或已移动' : isPublic ? '公开页面暂未开放' : '当前页面暂不可用'}
       extra={
         !isPublic && (
           <Button type="primary" onClick={() => navigate('/home')}>

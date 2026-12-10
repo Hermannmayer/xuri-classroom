@@ -1,6 +1,7 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AppConsts;
+import cn.surveyking.server.core.uitls.RSAUtils;
 import cn.surveyking.server.domain.dto.SetupInitRequest;
 import cn.surveyking.server.domain.dto.SetupStatusView;
 import cn.surveyking.server.domain.dto.SystemInfo;
@@ -11,6 +12,7 @@ import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.service.SetupService;
 import cn.surveyking.server.service.SystemService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import jakarta.validation.ValidationException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,6 +41,7 @@ public class SetupServiceImpl implements SetupService {
 		view.setSiteName(info == null ? null : info.getName());
 		view.setDescription(info == null ? null : info.getDescription());
 		view.setVersion(info == null ? null : info.getVersion());
+		view.setPublicKey(RSAUtils.DEFAULT_PUBLIC_KEY);
 		return view;
 	}
 
@@ -50,11 +53,11 @@ public class SetupServiceImpl implements SetupService {
 			throw new AccessDeniedException("系统已完成初始化，禁止重复操作");
 		}
 		if (request == null || !StringUtils.hasText(request.getSiteName())) {
-			throw new IllegalArgumentException("请填写站点名称");
+			throw new ValidationException("请填写站点名称");
 		}
-		String password = request.getAdminPassword() == null ? "" : request.getAdminPassword().trim();
-		if (password.length() < 6 || "123456".equals(password)) {
-			throw new IllegalArgumentException("管理员密码至少 6 位且不能使用默认密码");
+		String password = resolvePassword(request.getAdminPassword());
+		if (password.length() < 8 || "123456".equals(password)) {
+			throw new ValidationException("管理员密码至少 8 位且不能使用默认密码");
 		}
 		Account admin = findAdminAccount();
 		if (admin == null) {
@@ -67,11 +70,31 @@ public class SetupServiceImpl implements SetupService {
 		sysReq.setId(info == null ? null : info.getId());
 		sysReq.setName(request.getSiteName().trim());
 		sysReq.setDescription(request.getDescription() == null ? "" : request.getDescription().trim());
-		SystemInfo.SystemSetting setting = info != null && info.getSetting() != null ? info.getSetting()
-				: new SystemInfo.SystemSetting();
+		if (request.getRegisterEnabled() != null) {
+			SystemInfo.RegisterInfo registerInfo = new SystemInfo.RegisterInfo();
+			registerInfo.setRegisterEnabled(request.getRegisterEnabled());
+			sysReq.setRegisterInfo(registerInfo);
+		}
+		SystemInfo.SystemSetting setting = new SystemInfo.SystemSetting();
 		setting.setSetupCompleted(Boolean.TRUE);
+		if (request.getCaptchaEnabled() != null) {
+			setting.setCaptchaEnabled(request.getCaptchaEnabled());
+		}
 		sysReq.setSetting(setting);
 		systemService.updateSystemInfo(sysReq);
+	}
+
+	private String resolvePassword(String raw) {
+		if (!StringUtils.hasText(raw)) {
+			return "";
+		}
+		String trimmed = raw.trim();
+		try {
+			return RSAUtils.decrypt(trimmed).trim();
+		}
+		catch (Exception ignored) {
+			return trimmed;
+		}
 	}
 
 	private boolean isInitialized(SystemInfo info) {
