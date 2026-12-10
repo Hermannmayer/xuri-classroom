@@ -3,6 +3,7 @@ import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, For
 import { DeleteOutlined, FolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LeftRail from '../../components/LeftRail';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   GridCell,
   GridCellActions,
@@ -99,22 +100,7 @@ const DEFAULT_SETTING = {
   submittedSetting: {},
 };
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
 
-/** 与 BasicLayout 同款：matchMedia 监听，不做宽度轮询 */
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  return isMobile;
-}
 
 
 const STUDENT_PAGE_SIZE = 200;

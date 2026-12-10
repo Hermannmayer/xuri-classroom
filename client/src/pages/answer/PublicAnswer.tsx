@@ -5,6 +5,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import dayjs from 'dayjs';
 import { ApiError, get, post } from '../../api';
+import { startSurveyWechatOAuth } from '../../api/oauth';
 import type { PublicSessionFields } from '../../api/project';
 import { COPY_PROTECT_EVENT } from '../../components/CopyGuard';
 import type { AnswerValue } from '../../renderer/types';
@@ -302,6 +303,8 @@ export default function PublicAnswer() {
   const [jumpEndId, setJumpEndId] = useState<string>();
   const [needPassword, setNeedPassword] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
+  const [needWechatAuth, setNeedWechatAuth] = useState(false);
+  const [wechatAuthLoading, setWechatAuthLoading] = useState(false);
   const [password, setPassword] = useState('');
   const [fatal, setFatal] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -368,6 +371,11 @@ export default function PublicAnswer() {
   const submittedOnceRef = useRef(false);
 
   const applyProject = useCallback((data: PublicProjectView) => {
+    if (data.wechatAuthorizationRequired) {
+      setNeedWechatAuth(true);
+      return;
+    }
+    setNeedWechatAuth(false);
     const fields = formFieldIds(data);
     if (fields.includes('extraPassword')) {
       setNeedPassword(true);
@@ -1665,6 +1673,39 @@ export default function PublicAnswer() {
           <Button onClick={() => retry(true, true)}>清空草稿重试</Button>
           {classToken && <Button onClick={() => retry(false, false)}>去掉班级参数重试</Button>}
         </div>
+      </div>
+    );
+  }
+
+  if (needWechatAuth) {
+    const startWechat = async () => {
+      setWechatAuthLoading(true);
+      try {
+        const res = await startSurveyWechatOAuth(id, location.pathname + location.search);
+        if (res?.authorizationUrl) {
+          window.location.href = res.authorizationUrl;
+          return;
+        }
+        message.error('未能获取微信授权链接');
+      } catch (e) {
+        message.error((e as Error).message);
+      } finally {
+        setWechatAuthLoading(false);
+      }
+    };
+    return (
+      <div style={{ maxWidth: 480, margin: '80px auto', padding: 16 }}>
+        <Alert
+          type="info"
+          showIcon
+          title="需要微信授权后作答"
+          description="本问卷需通过微信授权确认身份后作答，请在微信内点击下方按钮继续。"
+          action={
+            <Button size="small" type="primary" loading={wechatAuthLoading} onClick={() => void startWechat()}>
+              微信授权进入
+            </Button>
+          }
+        />
       </div>
     );
   }

@@ -90,5 +90,22 @@ export default defineConfig({
     // 代价是旧 assets 会累积：需要时在 NAS 上执行 docker exec xuri-live-web-watch find /web/dist/assets -type f -mtime +14 -delete。
     emptyOutDir: false,
     chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/echarts/') || id.includes('/zrender/')) {
+            return 'charts-vendor';
+          }
+          if (id.includes('/antd/') || id.includes('/@ant-design/')) {
+            return 'antd-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

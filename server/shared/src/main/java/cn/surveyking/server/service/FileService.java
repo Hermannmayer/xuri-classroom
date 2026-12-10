@@ -89,6 +89,9 @@ public interface FileService {
 	/** 生成匿名分享链接；days 为空或 <= 0 时走默认保留期 */
 	FileShareView createShare(String fileId, Integer days, Integer maxDownloads);
 
+	/** 查询文件当前有效的分享链接 */
+	java.util.List<FileShareView> listShares(String fileId);
+
 	/** 撤销分享，按分享记录 id */
 	void revokeShare(String shareId);
 

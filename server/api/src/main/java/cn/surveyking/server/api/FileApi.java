@@ -44,6 +44,7 @@ public class FileApi {
 	@GetMapping
 	@PreAuthorize("hasAuthority('file:detail')")
 	public ResponseEntity<Resource> getFile(FileQuery query) {
+		query.setHeaders(null);
 		return fileService.loadUserFile(query);
 	}
 
@@ -123,6 +124,12 @@ public class FileApi {
 	@PreAuthorize("hasAuthority('file:restore')")
 	public Map<String, Integer> purgeBatch(@RequestBody MoveFileRequest request) {
 		return fileService.purgeAllFromTrash(request.getIds());
+	}
+
+	@GetMapping("/share/list")
+	@PreAuthorize("hasAuthority('file:share')")
+	public List<FileShareView> listShares(@RequestParam("id") String id) {
+		return fileService.listShares(id);
 	}
 
 	@PostMapping("/share")

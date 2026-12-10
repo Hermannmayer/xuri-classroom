@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   Alert,
   Button,
@@ -46,7 +47,7 @@ import RichTextEditor from '../../components/RichTextEditor';
 import RichTextContent from '../../components/RichTextContent';
 import { optionPlainText } from '../../renderer/questions/answers';
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
+
 
 
 
@@ -61,17 +62,7 @@ function hasHtmlMarkup(text?: string): boolean {
   return !!text && HTML_TAG.test(text);
 }
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-  return isMobile;
-}
+
 
 
 interface TemplateView {

@@ -115,6 +115,12 @@ export const restoreFile = (id: string) => post<null>('/api/file/restore' + q({ 
 
 export const purgeFile = (id: string) => post<null>('/api/file/purge' + q({ id }));
 
+export const listFileShares = (id: string) =>
+  get<Array<{ id?: string; token: string; url: string; expireAt?: string; maxDownloads?: number }>>(
+    '/api/file/share/list',
+    { id },
+  );
+
 export const shareFile = (id: string, days?: number, maxDownloads?: number) =>
   post<{ id?: string; token: string; url: string; expireAt?: string; maxDownloads?: number }>('/api/file/share', {
     id,

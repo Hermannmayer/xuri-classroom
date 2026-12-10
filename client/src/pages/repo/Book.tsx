@@ -1,4 +1,5 @@
 import BackButton from '../../components/BackButton';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react';
 import {
@@ -35,19 +36,7 @@ import { pager, TABLE_COMPONENTS } from './table';
 
 const { RangePicker } = DatePicker;
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-  return isMobile;
-}
 
 
 export interface UserBookView {

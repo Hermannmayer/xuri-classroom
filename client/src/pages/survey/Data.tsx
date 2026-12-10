@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   App,
   Button,
@@ -67,7 +68,7 @@ import {
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { listProjectSessions, type ProjectSessionView } from '../../api/project';
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
+
 
 /** 批改状态还没进公共 Answer 类型（公共类型在 schema/project.ts，本次不改）， 这里集中一处取值，避免每个用到的地方都写一遍断言 */
 function gradeStatusOf(row: Answer): string | undefined {
@@ -75,19 +76,7 @@ function gradeStatusOf(row: Answer): string | undefined {
 }
 
 /** 手机端换卡片布局：390px 下横向滚动的表格点不准 */
-function useIsMobile() {
-  const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
 
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setMobile(event.matches);
-    setMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  return mobile;
-}
 
 type EditorState = { mode: 'create' } | { mode: 'edit'; row: Answer };
 

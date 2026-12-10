@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import type { CSSProperties } from 'react';
 import {
   AutoComplete,
@@ -108,7 +109,7 @@ const CRUMB_STYLE: CSSProperties = {
   verticalAlign: 'bottom',
 };
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
+
 
 
 const NOWRAP: CSSProperties = { whiteSpace: 'nowrap' };
@@ -129,19 +130,7 @@ function formatAt(value?: string): string | undefined {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm') : undefined;
 }
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
 
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  return isMobile;
-}
 
 export default function RepoList() {
   const navigate = useNavigate();

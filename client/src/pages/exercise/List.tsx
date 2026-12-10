@@ -5,6 +5,7 @@ import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { getWithPagination, post } from '../../api';
 import { pager, TABLE_COMPONENTS } from '../repo/table';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 
 interface ExerciseView {
@@ -33,21 +34,7 @@ const TYPE_COLOR: Record<string, string> = {
 
 type StatusFilter = 'all' | '0' | '1';
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  return isMobile;
-}
 
 function PracticeRecords() {
   const navigate = useNavigate();

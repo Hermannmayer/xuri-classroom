@@ -40,6 +40,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +50,9 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.IIOImage;
@@ -596,6 +601,29 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				.setDownloadCount(0).setRevoked(false).setCreatedBy(SecurityContextUtils.getUserId())
 				.setCreateAt(new Date());
 		fileShareMapper.insert(share);
+		return toShareView(share);
+	}
+
+	@Override
+	public List<FileShareView> listShares(String fileId) {
+		if (StringUtils.isBlank(fileId)) {
+			return Collections.emptyList();
+		}
+		File file = getById(fileId);
+		if (file == null) {
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		assertCurrentUserOwnsFileOrManager(file);
+		Date now = new Date();
+		List<FileShare> list = fileShareMapper.selectList(Wrappers.<FileShare>lambdaQuery()
+				.eq(FileShare::getFileId, fileId)
+				.eq(FileShare::getRevoked, false)
+				.and(w -> w.isNull(FileShare::getExpireAt).or().gt(FileShare::getExpireAt, now))
+				.orderByDesc(FileShare::getCreateAt));
+		return list.stream().map(this::toShareView).toList();
+	}
+
+	private FileShareView toShareView(FileShare share) {
 		FileShareView view = new FileShareView();
 		view.setId(share.getId());
 		view.setToken(share.getToken());
@@ -2257,12 +2285,110 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 
+		long fileSize = !thumb && file.getFileSize() != null && file.getFileSize() > 0 ? file.getFileSize() : -1L;
+		String rangeHeader = currentRangeHeader();
+		if (fileSize > 0) {
+			headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+		}
+		if (fileSize > 0 && StringUtils.isNotBlank(rangeHeader)) {
+			List<HttpRange> ranges;
+			try {
+				ranges = HttpRange.parseRanges(rangeHeader);
+			}
+			catch (IllegalArgumentException e) {
+				return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+						.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize).build();
+			}
+			if (ranges.size() == 1) {
+				HttpRange range = ranges.get(0);
+				long start = range.getRangeStart(fileSize);
+				long end = range.getRangeEnd(fileSize);
+				if (start >= fileSize || end < start) {
+					return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+							.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize).build();
+				}
+				long length = end - start + 1;
+				InputStream stream = openRangeStream(platformOf(file), filePath, start, length);
+				return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+						.contentType(responseMediaType)
+						.headers(headers)
+						.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+						.header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + fileSize)
+						.contentLength(length)
+						.body(new InputStreamResource(stream));
+			}
+		}
+
 		ResponseEntity.BodyBuilder builder = ResponseEntity.ok().contentType(responseMediaType).headers(headers)
 				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition);
-		if (!thumb && file.getFileSize() != null && file.getFileSize() > 0) {
-			builder.contentLength(file.getFileSize());
+		if (fileSize > 0) {
+			builder.contentLength(fileSize);
 		}
 		return builder.body(new InputStreamResource(storageService.downloadAsStream(platformOf(file), filePath)));
+	}
+
+	private String currentRangeHeader() {
+		RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+		if (attrs instanceof ServletRequestAttributes servletAttrs) {
+			return servletAttrs.getRequest().getHeader(HttpHeaders.RANGE);
+		}
+		return null;
+	}
+
+	private InputStream openRangeStream(String platform, String filePath, long start, long length) {
+		InputStream raw = storageService.downloadAsStream(platform, filePath);
+		try {
+			long remaining = start;
+			byte[] skipBuf = new byte[8192];
+			while (remaining > 0) {
+				long skipped = raw.skip(remaining);
+				if (skipped > 0) {
+					remaining -= skipped;
+					continue;
+				}
+				int read = raw.read(skipBuf, 0, (int) Math.min(skipBuf.length, remaining));
+				if (read < 0) {
+					break;
+				}
+				remaining -= read;
+			}
+			return new java.io.FilterInputStream(raw) {
+				private long left = length;
+
+				@Override
+				public int read() throws IOException {
+					if (left <= 0) {
+						return -1;
+					}
+					int b = super.read();
+					if (b >= 0) {
+						left--;
+					}
+					return b;
+				}
+
+				@Override
+				public int read(byte[] b, int off, int len) throws IOException {
+					if (left <= 0) {
+						return -1;
+					}
+					int toRead = (int) Math.min(len, left);
+					int n = super.read(b, off, toRead);
+					if (n > 0) {
+						left -= n;
+					}
+					return n;
+				}
+			};
+		}
+		catch (IOException e) {
+			try {
+				raw.close();
+			}
+			catch (IOException ignored) {
+			}
+			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
 	}
 
 	private MediaType resolveMediaType(String originalName) {

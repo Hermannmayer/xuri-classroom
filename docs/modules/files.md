@@ -126,7 +126,7 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
 last_verified: 2026-12-10
-verified_against: 8f0a860f83e46a71a4e6dca9a4b4f43464e05715
+verified_against: 9f72751516558145db9076f7c1b8afeff05d448f
 ---
 
 # 文件、附件与导入模板
@@ -202,9 +202,9 @@ verified_against: 8f0a860f83e46a71a4e6dca9a4b4f43464e05715
 
 1. `GET /api/file` 与 `GET /api/public/preview/{id}` 都走 `FilePermissionEvaluator#canRead`，判定顺序：本人上传 → 有 `file:manage` → 是该答卷的作答人 → **有 `answer:grade` 且 `AnswerAccessGuard#canReadProject` 判定能读该答卷所属项目/班级（老师批改口径）** → `visibility=1` → `visibility=2` 且 `t_file_acl` 命中（`subject_type=user`，未过期）。任一命中即可读，否则 403。学员没有 `answer:grade`，所以只能读自己的附件。
 2. 匿名分支（`canReadAnonymously`）保持改造前语义：`shared=1` 的公开资源可读，答卷附件（`storage_type=4` 且有 `project_id`）可回看。登录页 Logo、题目图片、答题页刚上传的预览都依赖它。把这支收紧到「必须带分享 token」会打断答题页与成绩单的 `<img>`（浏览器不会给图片请求带 JWT），所以留到前端统一签名 URL 之后再做。
-3. 分享下载走 `/api/public/share/{token}`：`t_file_share` 里 token 未撤销、未过期、未超次数才放行，下载计数用条件更新原子递增，响应带 `Cache-Control: private, no-store`。
-3. `buildFileResponse`：只有 `SAFE_INLINE_EXTENSIONS`（图片、pdf、txt、音视频等）且请求 `dispositionType=inline` 才按原 MIME 内联，其余一律 `application/octet-stream` + `attachment`；统一加 `X-Content-Type-Options: nosniff`，图片内联时再加 `Content-Security-Policy: default-src 'none'; sandbox`（PDF/下载不加 CSP，避免影响内置阅读器）。
-4. `FileQuery.id` 带 `@` 后缀时取 `thumb_file_path`（前端用缩略图 id 约定），找不到路径按「文件不存在」处理。
+3. 分享下载走 `/api/public/share/{token}`：`t_file_share` 里 token 未撤销、未过期、未超次数才放行，下载计数用条件更新原子递增，响应带 `Cache-Control: private, no-store`。`GET /api/file/share/list` 供 `ShareModal.tsx` 列出当前未撤销且未过期的分享链接，避免重复创建。
+4. `buildFileResponse`：只有 `SAFE_INLINE_EXTENSIONS`（图片、pdf、txt、音视频等）且请求 `dispositionType=inline` 才按原 MIME 内联，其余一律 `application/octet-stream` + `attachment`；统一加 `X-Content-Type-Options: nosniff`，非 PDF 内联加 `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'self'`；非缩略图下载支持单段 HTTP `Range`（`206 Partial Content` / `416` / `Accept-Ranges: bytes`），`FileApi#getFile` 入口清空客户端传入的 `query.headers`。`FileRefServiceImpl#listRefs` 使用 `selectBatchIds` 批量加载引用目标（`Project`/`Repo`/`Template`/`Answer`），消除 N+1 查询。
+5. `FileQuery.id` 带 `@` 后缀时取 `thumb_file_path`（前端用缩略图 id 约定），找不到路径按「文件不存在」处理。
 
 ### 3.1 预览（2026-11 选型）
 

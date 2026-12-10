@@ -25,9 +25,12 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(rollbackFor = Exception.class)
@@ -177,10 +180,47 @@ public class FileRefServiceImpl implements FileRefService {
 		}
 		List<FileRef> refs = fileRefMapper.selectList(Wrappers.<FileRef>lambdaQuery()
 				.eq(FileRef::getFileId, fileId).orderByDesc(FileRef::getCreateAt));
-		return refs.stream().map(this::toView).toList();
+		if (refs.isEmpty()) {
+			return Collections.emptyList();
+		}
+		Set<String> projectIds = new LinkedHashSet<>();
+		Set<String> repoIds = new LinkedHashSet<>();
+		Set<String> templateIds = new LinkedHashSet<>();
+		Set<String> answerIds = new LinkedHashSet<>();
+		for (FileRef ref : refs) {
+			String ownerType = ref.getOwnerType() == null ? "" : ref.getOwnerType().trim();
+			if (OWNER_PROJECT.equals(ownerType) && StringUtils.hasText(ref.getOwnerId())) {
+				projectIds.add(ref.getOwnerId());
+			}
+			else if (OWNER_REPO.equals(ownerType)) {
+				if (StringUtils.hasText(ref.getOwnerId())) {
+					repoIds.add(ref.getOwnerId());
+				}
+				if (StringUtils.hasText(ref.getQuestionId())) {
+					templateIds.add(ref.getQuestionId());
+				}
+			}
+			else if (OWNER_ANSWER.equals(ownerType) && StringUtils.hasText(ref.getOwnerId())) {
+				answerIds.add(ref.getOwnerId());
+			}
+		}
+		Map<String, Project> projectMap = projectIds.isEmpty() ? Collections.emptyMap()
+				: projectMapper.selectBatchIds(projectIds).stream()
+						.collect(Collectors.toMap(Project::getId, Function.identity(), (a, b) -> a));
+		Map<String, Repo> repoMap = repoIds.isEmpty() ? Collections.emptyMap()
+				: repoMapper.selectBatchIds(repoIds).stream()
+						.collect(Collectors.toMap(Repo::getId, Function.identity(), (a, b) -> a));
+		Map<String, Template> templateMap = templateIds.isEmpty() ? Collections.emptyMap()
+				: templateMapper.selectBatchIds(templateIds).stream()
+						.collect(Collectors.toMap(Template::getId, Function.identity(), (a, b) -> a));
+		Map<String, Answer> answerMap = answerIds.isEmpty() ? Collections.emptyMap()
+				: answerMapper.selectBatchIds(answerIds).stream()
+						.collect(Collectors.toMap(Answer::getId, Function.identity(), (a, b) -> a));
+		return refs.stream().map(ref -> toView(ref, projectMap, repoMap, templateMap, answerMap)).toList();
 	}
 
-	private FileRefView toView(FileRef ref) {
+	private FileRefView toView(FileRef ref, Map<String, Project> projectMap, Map<String, Repo> repoMap,
+			Map<String, Template> templateMap, Map<String, Answer> answerMap) {
 		FileRefView view = new FileRefView();
 		view.setOwnerType(ref.getOwnerType());
 		view.setOwnerId(ref.getOwnerId());
@@ -188,57 +228,48 @@ public class FileRefServiceImpl implements FileRefService {
 		view.setCreateAt(ref.getCreateAt());
 		String ownerType = ref.getOwnerType() == null ? "" : ref.getOwnerType().trim();
 		if (OWNER_PROJECT.equals(ownerType)) {
-			fillProject(view, ref);
+			Project project = projectMap.get(ref.getOwnerId());
+			if (project == null) {
+				view.setName(PROJECT_DELETED);
+			}
+			else {
+				view.setExists(true);
+				view.setName(project.getName());
+				view.setQuestionTitle(titleOf(project.getSurvey(), ref.getQuestionId()));
+			}
 		}
 		else if (OWNER_REPO.equals(ownerType)) {
-			fillRepo(view, ref);
+			Repo repo = repoMap.get(ref.getOwnerId());
+			if (repo == null) {
+				view.setName(REPO_DELETED);
+			}
+			else {
+				view.setExists(true);
+				view.setName(repo.getName());
+				if (StringUtils.hasText(ref.getQuestionId())) {
+					Template template = templateMap.get(ref.getQuestionId());
+					if (template != null) {
+						view.setQuestionTitle(template.getName());
+					}
+				}
+			}
 		}
 		else if (OWNER_ANSWER.equals(ownerType)) {
-			fillAnswer(view, ref);
+			Answer answer = answerMap.get(ref.getOwnerId());
+			if (answer == null) {
+				view.setName(ANSWER_DELETED);
+			}
+			else {
+				view.setExists(true);
+				view.setName(StringUtils.hasText(answer.getAnswererName()) ? answer.getAnswererName()
+						: shortId(ref.getOwnerId()));
+				view.setQuestionTitle(titleOf(answer.getSurvey(), ref.getQuestionId()));
+			}
 		}
 		else {
 			view.setName(ownerType);
 		}
 		return view;
-	}
-
-	private void fillProject(FileRefView view, FileRef ref) {
-		Project project = projectMapper.selectById(ref.getOwnerId());
-		if (project == null) {
-			view.setName(PROJECT_DELETED);
-			return;
-		}
-		view.setExists(true);
-		view.setName(project.getName());
-		view.setQuestionTitle(titleOf(project.getSurvey(), ref.getQuestionId()));
-	}
-
-	private void fillRepo(FileRefView view, FileRef ref) {
-		Repo repo = repoMapper.selectById(ref.getOwnerId());
-		if (repo == null) {
-			view.setName(REPO_DELETED);
-			return;
-		}
-		view.setExists(true);
-		view.setName(repo.getName());
-		if (StringUtils.hasText(ref.getQuestionId())) {
-			Template template = templateMapper.selectById(ref.getQuestionId());
-			if (template != null) {
-				view.setQuestionTitle(template.getName());
-			}
-		}
-	}
-
-	private void fillAnswer(FileRefView view, FileRef ref) {
-		Answer answer = answerMapper.selectById(ref.getOwnerId());
-		if (answer == null) {
-			view.setName(ANSWER_DELETED);
-			return;
-		}
-		view.setExists(true);
-		view.setName(StringUtils.hasText(answer.getAnswererName()) ? answer.getAnswererName()
-				: shortId(ref.getOwnerId()));
-		view.setQuestionTitle(titleOf(answer.getSurvey(), ref.getQuestionId()));
 	}
 
 	private static String shortId(String id) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   Button,
   Card,
@@ -73,21 +74,7 @@ const NO_DEPT = 'none';
 
 const userKey = (row: SysUser) => row.id ?? row.userId ?? '';
 
-const MOBILE_QUERY = '(max-width: 767.98px)';
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  return isMobile;
-}
 
 /** 用户管理：列表 / 新建 / 编辑 / 删除 */
 export default function SystemUser({ embedded = false }: { embedded?: boolean } = {}) {
