@@ -592,6 +592,9 @@ export default function SurveyOverview() {
             <Button>数据</Button>
           </Link>
         )}
+        <Link to={`/survey/${id}/poster`}>
+          <Button>分享海报</Button>
+        </Link>
         {canEdit && (
           <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void onSave()}>
             保存

@@ -1,9 +1,11 @@
 import BackButton from '../../components/BackButton';
-import { useEffect, useState } from 'react';
-import { Button, Card, Form, Input, message, Select, Spin } from 'antd';
-import { SaveOutlined } from '@ant-design/icons';
-import { getCurrentUser, post } from '../../api';
-import type { UserInfo } from '../../api/types';
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag } from 'antd';
+import { LinkOutlined, SaveOutlined } from '@ant-design/icons';
+import { get, getCurrentUser, post } from '../../api';
+import { listOAuthBindings, startOAuthBind, unbindOAuth, type OAuthBindingView } from '../../api/oauth';
+import type { SystemInfo, UserInfo } from '../../api/types';
 
 
 const PASSWORD_PATTERN = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[a-zA-Z0-9]{8,16}$/;
@@ -14,19 +16,39 @@ const PASSWORD_RULE = {
 
 /** 账号设置：个人资料 + 修改密码 */
 export default function AccountSettings() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [profileForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
+  const [bindings, setBindings] = useState<OAuthBindingView[]>([]);
+  const [oauthProviders, setOauthProviders] = useState<Record<string, boolean>>({});
+  const [bindingBusy, setBindingBusy] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserInfo>();
 
+  const loadBindings = useCallback(async () => {
+    try {
+      const list = await listOAuthBindings();
+      setBindings(Array.isArray(list) ? list : []);
+    } catch {
+      setBindings([]);
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
-    getCurrentUser()
-      .then((u) => {
-        if (alive) setProfile(u);
+    Promise.all([
+      getCurrentUser(),
+      get<SystemInfo>('/api/system').catch(() => undefined),
+      listOAuthBindings().catch(() => [] as OAuthBindingView[]),
+    ])
+      .then(([u, sys, list]) => {
+        if (!alive) return;
+        setProfile(u);
+        setOauthProviders(sys?.oauthProviders || {});
+        setBindings(Array.isArray(list) ? list : []);
       })
       .catch((e: Error) => message.error(e.message))
       .finally(() => alive && setLoading(false));
@@ -34,6 +56,22 @@ export default function AccountSettings() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const status = searchParams.get('oauth');
+    const err = searchParams.get('oauthError');
+    if (!status && !err) return;
+    if (status === 'bound') {
+      message.success('第三方账号绑定成功');
+      void loadBindings();
+    } else if (err) {
+      message.error(err === 'conflict' ? '该第三方账号已绑定其他用户' : '第三方账号绑定失败，请重试');
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('oauth');
+    next.delete('oauthError');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, loadBindings]);
 
 
 
@@ -84,6 +122,35 @@ export default function AccountSettings() {
       message.error((e as Error).message);
     } finally {
       setSavingPwd(false);
+    }
+  };
+
+  const handleBind = async (provider: string) => {
+    setBindingBusy(provider);
+    try {
+      const res = await startOAuthBind(provider, '/account/settings');
+      if (res?.authorizationUrl) {
+        window.location.href = res.authorizationUrl;
+        return;
+      }
+      message.info('当前绑定通道需在微信客户端或扫码组件中完成');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBindingBusy(null);
+    }
+  };
+
+  const handleUnbind = async (binding: OAuthBindingView) => {
+    setBindingBusy(binding.id);
+    try {
+      await unbindOAuth(binding.id);
+      message.success('解绑成功');
+      await loadBindings();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBindingBusy(null);
     }
   };
 
@@ -170,6 +237,96 @@ export default function AccountSettings() {
             修改密码
           </Button>
         </Form>
+      </Card>
+
+      <Card
+        className="bp-corners"
+        title={<span className="bp-title">第三方账号绑定</span>}
+        style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)', marginTop: 14 }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {[
+            {
+              key: 'wechat',
+              label: '微信',
+              enabled: Boolean(oauthProviders.wechatWeb || oauthProviders.wechatOfficial),
+              desc: '用于微信扫码登录或公众号内一键登录',
+            },
+            {
+              key: 'google',
+              label: 'Google',
+              enabled: Boolean(oauthProviders.google),
+              desc: '用于 Google 账号快捷登录',
+            },
+            {
+              key: 'dingtalk',
+              label: '钉钉',
+              enabled: Boolean(oauthProviders.dingtalk),
+              desc: '用于企业钉钉扫码或工作台免登（待后端配置接入）',
+            },
+          ].map((item) => {
+            const bound = bindings.find((b) => b.provider?.toLowerCase() === item.key);
+            return (
+              <div
+                key={item.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 12px',
+                  border: '1px solid var(--bp-line)',
+                  borderRadius: 6,
+                }}
+              >
+                <div>
+                  <Space size={8}>
+                    <LinkOutlined />
+                    <span style={{ fontWeight: 500 }}>{item.label}</span>
+                    {bound ? (
+                      <Tag color="success">
+                        已绑定
+                        {item.key === 'wechat'
+                          ? `（PC：${bound.coversWeb ? '是' : '否'}，微信内：${bound.coversOfficial ? '是' : '否'}）`
+                          : ''}
+                      </Tag>
+                    ) : item.enabled ? (
+                      <Tag>未绑定</Tag>
+                    ) : (
+                      <Tag color="default">未开启</Tag>
+                    )}
+                  </Space>
+                  <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>{item.desc}</div>
+                </div>
+                <div>
+                  {bound ? (
+                    <Popconfirm
+                      title={`确认解绑${item.label}账号？`}
+                      onConfirm={() => void handleUnbind(bound)}
+                    >
+                      <Button size="small" danger loading={bindingBusy === bound.id}>
+                        解绑
+                      </Button>
+                    </Popconfirm>
+                  ) : item.enabled ? (
+                    <Button
+                      size="small"
+                      type="primary"
+                      loading={bindingBusy === item.key}
+                      onClick={() => void handleBind(item.key)}
+                    >
+                      绑定
+                    </Button>
+                  ) : (
+                    <Button size="small" disabled>
+                      暂未配置
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </Card>
     </div>
   );

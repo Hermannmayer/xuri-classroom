@@ -435,6 +435,22 @@ export default function RepoQuestions() {
     }
   };
 
+  const batchUnbind = async () => {
+    if (!selectedKeys.length || !repoId) return;
+    const count = selectedKeys.length;
+    setDeleting(true);
+    try {
+      await post<void>('/api/repo/unbind', { repoId, ids: selectedKeys });
+      message.success(`已将 ${count} 道题移出本题库`);
+      setSelectedKeys([]);
+      await load();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const openBatchEdit = () => {
     setBatchTags([]);
     setBatchAppendTag(true);
@@ -807,6 +823,19 @@ export default function RepoQuestions() {
               批量设置标签 / 难度 / 分值
             </Button>
           )}
+          {canEdit && (
+            <Popconfirm
+              title={`将选中的 ${selectedKeys.length} 道题移出本题库？`}
+              description="仅解除与当前题库的绑定，不会删除其他关联引用。"
+              okText="移出"
+              cancelText="取消"
+              onConfirm={() => batchUnbind()}
+            >
+              <Button size="small" loading={deleting}>
+                移出本题库
+              </Button>
+            </Popconfirm>
+          )}
           {canDelete && (
             <Popconfirm
               title={`删除选中的 ${selectedKeys.length} 道题？`}
@@ -1058,6 +1087,19 @@ export default function RepoQuestions() {
                 <Button size="small" onClick={openBatchEdit}>
                   批量设置标签 / 难度 / 分值
                 </Button>
+              )}
+              {canEdit && (
+                <Popconfirm
+                  title={`将选中的 ${selectedKeys.length} 道题移出本题库？`}
+                  description="仅解除与当前题库的绑定，不会删除其他关联引用。"
+                  okText="移出"
+                  cancelText="取消"
+                  onConfirm={() => batchUnbind()}
+                >
+                  <Button size="small" loading={deleting}>
+                    移出本题库
+                  </Button>
+                </Popconfirm>
               )}
               {canDelete && (
                 <Popconfirm

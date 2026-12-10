@@ -27,6 +27,8 @@ const SurveySetting = lazy(() => import('./pages/survey/Setting'));
 const SurveyOverview = lazy(() => import('./pages/survey/Overview'));
 const SurveyData = lazy(() => import('./pages/survey/Data'));
 const SurveyReport = lazy(() => import('./pages/survey/Report'));
+const SurveyPoster = lazy(() => import('./pages/survey/Poster'));
+const SetupWizard = lazy(() => import('./pages/setup/SetupWizard'));
 // 用户 / 角色权限 / 用户组合并成一页三 Tab：系统管理从 5 项降到 4 项
 const SystemAccess = lazy(() => import('./pages/system/Access'));
 const SystemSetting = lazy(() => import('./pages/system/Setting'));
@@ -139,7 +141,7 @@ export const router = createBrowserRouter([
       { path: 'survey/:id/data', element: guard(PERMISSION_CODES.answerList, <SurveyData />) },
 
       { path: 'survey/:id/report', element: guard(PERMISSION_CODES.projectReport, <SurveyReport />) },
-      { path: 'survey/:id/poster', element: <Placeholder title="分享海报" /> },
+      { path: 'survey/:id/poster', element: guard(PERMISSION_CODES.projectDetail, <SurveyPoster />) },
 
       {
         path: 'system',
@@ -181,6 +183,6 @@ export const router = createBrowserRouter([
   { path: '/s/:id/:answerId', element: withSuspense(<PublicAnswer />) },
   { path: '/s/:id/exam-result/:answerId', element: withSuspense(<ExamResult />) },
   { path: '/s/:id/result/:resultId', element: withSuspense(<PublicQuery />) },
-  { path: '/setup', element: <Placeholder title="初始化向导" public /> },
+  { path: '/setup', element: withSuspense(<SetupWizard />) },
   { path: '*', element: <Placeholder title="页面不存在" /> },
 ]);

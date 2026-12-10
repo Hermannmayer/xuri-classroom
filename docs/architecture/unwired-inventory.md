@@ -51,9 +51,9 @@ description: "写了但没接上的功能、配了但没读的开关、建了但
 |---|---|---|
 | 模板 | `/api/template/get`、`create`、`listCategory`、`listTag` | `scope.md` 已说明「模板广场不做」，属于**有意不接** |
 | 文件 | `/api/file/list`、`/api/file/delete` | 已在 `module-files` 文件柜中产品化 |
-| OAuth 绑定 | `/api/oauth/bind/{provider}/start`、`/api/oauth/bindings`、`/api/oauth/bindings/{id}` | 绑定功能没有入口，属于**功能缺口** |
+| OAuth 绑定 | `/api/oauth/bind/{provider}/start`、`/api/oauth/bindings`、`/api/oauth/bindings/{id}` | 已在个人中心（`account/Settings.tsx`）接入 |
 | OAuth 跳转 | `/api/public/oauth/*` | 浏览器跳转不走 fetch，属**扫描误报** |
-| 题库 | `/api/repo/batchCreate`、`/api/repo/unbind`、`/api/repo/book/create` | 待确认：要么有别的入口，要么没接上 |
+| 题库 | `/api/repo/batchCreate`、`/api/repo/book/create` | `/api/repo/unbind` 已接入；其余保留待排期 |
 | 看板 | `/api/dashboard/list` | 首页看板走的是别的接口，待确认 |
 | 任务 | `/api/listUserTask`、`/api/listHistoryTask` | 学员任务页可能已改用 `/api/exercise/list` |
 | 统计 | `/api/public/statistics` | 前端零调用，但接口本身有用（第三方/调试），已加权限 |

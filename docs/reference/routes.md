@@ -37,7 +37,7 @@
 | `/survey/:id/setting` | `SurveySetting` | `project:update` |
 | `/survey/:id/data` | `SurveyData` | `answer:list` |
 | `/survey/:id/report` | `SurveyReport` | `project:report` |
-| `/survey/:id/poster` | `Placeholder` | 公开/仅登录 |
+| `/survey/:id/poster` | `SurveyPoster` | `project:detail` |
 | `/system` | `SystemHome` | `system:user:list`<br>`system:role:list`<br>`system:dept:list`<br>`notice:manage:system`<br>`notice:manage:class`<br>`system:log:list` |
 | `/system/access` | `SystemAccess` | `system:user:list`<br>`system:role:list`<br>`system:dept:list` |
 | `/system/user` | `Navigate` | 公开/仅登录 |
@@ -50,5 +50,5 @@
 | `/s/:id/:answerId` | `PublicAnswer` | 公开/仅登录 |
 | `/s/:id/exam-result/:answerId` | `ExamResult` | 公开/仅登录 |
 | `/s/:id/result/:resultId` | `PublicQuery` | 公开/仅登录 |
-| `/setup` | `Placeholder` | 公开/仅登录 |
+| `/setup` | `SetupWizard` | 公开/仅登录 |
 | `/*` | `Placeholder` | 公开/仅登录 |

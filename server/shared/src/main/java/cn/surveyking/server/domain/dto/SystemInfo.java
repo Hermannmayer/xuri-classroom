@@ -159,6 +159,8 @@ public class SystemInfo {
 
 		private String updateApiBase;
 
+		private Boolean setupCompleted;
+
 
 		private String updateManifestUrl;
 

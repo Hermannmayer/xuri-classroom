@@ -1,0 +1,197 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Alert, Button, Card, Form, Input, message, Result, Space, Spin, Steps } from 'antd';
+import { get, post } from '../../api';
+
+interface SetupStatusView {
+  initialized: boolean;
+  siteName?: string;
+  description?: string;
+  version?: string;
+}
+
+/** 首次部署初始化向导：未初始化站点配置品牌与管理员密码，已初始化站点自动锁定 */
+export default function SetupWizard() {
+  const navigate = useNavigate();
+  const [form] = Form.useForm();
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [status, setStatus] = useState<SetupStatusView>();
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    get<SetupStatusView>('/api/public/setup/status')
+      .then((res) => {
+        if (!alive) return;
+        setStatus(res);
+        form.setFieldsValue({
+          siteName: res?.siteName || '旭日云课堂',
+          description: res?.description || '',
+        });
+      })
+      .catch((e: Error) => message.error(e.message))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [form]);
+
+  const handleNext = async () => {
+    try {
+      if (step === 0) {
+        await form.validateFields(['siteName', 'description']);
+      } else if (step === 1) {
+        await form.validateFields(['adminPassword', 'confirmPassword']);
+      }
+      setStep((s) => s + 1);
+    } catch {
+      return;
+    }
+  };
+
+  const handleSubmit = async () => {
+    let values: { siteName: string; description?: string; adminPassword: string };
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await post('/api/public/setup/init', {
+        siteName: values.siteName,
+        description: values.description || '',
+        adminPassword: values.adminPassword,
+      });
+      message.success('初始化完成，请使用新密码登录');
+      navigate('/user/login', { replace: true });
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <Spin />
+      </div>
+    );
+  }
+
+  if (status?.initialized) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+        <Card style={{ maxWidth: 520, width: '100%' }}>
+          <Result
+            status="success"
+            title="系统已完成初始化"
+            subTitle={`当前站点：${status.siteName || '旭日云课堂'}${status.version ? `（v${status.version}）` : ''}`}
+            extra={
+              <Button type="primary" onClick={() => navigate('/user/login', { replace: true })}>
+                前往登录
+              </Button>
+            }
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--bp-bg)' }}>
+      <Card
+        className="bp-corners"
+        style={{ maxWidth: 600, width: '100%', border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
+        title={<span className="bp-title">系统初始化向导</span>}
+      >
+        <Steps
+          current={step}
+          size="small"
+          style={{ marginBottom: 24 }}
+          items={[{ title: '站点信息' }, { title: '管理员安全' }, { title: '确认提交' }]}
+        />
+
+        <Form form={form} layout="vertical" requiredMark={false}>
+          <div style={{ display: step === 0 ? 'block' : 'none' }}>
+            <Form.Item name="siteName" label="站点名称" rules={[{ required: true, message: '请输入站点名称' }]}>
+              <Input placeholder="例如：旭日云课堂" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="description" label="站点简介">
+              <Input.TextArea rows={3} placeholder="选填：用于登录页与分享海报展示" maxLength={120} />
+            </Form.Item>
+          </div>
+
+          <div style={{ display: step === 1 ? 'block' : 'none' }}>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title="请修改默认管理员（admin）初始密码"
+            />
+            <Form.Item
+              name="adminPassword"
+              label="管理员新密码"
+              rules={[
+                { required: true, message: '请输入新密码' },
+                { min: 6, message: '密码至少 6 位' },
+                {
+                  validator(_, value: string) {
+                    if (value === '123456') return Promise.reject(new Error('不能继续使用默认密码 123456'));
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
+              <Input.Password placeholder="至少 6 位，勿使用 123456" autoComplete="new-password" />
+            </Form.Item>
+            <Form.Item
+              name="confirmPassword"
+              label="确认新密码"
+              dependencies={['adminPassword']}
+              rules={[
+                { required: true, message: '请再次输入新密码' },
+                ({ getFieldValue }) => ({
+                  validator(_, value: string) {
+                    if (!value || getFieldValue('adminPassword') === value) return Promise.resolve();
+                    return Promise.reject(new Error('两次输入的密码不一致'));
+                  },
+                }),
+              ]}
+            >
+              <Input.Password placeholder="再次输入新密码" autoComplete="new-password" />
+            </Form.Item>
+          </div>
+
+          <div style={{ display: step === 2 ? 'block' : 'none' }}>
+            <Alert
+              type="warning"
+              showIcon
+              title="提交后将永久锁定初始化向导"
+              description="后续如需修改站点名称或重置密码，请登录后前往「系统管理 → 系统设置」或「个人中心」。"
+            />
+          </div>
+        </Form>
+
+        <div style={{ marginTop: 24, display: 'flex', justifyContent: 'space-between' }}>
+          <Button disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
+            上一步
+          </Button>
+          <Space>
+            {step < 2 ? (
+              <Button type="primary" onClick={() => void handleNext()}>
+                下一步
+              </Button>
+            ) : (
+              <Button type="primary" loading={submitting} onClick={() => void handleSubmit()}>
+                完成初始化
+              </Button>
+            )}
+          </Space>
+        </div>
+      </Card>
+    </div>
+  );
+}
