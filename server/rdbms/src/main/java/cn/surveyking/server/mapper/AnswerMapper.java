@@ -3,7 +3,9 @@ package cn.surveyking.server.mapper;
 import cn.surveyking.server.domain.model.Answer;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -34,5 +36,10 @@ public interface AnswerMapper extends BaseMapper<Answer> {
 
 	/** 物理删除（真 DELETE），只给匿名答卷物理清理任务用 */
 	int physicalDeleteByIds(@Param("ids") List<String> ids);
+
+	/** 检查答卷是否存在（包含已逻辑删除的答卷，避免孤儿文件清理误删可恢复答卷的附件） */
+	@Select("<script>select id from t_answer where id in "
+			+ "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
+	List<String> selectExistingIdsIgnoreDeleted(@Param("ids") Collection<String> ids);
 
 }

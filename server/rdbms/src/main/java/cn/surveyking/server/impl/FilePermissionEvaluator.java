@@ -9,10 +9,12 @@ import cn.surveyking.server.domain.model.FileAcl;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.FileAclMapper;
+import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.UserDeptScopeService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
@@ -33,6 +35,8 @@ public class FilePermissionEvaluator {
 
 	private static final String CLASS_SCOPE_SQL = "class_id IN (" + UserDeptScopeService.DEPT_SCOPE_SQL + ")";
 
+	private static final long UNBOUND_ANON_PREVIEW_MS = 2L * 60 * 60 * 1000;
+
 	private final AnswerMapper answerMapper;
 
 	private final FileAclMapper fileAclMapper;
@@ -40,6 +44,8 @@ public class FilePermissionEvaluator {
 	private final ClassResourceMapper classResourceMapper;
 
 	private final AnswerAccessGuard answerAccessGuard;
+
+	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
 
 	/** 读权限求值：匿名走匿名分支，登录用户走归属 / 权限 / 答卷附件 / 可见性 / 班级资料逐级判定 */
 	public boolean canRead(File file) {
@@ -52,12 +58,28 @@ public class FilePermissionEvaluator {
 		return canReadAsUser(file, SecurityContextUtils.getUserId());
 	}
 
-	/** 匿名可读范围保持改造前的语义：shared=1 的公开资源，以及可回看的答卷附件；收紧到分享 token 属于 P3 */
+	/** 匿名可读范围：shared=1 的公开资源，或当前匿名主体自己上传/提交的答卷附件 */
 	public boolean canReadAnonymously(File file) {
 		if (file == null) {
 			return false;
 		}
-		return Objects.equals(file.getShared(), 1) || isAnswerAttachment(file);
+		if (Objects.equals(file.getShared(), 1)) {
+			return true;
+		}
+		if (!isAnswerAttachment(file)) {
+			return false;
+		}
+		AnonymousIdentityService anonService = anonymousIdentityServiceProvider.getIfAvailable();
+		String subjectId = anonService == null ? null : anonService.currentSubjectId();
+		if (StringUtils.isBlank(subjectId)) {
+			return false;
+		}
+		if (StringUtils.isNotBlank(file.getAnswerId())) {
+			Answer answer = loadAnswer(file);
+			return answer != null && Objects.equals(answer.getAnonymousSubjectId(), subjectId);
+		}
+		return file.getCreateAt() != null
+				&& (System.currentTimeMillis() - file.getCreateAt().getTime()) <= UNBOUND_ANON_PREVIEW_MS;
 	}
 
 	boolean canReadAsUser(File file, String userId) {

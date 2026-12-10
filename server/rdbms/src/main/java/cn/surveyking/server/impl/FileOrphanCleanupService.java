@@ -1,7 +1,7 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.StorageTypeEnum;
-import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.core.lock.DistributedLock;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileRef;
@@ -13,6 +13,7 @@ import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileRefMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.RepoMapper;
+import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FileService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -75,6 +76,10 @@ public class FileOrphanCleanupService {
 
 	private final RepoMapper repoMapper;
 
+	private final FileCatalogService fileCatalogService;
+
+	private final DistributedLock distributedLock;
+
 	/** 自动考试目录末尾的「（短码）」，短码取业务 id 的后 6 位 */
 	private static final java.util.regex.Pattern EXAM_SHORT_CODE = java.util.regex.Pattern
 			.compile("（([A-Za-z0-9_-]{2,32})）\\s*$");
@@ -82,17 +87,19 @@ public class FileOrphanCleanupService {
 	/** 每天 03:47（避开 03:30 的匿名答卷清理），幂等可重跑 */
 	@Scheduled(cron = "0 47 3 * * ?")
 	public void purgeOrphanFiles() {
-		int orphanAnswers = purgeOrphanAnswerFiles();
-		int unboundUploads = purgeUnboundUploads();
-		int unboundImages = purgeUnboundQuestionImages();
-		int emptyFolders = purgeEmptyExamFolders();
-		if (orphanAnswers + unboundUploads + unboundImages > 0) {
-			log.info("[file-cleanup] 清理完成：失效答卷附件 {} 个，未绑定上传件 {} 个，未引用题目图片 {} 个", orphanAnswers,
-					unboundUploads, unboundImages);
-		}
-		if (emptyFolders > 0) {
-			log.info("[file-cleanup] 清理空考试目录 {} 个", emptyFolders);
-		}
+		distributedLock.tryRunWithLock("surveyking:file:orphan-cleanup", 0, () -> {
+			int orphanAnswers = purgeOrphanAnswerFiles();
+			int unboundUploads = purgeUnboundUploads();
+			int unboundImages = purgeUnboundQuestionImages();
+			int emptyFolders = purgeEmptyExamFolders();
+			if (orphanAnswers + unboundUploads + unboundImages > 0) {
+				log.info("[file-cleanup] 清理完成：失效答卷附件 {} 个，未绑定上传件 {} 个，未引用题目图片 {} 个", orphanAnswers,
+						unboundUploads, unboundImages);
+			}
+			if (emptyFolders > 0) {
+				log.info("[file-cleanup] 清理空考试目录 {} 个", emptyFolders);
+			}
+		});
 	}
 
 	/** 第四步：考试已被删、子树里又没有文件的自动目录，软删掉，避免幽灵目录堆积 */
@@ -108,6 +115,9 @@ public class FileOrphanCleanupService {
 			fileFolderMapper.updateById(trash);
 			fileFolderMapper.deleteById(folder.getId());
 			removed += 1;
+		}
+		if (removed > 0) {
+			fileCatalogService.evictAllProjectFolders();
 		}
 		return removed;
 	}
@@ -174,9 +184,7 @@ public class FileOrphanCleanupService {
 			if (answerIds.isEmpty()) {
 				continue;
 			}
-			Set<String> alive = answerMapper
-					.selectList(Wrappers.<Answer>lambdaQuery().select(Answer::getId).in(Answer::getId, answerIds))
-					.stream().map(Answer::getId).collect(Collectors.toCollection(HashSet::new));
+			Set<String> alive = new HashSet<>(answerMapper.selectExistingIdsIgnoreDeleted(answerIds));
 			for (File file : batch) {
 				if (alive.contains(file.getAnswerId())) {
 					continue;

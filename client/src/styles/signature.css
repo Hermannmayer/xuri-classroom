@@ -74,6 +74,106 @@
   border: 1px solid var(--bp-control-border);
 }
 
+.sk-sign-thumb-clickable {
+  cursor: zoom-in;
+}
+
+.sk-sign-pad-large {
+  height: min(56vh, 460px);
+}
+
+.sk-sign-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sk-sign-modal-footer .sk-sign-tools {
+  margin-top: 0;
+}
+
+.sk-sign-preview-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: var(--bp-paper);
+  border: 1px solid var(--bp-control-border);
+}
+
+.sk-sign-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+}
+
+.sk-sign-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--bp-paper);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sk-sign-fs-stage {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  background: var(--bp-paper);
+}
+
+.sk-sign-fs-stage.rotated {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  padding: max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-top));
+}
+
+.sk-sign-fs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.sk-sign-fs-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-text);
+}
+
+.sk-sign-fs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sk-sign-fs-pad {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--bp-paper);
+  border: 1px dashed var(--bp-control-border);
+  overflow: hidden;
+}
+
 
 .sk-sign-broken {
   padding: 10px 12px;

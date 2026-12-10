@@ -14,6 +14,7 @@ import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.service.FileService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -57,6 +58,7 @@ import java.util.zip.ZipOutputStream;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class AnswerExporter {
 
 	private final FileService fileService;
@@ -151,17 +153,25 @@ public class AnswerExporter {
 		return downloadData;
 	}
 
+	private static final java.util.concurrent.ExecutorService ZIP_EXPORT_POOL = java.util.concurrent.Executors
+			.newFixedThreadPool(4, r -> {
+				Thread t = new Thread(r, "answer-zip-export");
+				t.setDaemon(true);
+				return t;
+			});
+
 	/** 将单个问卷的附件转成 zip 压缩包 */
 	private InputStream answerAttachToZip(Project project, List<AnswerView> answers, DownloadQuery query) {
 		try {
 			PipedOutputStream outputStream = new PipedOutputStream();
 			PipedInputStream inputStream = new PipedInputStream(outputStream);
 			Locale locale = LocaleContextHolder.getLocale();
-			new Thread(() -> {
+			ZIP_EXPORT_POOL.submit(() -> {
 				Locale previousLocale = LocaleContextHolder.getLocale();
 				try (ZipOutputStream zout = new ZipOutputStream(outputStream);) {
 					LocaleContextHolder.setLocale(locale);
 					int[] serialNum = { 0, 0 };
+					java.util.Set<String> usedNames = new java.util.HashSet<>();
 					List<SurveySchema> uploadQuestions = SchemaHelper.flatSurveySchema(project.getSurvey()).stream()
 							.filter(qSchema -> SurveySchema.QuestionType.Upload.equals(qSchema.getType()))
 							.collect(Collectors.toList());
@@ -173,7 +183,8 @@ public class AnswerExporter {
 							Resource resource = fileService.loadFile(new FileQuery(attachment.getId())).getBody();
 							String parsedFileName = parseAttachmentNameByExp(answer, query.getNameExp(), attachment,
 									serialNum, uploadQuestions);
-							String entryName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
+							String baseName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
+							String entryName = uniqueZipEntryName(baseName, usedNames);
 							ZipEntry entry = new ZipEntry(entryName);
 							try (InputStream resourceInputStream = Objects.requireNonNull(resource).getInputStream()) {
 								zout.putNextEntry(entry);
@@ -185,7 +196,7 @@ public class AnswerExporter {
 								zout.closeEntry();
 							}
 							catch (IOException e) {
-								e.printStackTrace();
+								log.warn("导出答卷附件失败 attachmentId={}", attachment.getId(), e);
 							}
 
 						});
@@ -201,16 +212,33 @@ public class AnswerExporter {
 					}
 				}
 				catch (Exception e) {
-					throw new InternalServerError("生成压缩文件失败", e);
+					log.warn("生成答卷附件压缩包失败 projectId={}", project.getId(), e);
 				}
 				finally {
 					LocaleContextHolder.setLocale(previousLocale);
 				}
-			}).start();
+			});
 			return inputStream;
 		}
 		catch (Exception e) {
 			throw new InternalServerError("生成压缩文件失败", e);
+		}
+	}
+
+	private String uniqueZipEntryName(String baseName, java.util.Set<String> usedNames) {
+		if (usedNames.add(baseName)) {
+			return baseName;
+		}
+		int dot = baseName.lastIndexOf('.');
+		String prefix = dot > 0 ? baseName.substring(0, dot) : baseName;
+		String suffix = dot > 0 ? baseName.substring(dot) : "";
+		int index = 2;
+		while (true) {
+			String candidate = prefix + "(" + index + ")" + suffix;
+			if (usedNames.add(candidate)) {
+				return candidate;
+			}
+			index++;
 		}
 	}
 

@@ -463,18 +463,19 @@ public class FullSiteBackupService {
 
 	private int restoreFiles(Path incoming) throws IOException {
 		Path root = Paths.get(fileRootPath).toAbsolutePath().normalize();
+		Path parent = root.getParent();
+		Files.createDirectories(parent);
 		Path old = null;
 		try {
 			if (Files.exists(root)) {
-				old = Files.createTempDirectory("xuri-old-files-");
-				Files.move(root, old, StandardCopyOption.REPLACE_EXISTING);
+				old = Files.createTempDirectory(parent, ".xuri-old-files-");
+				moveOrCopyDirectory(root, old);
 			}
-			Files.createDirectories(root.getParent());
-			Files.move(incoming, root, StandardCopyOption.REPLACE_EXISTING);
+			moveOrCopyDirectory(incoming, root);
 		}
 		catch (IOException e) {
 			if (old != null && Files.exists(old) && !Files.exists(root)) {
-				Files.move(old, root, StandardCopyOption.REPLACE_EXISTING);
+				moveOrCopyDirectory(old, root);
 			}
 			throw new IOException("恢复附件目录失败：" + e.getMessage(), e);
 		}
@@ -485,6 +486,32 @@ public class FullSiteBackupService {
 		}
 		try (var paths = Files.walk(root)) {
 			return (int) paths.filter(Files::isRegularFile).count();
+		}
+	}
+
+	private static void moveOrCopyDirectory(Path source, Path target) throws IOException {
+		try {
+			Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+		}
+		catch (IOException e) {
+			copyDirectoryRecursively(source, target);
+			deleteRecursively(source);
+		}
+	}
+
+	private static void copyDirectoryRecursively(Path source, Path target) throws IOException {
+		try (var paths = Files.walk(source)) {
+			for (Path path : (Iterable<Path>) paths::iterator) {
+				Path rel = source.relativize(path);
+				Path dest = target.resolve(rel);
+				if (Files.isDirectory(path)) {
+					Files.createDirectories(dest);
+				}
+				else {
+					Files.createDirectories(dest.getParent());
+					Files.copy(path, dest, StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
 		}
 	}
 

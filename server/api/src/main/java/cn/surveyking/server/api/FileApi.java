@@ -81,6 +81,7 @@ public class FileApi {
 	@PostMapping("/create")
 	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
 	public FileView upload(UploadFileRequest request) {
+		request.setPublicUpload(false);
 		return fileService.upload(request);
 	}
 
@@ -161,6 +162,7 @@ public class FileApi {
 		Resource resource = fileService.zipFiles(request.getIds());
 		String fileName = "文件-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm").format(new java.util.Date()) + ".zip";
 		return ResponseEntity.ok()
+				.header("X-Content-Type-Options", "nosniff")
 				.header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
 						"attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fileName, java.nio.charset.StandardCharsets.UTF_8))
 				.contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))

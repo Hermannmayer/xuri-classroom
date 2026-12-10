@@ -7,8 +7,8 @@ import { fileUrl, inlineFileUrl, previewHtmlUrl, previewInfo } from '../../api/f
 import type { FileItem, PreviewInfo } from '../../api/file';
 
 const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'svg']);
-const VIDEO_EXT = new Set(['mp4', 'webm', 'm4a']);
-const AUDIO_EXT = new Set(['mp3', 'wav', 'aac', 'ogg']);
+const VIDEO_EXT = new Set(['mp4', 'webm']);
+const AUDIO_EXT = new Set(['mp3', 'wav', 'aac', 'ogg', 'm4a']);
 
 function extOf(name?: string): string {
   return (name || '').split('.').pop()?.toLowerCase() || '';
@@ -114,7 +114,14 @@ export default function FilePreview(props: { open: boolean; file?: FileItem; onC
           </div>
         );
       }
-      return <iframe title={info.name || '预览'} src={src} style={{ width: '100%', height: '100%', border: 0, background: '#fff' }} />;
+      return (
+        <iframe
+          title={info.name || '预览'}
+          src={src}
+          sandbox={ext === 'pdf' ? undefined : ''}
+          style={{ width: '100%', height: '100%', border: 0, background: '#fff' }}
+        />
+      );
     }
     if (info.mode === 'html' && fileId) {
       return (

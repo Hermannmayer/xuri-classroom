@@ -480,6 +480,7 @@ export default function FileManager() {
   const selectFolder = useCallback((next?: string) => {
     setFolderId(next);
     setSelectedIds([]);
+    setSelectedFolderIds([]);
     setPage(1);
   }, []);
 
@@ -649,7 +650,13 @@ export default function FileManager() {
     setDeleting(true);
     try {
       const affected = await deleteFiles(ids);
-      message.success(affected > 0 ? '已移入回收站：' + affected + ' 个文件' : '已移入回收站');
+      if (affected === 0) {
+        message.warning('没有可移入回收站的文件（可能无权限或已被删除）');
+      } else if (affected < ids.length) {
+        message.warning('已移入回收站 ' + affected + ' 个，另有 ' + (ids.length - affected) + ' 个无权限或已跳过');
+      } else {
+        message.success('已移入回收站：' + affected + ' 个文件');
+      }
       setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
       await loadFiles();
     } catch (e) {
@@ -1097,7 +1104,7 @@ export default function FileManager() {
         />
       </div>
       <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', lineHeight: 1.5 }}>
-        后端暂不支持按类型 / 大小 / 时间查询，这里只过滤当前页；翻页后请重新确认结果。
+        类型筛选跨页生效；大小 / 时间仅过滤当前页，翻页后请重新确认结果。
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <LinkAction onClick={resetFilter}>重置</LinkAction>

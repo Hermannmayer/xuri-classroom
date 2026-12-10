@@ -96,7 +96,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final Set<String> SAFE_INLINE_EXTENSIONS = Collections
 			.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "ico",
-					"svg", "pdf", "txt", "csv", "md", "json", "xml", "log", "mp3", "wav", "aac", "ogg", "mp4",
+					"svg", "pdf", "txt", "csv", "md", "json", "log", "mp3", "wav", "aac", "ogg", "mp4",
 					"webm")));
 
 	private static final Map<String, String> EXTRA_MEDIA_TYPES = Map.ofEntries(Map.entry("ico", "image/x-icon"),
@@ -236,9 +236,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
 		}
 		String userId = SecurityContextUtils.getUserId();
-		int updated = getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.eq(File::getCreateBy, userId).set(File::getDeleted, true).set(File::getDeletedAt, new Date())
-				.set(File::getDeletedBy, userId));
+		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
+		var updateWrapper = Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.set(File::getDeleted, true).set(File::getDeletedAt, new Date()).set(File::getDeletedBy, userId);
+		if (!canManage) {
+			updateWrapper.eq(File::getCreateBy, userId);
+		}
+		int updated = getBaseMapper().update(null, updateWrapper);
 		return updated;
 	}
 
@@ -270,16 +274,32 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (files.isEmpty()) {
 			throw new AccessDeniedException("选中的文件都没有读取权限");
 		}
-		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		java.nio.file.Path tempZip = java.nio.file.Files.createTempFile("xuri-zip-", ".zip");
 		Set<String> usedNames = new java.util.HashSet<>();
-		try (ZipOutputStream zout = new ZipOutputStream(buffer, StandardCharsets.UTF_8)) {
+		long maxZipBytes = 512L * 1024 * 1024;
+		long writtenBytes = 0L;
+		try (ZipOutputStream zout = new ZipOutputStream(java.nio.file.Files.newOutputStream(tempZip),
+				StandardCharsets.UTF_8)) {
 			for (File file : files) {
-				String entryName = uniqueEntryName(file.getOriginalName(), usedNames);
-				zout.putNextEntry(new ZipEntry(entryName));
-				try (InputStream input = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
-					input.transferTo(zout);
+				if (writtenBytes >= maxZipBytes) {
+					skipped.add(file.getOriginalName() + "：超过批量打包大小上限");
+					continue;
 				}
-				zout.closeEntry();
+				String entryName = uniqueEntryName(file.getOriginalName(), usedNames);
+				try (InputStream input = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
+					zout.putNextEntry(new ZipEntry(entryName));
+					byte[] buf = new byte[8192];
+					int read;
+					while ((read = input.read(buf)) != -1) {
+						zout.write(buf, 0, read);
+						writtenBytes += read;
+					}
+					zout.closeEntry();
+				}
+				catch (RuntimeException | IOException e) {
+					log.warn("批量打包跳过文件 id={} name={}", file.getId(), file.getOriginalName(), e);
+					skipped.add(file.getOriginalName() + "：文件读取失败");
+				}
 			}
 			if (!skipped.isEmpty()) {
 				zout.putNextEntry(new ZipEntry("skipped.txt"));
@@ -287,7 +307,22 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				zout.closeEntry();
 			}
 		}
-		return new org.springframework.core.io.ByteArrayResource(buffer.toByteArray());
+		catch (Exception e) {
+			java.nio.file.Files.deleteIfExists(tempZip);
+			throw e;
+		}
+		InputStream zipStream = new java.io.FilterInputStream(java.nio.file.Files.newInputStream(tempZip)) {
+			@Override
+			public void close() throws IOException {
+				try {
+					super.close();
+				}
+				finally {
+					java.nio.file.Files.deleteIfExists(tempZip);
+				}
+			}
+		};
+		return new InputStreamResource(zipStream);
 	}
 
 	/** 只在文件不太大时算 sha256，避免把几十 MB 的附件整个读进内存 */
@@ -579,7 +614,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (share == null) {
 			return;
 		}
-		assertCurrentUserOwnsFileOrManager(getById(share.getFileId()));
+		File file = getById(share.getFileId());
+		if (file == null) {
+			if (!Objects.equals(share.getCreatedBy(), SecurityContextUtils.getUserId())
+					&& !SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+				throw new AccessDeniedException("无权限操作该分享链接");
+			}
+		}
+		else {
+			assertCurrentUserOwnsFileOrManager(file);
+		}
 		fileShareMapper.update(null,
 				Wrappers.<FileShare>lambdaUpdate().eq(FileShare::getId, shareId).set(FileShare::getRevoked, true));
 	}
@@ -1007,7 +1051,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		boolean anonymousOwner = applyAnonymousUploadOwner(file);
 		String bizType = bizTypeOf(request, file.getOrigin());
 		String bizId = bizIdOf(request, file.getOrigin(), ownerProjectId);
-		file.setFolderId(resolveFolderId(request.getFolderId(), file.getOrigin(), bizType, bizId, bizNameOf(bizType, bizId)));
+		String requestedFolderId = Boolean.TRUE.equals(request.getPublicUpload()) ? null : request.getFolderId();
+		file.setFolderId(resolveFolderId(requestedFolderId, file.getOrigin(), bizType, bizId, bizNameOf(bizType, bizId)));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
 		file.setSha256(duplicateHash);
@@ -1268,7 +1313,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	/** 落位：显式目录优先；有业务归属的进业务归档；个人上传进自己的「我的文件」；其余进系统抽屉 */
 	private String resolveFolderId(String folderId, String origin, String bizType, String bizId, String bizName) {
 		if (StringUtils.isNotBlank(folderId)) {
-			return folderId;
+			return resolveFolderId(folderId, origin);
 		}
 		if (StringUtils.isNotBlank(bizId) && StringUtils.isNotBlank(bizType)) {
 			String parent = fileCatalogService.folderIdFor(origin);
@@ -1731,6 +1776,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		java.util.List<SurveySchema> fileQuestions = new ArrayList<>();
 		collectFileQuestions(survey, fileQuestions);
 		java.util.List<String> bound = new ArrayList<>();
+		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
 		for (SurveySchema question : fileQuestions) {
 			SurveySchema.Attribute attribute = question.getAttribute();
 			if (attribute == null || CollectionUtils.isEmpty(attribute.getFileIds())) {
@@ -1740,8 +1787,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				if (StringUtils.isBlank(fileId)) {
 					continue;
 				}
+				File file = getById(fileId);
+				if (file == null || !filePermissionEvaluator.canRead(file)) {
+					continue;
+				}
 				fileRefService.bind(fileId, ownerType, ownerId, question.getId());
-				bound.add(fileId);
+				if (canManage || Objects.equals(file.getCreateBy(), userId) || Objects.equals(file.getVisibility(), 1)) {
+					bound.add(fileId);
+				}
 			}
 		}
 		if (bound.isEmpty()) {
@@ -1850,18 +1903,17 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				Math.max(query.getCurrent(), 1), size);
 		var wrapper = pageWrapper(query, false, true);
 		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
 		String currentFolderId = StringUtils.trimToNull(query.getFolderId());
 		if (currentFolderId != null) {
-			// 指定目录时按目录取（目录越权由下面的可读判定兜住）
-			wrapper.eq(File::getFolderId, currentFolderId).eq(File::getDeleted, false)
-					.orderByDesc(File::getCreateAt);
+			wrapper.eq(File::getFolderId, currentFolderId);
 		}
-		else {
-			wrapper.eq(File::getDeleted, false)
-					.and(w -> w.eq(File::getVisibility, 1)
-							.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)))
-					.orderByDesc(File::getCreateAt);
+		wrapper.eq(File::getDeleted, false);
+		if (!canManage) {
+			wrapper.and(w -> w.eq(File::getVisibility, 1)
+					.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)));
 		}
+		wrapper.orderByDesc(File::getCreateAt);
 		var result = getBaseMapper().selectPage(page, wrapper);
 		List<FileView> views = fileViewMapper.toView(result.getRecords());
 		fillRefCount(views);
@@ -1884,12 +1936,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		String keyword = StringUtils.trimToNull(query.getKeyword());
 		if (keyword != null) {
-			if (containsKeyword) {
-				wrapper.like(File::getOriginalName, keyword);
-			}
-			else {
-				wrapper.likeRight(File::getOriginalName, keyword);
-			}
+			wrapper.like(File::getOriginalName, keyword);
 		}
 		applyKindFilter(wrapper, query.getKind());
 		return wrapper;
@@ -2003,8 +2050,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new AccessDeniedException("无权限移动到该目录");
 			}
 		}
-		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.eq(File::getCreateBy, SecurityContextUtils.getUserId()).set(File::getFolderId, targetFolderId));
+		var updateWrapper = Wrappers.<File>lambdaUpdate().in(File::getId, ids)
+				.set(File::getFolderId, targetFolderId);
+		if (!SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			updateWrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
+		}
+		getBaseMapper().update(null, updateWrapper);
 	}
 
 	@Override
@@ -2189,7 +2240,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		headers.add("X-Content-Type-Options", "nosniff");
 		boolean safeInline = query.getDispositionType() == AppConsts.DispositionTypeEnum.inline && isSafeInline(file);
-		if (safeInline && isImageLike(file.getOriginalName())) {
+		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(file.getOriginalName()), ".")
+				.toLowerCase(Locale.ROOT);
+		if (safeInline && !"pdf".equals(ext)) {
 			headers.add("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'self'");
 		}
 		MediaType responseMediaType = safeInline ? resolveMediaType(file.getOriginalName())
@@ -2198,14 +2251,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				? HTTPUtils.getContentDispositionValue(file.getOriginalName(),
 						AppConsts.DispositionTypeEnum.inline.name())
 				: HTTPUtils.getContentDispositionValue(file.getOriginalName());
-		String filePath = query.getId().contains("@") ? file.getThumbFilePath() : file.getFilePath();
+		boolean thumb = query.getId().contains("@");
+		String filePath = thumb ? file.getThumbFilePath() : file.getFilePath();
 		if (StringUtils.isBlank(filePath)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 
-		return ResponseEntity.ok().contentType(responseMediaType).headers(headers)
-				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
-				.body(new InputStreamResource(storageService.downloadAsStream(platformOf(file), filePath)));
+		ResponseEntity.BodyBuilder builder = ResponseEntity.ok().contentType(responseMediaType).headers(headers)
+				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition);
+		if (!thumb && file.getFileSize() != null && file.getFileSize() > 0) {
+			builder.contentLength(file.getFileSize());
+		}
+		return builder.body(new InputStreamResource(storageService.downloadAsStream(platformOf(file), filePath)));
 	}
 
 	private MediaType resolveMediaType(String originalName) {

@@ -1,9 +1,18 @@
 /** 签名题：Canvas 手写 → PNG → 上传，答案按后端约定存 { 空位id: fileId } */
 import { useEffect, useRef, useState } from 'react';
-import { App, Button, Segmented } from 'antd';
-import { CheckOutlined, ClearOutlined, EditOutlined, UndoOutlined } from '@ant-design/icons';
+import { App, Button, Modal, Segmented } from 'antd';
+import {
+  CheckOutlined,
+  ClearOutlined,
+  CloseOutlined,
+  EditOutlined,
+  ExpandOutlined,
+  FullscreenOutlined,
+  UndoOutlined,
+} from '@ant-design/icons';
 import { useParams } from 'react-router-dom';
 import { post } from '../../api';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import type { AnswerValue, QuestionComponentProps } from '../types';
 import { blankId } from './answers';
 import { QuestionFrame, useAnswerState } from './shared';
@@ -165,10 +174,13 @@ function repaint(canvas: HTMLCanvasElement, strokes: InkStroke[], extra?: InkStr
   if (extra) traceStroke(ctx, extra, width, height);
 }
 
-/** 导出用的是画布的 2 倍分辨率，缩略图和打印都够清晰 */
+/** 导出用的是画布的 2 倍分辨率（上限 1600px 宽），缩略图和打印都够清晰 */
 function exportSignature(canvas: HTMLCanvasElement, strokes: InkStroke[]): string {
-  const width = Math.max(320, Math.round((canvas.clientWidth || 640) * 2));
-  const height = Math.max(120, Math.round((canvas.clientHeight || 200) * 2));
+  const rawW = Math.max(320, Math.round((canvas.clientWidth || 640) * 2));
+  const rawH = Math.max(120, Math.round((canvas.clientHeight || 200) * 2));
+  const scale = rawW > 1600 ? 1600 / rawW : 1;
+  const width = Math.round(rawW * scale);
+  const height = Math.round(rawH * scale);
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
@@ -203,12 +215,14 @@ export default function Signature(props: QuestionComponentProps) {
 
   const params = useParams<{ id?: string }>();
   const projectId = params.id ?? '';
+  const isMobile = useIsMobile();
   const [answer, setAnswer] = useAnswerState(props);
   const blank = blankId(schema) ?? schema.id;
   const fileId = signatureFileId(answer, blank);
   const locked = mode !== 'answer' || Boolean(disabled);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const expandedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<InkStroke[]>([]);
   const draftRef = useRef<InkStroke | null>(null);
   const pointerRef = useRef<number | null>(null);
@@ -221,8 +235,16 @@ export default function Signature(props: QuestionComponentProps) {
   const [touched, setTouched] = useState(false);
 
   const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false,
+  );
   const [uploading, setUploading] = useState(false);
   const [brokenPreview, setBrokenPreview] = useState(false);
+
+  const rotated = isMobile && expanded && isPortrait;
+  const activeCanvas = () => (expanded ? expandedCanvasRef.current : canvasRef.current);
 
 
   const showPad = locked || editing || !fileId;
@@ -234,12 +256,34 @@ export default function Signature(props: QuestionComponentProps) {
 
   useEffect(() => {
     setEditing(false);
+    setExpanded(false);
+    setPreviewOpen(false);
   }, [schema.id]);
 
   useEffect(() => {
     setBrokenPreview(false);
   }, [fileId]);
 
+  useEffect(() => {
+    if (!expanded || !isMobile) return undefined;
+    const update = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, [expanded, isMobile]);
+
+  useEffect(() => {
+    if (!expanded || !isMobile) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [expanded, isMobile]);
 
   useEffect(() => {
     if (!showPad) return undefined;
@@ -249,7 +293,24 @@ export default function Signature(props: QuestionComponentProps) {
     const observer = new ResizeObserver(() => repaint(canvas, strokesRef.current, draftRef.current));
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [showPad]);
+  }, [showPad, expanded]);
+
+  useEffect(() => {
+    if (!showPad || !expanded) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const canvas = expandedCanvasRef.current;
+      if (canvas) repaint(canvas, strokesRef.current, draftRef.current);
+    });
+    const canvas = expandedCanvasRef.current;
+    if (!canvas) return () => cancelAnimationFrame(raf);
+    repaint(canvas, strokesRef.current, draftRef.current);
+    const observer = new ResizeObserver(() => repaint(canvas, strokesRef.current, draftRef.current));
+    observer.observe(canvas);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, [showPad, expanded, isMobile, isPortrait]);
 
   /** 速度 → 线宽：运笔越快越细；压感只认手写笔（鼠标恒为 0.5、触摸恒为 1，用了反而失真） */
   const widthUnit = (canvas: HTMLCanvasElement, speed: number, pressure: number) => {
@@ -259,19 +320,29 @@ export default function Signature(props: QuestionComponentProps) {
     return Math.max(1, base * weight) / Math.max(1, canvas.clientHeight);
   };
 
-  const pointOf = (event: React.PointerEvent<HTMLCanvasElement>, canvas: HTMLCanvasElement) => {
+  const pointOf = (
+    event: React.PointerEvent<HTMLCanvasElement>,
+    canvas: HTMLCanvasElement,
+    isRotated: boolean,
+  ) => {
     const rect = canvas.getBoundingClientRect();
+    if (isRotated) {
+      return {
+        x: clamp01(rect.height ? (event.clientY - rect.top) / rect.height : 0),
+        y: clamp01(rect.width ? 1 - (event.clientX - rect.left) / rect.width : 0),
+      };
+    }
     return {
       x: clamp01(rect.width ? (event.clientX - rect.left) / rect.width : 0),
       y: clamp01(rect.height ? (event.clientY - rect.top) / rect.height : 0),
     };
   };
 
-  const handleDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const handleDown = (event: React.PointerEvent<HTMLCanvasElement>, isRotated = false) => {
     if (locked || event.button !== 0) return;
-    const canvas = canvasRef.current;
+    const canvas = activeCanvas();
     if (!canvas) return;
-    const point = pointOf(event, canvas);
+    const point = pointOf(event, canvas, isRotated);
 
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -300,12 +371,12 @@ export default function Signature(props: QuestionComponentProps) {
     }
   };
 
-  const handleMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const handleMove = (event: React.PointerEvent<HTMLCanvasElement>, isRotated = false) => {
     const draft = draftRef.current;
-    const canvas = canvasRef.current;
+    const canvas = activeCanvas();
     const last = lastRef.current;
     if (locked || !draft || !canvas || !last || pointerRef.current !== event.pointerId) return;
-    const point = pointOf(event, canvas);
+    const point = pointOf(event, canvas, isRotated);
 
     const distance = Math.hypot(
       (point.x - last.x) * canvas.clientWidth,
@@ -323,7 +394,7 @@ export default function Signature(props: QuestionComponentProps) {
 
   const handleUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointerRef.current !== event.pointerId) return;
-    const canvas = canvasRef.current;
+    const canvas = activeCanvas();
     const draft = draftRef.current;
     pointerRef.current = null;
     draftRef.current = null;
@@ -337,32 +408,33 @@ export default function Signature(props: QuestionComponentProps) {
   };
 
   const undo = () => {
-    const canvas = canvasRef.current;
-    if (!canvas || strokesRef.current.length === 0) return;
+    if (strokesRef.current.length === 0) return;
     strokesRef.current = strokesRef.current.slice(0, -1);
     setInkCount(strokesRef.current.length);
     setTouched(strokesRef.current.length > 0);
-    repaint(canvas, strokesRef.current);
+    if (canvasRef.current) repaint(canvasRef.current, strokesRef.current);
+    if (expandedCanvasRef.current) repaint(expandedCanvasRef.current, strokesRef.current);
   };
 
   const clear = () => {
-    const canvas = canvasRef.current;
     strokesRef.current = [];
     draftRef.current = null;
     pointerRef.current = null;
     setInkCount(0);
     setTouched(false);
-    if (canvas) repaint(canvas, []);
+    if (canvasRef.current) repaint(canvasRef.current, []);
+    if (expandedCanvasRef.current) repaint(expandedCanvasRef.current, []);
   };
 
   const startResign = () => {
     clear();
     setBrokenPreview(false);
+    setPreviewOpen(false);
     setEditing(true);
   };
 
   const save = async () => {
-    const canvas = canvasRef.current;
+    const canvas = activeCanvas();
     if (!canvas || strokesRef.current.length === 0) {
       message.warning('请先手写签名');
       return;
@@ -388,6 +460,7 @@ export default function Signature(props: QuestionComponentProps) {
       setInkCount(0);
       setTouched(false);
       setEditing(false);
+      setExpanded(false);
       message.success('签名已保存');
     } catch (error) {
       message.error((error as Error).message || '签名上传失败，请重试');
@@ -429,6 +502,13 @@ export default function Signature(props: QuestionComponentProps) {
                   options={PEN_SIZES}
                   onChange={(value) => setPen(Number(value))}
                 />
+                <Button
+                  size="small"
+                  icon={isMobile ? <FullscreenOutlined /> : <ExpandOutlined />}
+                  onClick={() => setExpanded(true)}
+                >
+                  {isMobile ? '全屏横屏签名' : '放大签名'}
+                </Button>
                 <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
                   撤销
                 </Button>
@@ -452,22 +532,164 @@ export default function Signature(props: QuestionComponentProps) {
           <div className="sk-sign-thumb-wrap">
             {showImage ? (
               <img
-                className="sk-sign-thumb"
+                className="sk-sign-thumb sk-sign-thumb-clickable"
                 src={imageSrc}
                 alt="已上传的手写签名"
+                title="点击放大查看"
+                onClick={() => setPreviewOpen(true)}
                 onError={() => setBrokenPreview(true)}
               />
             ) : (
               <div className="sk-sign-broken">签名已保存，当前环境无法预览原图</div>
             )}
-            {!locked && (
-              <Button size="small" icon={<EditOutlined />} onClick={startResign}>
-                重签
-              </Button>
-            )}
+            <div className="sk-sign-tools">
+              {showImage && (
+                <Button size="small" icon={<ExpandOutlined />} onClick={() => setPreviewOpen(true)}>
+                  放大查看
+                </Button>
+              )}
+              {!locked && (
+                <Button size="small" icon={<EditOutlined />} onClick={startResign}>
+                  重签
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </div>
+
+      {!locked && showPad && expanded && isMobile && (
+        <div className="sk-sign-fullscreen" role="dialog" aria-modal="true" aria-label="全屏横屏手写签名">
+          <div className={rotated ? 'sk-sign-fs-stage rotated' : 'sk-sign-fs-stage'}>
+            <div className="sk-sign-fs-bar">
+              <span className="sk-sign-fs-title">请横屏手写签名</span>
+              <div className="sk-sign-fs-actions">
+                <Segmented
+                  size="small"
+                  value={pen}
+                  options={PEN_SIZES}
+                  onChange={(value) => setPen(Number(value))}
+                />
+                <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
+                  撤销
+                </Button>
+                <Button size="small" icon={<ClearOutlined />} disabled={inkCount === 0} onClick={clear}>
+                  清空
+                </Button>
+                <Button size="small" icon={<CloseOutlined />} onClick={() => setExpanded(false)}>
+                  取消
+                </Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<CheckOutlined />}
+                  loading={uploading}
+                  disabled={inkCount === 0}
+                  onClick={() => void save()}
+                >
+                  保存签名
+                </Button>
+              </div>
+            </div>
+            <div className="sk-sign-fs-pad">
+              <canvas
+                ref={expandedCanvasRef}
+                className="sk-sign-canvas"
+                role="img"
+                aria-label="全屏横屏手写签名区域"
+                onPointerDown={(e) => handleDown(e, rotated)}
+                onPointerMove={(e) => handleMove(e, rotated)}
+                onPointerUp={handleUp}
+                onPointerCancel={handleUp}
+              />
+              {!touched && <span className="sk-sign-hint">{hint}</span>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!locked && showPad && expanded && !isMobile && (
+        <Modal
+          title="放大手写签名"
+          open
+          onCancel={() => setExpanded(false)}
+          width="min(92vw, 960px)"
+          centered
+          destroyOnHidden
+          footer={
+            <div className="sk-sign-modal-footer">
+              <div className="sk-sign-tools">
+                <span className="sk-sign-tools-label">笔粗</span>
+                <Segmented
+                  size="small"
+                  value={pen}
+                  options={PEN_SIZES}
+                  onChange={(value) => setPen(Number(value))}
+                />
+                <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
+                  撤销
+                </Button>
+                <Button size="small" icon={<ClearOutlined />} disabled={inkCount === 0} onClick={clear}>
+                  清空
+                </Button>
+              </div>
+              <div className="sk-sign-tools">
+                <Button onClick={() => setExpanded(false)}>收起</Button>
+                <Button
+                  type="primary"
+                  icon={<CheckOutlined />}
+                  loading={uploading}
+                  disabled={inkCount === 0}
+                  onClick={() => void save()}
+                >
+                  保存签名
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <div className="sk-sign-pad sk-sign-pad-large">
+            <canvas
+              ref={expandedCanvasRef}
+              className="sk-sign-canvas"
+              role="img"
+              aria-label="放大手写签名区域"
+              onPointerDown={(e) => handleDown(e, false)}
+              onPointerMove={(e) => handleMove(e, false)}
+              onPointerUp={handleUp}
+              onPointerCancel={handleUp}
+            />
+            {!touched && <span className="sk-sign-hint">{hint}</span>}
+          </div>
+        </Modal>
+      )}
+
+      <Modal
+        title="签名预览"
+        open={previewOpen}
+        onCancel={() => setPreviewOpen(false)}
+        width="min(92vw, 860px)"
+        centered
+        destroyOnHidden
+        footer={
+          <div className="sk-sign-tools" style={{ justifyContent: 'flex-end', marginTop: 0 }}>
+            {!locked && (
+              <Button icon={<EditOutlined />} onClick={startResign}>
+                重签
+              </Button>
+            )}
+            <Button type="primary" onClick={() => setPreviewOpen(false)}>
+              关闭
+            </Button>
+          </div>
+        }
+      >
+        {showImage && (
+          <div className="sk-sign-preview-box">
+            <img className="sk-sign-preview-img" src={imageSrc} alt="手写签名大图" />
+          </div>
+        )}
+      </Modal>
     </QuestionFrame>
   );
 }

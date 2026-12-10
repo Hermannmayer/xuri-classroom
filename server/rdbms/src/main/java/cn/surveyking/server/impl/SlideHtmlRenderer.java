@@ -29,31 +29,36 @@ public class SlideHtmlRenderer {
 
 	private static final int MAX_WIDTH = 1600;
 
+	private static final int MAX_HEIGHT = 1600;
+
 	private static final String PAGE_STYLE = "body{margin:0;padding:8px;background:#f6f8fa;"
 			+ "font:13px/1.5 -apple-system,'Segoe UI',sans-serif;color:#1f2328}"
 			+ "img{display:block;width:100%;height:auto;margin:0 0 10px;background:#fff;"
 			+ "box-shadow:0 1px 3px rgba(0,0,0,.12)}"
 			+ ".note{margin:8px 0 0;color:#57606a;font-size:12px}";
 
-	/** 逐页渲染并拼成自包含 html：每页一个 img，src 由 imageBaseUrl、从 1 开始的页序号和 .png 组成 */
+	/** 生成自包含 html：仅读取页数并输出按页懒加载的 img 标签，不预先渲染整套 PNG */
 	public String renderHtml(String fileName, InputStream stream, String imageBaseUrl) {
-		Rendered rendered;
-		try {
-			rendered = renderPages(stream);
+		int totalSlides;
+		try (SlideShow<?, ?> show = SlideShowFactory.create(stream)) {
+			totalSlides = show.getSlides().size();
 		}
 		catch (IOException | RuntimeException e) {
-			log.warn("幻灯片预览渲染失败 fileName={}", fileName, e);
+			log.warn("幻灯片预览解析失败 fileName={}", fileName, e);
 			return message("幻灯片解析失败，请下载后查看");
 		}
-		if (rendered.pages().isEmpty()) {
+		if (totalSlides <= 0) {
 			return message("该幻灯片没有可渲染的页面，请下载后查看");
 		}
+		int limit = Math.min(totalSlides, MAX_SLIDES);
 		StringBuilder body = new StringBuilder();
-		for (Page page : rendered.pages()) {
-			body.append("<img src=\"").append(imageBaseUrl).append(page.number()).append("\" alt=\"第 ")
-					.append(page.number()).append(" 页\">");
+		for (int number = 1; number <= limit; number++) {
+			body.append("<img src=\"").append(imageBaseUrl).append(number).append("\" loading=\"lazy\" alt=\"第 ")
+					.append(number).append(" 页\">");
 		}
-		appendNote(body, rendered.notes());
+		if (totalSlides > MAX_SLIDES) {
+			appendNote(body, List.of("共 " + totalSlides + " 页，只显示前 " + MAX_SLIDES + " 页"));
+		}
 		return document("幻灯片预览", body.toString());
 	}
 
@@ -126,12 +131,16 @@ public class SlideHtmlRenderer {
 		return output.toByteArray();
 	}
 
-	/** 按 1.5 倍出图，宽度超过上限时等比缩到上限，避免超宽幻灯片生成过大的图片 */
+	/** 按 1.5 倍出图，宽高超过上限时等比缩到上限，避免超大幻灯片生成过大的图片 */
 	private double scaleOf(Dimension pageSize) {
-		if (pageSize.width <= 0) {
-			return ZOOM;
+		double scale = ZOOM;
+		if (pageSize.width > 0) {
+			scale = Math.min(scale, (double) MAX_WIDTH / pageSize.width);
 		}
-		return Math.min(ZOOM, (double) MAX_WIDTH / pageSize.width);
+		if (pageSize.height > 0) {
+			scale = Math.min(scale, (double) MAX_HEIGHT / pageSize.height);
+		}
+		return scale;
 	}
 
 	private void appendNote(StringBuilder body, List<String> notes) {

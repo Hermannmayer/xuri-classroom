@@ -470,7 +470,7 @@ export default function TrashPanel({
                     <LinkAction onClick={() => void restoreFolderRow(row)}>还原</LinkAction>
                     <Popconfirm
                       title={'彻底删除目录「' + (row.name || '未命名目录') + '」？'}
-                      description="彻底删除后不可恢复，子目录会一并清掉。"
+                      description="彻底删除后不可恢复，子目录及其中回收站内的文件会一并永久清掉。"
                       okText="彻底删除"
                       okButtonProps={{ danger: true }}
                       cancelText="取消"

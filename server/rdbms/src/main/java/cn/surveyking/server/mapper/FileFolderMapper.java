@@ -27,7 +27,7 @@ public interface FileFolderMapper extends BaseMapper<FileFolder> {
 	long countFilesInSubtree(@Param("id") String id, @Param("path") String path);
 
 	/** 已删目录（回收站用）：绕过 @TableLogic 取 is_deleted = 1 的行，带原父目录名与子树内文件数 */
-	@Select("select d.id, d.name, d.parent_id, d.path, d.deleted_at, p.name as parent_name,"
+	@Select("select d.id, d.name, d.parent_id, d.path, d.owner_id, d.deleted_at, p.name as parent_name,"
 			+ " (select count(*) from t_file f where f.is_deleted = 1 and f.folder_id in"
 			+ " (select id from t_file_folder c where c.id = d.id or c.path like concat(d.path, '/%'))) as file_count"
 			+ " from t_file_folder d left join t_file_folder p on p.id = d.parent_id"
@@ -53,11 +53,12 @@ public interface FileFolderMapper extends BaseMapper<FileFolder> {
 			+ " from t_file_folder where id = #{id} and is_deleted = 1")
 	FileFolder selectTrashedById(@Param("id") String id);
 
-	/** 每个目录（含子目录）里第一张图片的 id，用于目录封面；一次查完避免 N+1 */
-	@Select("select folder_id, min(id) as cover_id from t_file where is_deleted = 0 and folder_id is not null"
-			+ " and (mime_type like 'image/%' or lower(original_name) regexp '\\.(png|jpe?g|gif|bmp|webp|ico|svg)$')"
-			+ " group by folder_id")
-	List<Map<String, Object>> selectFolderCovers();
+	/** 每个目录（含子目录）里第一张可见图片的 id，用于目录封面；一次查完避免 N+1，非管理员仅看公开或本人图片 */
+	@Select("<script>select folder_id, min(id) as cover_id from t_file where is_deleted = 0 and folder_id is not null"
+			+ "<if test='!canManage'> and (visibility = 1 or create_by = #{userId})</if>"
+			+ " and (mime_type like 'image/%' or lower(original_name) regexp '\\\\.(png|jpe?g|gif|bmp|webp|ico|svg)$')"
+			+ " group by folder_id</script>")
+	List<Map<String, Object>> selectFolderCovers(@Param("userId") String userId, @Param("canManage") boolean canManage);
 
 	/** 子树（含根）里还没删除的目录 id，删除目录时整棵一起软删 */
 	@Select("select id from t_file_folder where is_deleted = 0"

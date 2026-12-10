@@ -98,8 +98,12 @@ public class SurveyApi {
 
 	/** 上传文件 */
 	@PostMapping("/upload")
-	public FileView upload(UploadFileRequest request) {
+	public FileView upload(UploadFileRequest request, HttpServletRequest httpRequest,
+			HttpServletResponse httpResponse) {
 		request.setPublicUpload(true);
+		if (SecurityContextUtils.isAnonymous()) {
+			anonymousIdentityService.ensureSubject(httpRequest, httpResponse);
+		}
 		return fileService.upload(request);
 	}
 

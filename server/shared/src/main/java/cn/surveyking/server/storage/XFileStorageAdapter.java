@@ -9,8 +9,11 @@ import org.dromara.x.file.storage.core.get.ListFilesResult;
 import org.dromara.x.file.storage.core.get.ListFilesSupportInfo;
 import org.dromara.x.file.storage.core.get.RemoteFileInfo;
 
-import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,10 +41,31 @@ public class XFileStorageAdapter extends AbstractStorageService {
 	@Override
 	public InputStream downloadAsStream(String platform, String filePath) {
 		FileInfo fileInfo = toFileInfo(platform, filePath);
+		Path tempFile = null;
 		try {
-			return new ByteArrayInputStream(fileStorageService.download(fileInfo).bytes());
+			tempFile = Files.createTempFile("xuri-dl-", ".tmp");
+			fileStorageService.download(fileInfo).file(tempFile.toFile());
+			final Path toDelete = tempFile;
+			return new FilterInputStream(Files.newInputStream(toDelete)) {
+				@Override
+				public void close() throws IOException {
+					try {
+						super.close();
+					}
+					finally {
+						Files.deleteIfExists(toDelete);
+					}
+				}
+			};
 		}
-		catch (RuntimeException e) {
+		catch (RuntimeException | IOException e) {
+			if (tempFile != null) {
+				try {
+					Files.deleteIfExists(tempFile);
+				}
+				catch (IOException ignored) {
+				}
+			}
 			throw new ErrorCodeException(ErrorCode.FileNotExists, ErrorCode.FileNotExists.message, e);
 		}
 	}

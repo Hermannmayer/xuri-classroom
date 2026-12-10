@@ -142,7 +142,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 	/** 目录封面：底层目录优先用自己的第一张图，没有就用子目录里第一个有图的，逐层往上冒泡 */
 	private void attachCovers(List<FileFolderView> views) {
 		Map<String, String> own = new HashMap<>();
-		for (Map<String, Object> row : fileFolderMapper.selectFolderCovers()) {
+		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+		for (Map<String, Object> row : fileFolderMapper.selectFolderCovers(userId, canManage)) {
 			String folderId = valueOf(row.get("folder_id"));
 			String coverId = valueOf(row.get("cover_id"));
 			if (folderId != null && coverId != null) {
@@ -434,8 +436,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 		}
 		assertCanTouchFolder(folder);
 		List<String> trashedFiles = fileFolderMapper.selectSubtreeTrashedFileIds(folder.getId(), folder.getPath());
-		if (!trashedFiles.isEmpty()) {
-			fileService.purgeAllFromTrash(trashedFiles);
+		for (int i = 0; i < trashedFiles.size(); i += 200) {
+			List<String> batch = trashedFiles.subList(i, Math.min(i + 200, trashedFiles.size()));
+			fileService.purgeAllFromTrash(batch);
 		}
 		int removed = fileFolderMapper.purgeSubtree(folder.getId(), folder.getPath());
 		evictFolders();
