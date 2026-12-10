@@ -19,32 +19,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-
-
-
-
-
-
 @Configuration
 @EnableCaching
 @ConfigurationProperties("custom-cache")
 public class CacheConfig {
 
-
-
-
-
 	private static final Duration DEFAULT_TTL = Duration.ofMinutes(10);
 
-
-
-
-
-
-
-
-
 	private static final Map<String, Long> DEFAULT_SIZES = new HashMap<>();
+
+	private static final Map<String, Duration> DEFAULT_TTLS = new HashMap<>();
 
 	static {
 		DEFAULT_SIZES.put(CacheConsts.userCacheName, 10_000L);
@@ -54,8 +38,10 @@ public class CacheConfig {
 		DEFAULT_SIZES.put(CacheConsts.oauthFlowCacheName, 10_000L);
 		DEFAULT_SIZES.put(CacheConsts.deptCacheName, 200L);
 		DEFAULT_SIZES.put(CacheConsts.commonCacheName, 200L);
-	}
+		DEFAULT_SIZES.put(CacheConsts.reportCacheName, 200L);
 
+		DEFAULT_TTLS.put(CacheConsts.reportCacheName, Duration.ofSeconds(30));
+	}
 
 	private Map<String, Long> sizes;
 
@@ -70,32 +56,31 @@ public class CacheConfig {
 			protected Cache createConcurrentMapCache(final String name) {
 				long maximumSize = (sizes != null && sizes.get(name) != null) ? sizes.get(name)
 						: DEFAULT_SIZES.getOrDefault(name, 1_000L);
-				return new ConcurrentMapCache(name, Caffeine.newBuilder().maximumSize(maximumSize)
-						.expireAfter(new Expiry<Object, Object>() {
-					@Override
-					public long expireAfterCreate(Object key, Object value, long currentTime) {
-						Duration ttl = entries == null ? null : entries.get(name);
-						return (ttl == null ? DEFAULT_TTL : ttl).toNanos();
-					}
+				return new ConcurrentMapCache(name,
+						Caffeine.newBuilder().maximumSize(maximumSize).expireAfter(new Expiry<Object, Object>() {
+							@Override
+							public long expireAfterCreate(Object key, Object value, long currentTime) {
+								Duration ttl = entries == null ? null : entries.get(name);
+								return (ttl == null ? DEFAULT_TTLS.getOrDefault(name, DEFAULT_TTL) : ttl).toNanos();
+							}
 
-					@Override
-					public long expireAfterUpdate(Object key, Object value, long currentTime,
-							long currentDuration) {
-						return currentDuration;
-					}
+							@Override
+							public long expireAfterUpdate(Object key, Object value, long currentTime,
+									long currentDuration) {
+								return currentDuration;
+							}
 
-					@Override
-					public long expireAfterRead(Object key, Object value, long currentTime,
-							long currentDuration) {
-						return currentDuration;
-					}
+							@Override
+							public long expireAfterRead(Object key, Object value, long currentTime,
+									long currentDuration) {
+								return currentDuration;
+							}
 						}).build().asMap(), false);
 			}
 		};
 
-
-		cacheManager.setCacheNames(entries == null ? Collections.emptyList()
-				: entries.keySet().stream().collect(Collectors.toList()));
+		cacheManager.setCacheNames(
+				entries == null ? Collections.emptyList() : entries.keySet().stream().collect(Collectors.toList()));
 		return cacheManager;
 	}
 

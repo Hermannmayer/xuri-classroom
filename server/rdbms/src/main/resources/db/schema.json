@@ -300,6 +300,21 @@
       "_comment": "2.8.0 无结构变更；含第三方登录、初始化向导闭环、手机端与签名横屏优化、答卷服务端分页及文件管理安全增强",
       "version": "2.8.0",
       "requires": []
+    },
+    {
+      "_comment": "2.8.1 匿名未绑定附件归属主体",
+      "version": "2.8.1",
+      "requires": [
+        "column:t_file.anonymous_subject_id",
+        "index:t_file.idx_t_file_anon_subject"
+      ]
+    },
+    {
+      "_comment": "2.8.2 答卷项目+班级+时间复合索引",
+      "version": "2.8.2",
+      "requires": [
+        "index:t_answer.idx_t_answer_proj_class_time"
+      ]
     }
   ]
 }

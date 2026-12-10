@@ -3,6 +3,7 @@ package cn.surveyking.server.core.security;
 import cn.surveyking.server.core.config.WebSecurityConfig;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.uitls.ContextHelper;
+import cn.surveyking.server.domain.dto.UserTokenView;
 import cn.surveyking.server.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,10 +27,6 @@ import java.io.IOException;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
-
-
-
-
 @Component
 @RequiredArgsConstructor
 public class JwtTokenFilter extends OncePerRequestFilter {
@@ -39,6 +36,8 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 	private final UserService userService;
 
 	private final RestAuthenticationEntryPoint resolveException;
+
+	private final AuthenticationCookieService authenticationCookieService;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -53,16 +52,16 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 			return;
 		}
 
-
 		final String token = isNotBlank(tokenFromParameter) ? tokenFromParameter : tokenFromCookie.getValue().trim();
-		if (!jwtTokenUtil.validate(token)) {
+		UserTokenView tokenUser = jwtTokenUtil.parseUser(token).orElse(null);
+		if (tokenUser == null || isBlank(tokenUser.getUserId())) {
 			chain.doFilter(request, response);
 			return;
 		}
 
 		try {
 
-			UserDetails userDetails = userService.loadUserById(jwtTokenUtil.getUser(token).getUserId());
+			UserDetails userDetails = userService.loadUserById(tokenUser.getUserId());
 			if (userDetails == null || !userDetails.isEnabled() || !userDetails.isAccountNonLocked()
 					|| !userDetails.isAccountNonExpired() || !userDetails.isCredentialsNonExpired()) {
 				throw new DisabledException("User account is unavailable");
@@ -74,10 +73,13 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 
 			SecurityContextHolder.getContext().setAuthentication(authentication);
 
-
 			if (tokenFromCookie == null && tokenFromParameter != null) {
-				ResponseCookie cookie = ResponseCookie.from(AppConsts.TOKEN_NAME, tokenFromParameter).path("/")
-						.httpOnly(true).secure(request.isSecure()).sameSite("Lax").build();
+				ResponseCookie cookie = ResponseCookie.from(AppConsts.TOKEN_NAME, tokenFromParameter)
+					.path("/")
+					.httpOnly(true)
+					.secure(authenticationCookieService.isSecure(request))
+					.sameSite("Lax")
+					.build();
 				response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 			}
 

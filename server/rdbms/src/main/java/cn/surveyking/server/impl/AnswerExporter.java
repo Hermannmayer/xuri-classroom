@@ -46,29 +46,12 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-
-
-
-
-
-
-
-
-
-
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class AnswerExporter {
 
 	private final FileService fileService;
-
-
-
-
-
-
-
 
 	private static final ExecutorService EXPORT_POOL = new ThreadPoolExecutor(2, 2, 60L, TimeUnit.SECONDS,
 			new ArrayBlockingQueue<>(4), runnable -> {
@@ -82,7 +65,7 @@ public class AnswerExporter {
 		download.setFileName(project.getName() + ".xlsx");
 		try {
 			PipedOutputStream outputStream = new PipedOutputStream();
-			PipedInputStream inputStream = new PipedInputStream(outputStream);
+			PipedInputStream inputStream = new PipedInputStream(outputStream, 65536);
 			Locale locale = LocaleContextHolder.getLocale();
 			try {
 				EXPORT_POOL.execute(() -> {
@@ -92,14 +75,14 @@ public class AnswerExporter {
 						export(project, answerViews, outputStream);
 					}
 					catch (Exception e) {
-						e.printStackTrace();
+						log.error("导出答卷失败 projectId={}", project.getId(), e);
 					}
 					finally {
 						try {
 							outputStream.close();
 						}
 						catch (IOException e) {
-							e.printStackTrace();
+							log.error("关闭导出流失败 projectId={}", project.getId(), e);
 						}
 						LocaleContextHolder.setLocale(previousLocale);
 					}
@@ -118,7 +101,7 @@ public class AnswerExporter {
 			download.setResource(new InputStreamResource(inputStream));
 		}
 		catch (IOException e) {
-			e.printStackTrace();
+			log.error("初始化导出管道失败 projectId={}", project.getId(), e);
 		}
 
 		download.setMediaType(MediaType.parseMediaType("application/vnd.ms-excel"));
@@ -153,8 +136,8 @@ public class AnswerExporter {
 		return downloadData;
 	}
 
-	private static final java.util.concurrent.ExecutorService ZIP_EXPORT_POOL = java.util.concurrent.Executors
-			.newFixedThreadPool(4, r -> {
+	private static final ExecutorService ZIP_EXPORT_POOL = new ThreadPoolExecutor(2, 2, 60L, TimeUnit.SECONDS,
+			new ArrayBlockingQueue<>(4), r -> {
 				Thread t = new Thread(r, "answer-zip-export");
 				t.setDaemon(true);
 				return t;
@@ -164,61 +147,76 @@ public class AnswerExporter {
 	private InputStream answerAttachToZip(Project project, List<AnswerView> answers, DownloadQuery query) {
 		try {
 			PipedOutputStream outputStream = new PipedOutputStream();
-			PipedInputStream inputStream = new PipedInputStream(outputStream);
+			PipedInputStream inputStream = new PipedInputStream(outputStream, 65536);
 			Locale locale = LocaleContextHolder.getLocale();
-			ZIP_EXPORT_POOL.submit(() -> {
-				Locale previousLocale = LocaleContextHolder.getLocale();
-				try (ZipOutputStream zout = new ZipOutputStream(outputStream);) {
-					LocaleContextHolder.setLocale(locale);
-					int[] serialNum = { 0, 0 };
-					java.util.Set<String> usedNames = new java.util.HashSet<>();
-					List<SurveySchema> uploadQuestions = SchemaHelper.flatSurveySchema(project.getSurvey()).stream()
+			try {
+				ZIP_EXPORT_POOL.execute(() -> {
+					Locale previousLocale = LocaleContextHolder.getLocale();
+					try (ZipOutputStream zout = new ZipOutputStream(outputStream);) {
+						LocaleContextHolder.setLocale(locale);
+						int[] serialNum = { 0, 0 };
+						java.util.Set<String> usedNames = new java.util.HashSet<>();
+						List<SurveySchema> uploadQuestions = SchemaHelper.flatSurveySchema(project.getSurvey())
+							.stream()
 							.filter(qSchema -> SurveySchema.QuestionType.Upload.equals(qSchema.getType()))
 							.collect(Collectors.toList());
-					answers.forEach(answer -> {
-						serialNum[1] = 0;
-						answer.getAttachment().forEach(attachment -> {
-							serialNum[0] += 1;
-							serialNum[1] += 1;
-							Resource resource = fileService.loadFile(new FileQuery(attachment.getId())).getBody();
-							String parsedFileName = parseAttachmentNameByExp(answer, query.getNameExp(), attachment,
-									serialNum, uploadQuestions);
-							String baseName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
-							String entryName = uniqueZipEntryName(baseName, usedNames);
-							ZipEntry entry = new ZipEntry(entryName);
-							try (InputStream resourceInputStream = Objects.requireNonNull(resource).getInputStream()) {
-								zout.putNextEntry(entry);
-								byte[] buffer = new byte[8192];
-								int read;
-								while ((read = resourceInputStream.read(buffer)) != -1) {
-									zout.write(buffer, 0, read);
+						answers.forEach(answer -> {
+							serialNum[1] = 0;
+							answer.getAttachment().forEach(attachment -> {
+								serialNum[0] += 1;
+								serialNum[1] += 1;
+								Resource resource = fileService.loadFile(new FileQuery(attachment.getId())).getBody();
+								String parsedFileName = parseAttachmentNameByExp(answer, query.getNameExp(), attachment,
+										serialNum, uploadQuestions);
+								String baseName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
+								String entryName = uniqueZipEntryName(baseName, usedNames);
+								ZipEntry entry = new ZipEntry(entryName);
+								try (InputStream resourceInputStream = Objects.requireNonNull(resource)
+									.getInputStream()) {
+									zout.putNextEntry(entry);
+									byte[] buffer = new byte[8192];
+									int read;
+									while ((read = resourceInputStream.read(buffer)) != -1) {
+										zout.write(buffer, 0, read);
+									}
+									zout.closeEntry();
 								}
-								zout.closeEntry();
-							}
-							catch (IOException e) {
-								log.warn("导出答卷附件失败 attachmentId={}", attachment.getId(), e);
-							}
+								catch (IOException e) {
+									log.warn("导出答卷附件失败 attachmentId={}", attachment.getId(), e);
+								}
 
+							});
 						});
-					});
 
-					if (DownloadQuery.DownloadType.answerAttachment.equals(query.getType())) {
-						ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-						export(project, answers, byteArrayOutputStream);
-						ZipEntry entry = new ZipEntry(
-								sanitizeZipEntryName(project.getName() + ".xlsx", "answers.xlsx"));
-						zout.putNextEntry(entry);
-						zout.write(byteArrayOutputStream.toByteArray());
+						if (DownloadQuery.DownloadType.answerAttachment.equals(query.getType())) {
+							ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+							export(project, answers, byteArrayOutputStream);
+							ZipEntry entry = new ZipEntry(
+									sanitizeZipEntryName(project.getName() + ".xlsx", "answers.xlsx"));
+							zout.putNextEntry(entry);
+							zout.write(byteArrayOutputStream.toByteArray());
+						}
 					}
+					catch (Exception e) {
+						log.warn("生成答卷附件压缩包失败 projectId={}", project.getId(), e);
+					}
+					finally {
+						LocaleContextHolder.setLocale(previousLocale);
+					}
+				});
+			}
+			catch (RejectedExecutionException rejected) {
+				try {
+					outputStream.close();
 				}
-				catch (Exception e) {
-					log.warn("生成答卷附件压缩包失败 projectId={}", project.getId(), e);
+				catch (IOException ignored) {
 				}
-				finally {
-					LocaleContextHolder.setLocale(previousLocale);
-				}
-			});
+				throw new InternalServerError("当前附件打包任务过多，请稍后再试");
+			}
 			return inputStream;
+		}
+		catch (InternalServerError e) {
+			throw e;
 		}
 		catch (Exception e) {
 			throw new InternalServerError("生成压缩文件失败", e);
@@ -253,12 +251,15 @@ public class AnswerExporter {
 		}
 		final ProjectModeEnum scoringMode = exportMode;
 		int[] indexArr = { 0 };
-		new ExcelExporter.Builder().setSheetName(project.getName()).setOutputStream(outputStream)
-				.setRows(answerViews.stream().map(answer -> {
-					indexArr[0] = indexArr[0] += 1;
-					return SchemaHelper.parseRowData(answer, schemaDataTypes, indexArr[0], scoringMode);
-				}).collect(Collectors.toList()))
-				.setColumns(SchemaHelper.parseColumns(schemaDataTypes, scoringMode)).build().exportToStream();
+		new ExcelExporter.Builder().setSheetName(project.getName())
+			.setOutputStream(outputStream)
+			.setRows(answerViews.stream().map(answer -> {
+				indexArr[0] = indexArr[0] += 1;
+				return SchemaHelper.parseRowData(answer, schemaDataTypes, indexArr[0], scoringMode);
+			}).collect(Collectors.toList()))
+			.setColumns(SchemaHelper.parseColumns(schemaDataTypes, scoringMode))
+			.build()
+			.exportToStream();
 	}
 
 	/** 返回 新的附件名称；返回 新的附件名称 */
@@ -303,8 +304,11 @@ public class AnswerExporter {
 						Object qValue = answerView.getAnswer().get(uploadQuestion.getId());
 						if (qValue != null) {
 							boolean fileInCurrentSchema = ((Map<String, List<String>>) qValue)
-									.get(uploadQuestion.getChildren().get(0).getId()).stream()
-									.filter(x -> x.equals(file.getId())).findFirst().isPresent();
+								.get(uploadQuestion.getChildren().get(0).getId())
+								.stream()
+								.filter(x -> x.equals(file.getId()))
+								.findFirst()
+								.isPresent();
 							if (fileInCurrentSchema) {
 								expValue = uploadQuestion.getTitle();
 								break;

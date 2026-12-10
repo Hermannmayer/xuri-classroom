@@ -72,6 +72,7 @@ CREATE TABLE `t_answer` (
   KEY `idx_answer_anon_subject` (`anonymous_subject_id`) USING BTREE,
   KEY `idx_answer_project_anon` (`project_id`,`is_anonymous`) USING BTREE,
   KEY `idx_answer_project_grade` (`project_id`,`grade_status`) USING BTREE,
+  KEY `idx_t_answer_proj_class_time` (`project_id`,`class_id`,`create_at`) USING BTREE,
   UNIQUE KEY `uk_answer_pid_user_attempt` (`project_id`,`create_by`,`attempt_no`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='答案';
 
@@ -332,6 +333,7 @@ CREATE TABLE `t_file` (
   `sha256` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '内容摘要，用于去重与校验',
   `visibility` tinyint NOT NULL DEFAULT '0' COMMENT '0 私有 / 1 全站 / 2 范围',
   `origin` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'answer' COMMENT '来源：answer/question/project/logo/theme/managed/imported/legacy',
+  `anonymous_subject_id` varchar(64) DEFAULT NULL COMMENT '匿名上传主体ID（t_anonymous_subject.id）',
   `deleted_at` datetime DEFAULT NULL COMMENT '进回收站的时间',
   `deleted_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '谁删除的',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否删除',
@@ -347,7 +349,8 @@ CREATE TABLE `t_file` (
   KEY `idx_file_type_time` (`storage_type`,`is_deleted`,`create_at`),
   KEY `idx_file_platform_path` (`storage_platform`,`file_path`(255)),
   KEY `idx_file_sha256` (`sha256`),
-  KEY `idx_file_name` (`original_name`(64))
+  KEY `idx_file_name` (`original_name`(64)),
+  KEY `idx_t_file_anon_subject` (`anonymous_subject_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='附件';
 
 

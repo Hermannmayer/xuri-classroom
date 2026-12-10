@@ -3,8 +3,10 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.AnonymousSubject;
+import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.mapper.AnonymousSubjectMapper;
 import cn.surveyking.server.mapper.AnswerMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.ClassResourceService;
 import cn.surveyking.server.service.FileService;
@@ -35,14 +37,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-
-
-
-
-
-
-
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -63,15 +57,13 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 
 	private final ClassResourceService classResourceService;
 
-
 	private final AnswerAttemptAllocator answerAttemptAllocator;
-
 
 	private final FileService fileService;
 
+	private final FileMapper fileMapper;
 
 	private static final int PURGE_BATCH = 200;
-
 
 	private static final int MAX_PURGE_ROUNDS = 50;
 
@@ -129,8 +121,9 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 			return 0;
 		}
 		List<Answer> answers = answerMapper.selectList(Wrappers.<Answer>lambdaQuery()
-				.select(Answer::getId, Answer::getProjectId, Answer::getAnonymousSubjectId)
-				.eq(Answer::getAnonymousSubjectId, subjectId).eq(Answer::getIsAnonymous, true));
+			.select(Answer::getId, Answer::getProjectId, Answer::getAnonymousSubjectId)
+			.eq(Answer::getAnonymousSubjectId, subjectId)
+			.eq(Answer::getIsAnonymous, true));
 		if (answers == null || answers.isEmpty()) {
 			return 0;
 		}
@@ -143,22 +136,32 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 			int attemptNo = nextAttemptByProject.computeIfAbsent(answer.getProjectId(),
 					projectId -> answerAttemptAllocator.next(projectId, userId));
 			nextAttemptByProject.put(answer.getProjectId(), attemptNo + 1);
-			int rows = answerMapper.update(null, Wrappers.<Answer>lambdaUpdate().eq(Answer::getId, answer.getId())
-					.set(Answer::getCreateBy, userId).set(Answer::getIsAnonymous, false)
-					.set(Answer::getAnonymousSubjectId, null).set(Answer::getClassId, classId)
-					.set(Answer::getAttemptNo, attemptNo));
+			int rows = answerMapper.update(null,
+					Wrappers.<Answer>lambdaUpdate()
+						.eq(Answer::getId, answer.getId())
+						.set(Answer::getCreateBy, userId)
+						.set(Answer::getIsAnonymous, false)
+						.set(Answer::getAnonymousSubjectId, null)
+						.set(Answer::getClassId, classId)
+						.set(Answer::getAttemptNo, attemptNo));
 			if (rows > 0) {
 				claimed++;
 			}
 		}
 		log.info("匿名答卷认领完成: subjectId={}, userId={}, claimed={}", subjectId, userId, claimed);
+		fileMapper.update(null,
+				Wrappers.<File>lambdaUpdate()
+					.eq(File::getAnonymousSubjectId, subjectId)
+					.isNull(File::getCreateBy)
+					.set(File::getCreateBy, userId)
+					.set(File::getAnonymousSubjectId, null));
 		return claimed;
 	}
 
 	@Override
 	public void purgeExpired() {
 		List<AnonymousSubject> expired = anonymousSubjectMapper
-				.selectList(Wrappers.<AnonymousSubject>lambdaQuery().lt(AnonymousSubject::getExpiresAt, new Date()));
+			.selectList(Wrappers.<AnonymousSubject>lambdaQuery().lt(AnonymousSubject::getExpiresAt, new Date()));
 		if (expired == null || expired.isEmpty()) {
 			return;
 		}
@@ -172,8 +175,9 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 			return;
 		}
 
-		answerMapper.delete(Wrappers.<Answer>lambdaQuery().in(Answer::getAnonymousSubjectId, subjectIds)
-				.eq(Answer::getIsAnonymous, true));
+		answerMapper.delete(Wrappers.<Answer>lambdaQuery()
+			.in(Answer::getAnonymousSubjectId, subjectIds)
+			.eq(Answer::getIsAnonymous, true));
 		anonymousSubjectMapper.deleteBatchIds(subjectIds);
 		log.info("清理过期匿名主体: subjects={}", subjectIds.size());
 	}
@@ -184,8 +188,9 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 		Date cutoff = new Date(System.currentTimeMillis() - Duration.ofDays(days).toMillis());
 
 		List<Answer> expired = answerMapper.selectList(Wrappers.<Answer>lambdaQuery()
-				.select(Answer::getId, Answer::getAnonymousSubjectId).eq(Answer::getIsAnonymous, true)
-				.lt(Answer::getCreateAt, cutoff));
+			.select(Answer::getId, Answer::getAnonymousSubjectId)
+			.eq(Answer::getIsAnonymous, true)
+			.lt(Answer::getCreateAt, cutoff));
 		if (expired == null || expired.isEmpty()) {
 			return 0;
 		}
@@ -196,13 +201,14 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 			}
 		}
 
-		int deleted = answerMapper.delete(Wrappers.<Answer>lambdaQuery().eq(Answer::getIsAnonymous, true)
-				.lt(Answer::getCreateAt, cutoff));
+		int deleted = answerMapper
+			.delete(Wrappers.<Answer>lambdaQuery().eq(Answer::getIsAnonymous, true).lt(Answer::getCreateAt, cutoff));
 
 		int removedSubjects = 0;
 		for (String subjectId : subjectIds) {
 			long remaining = answerMapper.selectCount(Wrappers.<Answer>lambdaQuery()
-					.eq(Answer::getAnonymousSubjectId, subjectId).eq(Answer::getIsAnonymous, true));
+				.eq(Answer::getAnonymousSubjectId, subjectId)
+				.eq(Answer::getIsAnonymous, true));
 			if (remaining == 0) {
 				anonymousSubjectMapper.deleteById(subjectId);
 				removedSubjects++;
@@ -226,8 +232,6 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 			int deleted = answerMapper.physicalDeleteByIds(ids);
 			total += deleted;
 
-
-
 			final List<String> purgedIds = ids;
 			runAfterCommit(() -> fileService.deleteByAnswers(purgedIds));
 			if (deleted < ids.size()) {
@@ -245,12 +249,12 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 	private static void runAfterCommit(Runnable action) {
 		if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
 			org.springframework.transaction.support.TransactionSynchronizationManager
-					.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
-						@Override
-						public void afterCommit() {
-							action.run();
-						}
-					});
+				.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+					@Override
+					public void afterCommit() {
+						action.run();
+					}
+				});
 		}
 		else {
 			action.run();
@@ -259,7 +263,7 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 
 	private AnonymousSubject findValidSubject(String token) {
 		AnonymousSubject subject = anonymousSubjectMapper
-				.selectOne(Wrappers.<AnonymousSubject>lambdaQuery().eq(AnonymousSubject::getTokenHash, hashToken(token)));
+			.selectOne(Wrappers.<AnonymousSubject>lambdaQuery().eq(AnonymousSubject::getTokenHash, hashToken(token)));
 		if (subject == null || subject.getExpiresAt() == null || subject.getExpiresAt().before(new Date())) {
 			return null;
 		}
@@ -277,8 +281,13 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 	}
 
 	private void writeCookie(String token, HttpServletRequest request, HttpServletResponse response) {
-		ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token).httpOnly(true).secure(request.isSecure())
-				.sameSite("Lax").path("/").maxAge(Duration.ofDays(TTL_DAYS)).build();
+		ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token)
+			.httpOnly(true)
+			.secure(request.isSecure())
+			.sameSite("Lax")
+			.path("/")
+			.maxAge(Duration.ofDays(TTL_DAYS))
+			.build();
 		response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 	}
 

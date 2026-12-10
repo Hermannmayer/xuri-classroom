@@ -8,14 +8,7 @@ import org.apache.ibatis.annotations.Select;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
-
-
-
-
-
-
-
-
+import java.util.Map;
 
 public interface AnswerMapper extends BaseMapper<Answer> {
 
@@ -41,5 +34,10 @@ public interface AnswerMapper extends BaseMapper<Answer> {
 	@Select("<script>select id from t_answer where id in "
 			+ "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
 	List<String> selectExistingIdsIgnoreDeleted(@Param("ids") Collection<String> ids);
+
+	/** 按天聚合答卷数量，避免报表统计全量加载 JSON */
+	List<Map<String, Object>> selectDailyCounts(@Param("projectId") String projectId,
+			@Param("includeAnonymous") boolean includeAnonymous, @Param("classId") String classId,
+			@Param("startTime") Date startTime, @Param("endTime") Date endTime);
 
 }

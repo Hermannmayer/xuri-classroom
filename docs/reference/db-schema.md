@@ -76,6 +76,8 @@
 - `server/rdbms/src/main/resources/db/migration/V2.6.1__file_folder_biz_fix.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.6.2__file_folder_migrate.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.7.0__repo_tag_dict.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.8.1__file_anonymous_subject.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.8.2__answer_query_index.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

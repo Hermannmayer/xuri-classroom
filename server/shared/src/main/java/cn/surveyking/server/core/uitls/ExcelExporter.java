@@ -13,12 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-
-
-
-
-
-
 public class ExcelExporter {
 
 	private Workbook workbook;
@@ -28,15 +22,6 @@ public class ExcelExporter {
 	private Map<String, Integer> rowIndexBySheet = new ConcurrentHashMap<>();
 
 	private final ByteArrayOutputStream os = new ByteArrayOutputStream();
-
-
-
-
-
-
-
-
-
 
 	private final OutputStream target;
 
@@ -69,7 +54,7 @@ public class ExcelExporter {
 	public void createHeader(List<String> columns) {
 		Worksheet sheet = localSheet.get();
 		for (int i = 0; i < columns.size(); i++) {
-			sheet.value(0, i, columns.get(i));
+			sheet.value(0, i, sanitizeFormula(columns.get(i)));
 		}
 	}
 
@@ -77,23 +62,49 @@ public class ExcelExporter {
 		Worksheet sheet = localSheet.get();
 		String sheetName = sheet.getName();
 		int rowNum = rowIndexBySheet.get(sheetName);
-		for (int r = 1; r <= rows.size(); r++) {
-			List<Object> row = rows.get(r - 1);
+		for (int i = 0; i < rows.size(); i++) {
+			List<Object> row = rows.get(i);
 			for (int c = 0; c < row.size(); c++) {
 				Object value = row.get(c);
-				if (value instanceof Integer) {
-					sheet.value(r, c, (Number) value);
+				if (value instanceof Number) {
+					sheet.value(rowNum, c, (Number) value);
 				}
 				else if (value instanceof String) {
-					sheet.value(r, c, (String) value);
+					sheet.value(rowNum, c, sanitizeFormula((String) value));
 				}
 				else if (value != null) {
-					sheet.value(r, c, value.toString());
+					sheet.value(rowNum, c, sanitizeFormula(value.toString()));
 				}
 			}
 			rowNum++;
 		}
 		rowIndexBySheet.put(sheetName, rowNum);
+	}
+
+	/** 对可能被表格软件当作公式求值的文本前缀单引号，防止公式注入。 */
+	public static String sanitizeFormula(String text) {
+		if (text == null || text.isEmpty()) {
+			return text;
+		}
+		char first = text.charAt(0);
+		if (isFormulaPrefix(first)) {
+			return "'" + text;
+		}
+		for (int i = 0; i < text.length(); i++) {
+			char ch = text.charAt(i);
+			if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+				continue;
+			}
+			if (isFormulaPrefix(ch)) {
+				return "'" + text;
+			}
+			break;
+		}
+		return text;
+	}
+
+	private static boolean isFormulaPrefix(char ch) {
+		return ch == '=' || ch == '+' || ch == '-' || ch == '@' || ch == '\t' || ch == '\r';
 	}
 
 	/** 收尾并返回字节 */
@@ -107,6 +118,9 @@ public class ExcelExporter {
 		catch (IOException e) {
 			throw new IllegalStateException("导出 Excel 失败：" + e.getMessage(), e);
 		}
+		finally {
+			localSheet.remove();
+		}
 		return new ByteArrayInputStream(this.os.toByteArray());
 	}
 
@@ -117,6 +131,9 @@ public class ExcelExporter {
 		}
 		catch (IOException e) {
 			throw new IllegalStateException("导出 Excel 失败：" + e.getMessage(), e);
+		}
+		finally {
+			localSheet.remove();
 		}
 	}
 

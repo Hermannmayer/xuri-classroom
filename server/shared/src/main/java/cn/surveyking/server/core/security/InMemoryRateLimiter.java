@@ -1,54 +1,40 @@
 package cn.surveyking.server.core.security;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
-
-
-
-
-
-
 
 @Component
 public class InMemoryRateLimiter implements RateLimiter {
 
-	private final Map<String, Deque<Long>> windows = new ConcurrentHashMap<>();
+	private static final long MAX_BUCKETS = 50_000L;
 
-
-	private static final int CLEAN_THRESHOLD = 5_000;
+	private final Cache<String, Deque<Long>> windows = Caffeine.newBuilder()
+		.maximumSize(MAX_BUCKETS)
+		.expireAfterAccess(Duration.ofMinutes(2))
+		.build();
 
 	@Override
 	public boolean tryAcquire(String key, int limit, long windowMillis) {
-		long now = System.currentTimeMillis();
-		if (windows.size() > CLEAN_THRESHOLD) {
-			cleanup(now, windowMillis);
+		if (key == null || limit <= 0 || windowMillis <= 0) {
+			return false;
 		}
-		Deque<Long> window = windows.computeIfAbsent(key, k -> new ArrayDeque<>());
-		int hits;
+		long now = System.currentTimeMillis();
+		Deque<Long> window = windows.get(key, k -> new ArrayDeque<>());
 		synchronized (window) {
 			while (!window.isEmpty() && now - window.peekFirst() > windowMillis) {
 				window.pollFirst();
 			}
-			hits = window.size();
-			if (hits < limit) {
-				window.addLast(now);
+			if (window.size() >= limit) {
+				return false;
 			}
+			window.addLast(now);
+			return true;
 		}
-		return hits < limit;
-	}
-
-	private void cleanup(long now, long windowMillis) {
-		windows.entrySet().removeIf(entry -> {
-			Deque<Long> window = entry.getValue();
-			synchronized (window) {
-				return window.isEmpty() || now - window.peekLast() > windowMillis;
-			}
-		});
 	}
 
 }

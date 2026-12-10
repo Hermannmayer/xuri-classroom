@@ -8,55 +8,29 @@ import lombok.experimental.Accessors;
 
 import java.util.Date;
 
-
-
-
-
 @Data
 @TableName(value = "t_file", autoResultMap = true)
 @Accessors(chain = true)
 @EqualsAndHashCode(callSuper = false)
 public class File extends BaseModel {
 
-
-
-
 	private String originalName;
-
-
-
 
 	private String fileName;
 
-
-
-
 	private String filePath;
-
-
-
 
 	private String thumbFilePath;
 
-
-
-
 	private Integer storageType;
-
-
-
 
 	private Integer shared;
 
-
 	private String projectId;
-
 
 	private String questionId;
 
-
 	private String answerId;
-
 
 	private Long fileSize;
 
@@ -73,6 +47,8 @@ public class File extends BaseModel {
 
 	/** answer / question / project / logo / theme / managed / imported / legacy */
 	private String origin;
+
+	private String anonymousSubjectId;
 
 	private Date deletedAt;
 

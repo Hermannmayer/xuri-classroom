@@ -546,6 +546,10 @@ export default function Practice() {
     writeMarks(repoId, next);
   };
 
+  const handleValueChange = useCallback((qId: string, value: AnswerValue) => {
+    setValues((prev) => ({ ...prev, [qId]: value }));
+  }, []);
+
   const markApi = useMemo<QuestionMarkApi>(
     () => ({
       isMarked: (qId) => Boolean(marks[qId]),
@@ -724,7 +728,7 @@ export default function Practice() {
             <SchemaRenderer
               schema={pageSchema}
               values={values}
-              onChange={(qId, value) => setValues((prev) => ({ ...prev, [qId]: value }))}
+              onChange={handleValueChange}
               mode="answer"
               numberOffset={currentIndex}
             />
@@ -738,7 +742,7 @@ export default function Practice() {
             <SchemaRenderer
               schema={root}
               values={values}
-              onChange={(qId, value) => setValues((prev) => ({ ...prev, [qId]: value }))}
+              onChange={handleValueChange}
               mode="answer"
             />
             {hasMore && (

@@ -19,6 +19,7 @@ import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.FileShareMapper;
+import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.FileRefService;
@@ -34,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.ClassPathResource;
@@ -89,10 +91,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static cn.surveyking.server.core.constant.ErrorCode.FileUploadError;
 
-
-
-
-
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -100,9 +98,8 @@ import static cn.surveyking.server.core.constant.ErrorCode.FileUploadError;
 public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements FileService {
 
 	private static final Set<String> SAFE_INLINE_EXTENSIONS = Collections
-			.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "ico",
-					"svg", "pdf", "txt", "csv", "md", "json", "log", "mp3", "wav", "aac", "ogg", "mp4",
-					"webm")));
+		.unmodifiableSet(new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "bmp", "wbmp", "webp", "ico", "pdf",
+				"txt", "csv", "md", "json", "log", "mp3", "wav", "aac", "ogg", "mp4", "webm")));
 
 	private static final Map<String, String> EXTRA_MEDIA_TYPES = Map.ofEntries(Map.entry("ico", "image/x-icon"),
 			Map.entry("svg", "image/svg+xml"), Map.entry("webp", "image/webp"), Map.entry("tif", "image/tiff"),
@@ -111,9 +108,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			Map.entry("log", "text/plain;charset=utf-8"));
 
 	private static final Set<SurveySchema.QuestionType> PUBLIC_UPLOAD_TYPES = Collections
-			.unmodifiableSet(EnumSet.of(SurveySchema.QuestionType.Upload, SurveySchema.QuestionType.Signature,
-					SurveySchema.QuestionType.RichText, SurveySchema.QuestionType.Barcode,
-					SurveySchema.QuestionType.File));
+		.unmodifiableSet(EnumSet.of(SurveySchema.QuestionType.Upload, SurveySchema.QuestionType.Signature,
+				SurveySchema.QuestionType.RichText, SurveySchema.QuestionType.Barcode, SurveySchema.QuestionType.File));
 
 	private static final int DEFAULT_MAX_FILE_COUNT = 20;
 
@@ -121,8 +117,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final int MAX_TRASH_ROUNDS = 50;
 
-	private static final DateTimeFormatter TRASH_TIME_FORMAT = DateTimeFormatter
-			.ofPattern("yyyy-MM-dd HH:mm:ss");
+	private static final DateTimeFormatter TRASH_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
 	private static final ZoneId TRASH_ZONE = ZoneId.of("GMT+8");
 
@@ -148,8 +143,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private static final String ANONYMOUS_ANSWERER = "匿名";
 
 	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
-			.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
-
+		.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})");
 
 	private static final float DEFAULT_IMAGE_QUALITY = 0.85f;
 
@@ -180,6 +174,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	private final cn.surveyking.server.service.ClassService classService;
 
 	private final FilePolicyService filePolicyService;
+
+	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
 
@@ -242,8 +238,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		String userId = SecurityContextUtils.getUserId();
 		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
-		var updateWrapper = Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.set(File::getDeleted, true).set(File::getDeletedAt, new Date()).set(File::getDeletedBy, userId);
+		var updateWrapper = Wrappers.<File>lambdaUpdate()
+			.in(File::getId, ids)
+			.set(File::getDeleted, true)
+			.set(File::getDeletedAt, new Date())
+			.set(File::getDeletedBy, userId);
 		if (!canManage) {
 			updateWrapper.eq(File::getCreateBy, userId);
 		}
@@ -348,10 +347,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	/** 同内容且自己上传或全站可读时复用已有记录，只补一条归属引用 */
 	private FileView reuseSameContent(UploadFileRequest request, String hash) {
-		File existing = getOne(Wrappers.<File>lambdaQuery().eq(File::getSha256, hash)
-				.ne(File::getDeleted, true)
-				.and(w -> w.eq(File::getCreateBy, SecurityContextUtils.getUserId()).or().eq(File::getShared, 1))
-				.orderByAsc(File::getCreateAt).last("limit 1"));
+		File existing = getOne(Wrappers.<File>lambdaQuery()
+			.eq(File::getSha256, hash)
+			.ne(File::getDeleted, true)
+			.and(w -> w.eq(File::getCreateBy, SecurityContextUtils.getUserId()).or().eq(File::getShared, 1))
+			.orderByAsc(File::getCreateAt)
+			.last("limit 1"));
 		if (existing == null) {
 			return null;
 		}
@@ -388,16 +389,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@Override
 	public StorageStatView storageStat() {
 		StorageStatView view = new StorageStatView();
-		List<Map<String, Object>> totals = getBaseMapper().selectMaps(Wrappers.<File>query()
-				.select("count(*) as c", "coalesce(sum(file_size),0) as b").eq("is_deleted", 0));
+		List<Map<String, Object>> totals = getBaseMapper().selectMaps(
+				Wrappers.<File>query().select("count(*) as c", "coalesce(sum(file_size),0) as b").eq("is_deleted", 0));
 		if (!totals.isEmpty()) {
 			Map<String, Object> row = totals.get(0);
 			view.setFileCount(numberOf(row.get("c")));
 			view.setTotalBytes(numberOf(row.get("b")));
 		}
 		for (Map<String, Object> row : getBaseMapper().selectMaps(Wrappers.<File>query()
-				.select("origin as k", "count(*) as c", "coalesce(sum(file_size),0) as b").eq("is_deleted", 0)
-				.groupBy("origin").orderByDesc("b"))) {
+			.select("origin as k", "count(*) as c", "coalesce(sum(file_size),0) as b")
+			.eq("is_deleted", 0)
+			.groupBy("origin")
+			.orderByDesc("b"))) {
 			StorageStatView.Row item = new StorageStatView.Row();
 			item.setKey(stringOf(row.get("k")));
 			item.setName(originLabel(stringOf(row.get("k"))));
@@ -435,8 +438,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				: Optional.ofNullable(getBaseMapper().selectTotalSizeByCreateBy(userId)).orElse(0L);
 		view.getByScene().add(sceneRow(FilePolicyService.SCENE_PERSONAL, "个人", selfUsed));
 		view.getByScene().add(sceneRow(FilePolicyService.SCENE_TEACHER, "老师", selfUsed));
-		view.getByScene().add(sceneRow(FilePolicyService.SCENE_COURSE, "课程",
-				Optional.ofNullable(getBaseMapper().selectTotalSizeByOrigin(ORIGIN_COURSE)).orElse(0L)));
+		view.getByScene()
+			.add(sceneRow(FilePolicyService.SCENE_COURSE, "课程",
+					Optional.ofNullable(getBaseMapper().selectTotalSizeByOrigin(ORIGIN_COURSE)).orElse(0L)));
 	}
 
 	private StorageStatView.SceneRow sceneRow(String scene, String name, long usedBytes) {
@@ -454,10 +458,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	/** 按目录聚合的前 20 名（目录名前端自己查树补，这里只给 id） */
 	private List<Map<String, Object>> folderStatRows() {
 		return getBaseMapper().selectMaps(Wrappers.<File>query()
-				.select("folder_id as k", "(select d.name from t_file_folder d where d.id = t_file.folder_id) as n",
-						"count(*) as c", "coalesce(sum(file_size),0) as b")
-				.eq("is_deleted", 0).isNotNull("folder_id").ne("folder_id", "").groupBy("folder_id")
-				.orderByDesc("b").last("limit 20"));
+			.select("folder_id as k", "(select d.name from t_file_folder d where d.id = t_file.folder_id) as n",
+					"count(*) as c", "coalesce(sum(file_size),0) as b")
+			.eq("is_deleted", 0)
+			.isNotNull("folder_id")
+			.ne("folder_id", "")
+			.groupBy("folder_id")
+			.orderByDesc("b")
+			.last("limit 20"));
 	}
 
 	private static long numberOf(Object raw) {
@@ -595,11 +603,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		assertCurrentUserOwnsFileOrManager(file);
 		int expireDays = days == null || days <= 0 ? storageProperties.getShareExpireDays() : days;
-		FileShare share = new FileShare().setFileId(fileId).setToken(newShareToken())
-				.setExpireAt(new Date(System.currentTimeMillis() + expireDays * 24L * 60L * 60L * 1000L))
-				.setMaxDownloads(maxDownloads == null || maxDownloads <= 0 ? null : maxDownloads)
-				.setDownloadCount(0).setRevoked(false).setCreatedBy(SecurityContextUtils.getUserId())
-				.setCreateAt(new Date());
+		FileShare share = new FileShare().setFileId(fileId)
+			.setToken(newShareToken())
+			.setExpireAt(new Date(System.currentTimeMillis() + expireDays * 24L * 60L * 60L * 1000L))
+			.setMaxDownloads(maxDownloads == null || maxDownloads <= 0 ? null : maxDownloads)
+			.setDownloadCount(0)
+			.setRevoked(false)
+			.setCreatedBy(SecurityContextUtils.getUserId())
+			.setCreateAt(new Date());
 		fileShareMapper.insert(share);
 		return toShareView(share);
 	}
@@ -616,10 +627,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		assertCurrentUserOwnsFileOrManager(file);
 		Date now = new Date();
 		List<FileShare> list = fileShareMapper.selectList(Wrappers.<FileShare>lambdaQuery()
-				.eq(FileShare::getFileId, fileId)
-				.eq(FileShare::getRevoked, false)
-				.and(w -> w.isNull(FileShare::getExpireAt).or().gt(FileShare::getExpireAt, now))
-				.orderByDesc(FileShare::getCreateAt));
+			.eq(FileShare::getFileId, fileId)
+			.eq(FileShare::getRevoked, false)
+			.and(w -> w.isNull(FileShare::getExpireAt).or().gt(FileShare::getExpireAt, now))
+			.orderByDesc(FileShare::getCreateAt));
 		return list.stream().map(this::toShareView).toList();
 	}
 
@@ -662,14 +673,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (StringUtils.isBlank(token)) {
 			throw new AccessDeniedException("分享链接不存在");
 		}
-		FileShare share = fileShareMapper
-				.selectOne(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getToken, token));
+		FileShare share = fileShareMapper.selectOne(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getToken, token));
 		if (share == null || Boolean.TRUE.equals(share.getRevoked()) || share.getExpireAt() == null
 				|| share.getExpireAt().before(new Date())) {
 			throw new AccessDeniedException("分享链接已失效");
 		}
-		var counter = Wrappers.<FileShare>lambdaUpdate().eq(FileShare::getId, share.getId())
-				.setSql("download_count = download_count + 1");
+		var counter = Wrappers.<FileShare>lambdaUpdate()
+			.eq(FileShare::getId, share.getId())
+			.setSql("download_count = download_count + 1");
 		if (share.getMaxDownloads() != null && share.getMaxDownloads() > 0) {
 			counter.apply("download_count < max_downloads");
 		}
@@ -693,7 +704,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		Set<String> fileIds = new java.util.LinkedHashSet<>(fileRefService.deleteByOwner(ownerType, ownerId));
 		if ("project".equals(ownerType)) {
 
-			list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, ownerId)).forEach(file -> fileIds.add(file.getId()));
+			list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, ownerId))
+				.forEach(file -> fileIds.add(file.getId()));
 		}
 		if (fileIds.isEmpty()) {
 			return;
@@ -715,8 +727,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 
-		List<File> files = list(Wrappers.<File>lambdaQuery().in(File::getAnswerId, answerIds)
-				.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
+		List<File> files = list(Wrappers.<File>lambdaQuery()
+			.in(File::getAnswerId, answerIds)
+			.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
 		trashBatch(files);
 		log.info("清理答卷附件：答卷 {} 份，文件 {} 个", answerIds.size(), files.size());
 	}
@@ -727,7 +740,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (StringUtils.isBlank(projectId)) {
 			return;
 		}
-
 
 		List<File> files = list(Wrappers.<File>lambdaQuery().eq(File::getProjectId, projectId));
 		trashBatch(files);
@@ -780,8 +792,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private void softDelete(String fileId) {
 		log.info("文件进回收站：fileId={}，operator={}", fileId, SecurityContextUtils.getUserId());
-		update(Wrappers.<File>lambdaUpdate().eq(File::getId, fileId).set(File::getDeleted, true)
-				.set(File::getDeletedAt, new Date()).set(File::getDeletedBy, SecurityContextUtils.getUserId()));
+		update(Wrappers.<File>lambdaUpdate()
+			.eq(File::getId, fileId)
+			.set(File::getDeleted, true)
+			.set(File::getDeletedAt, new Date())
+			.set(File::getDeletedBy, SecurityContextUtils.getUserId()));
 	}
 
 	private void purgeRow(File file) {
@@ -828,7 +843,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return ids;
 	}
 
-	/** 回收站时间筛选参数：支持 yyyy-MM-dd、yyyy-MM-dd HH:mm、yyyy-MM-dd HH:mm:ss 与 ISO-8601；只有日期时上限取当天 23:59:59 */
+	/**
+	 * 回收站时间筛选参数：支持 yyyy-MM-dd、yyyy-MM-dd HH:mm、yyyy-MM-dd HH:mm:ss 与 ISO-8601；只有日期时上限取当天
+	 * 23:59:59
+	 */
 	private Date parseTrashBound(String text, boolean upper) {
 		String value = StringUtils.trimToNull(text);
 		if (value == null) {
@@ -1007,7 +1025,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		String fileId = NanoIdUtils.randomNanoId();
 		SurveySchema uploadSchema = null;
 
-
 		if (Boolean.TRUE.equals(request.getPublicUpload())) {
 			if (StringUtils.isEmpty(request.getProjectId()) || StringUtils.isEmpty(request.getQuestionId())) {
 				throw new ErrorCodeException(FileUploadError);
@@ -1078,10 +1095,17 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				: "project".equals(ownerType) ? ownerId : null;
 		file.setProjectId(ownerProjectId);
 		boolean anonymousOwner = applyAnonymousUploadOwner(file);
+		if (Boolean.TRUE.equals(request.getPublicUpload()) && SecurityContextUtils.isAnonymous()) {
+			AnonymousIdentityService anonService = anonymousIdentityServiceProvider.getIfAvailable();
+			if (anonService != null) {
+				file.setAnonymousSubjectId(anonService.currentSubjectId());
+			}
+		}
 		String bizType = bizTypeOf(request, file.getOrigin());
 		String bizId = bizIdOf(request, file.getOrigin(), ownerProjectId);
 		String requestedFolderId = Boolean.TRUE.equals(request.getPublicUpload()) ? null : request.getFolderId();
-		file.setFolderId(resolveFolderId(requestedFolderId, file.getOrigin(), bizType, bizId, bizNameOf(bizType, bizId)));
+		file.setFolderId(
+				resolveFolderId(requestedFolderId, file.getOrigin(), bizType, bizId, bizNameOf(bizType, bizId)));
 		file.setQuestionId(request.getQuestionId());
 		file.setFileSize(uploadFile.getSize());
 		file.setSha256(duplicateHash);
@@ -1181,8 +1205,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			String dateFormat = storageProperties.getLocal().getDateFormat();
 			DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern(dateFormat);
 			LocalDate now = LocalDate.now();
-			dateFormat = now.format(dateTimeFormatter).replace("/", java.io.File.separator).replace("\\",
-					java.io.File.separator);
+			dateFormat = now.format(dateTimeFormatter)
+				.replace("/", java.io.File.separator)
+				.replace("\\", java.io.File.separator);
 			return dateFormat + java.io.File.separator + fileId + java.io.File.separator + fileName;
 		}
 		else {
@@ -1246,9 +1271,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			case "pdf" -> head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F';
 			case "zip", "docx", "xlsx", "pptx" ->
 				head[0] == 'P' && head[1] == 'K' && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
-			case "doc", "xls", "ppt" ->
-				(head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF && (head[2] & 0xFF) == 0x11
-						&& (head[3] & 0xFF) == 0xE0;
+			case "doc", "xls", "ppt" -> (head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF && (head[2] & 0xFF) == 0x11
+					&& (head[3] & 0xFF) == 0xE0;
 			case "mp4", "m4a" -> n >= 8 && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p';
 			case "mp3" -> (head[0] == 'I' && head[1] == 'D' && head[2] == '3')
 					|| ((head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0);
@@ -1271,8 +1295,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			String fileAccept = attribute.getFileAccept();
 			if (StringUtils.isNotEmpty(fileAccept)) {
 				boolean notAllowExtension = Arrays.stream(fileAccept.split(","))
-						.map(type -> type.trim().replaceFirst("\\.", ""))
-						.noneMatch(type -> type.equalsIgnoreCase(extName));
+					.map(type -> type.trim().replaceFirst("\\.", ""))
+					.noneMatch(type -> type.equalsIgnoreCase(extName));
 				if (notAllowExtension) {
 					throw new ErrorCodeException(FileUploadError);
 				}
@@ -1397,8 +1421,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	/**
-	 * 交卷后把该答卷的附件归位到场次子目录：答卷/<试卷>/<场次>。
-	 * 上传时前端还不知道场次（答题过程中），所以只能在这里补一次；场次为空就留在试卷目录下。
+	 * 交卷后把该答卷的附件归位到场次子目录：答卷/<试卷>/<场次>。 上传时前端还不知道场次（答题过程中），所以只能在这里补一次；场次为空就留在试卷目录下。
 	 */
 	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
@@ -1407,8 +1430,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 		List<File> attachments = list(Wrappers.<File>lambdaQuery()
-				.eq(File::getAnswerId, answerId)
-				.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
+			.eq(File::getAnswerId, answerId)
+			.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType()));
 		if (attachments.isEmpty()) {
 			return;
 		}
@@ -1425,10 +1448,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 		List<String> ids = attachments.stream().map(File::getId).toList();
-		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.set(File::getFolderId, parentId));
-		log.debug("[file-upload] 答卷附件归位场次 answerId={} sessionId={} folderId={} files={}", answerId, sessionId,
-				parentId, ids.size());
+		getBaseMapper().update(null,
+				Wrappers.<File>lambdaUpdate().in(File::getId, ids).set(File::getFolderId, parentId));
+		log.debug("[file-upload] 答卷附件归位场次 answerId={} sessionId={} folderId={} files={}", answerId, sessionId, parentId,
+				ids.size());
 	}
 
 	private String sessionNameOf(String sessionId) {
@@ -1441,8 +1464,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	/** 个人空间只对老师/管理员开放：学员的「我的文件」已下线，他们交的东西都挂在答卷上 */
 	private boolean canHavePersonalSpace() {
-		return SecurityContextUtils.isAdmin()
-				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)
+		return SecurityContextUtils.isAdmin() || SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)
 				|| SecurityContextUtils.hasAuthority("ROLE_teacher");
 	}
 
@@ -1533,8 +1555,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (basePath.length() > 256 || basePath.startsWith("/") || basePath.startsWith("\\")) {
 			throw new ErrorCodeException(FileUploadError);
 		}
-		return Arrays.stream(basePath.replace('\\', '/').split("/", -1)).map(this::safePathSegment)
-				.collect(java.util.stream.Collectors.joining(java.io.File.separator));
+		return Arrays.stream(basePath.replace('\\', '/').split("/", -1))
+			.map(this::safePathSegment)
+			.collect(java.util.stream.Collectors.joining(java.io.File.separator));
 	}
 
 	private String safePathSegment(String value) {
@@ -1604,8 +1627,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (limit <= 0) {
 			return true;
 		}
-		return publicUploadRateWindows.computeIfAbsent(key, ignored -> new UploadRateWindow(now)).tryAcquire(limit,
-				now);
+		return publicUploadRateWindows.computeIfAbsent(key, ignored -> new UploadRateWindow(now))
+			.tryAcquire(limit, now);
 	}
 
 	private MultipartFile sanitizeImage(MultipartFile uploadFile, String originalName) {
@@ -1633,7 +1656,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 				image = scaleToWidth(image, maxImageWidth);
 			}
-
 
 			String targetFormat = "jpeg".equals(format) ? "jpeg" : "png";
 			ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -1671,7 +1693,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return scaled;
 	}
 
-	/** 按目标格式重新编码图片：jpeg 走 ImageWriter 的显式质量参数，png 交给 ImageIO 默认的无损压缩（透明通道保留）；返回 false 表示当前 JDK 没有该格式的 writer */
+	/**
+	 * 按目标格式重新编码图片：jpeg 走 ImageWriter 的显式质量参数，png 交给 ImageIO 默认的无损压缩（透明通道保留）；返回 false 表示当前
+	 * JDK 没有该格式的 writer
+	 */
 	private boolean writeImage(BufferedImage image, String format, ByteArrayOutputStream output) {
 		if (!"jpeg".equals(format)) {
 			try {
@@ -1739,8 +1764,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			ImageReader reader = readers.next();
 			try {
-				if (expectedFormat != null
-						&& !reader.getFormatName().equalsIgnoreCase(expectedFormat)) {
+				if (expectedFormat != null && !reader.getFormatName().equalsIgnoreCase(expectedFormat)) {
 					throw new ErrorCodeException(FileUploadError);
 				}
 				reader.setInput(imageInputStream, true, true);
@@ -1761,8 +1785,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@Override
 	public List<FileView> listFiles(FileQuery query) {
 		List<String> ids = normalizeIds(query.getIds());
-		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
-				query.getType());
+		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType, query.getType());
 		if (!ids.isEmpty()) {
 			wrapper.in(File::getId, ids);
 		}
@@ -1779,7 +1802,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					&& !query.getQuestionId().equals(file.getQuestionId()));
 		}
 		Map<String, File> filesById = files.stream()
-				.collect(java.util.stream.Collectors.toMap(File::getId, file -> file));
+			.collect(java.util.stream.Collectors.toMap(File::getId, file -> file));
 		List<FileView> result = fileViewMapper.toView(files);
 		result.forEach(view -> {
 			File file = filesById.get(view.getId());
@@ -1854,7 +1877,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					continue;
 				}
 				fileRefService.bind(fileId, ownerType, ownerId, question.getId());
-				if (canManage || Objects.equals(file.getCreateBy(), userId) || Objects.equals(file.getVisibility(), 1)) {
+				if (canManage || Objects.equals(file.getCreateBy(), userId)
+						|| Objects.equals(file.getVisibility(), 1)) {
 					bound.add(fileId);
 				}
 			}
@@ -1863,8 +1887,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 		java.util.List<String> ids = bound.stream().distinct().toList();
-		getBaseMapper().update(null, Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.set(File::getVisibility, 1).set(File::getShared, 1));
+		getBaseMapper().update(null,
+				Wrappers.<File>lambdaUpdate().in(File::getId, ids).set(File::getVisibility, 1).set(File::getShared, 1));
 	}
 
 	private void collectFileQuestions(SurveySchema schema, List<SurveySchema> out) {
@@ -1902,22 +1926,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new AccessDeniedException("无权限查看回收站");
 		}
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
-		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
-				Math.max(query.getCurrent(), 1), size);
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
+				size);
 		var wrapper = pageWrapper(query, !adminScope, false);
 		String keyword = StringUtils.trimToNull(query.getKeyword());
 		if (trash) {
 			if (!adminScope) {
 				wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
 			}
-			var trashed = getBaseMapper().selectTrashedPage(page,
-					adminScope ? null : SecurityContextUtils.getUserId(), keyword,
-					parseTrashBound(query.getDeletedFrom(), false), parseTrashBound(query.getDeletedTo(), true));
+			var trashed = getBaseMapper().selectTrashedPage(page, adminScope ? null : SecurityContextUtils.getUserId(),
+					keyword, parseTrashBound(query.getDeletedFrom(), false),
+					parseTrashBound(query.getDeletedTo(), true));
 			List<FileView> trashedViews = fileViewMapper.toView(trashed.getRecords());
 			fillRefCount(trashedViews);
 			fillAnswerOwner(trashedViews);
-			PaginationResponse<FileView> trashedResponse = new PaginationResponse<>(trashed.getTotal(),
-					trashedViews);
+			PaginationResponse<FileView> trashedResponse = new PaginationResponse<>(trashed.getTotal(), trashedViews);
 			trashedResponse.setCurrent((int) trashed.getCurrent());
 			trashedResponse.setPageSize((int) trashed.getSize());
 			return trashedResponse;
@@ -1942,12 +1965,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		String keyword = StringUtils.trimToNull(query == null ? null : query.getKeyword());
 		var wrapper = Wrappers.<File>lambdaQuery()
-				.eq(File::getDeleted, false)
-				.eq(File::getCreateBy, userId)
-				.eq(query != null && query.getType() != null, File::getStorageType,
-						query == null ? null : query.getType())
-				.like(keyword != null, File::getOriginalName, keyword)
-				.orderByDesc(File::getCreateAt);
+			.eq(File::getDeleted, false)
+			.eq(File::getCreateBy, userId)
+			.eq(query != null && query.getType() != null, File::getStorageType, query == null ? null : query.getType())
+			.like(keyword != null, File::getOriginalName, keyword)
+			.orderByDesc(File::getCreateAt);
 		List<File> files = list(wrapper.last("limit " + storageProperties.getMaxPageSize()));
 		List<FileView> views = fileViewMapper.toView(files);
 		fillRefCount(views);
@@ -1956,13 +1978,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	/**
-	 * 文件选择器：既能挑「全站公开」的文件，也能挑「我自己上传」的文件（含我的文件空间），
-	 * 否则老师把自己传的私有资料挂到题目/课程上时根本选不到。
+	 * 文件选择器：既能挑「全站公开」的文件，也能挑「我自己上传」的文件（含我的文件空间）， 否则老师把自己传的私有资料挂到题目/课程上时根本选不到。
 	 */
 	public PaginationResponse<FileView> pickerPage(FileQuery query) {
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
-		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(
-				Math.max(query.getCurrent(), 1), size);
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
+				size);
 		var wrapper = pageWrapper(query, false, true);
 		String userId = SecurityContextUtils.getUserId();
 		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
@@ -1973,7 +1994,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		wrapper.eq(File::getDeleted, false);
 		if (!canManage) {
 			wrapper.and(w -> w.eq(File::getVisibility, 1)
-					.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)));
+				.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)));
 		}
 		wrapper.orderByDesc(File::getCreateAt);
 		var result = getBaseMapper().selectPage(page, wrapper);
@@ -1987,8 +2008,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> pageWrapper(FileQuery query,
 			boolean mineOnly, boolean containsKeyword) {
-		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType,
-				query.getType());
+		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType, query.getType());
 		String folderId = StringUtils.trimToNull(query.getFolderId());
 		if (folderId != null) {
 			wrapper.eq(File::getFolderId, folderId);
@@ -2011,10 +2031,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return;
 		}
 		List<String> kinds = Arrays.stream(trimmed.split(","))
-				.map(s -> s.trim().toLowerCase())
-				.filter(s -> !s.isEmpty())
-				.distinct()
-				.collect(java.util.stream.Collectors.toList());
+			.map(s -> s.trim().toLowerCase())
+			.filter(s -> !s.isEmpty())
+			.distinct()
+			.collect(java.util.stream.Collectors.toList());
 		if (kinds.isEmpty()) {
 			return;
 		}
@@ -2045,35 +2065,44 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		switch (kind) {
 			case "image":
 				return c -> c.likeRight(File::getMimeType, "image/")
-						.or(e -> applyExtMatch(e, "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico"));
+					.or(e -> applyExtMatch(e, "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico"));
 			case "doc":
 				return c -> c.eq(File::getMimeType, "application/pdf")
-						.or().like(File::getMimeType, "word")
-						.or().like(File::getMimeType, "opendocument.text")
-						.or(e -> applyExtMatch(e, "pdf", "doc", "docx", "wps"));
+					.or()
+					.like(File::getMimeType, "word")
+					.or()
+					.like(File::getMimeType, "opendocument.text")
+					.or(e -> applyExtMatch(e, "pdf", "doc", "docx", "wps"));
 			case "sheet":
 				return c -> c.like(File::getMimeType, "excel")
-						.or().like(File::getMimeType, "spreadsheet")
-						.or(e -> applyExtMatch(e, "xls", "xlsx", "csv"));
+					.or()
+					.like(File::getMimeType, "spreadsheet")
+					.or(e -> applyExtMatch(e, "xls", "xlsx", "csv"));
 			case "slide":
 				return c -> c.like(File::getMimeType, "presentation")
-						.or().like(File::getMimeType, "powerpoint")
-						.or(e -> applyExtMatch(e, "ppt", "pptx"));
+					.or()
+					.like(File::getMimeType, "powerpoint")
+					.or(e -> applyExtMatch(e, "ppt", "pptx"));
 			case "archive":
 				return c -> c.like(File::getMimeType, "zip")
-						.or().like(File::getMimeType, "compressed")
-						.or().like(File::getMimeType, "gzip")
-						.or(e -> applyExtMatch(e, "zip", "rar", "7z", "tar", "gz"));
+					.or()
+					.like(File::getMimeType, "compressed")
+					.or()
+					.like(File::getMimeType, "gzip")
+					.or(e -> applyExtMatch(e, "zip", "rar", "7z", "tar", "gz"));
 			case "media":
 				return c -> c.likeRight(File::getMimeType, "audio/")
-						.or().likeRight(File::getMimeType, "video/")
-						.or(e -> applyExtMatch(e, "mp3", "wav", "ogg", "m4a", "flac", "aac", "mp4", "webm", "mov",
-								"avi", "mkv"));
+					.or()
+					.likeRight(File::getMimeType, "video/")
+					.or(e -> applyExtMatch(e, "mp3", "wav", "ogg", "m4a", "flac", "aac", "mp4", "webm", "mov", "avi",
+							"mkv"));
 			case "text":
 				return c -> c.likeRight(File::getMimeType, "text/")
-						.or().like(File::getMimeType, "json")
-						.or().like(File::getMimeType, "xml")
-						.or(e -> applyExtMatch(e, "txt", "md", "json", "xml", "yaml", "yml", "log"));
+					.or()
+					.like(File::getMimeType, "json")
+					.or()
+					.like(File::getMimeType, "xml")
+					.or(e -> applyExtMatch(e, "txt", "md", "json", "xml", "yaml", "yml", "log"));
 			default:
 				return null;
 		}
@@ -2112,8 +2141,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new AccessDeniedException("无权限移动到该目录");
 			}
 		}
-		var updateWrapper = Wrappers.<File>lambdaUpdate().in(File::getId, ids)
-				.set(File::getFolderId, targetFolderId);
+		var updateWrapper = Wrappers.<File>lambdaUpdate().in(File::getId, ids).set(File::getFolderId, targetFolderId);
 		if (!SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
 			updateWrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
 		}
@@ -2127,18 +2155,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (survey == null || answer == null || StringUtils.isBlank(projectId) || StringUtils.isBlank(answerId)) {
 			return;
 		}
-		SchemaHelper.flatSurveySchema(survey).stream()
-				.filter(schema -> SurveySchema.QuestionType.Upload.equals(schema.getType())
-						|| SurveySchema.QuestionType.Signature.equals(schema.getType()))
-				.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
-		SchemaHelper.flatSurveySchema(survey).stream()
-				.filter(schema -> SurveySchema.QuestionType.RichText.equals(schema.getType()))
-				.forEach(schema -> bindRichTextAnswerFiles(answerId, schema, answer.get(schema.getId())));
+		SchemaHelper.flatSurveySchema(survey)
+			.stream()
+			.filter(schema -> SurveySchema.QuestionType.Upload.equals(schema.getType())
+					|| SurveySchema.QuestionType.Signature.equals(schema.getType()))
+			.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
+		SchemaHelper.flatSurveySchema(survey)
+			.stream()
+			.filter(schema -> SurveySchema.QuestionType.RichText.equals(schema.getType()))
+			.forEach(schema -> bindRichTextAnswerFiles(answerId, schema, answer.get(schema.getId())));
 		java.util.List<SurveySchema> fileQuestions = new ArrayList<>();
 		collectFileQuestions(survey, fileQuestions);
 		fileQuestions.stream()
-				.filter(schema -> schema.getAttribute() != null && "upload".equals(schema.getAttribute().getAnswerMode()))
-				.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
+			.filter(schema -> schema.getAttribute() != null && "upload".equals(schema.getAttribute().getAnswerMode()))
+			.forEach(schema -> validateAndBindQuestionFiles(projectId, answerId, schema, answer, previousAnswer));
 	}
 
 	private void bindRichTextAnswerFiles(String answerId, SurveySchema schema, Object value) {
@@ -2179,8 +2209,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (fileIds.isEmpty()) {
 			return;
 		}
-		int maxFileCount = Optional.ofNullable(getUploadAttribute(schema).getMaxFileCount()).filter(count -> count > 0)
-				.orElse(DEFAULT_MAX_FILE_COUNT);
+		int maxFileCount = Optional.ofNullable(getUploadAttribute(schema).getMaxFileCount())
+			.filter(count -> count > 0)
+			.orElse(DEFAULT_MAX_FILE_COUNT);
 		if (fileIds.size() > maxFileCount) {
 			throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
 		}
@@ -2202,8 +2233,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
 			}
 			File update = new File().setProjectId(projectId).setQuestionId(schema.getId()).setAnswerId(answerId);
-			boolean updated = update(update, Wrappers.<File>lambdaUpdate().eq(File::getId, file.getId())
-					.and(wrapper -> wrapper.isNull(File::getAnswerId).or().eq(File::getAnswerId, answerId)));
+			boolean updated = update(update,
+					Wrappers.<File>lambdaUpdate()
+						.eq(File::getId, file.getId())
+						.and(wrapper -> wrapper.isNull(File::getAnswerId).or().eq(File::getAnswerId, answerId)));
 			if (!updated) {
 				throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
 			}
@@ -2300,12 +2333,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (query.getHeaders() != null) {
 			headers.putAll(query.getHeaders());
 		}
-		headers.add("X-Content-Type-Options", "nosniff");
+		headers.set("X-Content-Type-Options", "nosniff");
 		boolean safeInline = query.getDispositionType() == AppConsts.DispositionTypeEnum.inline && isSafeInline(file);
 		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(file.getOriginalName()), ".")
-				.toLowerCase(Locale.ROOT);
-		if (safeInline && !"pdf".equals(ext)) {
-			headers.add("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'self'");
+			.toLowerCase(Locale.ROOT);
+		if (safeInline) {
+			String csp = "pdf".equals(ext) ? "default-src 'none'; object-src 'self'; frame-ancestors 'self'"
+					: "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'none'; script-src 'none'; sandbox";
+			headers.set("Content-Security-Policy", csp);
 		}
 		MediaType responseMediaType = safeInline ? resolveMediaType(file.getOriginalName())
 				: MediaType.APPLICATION_OCTET_STREAM;
@@ -2331,7 +2366,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 			catch (IllegalArgumentException e) {
 				return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-						.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize).build();
+					.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize)
+					.build();
 			}
 			if (ranges.size() == 1) {
 				HttpRange range = ranges.get(0);
@@ -2339,22 +2375,25 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				long end = range.getRangeEnd(fileSize);
 				if (start >= fileSize || end < start) {
 					return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-							.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize).build();
+						.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize)
+						.build();
 				}
 				long length = end - start + 1;
 				InputStream stream = openRangeStream(platformOf(file), filePath, start, length);
 				return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
-						.contentType(responseMediaType)
-						.headers(headers)
-						.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
-						.header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + fileSize)
-						.contentLength(length)
-						.body(new InputStreamResource(stream));
+					.contentType(responseMediaType)
+					.headers(headers)
+					.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+					.header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + fileSize)
+					.contentLength(length)
+					.body(new InputStreamResource(stream));
 			}
 		}
 
-		ResponseEntity.BodyBuilder builder = ResponseEntity.ok().contentType(responseMediaType).headers(headers)
-				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition);
+		ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+			.contentType(responseMediaType)
+			.headers(headers)
+			.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition);
 		if (fileSize > 0) {
 			builder.contentLength(fileSize);
 		}
@@ -2427,7 +2466,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private MediaType resolveMediaType(String originalName) {
 		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(originalName), ".")
-				.toLowerCase(Locale.ROOT);
+			.toLowerCase(Locale.ROOT);
 		String extra = EXTRA_MEDIA_TYPES.get(ext);
 		if (extra != null) {
 			return MediaType.parseMediaType(extra);
@@ -2440,7 +2479,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return true;
 		}
 		String ext = StringUtils.substringAfterLast(StringUtils.defaultString(originalName), ".")
-				.toLowerCase(Locale.ROOT);
+			.toLowerCase(Locale.ROOT);
 		return "svg".equals(ext) || "ico".equals(ext) || "webp".equals(ext);
 	}
 
@@ -2448,13 +2487,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		String extName = StringUtils.substringAfterLast(file.getOriginalName(), ".");
 		return StringUtils.isNotBlank(extName) && SAFE_INLINE_EXTENSIONS.contains(extName.toLowerCase(Locale.ROOT));
 	}
-
-
-
-
-
-
-
 
 	private static final Map<String, String> TEMPLATE_WHITELIST = buildTemplateWhitelist();
 
@@ -2488,8 +2520,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				? MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 				: MediaType.parseMediaType("application/vnd.ms-excel");
 		return ResponseEntity.ok()
-				.header(HttpHeaders.CONTENT_DISPOSITION, HTTPUtils.getContentDispositionValue(downloadName))
-				.contentType(mediaType).body(resource);
+			.header(HttpHeaders.CONTENT_DISPOSITION, HTTPUtils.getContentDispositionValue(downloadName))
+			.contentType(mediaType)
+			.body(resource);
 	}
 
 	private static final class UploadRateWindow {
@@ -2519,7 +2552,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 
 	}
-
 
 	/** 超过这个大小就不做内容查重，避免整文件读入内存 */
 	private static final long DEDUPE_MAX_BYTES = 8L * 1024 * 1024;

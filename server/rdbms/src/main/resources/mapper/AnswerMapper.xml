@@ -93,4 +93,24 @@
         </choose>
     </select>
 
+    <select id="selectDailyCounts" resultType="java.util.HashMap">
+        SELECT DATE_FORMAT(create_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
+        FROM t_answer
+        WHERE project_id = #{projectId} AND is_deleted = 0
+        <if test="!includeAnonymous">
+            AND is_anonymous = 0
+        </if>
+        <if test="classId != null and classId != ''">
+            AND class_id = #{classId}
+        </if>
+        <if test="startTime != null">
+            AND create_at &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND create_at &lt;= #{endTime}
+        </if>
+        GROUP BY DATE_FORMAT(create_at, '%Y-%m-%d')
+        ORDER BY day ASC
+    </select>
+
 </mapper>

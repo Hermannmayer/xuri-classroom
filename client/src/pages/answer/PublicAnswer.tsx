@@ -1576,7 +1576,7 @@ export default function PublicAnswer() {
   };
 
   /** 答题写入：改答案后解除「按跳转规则结束」的截断，重新求值 */
-  const handleChange = (qId: string, v: AnswerValue) => {
+  const handleChangeImpl = (qId: string, v: AnswerValue) => {
     setJumpEndId(undefined);
     setValues((prev) => ({ ...prev, [qId]: v }));
     if (!passMode) {
@@ -1598,6 +1598,11 @@ export default function PublicAnswer() {
       window.setTimeout(() => finishPassQuestion(false), exerciseMode ? 1200 : 350);
     }
   };
+  const handleChangeRef = useRef(handleChangeImpl);
+  handleChangeRef.current = handleChangeImpl;
+  const handleChange = useCallback((qId: string, v: AnswerValue) => {
+    handleChangeRef.current(qId, v);
+  }, []);
 
   /** 闯关模式：填空题失焦时，最后一题也自动交卷（非最后一题等用户点「下一题」） */
   const handlePassBlur = (event: FocusEvent<HTMLDivElement>) => {

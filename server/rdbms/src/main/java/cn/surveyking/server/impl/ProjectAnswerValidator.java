@@ -31,18 +31,9 @@ import java.util.Map;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
-
-
-
-
-
-
-
-
 @Component
 @RequiredArgsConstructor
 public class ProjectAnswerValidator {
-
 
 	private final AnswerService answerService;
 
@@ -52,18 +43,20 @@ public class ProjectAnswerValidator {
 
 	private final ProjectStatisticsService projectStatisticsService;
 
-
 	private final ClassResourceService classResourceService;
-
 
 	private final MessageSource messageSource;
 
 	/** 根据问卷设置校验问卷 */
 	public void validateProject(ProjectView project) {
+		validateProject(project, false);
+	}
+
+	/** 根据问卷设置校验问卷，isNewAttempt=true 时强制校验次数上限 */
+	public void validateProject(ProjectView project, boolean isNewAttempt) {
 		if (project == null) {
 			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
 		}
-
 
 		classResourceService.assertStudentCanAnswer(project);
 
@@ -93,19 +86,19 @@ public class ProjectAnswerValidator {
 
 		if (setting.getAnswerSetting().getLoginLimit() != null
 				&& Boolean.TRUE.equals(setting.getAnswerSetting().getLoginRequired())) {
-			answerLimitGuard.validateLoginLimit(projectId, setting);
+			answerLimitGuard.validateLoginLimit(projectId, setting, isNewAttempt);
 		}
 
 		if (setting.getAnswerSetting().getCookieLimit() != null) {
-			answerLimitGuard.validateCookieLimit(projectId, setting);
+			answerLimitGuard.validateCookieLimit(projectId, setting, isNewAttempt);
 		}
 
 		if (setting.getAnswerSetting().getIpLimit() != null) {
-			answerLimitGuard.validateIpLimit(projectId, setting);
+			answerLimitGuard.validateIpLimit(projectId, setting, isNewAttempt);
 		}
 
 		if (setting.getAnswerSetting().getWhitelistLimit() != null) {
-			answerLimitGuard.validateWhitelistLimit(projectId, setting);
+			answerLimitGuard.validateWhitelistLimit(projectId, setting, isNewAttempt);
 		}
 		validateExamSetting(project);
 	}
@@ -138,7 +131,6 @@ public class ProjectAnswerValidator {
 			}
 		});
 
-
 		List<SurveySchema> hasQuotaSchemaList = SchemaHelper.findSchemaHasAttribute(project.getSurvey(), "quota");
 		if (hasQuotaSchemaList.size() > 0) {
 			ProjectQuery query = new ProjectQuery();
@@ -156,10 +148,13 @@ public class ProjectAnswerValidator {
 					return;
 				}
 				PublicStatisticsView.QuestionStatistics questionStatistics = statisticsView.getQuestionStatistics()
-						.get(questionId);
-				int optionSelectedCount = questionStatistics.getOptionStatistics().stream()
-						.filter(x -> x.getOptionId().equals(optionSchema.getId())).findFirst()
-						.orElse(new PublicStatisticsView.OptionStatistics()).getCount();
+					.get(questionId);
+				int optionSelectedCount = questionStatistics.getOptionStatistics()
+					.stream()
+					.filter(x -> x.getOptionId().equals(optionSchema.getId()))
+					.findFirst()
+					.orElse(new PublicStatisticsView.OptionStatistics())
+					.getCount();
 				Integer quota = optionSchema.getAttribute().getQuota();
 				if (quota != null && optionSelectedCount + 1 > quota) {
 					throw new ValidationException(i18n("survey.option.limitExceeded"));
@@ -191,12 +186,17 @@ public class ProjectAnswerValidator {
 		}
 		try {
 
-			ProjectSetting.PublicQuery query = project.getSetting().getSubmittedSetting().getPublicQuery().stream()
-					.filter(x -> x.getId().equals(answer.getQueryId())).findFirst().orElseGet(() -> {
-						ProjectSetting.PublicQuery publicQuery = new ProjectSetting.PublicQuery();
-						publicQuery.setFieldPermission(new LinkedHashMap<>());
-						return publicQuery;
-					});
+			ProjectSetting.PublicQuery query = project.getSetting()
+				.getSubmittedSetting()
+				.getPublicQuery()
+				.stream()
+				.filter(x -> x.getId().equals(answer.getQueryId()))
+				.findFirst()
+				.orElseGet(() -> {
+					ProjectSetting.PublicQuery publicQuery = new ProjectSetting.PublicQuery();
+					publicQuery.setFieldPermission(new LinkedHashMap<>());
+					return publicQuery;
+				});
 			if (!query.getFieldPermission().values().contains(FieldPermissionType.editable)) {
 				throw new ErrorCodeException(ErrorCode.QueryResultUpdateError);
 			}
@@ -240,7 +240,6 @@ public class ProjectAnswerValidator {
 		if (startTime != null && System.currentTimeMillis() < startTime) {
 			throw new ErrorCodeException(ErrorCode.SurveySuspend);
 		}
-
 
 		if (Boolean.TRUE.equals(newAnswer)) {
 			if (answerSetting.getCookieLimit() != null) {

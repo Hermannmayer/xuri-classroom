@@ -78,7 +78,8 @@ public class FilePermissionEvaluator {
 			Answer answer = loadAnswer(file);
 			return answer != null && Objects.equals(answer.getAnonymousSubjectId(), subjectId);
 		}
-		return file.getCreateAt() != null
+		return StringUtils.isNotBlank(file.getAnonymousSubjectId())
+				&& Objects.equals(file.getAnonymousSubjectId(), subjectId) && file.getCreateAt() != null
 				&& (System.currentTimeMillis() - file.getCreateAt().getTime()) <= UNBOUND_ANON_PREVIEW_MS;
 	}
 
@@ -138,10 +139,12 @@ public class FilePermissionEvaluator {
 
 	private boolean matchesAcl(File file, String userId) {
 		Date now = new Date();
-		return fileAclMapper.selectCount(Wrappers.<FileAcl>lambdaQuery().eq(FileAcl::getFileId, file.getId())
-				.eq(FileAcl::getSubjectType, SUBJECT_USER).eq(FileAcl::getSubjectId, userId)
-				.eq(FileAcl::getPermission, PERMISSION_READ)
-				.and(wrapper -> wrapper.isNull(FileAcl::getExpireAt).or().gt(FileAcl::getExpireAt, now))) > 0;
+		return fileAclMapper.selectCount(Wrappers.<FileAcl>lambdaQuery()
+			.eq(FileAcl::getFileId, file.getId())
+			.eq(FileAcl::getSubjectType, SUBJECT_USER)
+			.eq(FileAcl::getSubjectId, userId)
+			.eq(FileAcl::getPermission, PERMISSION_READ)
+			.and(wrapper -> wrapper.isNull(FileAcl::getExpireAt).or().gt(FileAcl::getExpireAt, now))) > 0;
 	}
 
 	/** 班级资料：文件被分配到自己所在的班级（主组 / 附加组及其祖先链）就允许读；老师侧仍走归属 / 权限 / 可见性 */
@@ -150,9 +153,10 @@ public class FilePermissionEvaluator {
 			return false;
 		}
 		return classResourceMapper.selectCount(Wrappers.<ClassResource>lambdaQuery()
-				.eq(ClassResource::getResourceType, ClassResource.TYPE_FILE)
-				.eq(ClassResource::getResourceId, file.getId()).eq(ClassResource::getStatus, 1)
-				.apply(CLASS_SCOPE_SQL, userId)) > 0;
+			.eq(ClassResource::getResourceType, ClassResource.TYPE_FILE)
+			.eq(ClassResource::getResourceId, file.getId())
+			.eq(ClassResource::getStatus, 1)
+			.apply(CLASS_SCOPE_SQL, userId)) > 0;
 	}
 
 }

@@ -2,27 +2,27 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
+import cn.surveyking.server.core.security.AuthenticationCookieService;
+import cn.surveyking.server.core.security.CookieSigner;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.ProjectViewMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
-import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-
-
-
-
-
 
 @Component
 @RequiredArgsConstructor
@@ -35,6 +35,10 @@ public class RandomSurveyProcessor {
 
 	private final ProjectViewMapper projectViewMapper;
 
+	private final CookieSigner cookieSigner;
+
+	private final AuthenticationCookieService authenticationCookieService;
+
 	/** 处理随机问题逻辑，包括随机问题和错题练习 */
 	public void processRandomSurvey(ProjectView project, PublicProjectView projectView) {
 		if (ProjectModeEnum.exam != project.getMode()) {
@@ -44,16 +48,13 @@ public class RandomSurveyProcessor {
 		SurveySchema source = project.getSurvey();
 		boolean shouldSaveRandomSchema = false;
 
-
 		if (processRandomSurveyInSchema(source, projectView)) {
 			shouldSaveRandomSchema = true;
 		}
 
-
 		if (processRandomQuestionSelection(project, projectView, source)) {
 			shouldSaveRandomSchema = true;
 		}
-
 
 		if (shouldSaveRandomSchema && projectView.getSurvey() != null) {
 			saveRandomSchemaToAnswer(project, projectView.getSurvey(), projectView);
@@ -65,9 +66,13 @@ public class RandomSurveyProcessor {
 		if (source != null && !CollectionUtils.isEmpty(source.getChildren())) {
 			List<SurveySchema> processedChildren = processRandomSurveyInChildren(source.getChildren());
 			if (!processedChildren.equals(source.getChildren())) {
-				SurveySchema updatedSource = SurveySchema.builder().id(source.getId()).children(processedChildren)
-						.title(source.getTitle()).attribute(source.getAttribute()).description(source.getDescription())
-						.build();
+				SurveySchema updatedSource = SurveySchema.builder()
+					.id(source.getId())
+					.children(processedChildren)
+					.title(source.getTitle())
+					.attribute(source.getAttribute())
+					.description(source.getDescription())
+					.build();
 				projectView.setSurvey(updatedSource);
 				return true;
 			}
@@ -78,19 +83,18 @@ public class RandomSurveyProcessor {
 	/** 处理随机问题选择；返回 true if random question selection was processed, false otherwise */
 	private boolean processRandomQuestionSelection(ProjectView project, PublicProjectView projectView,
 			SurveySchema source) {
-		List<ProjectSetting.RandomSurveyCondition> randomSurveyCondition = project.getSetting().getExamSetting()
-				.getRandomSurvey();
+		List<ProjectSetting.RandomSurveyCondition> randomSurveyCondition = project.getSetting()
+			.getExamSetting()
+			.getRandomSurvey();
 
 		if (randomSurveyCondition == null || randomSurveyCondition.isEmpty()) {
 			return false;
 		}
 
-
 		SurveySchema existingSchema = loadSchemaFromExistingAnswer(project, projectView);
 		if (existingSchema != null) {
 			return false;
 		}
-
 
 		List<SurveySchema> selectedQuestions = selectQuestionsFromRepo(project, randomSurveyCondition);
 
@@ -106,9 +110,14 @@ public class RandomSurveyProcessor {
 	/** 从已有答案中加载schema */
 	private SurveySchema loadSchemaFromExistingAnswer(ProjectView project, PublicProjectView projectView) {
 		String cookieName = AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + project.getId();
-		String answerId = ContextHelper.getCookie(cookieName);
+		String rawCookie = ContextHelper.getCookie(cookieName);
 
+		if (rawCookie == null) {
+			return null;
+		}
+		String answerId = cookieSigner.verify("random", project.getId(), rawCookie).orElse(null);
 		if (answerId == null) {
+			expireCookie(cookieName);
 			return null;
 		}
 
@@ -131,15 +140,34 @@ public class RandomSurveyProcessor {
 		return null;
 	}
 
+	private void expireCookie(String cookieName) {
+		HttpServletResponse response = ContextHelper.getCurrentHttpResponse();
+		if (response == null) {
+			return;
+		}
+		ResponseCookie cookie = ResponseCookie.from(cookieName, "")
+			.path("/")
+			.httpOnly(true)
+			.sameSite("Lax")
+			.secure(isSecureRequest())
+			.maxAge(0)
+			.build();
+		response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+	}
+
+	private boolean isSecureRequest() {
+		HttpServletRequest request = ContextHelper.getCurrentHttpRequest();
+		return request != null && authenticationCookieService.isSecure(request);
+	}
+
 	/** 从题库中选择题目 */
 	private List<SurveySchema> selectQuestionsFromRepo(ProjectView project,
 			List<ProjectSetting.RandomSurveyCondition> randomSurveyCondition) {
 		List<SurveySchema> questionSchemaList = repoService.pickQuestionFromRepo(randomSurveyCondition);
 
-
 		if (project.getSurvey() != null && !CollectionUtils.isEmpty(project.getSurvey().getChildren())) {
 			questionSchemaList = Stream.concat(project.getSurvey().getChildren().stream(), questionSchemaList.stream())
-					.collect(Collectors.toList());
+				.collect(Collectors.toList());
 		}
 
 		return questionSchemaList;
@@ -148,9 +176,13 @@ public class RandomSurveyProcessor {
 	/** 构建随机问卷结构 */
 	private SurveySchema buildRandomSchema(SurveySchema source, List<SurveySchema> questionSchemaList,
 			PublicProjectView projectView) {
-		SurveySchema randomSchema = SurveySchema.builder().id(source.getId()).children(questionSchemaList)
-				.title(source.getTitle()).attribute(source.getAttribute()).description(source.getDescription()).build();
-
+		SurveySchema randomSchema = SurveySchema.builder()
+			.id(source.getId())
+			.children(questionSchemaList)
+			.title(source.getTitle())
+			.attribute(source.getAttribute())
+			.description(source.getDescription())
+			.build();
 
 		if (shouldRandomizeOrder(projectView)) {
 			projectViewMapper.randomSchemaOrder(randomSchema);
@@ -178,9 +210,18 @@ public class RandomSurveyProcessor {
 			AnswerView answerView = answerService.saveAnswer(answerRequest);
 
 			String cookieName = AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + project.getId();
-			Cookie cookie = new Cookie(cookieName, answerView.getId());
-			cookie.setMaxAge(7 * 24 * 60 * 60);
-			ContextHelper.getCurrentHttpResponse().addCookie(cookie);
+			String signedValue = cookieSigner.sign("random", project.getId(), answerView.getId());
+			ResponseCookie cookie = ResponseCookie.from(cookieName, signedValue)
+				.path("/")
+				.httpOnly(true)
+				.sameSite("Lax")
+				.secure(isSecureRequest())
+				.maxAge(Duration.ofDays(7))
+				.build();
+			HttpServletResponse response = ContextHelper.getCurrentHttpResponse();
+			if (response != null) {
+				response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+			}
 
 		}
 		catch (Exception e) {
@@ -204,9 +245,14 @@ public class RandomSurveyProcessor {
 					List<SurveySchema> processedChildren = processRandomSurveyInChildren(child.getChildren());
 					if (!processedChildren.equals(child.getChildren())) {
 
-						SurveySchema newChild = SurveySchema.builder().id(child.getId()).type(child.getType())
-								.title(child.getTitle()).description(child.getDescription())
-								.attribute(child.getAttribute()).children(processedChildren).build();
+						SurveySchema newChild = SurveySchema.builder()
+							.id(child.getId())
+							.type(child.getType())
+							.title(child.getTitle())
+							.description(child.getDescription())
+							.attribute(child.getAttribute())
+							.children(processedChildren)
+							.build();
 						result.add(newChild);
 					}
 					else {
@@ -235,7 +281,6 @@ public class RandomSurveyProcessor {
 			if (conditions.isEmpty()) {
 				return Collections.emptyList();
 			}
-
 
 			List<SurveySchema> selectedQuestions = repoService.pickQuestionFromRepo(conditions);
 			return selectedQuestions != null ? selectedQuestions : Collections.emptyList();

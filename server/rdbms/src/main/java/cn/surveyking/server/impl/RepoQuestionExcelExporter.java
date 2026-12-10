@@ -1,5 +1,6 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.core.uitls.ExcelExporter;
 import cn.surveyking.server.core.uitls.RepoTemplateI18n;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.domain.model.Template;
@@ -25,39 +26,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 final class RepoQuestionExcelExporter {
-
 
 	private static final List<String> OPTION_SUFFIXES = Arrays.asList("A", "B", "C", "D", "E", "F", "G", "H");
 
-
 	private static final List<String> BLANK_INDEXES = Arrays.asList("1", "2", "3", "4", "5", "6", "7", "8");
 
-
 	private static final int MAX_MATRIX_TITLE_INDEX = 10;
-
-
-
-
-
-
-
 
 	static final List<SurveySchema.QuestionType> EXPORTABLE_TYPES = Arrays.asList(SurveySchema.QuestionType.Radio,
 			SurveySchema.QuestionType.Checkbox, SurveySchema.QuestionType.Judge, SurveySchema.QuestionType.FillBlank,
@@ -67,13 +42,16 @@ final class RepoQuestionExcelExporter {
 			SurveySchema.QuestionType.MatrixCheckbox, SurveySchema.QuestionType.MatrixFillBlank,
 			SurveySchema.QuestionType.Upload);
 
-
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private RepoQuestionExcelExporter() {
 	}
 
-	/** 按题型分 sheet 写出 xlsx 字节；空题型不建 sheet，写出顺序固定为 单选 → 多选 → 判断 → 填空 → 简答 → 下拉 → 评分 → NPS → 级联 → 矩阵单选 → 矩阵多选 → 上传 → 矩阵填空 （即 RepoTemplateI18n.SheetType 的声明顺序，与导入模板一致）；返回 xlsx 字节 */
+	/**
+	 * 按题型分 sheet 写出 xlsx 字节；空题型不建 sheet，写出顺序固定为 单选 → 多选 → 判断 → 填空 → 简答 → 下拉 → 评分 → NPS →
+	 * 级联 → 矩阵单选 → 矩阵多选 → 上传 → 矩阵填空 （即 RepoTemplateI18n.SheetType 的声明顺序，与导入模板一致）；返回 xlsx
+	 * 字节
+	 */
 	static byte[] export(List<Template> questions) {
 		Map<RepoTemplateI18n.SheetType, List<List<Object>>> rowsBySheet = buildRows(questions);
 		if (rowsBySheet.isEmpty()) {
@@ -447,8 +425,6 @@ final class RepoQuestionExcelExporter {
 		}
 	}
 
-
-
 	/** 章节/难度：题库行上的列优先，其次看 schema（导入时两边都写过） */
 	private static String firstText(String primary, String secondary) {
 		if (StringUtils.hasText(primary)) {
@@ -463,8 +439,10 @@ final class RepoQuestionExcelExporter {
 	/** 标签列：优先题库的 tag 列（老导出口径），没有就退回 schema.tags */
 	private static String tagsOf(Template template, SurveySchema schema) {
 		if (template.getTag() != null && template.getTag().length > 0) {
-			String joined = Arrays.stream(template.getTag()).filter(StringUtils::hasText).map(String::trim)
-					.collect(Collectors.joining(","));
+			String joined = Arrays.stream(template.getTag())
+				.filter(StringUtils::hasText)
+				.map(String::trim)
+				.collect(Collectors.joining(","));
 			if (!joined.isEmpty()) {
 				return joined;
 			}
@@ -472,7 +450,11 @@ final class RepoQuestionExcelExporter {
 		if (schema.getTags() == null || schema.getTags().isEmpty()) {
 			return "";
 		}
-		return schema.getTags().stream().filter(StringUtils::hasText).map(String::trim).collect(Collectors.joining(","));
+		return schema.getTags()
+			.stream()
+			.filter(StringUtils::hasText)
+			.map(String::trim)
+			.collect(Collectors.joining(","));
 	}
 
 	/** 判分模式列：只有人工评分的题写「人工」，其余留空（导入时空 = 按题型默认） */
@@ -541,7 +523,7 @@ final class RepoQuestionExcelExporter {
 		sheet.fitToWidth((short) 10);
 		sheet.setFitToPage(true);
 		for (int column = 0; column < headers.size(); column++) {
-			sheet.value(0, column, headers.get(column));
+			sheet.value(0, column, ExcelExporter.sanitizeFormula(headers.get(column)));
 		}
 		for (int index = 0; index < rows.size(); index++) {
 			List<Object> row = rows.get(index);
@@ -562,7 +544,7 @@ final class RepoQuestionExcelExporter {
 		String text = value.toString();
 
 		if (!text.isEmpty()) {
-			sheet.value(row, column, text);
+			sheet.value(row, column, ExcelExporter.sanitizeFormula(text));
 		}
 	}
 

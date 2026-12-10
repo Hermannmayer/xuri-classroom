@@ -5,6 +5,8 @@ import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.core.security.AuthenticationCookieService;
+import cn.surveyking.server.core.security.CookieSigner;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.AnswerExamInfo;
@@ -23,21 +25,17 @@ import cn.surveyking.server.service.ProjectService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
-
-
-
-
-
-
-
-
 
 @Component
 @Transactional
@@ -62,6 +60,10 @@ public class PublicAnswerSubmitter {
 
 	private final ProjectPartnerMapper projectPartnerMapper;
 
+	private final CookieSigner cookieSigner;
+
+	private final AuthenticationCookieService authenticationCookieService;
+
 	@Transactional(rollbackFor = Exception.class)
 	public PublicAnswerView saveAnswer(AnswerRequest request) {
 		String projectId = request.getProjectId();
@@ -76,10 +78,15 @@ public class PublicAnswerSubmitter {
 		String answerId = request.getId();
 
 		String randomSurveyCookieName = AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + project.getId();
-		String answerIdFromCookie = ContextHelper.getCookie(randomSurveyCookieName);
-		if (isNotBlank(answerIdFromCookie) && answerLookup.findAnswerForProject(projectId, answerIdFromCookie) == null) {
-			expireCookie(randomSurveyCookieName, answerIdFromCookie);
-			answerIdFromCookie = null;
+		String rawRandomCookie = ContextHelper.getCookie(randomSurveyCookieName);
+		String answerIdFromCookie = null;
+		if (isNotBlank(rawRandomCookie)) {
+			answerIdFromCookie = cookieSigner.verify("random", projectId, rawRandomCookie).orElse(null);
+			if (answerIdFromCookie == null
+					|| answerLookup.findAnswerForProject(projectId, answerIdFromCookie) == null) {
+				expireCookie(randomSurveyCookieName);
+				answerIdFromCookie = null;
+			}
 		}
 		if (isNotBlank(answerIdFromCookie)) {
 			answerId = answerIdFromCookie;
@@ -97,7 +104,8 @@ public class PublicAnswerSubmitter {
 				answerId = null;
 			}
 			else {
-				boolean enableUpdate = Boolean.TRUE.equals(project.getSetting().getSubmittedSetting().getEnableUpdate());
+				boolean enableUpdate = Boolean.TRUE
+					.equals(project.getSetting().getSubmittedSetting().getEnableUpdate());
 
 				boolean tempSaving = Integer.valueOf(0).equals(request.getTempSave());
 				if (!enableUpdate && !tempSaving) {
@@ -107,9 +115,8 @@ public class PublicAnswerSubmitter {
 		}
 		else {
 
-
 			if (Boolean.TRUE.equals(request.getFreshAttempt())) {
-				projectAnswerValidator.validateProject(project);
+				projectAnswerValidator.validateProject(project, true);
 				projectAnswerValidator.validateAnswer(project, request);
 			}
 			else {
@@ -120,7 +127,6 @@ public class PublicAnswerSubmitter {
 				}
 			}
 		}
-
 
 		request.setId(answerId);
 		AnswerView answerView = answerService.saveAnswer(request);
@@ -147,28 +153,45 @@ public class PublicAnswerSubmitter {
 		updateProjectPartnerByAnswer(request, project);
 
 		if (isNotBlank(answerIdFromCookie)) {
-			Cookie cookie = new Cookie(randomSurveyCookieName, answerIdFromCookie);
-			cookie.setMaxAge(0);
-			ContextHelper.getCurrentHttpResponse().addCookie(cookie);
+			expireCookie(randomSurveyCookieName);
 		}
-
 
 		if (Boolean.TRUE.equals(answerView.getIsAnonymous())
 				&& !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
-			Cookie resultCookie = new Cookie(AppConsts.COOKIE_RESULT_PREFIX + projectId, answerView.getId());
-			resultCookie.setPath("/");
-			resultCookie.setMaxAge(7 * 24 * 3600);
-			resultCookie.setHttpOnly(true);
-			ContextHelper.getCurrentHttpResponse().addCookie(resultCookie);
+			String signedResult = cookieSigner.sign("result", projectId, answerView.getId());
+			ResponseCookie resultCookie = ResponseCookie.from(AppConsts.COOKIE_RESULT_PREFIX + projectId, signedResult)
+				.path("/")
+				.httpOnly(true)
+				.sameSite("Lax")
+				.secure(isSecureRequest())
+				.maxAge(Duration.ofDays(7))
+				.build();
+			HttpServletResponse response = ContextHelper.getCurrentHttpResponse();
+			if (response != null) {
+				response.addHeader(HttpHeaders.SET_COOKIE, resultCookie.toString());
+			}
 		}
 		return result;
 	}
 
-	/** 让一个 Cookie 立即失效：沿用原值 + maxAge=0，避免与写入时的 path/域不匹配而清不掉 */
-	private void expireCookie(String name, String value) {
-		Cookie cookie = new Cookie(name, value);
-		cookie.setMaxAge(0);
-		ContextHelper.getCurrentHttpResponse().addCookie(cookie);
+	private void expireCookie(String name) {
+		HttpServletResponse response = ContextHelper.getCurrentHttpResponse();
+		if (response == null) {
+			return;
+		}
+		ResponseCookie cookie = ResponseCookie.from(name, "")
+			.path("/")
+			.httpOnly(true)
+			.sameSite("Lax")
+			.secure(isSecureRequest())
+			.maxAge(0)
+			.build();
+		response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+	}
+
+	private boolean isSecureRequest() {
+		HttpServletRequest request = ContextHelper.getCurrentHttpRequest();
+		return request != null && authenticationCookieService.isSecure(request);
 	}
 
 	public void tempSaveAnswer(AnswerRequest request) {
@@ -176,8 +199,12 @@ public class PublicAnswerSubmitter {
 		if (!Integer.valueOf(0).equals(request.getTempSave()) || request.getTempAnswer() == null || projectId == null) {
 			return;
 		}
-		String answerId = ContextHelper.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + projectId);
+		String rawRandomCookie = ContextHelper.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + projectId);
+		String answerId = cookieSigner.verify("random", projectId, rawRandomCookie).orElse(null);
 		if (answerId == null) {
+			if (isNotBlank(rawRandomCookie)) {
+				expireCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + projectId);
+			}
 			return;
 		}
 		if (!SecurityContextUtils.isAuthenticated()) {
@@ -211,7 +238,6 @@ public class PublicAnswerSubmitter {
 		}
 		catch (ErrorCodeException e) {
 
-
 			if (ErrorCode.SurveySubmitted.equals(e.getErrorCode()) && SecurityContextUtils.isAuthenticated()
 					&& setting != null && Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
 				needGetLatest = true;
@@ -242,23 +268,22 @@ public class PublicAnswerSubmitter {
 			}
 
 			LambdaQueryWrapper<ProjectPartner> queryWrapper = Wrappers.<ProjectPartner>lambdaQuery()
-					.eq(ProjectPartner::getProjectId, project.getId());
+				.eq(ProjectPartner::getProjectId, project.getId());
 			if (ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType() == whitelistType) {
-				queryWrapper.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId()).eq(ProjectPartner::getType,
-						ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
+				queryWrapper.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId())
+					.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
 				if (!SecurityContextUtils.isAuthenticated()) {
 					return;
 				}
 			}
 			else if (ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType() == whitelistType) {
-				queryWrapper.eq(ProjectPartner::getUserName, request.getWhitelistName()).eq(ProjectPartner::getType,
-						ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType());
+				queryWrapper.eq(ProjectPartner::getUserName, request.getWhitelistName())
+					.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType());
 			}
 
 			ProjectPartner projectPartner = projectPartnerMapper.selectOne(queryWrapper);
 			projectPartner.setStatus(AppConsts.ProjectPartnerStatus.ANSWERED);
 			projectPartnerMapper.updateById(projectPartner);
-
 
 			if (ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType() == whitelistType) {
 				AnswerRequest answerUpdateRequest = new AnswerRequest();

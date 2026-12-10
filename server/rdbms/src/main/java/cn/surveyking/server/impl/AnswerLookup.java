@@ -1,11 +1,13 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AppConsts;
+import cn.surveyking.server.core.security.CookieSigner;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.AnswerQuery;
 import cn.surveyking.server.domain.dto.AnswerView;
 import cn.surveyking.server.mapper.AnswerMapper;
+import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.AnswerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,14 +18,6 @@ import java.util.Objects;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
-
-
-
-
-
-
-
-
 @Component
 @RequiredArgsConstructor
 public class AnswerLookup {
@@ -31,6 +25,10 @@ public class AnswerLookup {
 	private final AnswerService answerService;
 
 	private final AnswerMapper answerMapper;
+
+	private final CookieSigner cookieSigner;
+
+	private final AnonymousIdentityService anonymousIdentityService;
 
 	public AnswerView getAnswerForProject(String projectId, String answerId) {
 		return getAnswerForProject(projectId, answerId, false);
@@ -55,7 +53,6 @@ public class AnswerLookup {
 			throw new AccessDeniedException("无权限访问该答案");
 		}
 
-
 		assertAnswerOwnership(answerView);
 		if (rankEnabled) {
 			answerQuery.setRankEnabled(true);
@@ -64,25 +61,35 @@ public class AnswerLookup {
 		return answerView;
 	}
 
-	/** 答卷归属校验 */
+	/** 答卷归属校验：实名答卷严格匹配登录用户，匿名答卷仅认当前匿名主体或有效签名 Cookie。 */
 	private void assertAnswerOwnership(AnswerView answerView) {
-		String userId = SecurityContextUtils.getUserId();
-		if (isNotBlank(userId) && Objects.equals(userId, answerView.getCreateBy())) {
-			return;
-		}
-		String cookieAnswerId = ContextHelper
-				.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + answerView.getProjectId());
-		if (isNotBlank(cookieAnswerId) && Objects.equals(cookieAnswerId, answerView.getId())) {
-			return;
+		if (isNotBlank(answerView.getCreateBy())) {
+			String userId = SecurityContextUtils.getUserId();
+			if (isNotBlank(userId) && Objects.equals(userId, answerView.getCreateBy())) {
+				return;
+			}
+			throw new AccessDeniedException("无权访问该答卷");
 		}
 
-
-		String resultAnswerId = ContextHelper
-				.getCookie(AppConsts.COOKIE_RESULT_PREFIX + answerView.getProjectId());
-		if (isNotBlank(resultAnswerId) && Objects.equals(resultAnswerId, answerView.getId())) {
+		String subjectId = anonymousIdentityService.currentSubjectId();
+		if (isNotBlank(subjectId) && Objects.equals(subjectId, answerView.getAnonymousSubjectId())) {
 			return;
 		}
 
+		String projectId = answerView.getProjectId();
+		String randomCookie = ContextHelper.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + projectId);
+		if (cookieSigner.verify("random", projectId, randomCookie)
+			.map(verifiedId -> Objects.equals(verifiedId, answerView.getId()))
+			.orElse(false)) {
+			return;
+		}
+
+		String resultCookie = ContextHelper.getCookie(AppConsts.COOKIE_RESULT_PREFIX + projectId);
+		if (cookieSigner.verify("result", projectId, resultCookie)
+			.map(verifiedId -> Objects.equals(verifiedId, answerView.getId()))
+			.orElse(false)) {
+			return;
+		}
 
 		throw new AccessDeniedException("无权访问该答卷");
 	}

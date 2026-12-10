@@ -4,6 +4,7 @@ import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.core.security.CookieSigner;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.AnswerMetaInfo;
@@ -30,22 +31,15 @@ import java.util.concurrent.ConcurrentMap;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
-
-
-
-
-
-
-
 @Component
 @RequiredArgsConstructor
 public class ExamControlService {
 
 	private final ProjectService projectService;
 
-
 	private final AnswerServiceImpl answerService;
 
+	private final CookieSigner cookieSigner;
 
 	private final ConcurrentMap<String, Object> switchScreenLocks = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -67,10 +61,13 @@ public class ExamControlService {
 
 			String userId = SecurityContextUtils.getUserId();
 			boolean owned = isNotBlank(userId) && Objects.equals(userId, answer.getCreateBy());
-			if (!owned && !isNotBlank(userId)) {
-				String cookieAnswerId = ContextHelper
-						.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + answer.getProjectId());
-				owned = isNotBlank(cookieAnswerId) && Objects.equals(cookieAnswerId, answer.getId());
+			if (!owned && isBlank(answer.getCreateBy())) {
+				String targetAnswerId = answer.getId();
+				String rawCookie = ContextHelper
+					.getCookie(AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + answer.getProjectId());
+				owned = cookieSigner.verify("random", answer.getProjectId(), rawCookie)
+					.map(verifiedId -> Objects.equals(verifiedId, targetAnswerId))
+					.orElse(false);
 			}
 			if (!owned) {
 				throw new AccessDeniedException("无权限访问该答案");
@@ -78,15 +75,14 @@ public class ExamControlService {
 		}
 		else if (SecurityContextUtils.getUserId() != null) {
 			answer = answerService.getOne(Wrappers.<Answer>lambdaQuery()
-					.eq(Answer::getProjectId, request.getProjectId())
-					.eq(Answer::getCreateBy, SecurityContextUtils.getUserId()).orderByDesc(Answer::getCreateAt)
-					.last("limit 1"));
+				.eq(Answer::getProjectId, request.getProjectId())
+				.eq(Answer::getCreateBy, SecurityContextUtils.getUserId())
+				.orderByDesc(Answer::getCreateAt)
+				.last("limit 1"));
 		}
 		if (answer == null) {
 			return 0;
 		}
-
-
 
 		synchronized (switchScreenLocks.computeIfAbsent(answer.getId(), k -> new Object())) {
 			Answer latest = answerService.getById(answer.getId());
@@ -111,7 +107,6 @@ public class ExamControlService {
 			return times;
 		}
 	}
-
 
 	/** 闯关模式（passMode）超时裁决 */
 	public void applyPassModePenalty(ProjectView project, AnswerRequest request, AnswerView answerView) {
@@ -140,8 +135,11 @@ public class ExamControlService {
 			LinkedHashMap<String, Double> questionScore = answerView.getExamInfo().getQuestionScore();
 			if (questionScore != null) {
 				timeouts.forEach(questionId -> questionScore.put(questionId, 0.0D));
-				double total = questionScore.values().stream().filter(Objects::nonNull)
-						.mapToDouble(Double::doubleValue).sum();
+				double total = questionScore.values()
+					.stream()
+					.filter(Objects::nonNull)
+					.mapToDouble(Double::doubleValue)
+					.sum();
 				answerView.setExamScore(total);
 			}
 		}
@@ -160,7 +158,6 @@ public class ExamControlService {
 		}
 		answerService.updateById(saved);
 	}
-
 
 	/** 判断考试是否结束，未设置默认为已结束 */
 	public boolean examFinished(ProjectSetting.ExamSetting examSetting) {

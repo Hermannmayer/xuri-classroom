@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Image } from 'antd';
 import DOMPurify from 'dompurify';
-import 'katex/dist/katex.min.css';
 
 const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
@@ -14,6 +13,13 @@ const ALLOWED_ATTR = [
   'href', 'target', 'rel', 'src', 'alt', 'width', 'height', 'class', 'style',
   'data-formula', 'data-question-ref',
 ];
+
+const SANITIZE_CONFIG = {
+  ALLOWED_TAGS,
+  ALLOWED_ATTR,
+  FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input', 'video'],
+  FORBID_ATTR: ['onerror', 'onload', 'onclick'],
+};
 
 export interface RichTextContentProps {
   html?: string;
@@ -28,7 +34,7 @@ export interface RichTextContentProps {
 }
 
 /** 只读富文本：消毒后渲染，并把 [data-formula] 用 KaTeX 渲染 */
-export default function RichTextContent({
+function RichTextContent({
   html,
   style,
   className,
@@ -38,12 +44,7 @@ export default function RichTextContent({
 }: RichTextContentProps) {
   const ref = useRef<HTMLElement>(null);
   const [previewSrc, setPreviewSrc] = useState<string>();
-  const clean = DOMPurify.sanitize(html ?? '', {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input', 'video'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick'],
-  });
+  const clean = useMemo(() => DOMPurify.sanitize(html ?? '', SANITIZE_CONFIG), [html]);
 
   useEffect(() => {
     if (!zoomable && !onImageClick) return;
@@ -86,7 +87,9 @@ export default function RichTextContent({
     const formulas = Array.from(root.querySelectorAll<HTMLElement>('[data-formula]'));
     if (!formulas.length) return;
     let alive = true;
-    void import('katex').then(({ default: katex }) => {
+    // @ts-expect-error CSS side-effect import
+    void Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+      .then(([{ default: katex }]) => {
       if (!alive) return;
       formulas.forEach((element) => {
         const latex = element.getAttribute('data-formula') || '';
@@ -131,3 +134,5 @@ export default function RichTextContent({
     </>
   );
 }
+
+export default memo(RichTextContent);

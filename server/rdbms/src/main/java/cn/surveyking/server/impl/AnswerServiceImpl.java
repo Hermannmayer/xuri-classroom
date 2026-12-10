@@ -41,10 +41,6 @@ import jakarta.validation.ValidationException;
 import java.util.*;
 import java.util.stream.Collectors;
 
-
-
-
-
 @Service
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
@@ -53,9 +49,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	private final ProjectMapper projectMapper;
 
-
 	private final UserMapper userMapper;
-
 
 	private final AnswerGradeMapper answerGradeMapper;
 
@@ -73,9 +67,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	private final AnswerExporter answerExporter;
 
-
 	private final AnswerPdfJobService answerPdfJobService;
-
 
 	private final FileService fileService;
 
@@ -85,7 +77,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	private final AnswerScoringService answerScoringService;
 
-
 	private final AnswerGradeService answerGradeService;
 
 	private final AnswerMetaEnricher answerMetaEnricher;
@@ -94,15 +85,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	private final AnswerAttemptAllocator answerAttemptAllocator;
 
-
 	private final ClassResourceService classResourceService;
-
 
 	private final AnonymousIdentityService anonymousIdentityService;
 
 	@org.springframework.beans.factory.annotation.Autowired
 	private ProjectSessionService projectSessionService;
-
 
 	private static final int ANSWERER_NAME_MAX = 64;
 
@@ -114,7 +102,10 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		return result;
 	}
 
-	/** 按班级查答卷（报表）：可见性由调用方（ClassService#assertVisible）判定，这里不再套 canManageProject，也不加 create_by = 当前用户，保证「班级可见就能看本班全部」 */
+	/**
+	 * 按班级查答卷（报表）：可见性由调用方（ClassService#assertVisible）判定，这里不再套 canManageProject，也不加
+	 * create_by = 当前用户，保证「班级可见就能看本班全部」
+	 */
 	@Override
 	public PaginationResponse<AnswerView> listAnswerByClass(AnswerQuery query) {
 		if (query == null || !StringUtils.hasText(query.getProjectId()) || !StringUtils.hasText(query.getClassId())) {
@@ -122,31 +113,43 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		}
 		Page<Answer> page = new Page<>(query.getCurrent(), query.getPageSize());
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> wrapper = Wrappers
-				.<Answer>lambdaQuery().isNotNull(Answer::getAnswer)
-				.eq(Answer::getProjectId, query.getProjectId())
+			.<Answer>lambdaQuery()
+			.isNotNull(Answer::getAnswer)
+			.eq(Answer::getProjectId, query.getProjectId())
 
-				.eq(Answer::getClassId, query.getClassId())
-				.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
+			.eq(Answer::getClassId, query.getClassId())
+			.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
 
-				.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
-				.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
-				.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
+			.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
+			.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
+			.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
 
-				.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
-				.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
-				.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
+			.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
+			.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
+			.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
 
+			.apply(Boolean.TRUE.equals(query.getAiReview()),
+					"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")
 
-				.apply(Boolean.TRUE.equals(query.getAiReview()),
-						"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")
-
-				.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
-				.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
-				.orderByDesc(Answer::getCreateAt);
+			.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
+			.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
+			.orderByDesc(Answer::getCreateAt);
 		if (StringUtils.hasText(query.getCreateByName())) {
-			String like = answererNameLike(query.getCreateByName());
-			wrapper.and(filter -> filter.apply("answerer_name like {0}", like)
-					.or().apply("create_by in (select id from t_user where name like {0})", like));
+			String keyword = query.getCreateByName().trim();
+			String like = answererNameLike(keyword);
+			List<String> matchedUserIds = userMapper
+				.selectObjs(
+						Wrappers.<User>lambdaQuery().select(User::getId).like(User::getName, keyword).last("limit 500"))
+				.stream()
+				.filter(Objects::nonNull)
+				.map(Object::toString)
+				.collect(Collectors.toList());
+			wrapper.and(filter -> {
+				filter.apply("answerer_name like {0}", like);
+				if (!matchedUserIds.isEmpty()) {
+					filter.or().in(Answer::getCreateBy, matchedUserIds);
+				}
+			});
 		}
 		super.page(page, wrapper);
 		List<AnswerView> list = answerViewMapper.toView(page.getRecords());
@@ -154,24 +157,25 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		return new PaginationResponse<>(page.getTotal(), list);
 	}
 
-
-
-
-
 	/** 批量回填「这份答卷里是否还有 AI 预批改的题」 */
 	private void fillAiGraded(List<AnswerView> views) {
 		if (views == null || views.isEmpty()) {
 			return;
 		}
-		List<String> ids = views.stream().map(AnswerView::getId).filter(StringUtils::hasText).collect(Collectors.toList());
+		List<String> ids = views.stream()
+			.map(AnswerView::getId)
+			.filter(StringUtils::hasText)
+			.collect(Collectors.toList());
 		if (ids.isEmpty()) {
 			return;
 		}
 		Set<String> aiAnswerIds = new HashSet<>();
 		answerGradeMapper
-				.selectList(Wrappers.<AnswerGrade>lambdaQuery().select(AnswerGrade::getAnswerId)
-						.in(AnswerGrade::getAnswerId, ids).eq(AnswerGrade::getSource, "ai"))
-				.forEach(row -> aiAnswerIds.add(row.getAnswerId()));
+			.selectList(Wrappers.<AnswerGrade>lambdaQuery()
+				.select(AnswerGrade::getAnswerId)
+				.in(AnswerGrade::getAnswerId, ids)
+				.eq(AnswerGrade::getSource, "ai"))
+			.forEach(row -> aiAnswerIds.add(row.getAnswerId()));
 		views.forEach(view -> view.setAiGraded(aiAnswerIds.contains(view.getId())));
 	}
 
@@ -179,14 +183,18 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		if (views == null || views.isEmpty()) {
 			return;
 		}
-		Set<String> userIds = views.stream().filter(Objects::nonNull).map(AnswerView::getCreateBy)
-				.filter(StringUtils::hasText).collect(Collectors.toSet());
+		Set<String> userIds = views.stream()
+			.filter(Objects::nonNull)
+			.map(AnswerView::getCreateBy)
+			.filter(StringUtils::hasText)
+			.collect(Collectors.toSet());
 		if (userIds.isEmpty()) {
 			return;
 		}
-		Map<String, String> userNames = userMapper.selectBatchIds(userIds).stream()
-				.filter(user -> user != null && StringUtils.hasText(user.getName()))
-				.collect(Collectors.toMap(User::getId, User::getName, (first, second) -> first));
+		Map<String, String> userNames = userMapper.selectBatchIds(userIds)
+			.stream()
+			.filter(user -> user != null && StringUtils.hasText(user.getName()))
+			.collect(Collectors.toMap(User::getId, User::getName, (first, second) -> first));
 		views.forEach(view -> {
 			if (view != null && StringUtils.hasText(view.getCreateBy())) {
 				view.setCreateByName(userNames.get(view.getCreateBy()));
@@ -205,22 +213,22 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		if (projectId == null || likeValues == null || likeValues.isEmpty()) {
 			return Collections.emptyList();
 		}
-		List<Answer> answers = list(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, projectId)
-				.and(wrapper -> {
-					for (String likeValue : likeValues) {
-						wrapper.like(Answer::getAnswer, likeValue);
-					}
-				}));
+		List<Answer> answers = list(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, projectId).and(wrapper -> {
+			for (String likeValue : likeValues) {
+				wrapper.like(Answer::getAnswer, likeValue);
+			}
+		}));
 		return answerViewMapper.toView(answers);
 	}
 
 	@Override
 	public List<AnswerView> listAnswersForStat(String projectId) {
 		List<Answer> answers = list(Wrappers.<Answer>lambdaQuery()
-				.select(Answer::getId, Answer::getProjectId, Answer::getAnswer, Answer::getMetaInfo,
-						Answer::getExamScore, Answer::getExamInfo, Answer::getTempSave, Answer::getExamExerciseType,
-						Answer::getCreateBy, Answer::getCreateAt, Answer::getUpdateAt)
-				.eq(Answer::getProjectId, projectId).isNotNull(Answer::getAnswer));
+			.select(Answer::getId, Answer::getProjectId, Answer::getAnswer, Answer::getMetaInfo, Answer::getExamScore,
+					Answer::getExamInfo, Answer::getTempSave, Answer::getExamExerciseType, Answer::getCreateBy,
+					Answer::getCreateAt, Answer::getUpdateAt)
+			.eq(Answer::getProjectId, projectId)
+			.isNotNull(Answer::getAnswer));
 		return answerViewMapper.toView(answers);
 	}
 
@@ -231,9 +239,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 	private PaginationResponse<AnswerView> listAnswer(AnswerQuery query, boolean withSnapshot, boolean withAnswer) {
 		Page<Answer> page = new Page<>(query.getCurrent(), query.getPageSize());
 
-
 		boolean canSeeAll = answerAccessGuard.canManageProject(query.getProjectId());
-
 
 		Set<String> classScope = canSeeAll ? Collections.emptySet()
 				: answerAccessGuard.readableClassIds(query.getProjectId());
@@ -242,39 +248,38 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		boolean includeAnonymous = canSeeAll && Boolean.TRUE.equals(query.getIncludeAnonymous());
 		String currentUserId = SecurityContextUtils.getUserId();
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> wrapper = Wrappers
-				.<Answer>lambdaQuery().isNotNull(Answer::getAnswer)
-				.eq(query.getProjectId() != null, Answer::getProjectId, query.getProjectId())
+			.<Answer>lambdaQuery()
+			.isNotNull(Answer::getAnswer)
+			.eq(query.getProjectId() != null, Answer::getProjectId, query.getProjectId())
 
-				.eq(!includeAnonymous, Answer::getIsAnonymous, false)
+			.eq(!includeAnonymous, Answer::getIsAnonymous, false)
 
-				.eq(StringUtils.hasText(query.getClassId()), Answer::getClassId, query.getClassId())
-				.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
-				.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
-				.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
-				.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
-				.eq(query.getId() != null, Answer::getId, query.getId())
+			.eq(StringUtils.hasText(query.getClassId()), Answer::getClassId, query.getClassId())
+			.eq(StringUtils.hasText(query.getSessionId()), Answer::getSessionId, query.getSessionId())
+			.in(query.getIds() != null && query.getIds().size() > 0, Answer::getId, query.getIds())
+			.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
+			.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
+			.eq(query.getId() != null, Answer::getId, query.getId())
 
-				.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
-				.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
-				.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
-				.apply(Boolean.TRUE.equals(query.getAiReview()),
-						"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")
+			.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
+			.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
+			.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
+			.apply(Boolean.TRUE.equals(query.getAiReview()),
+					"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")
 
+			.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
+			.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
 
-				.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
-				.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
+			.and(StringUtils.hasText(query.getCreateByName()), filter -> {
+				String like = answererNameLike(query.getCreateByName());
+				filter.apply("answerer_name like {0}", like)
+					.or()
+					.apply("create_by in (select id from t_user where name like {0})", like);
+			})
 
-
-				.and(StringUtils.hasText(query.getCreateByName()), filter -> {
-					String like = answererNameLike(query.getCreateByName());
-					filter.apply("answerer_name like {0}", like)
-							.or()
-							.apply("create_by in (select id from t_user where name like {0})", like);
-				})
-
-				.in(scopedByClass, Answer::getClassId, classScope)
-				.eq(!canSeeAll && !scopedByClass, Answer::getCreateBy, currentUserId)
-				.orderByDesc(Answer::getCreateAt);
+			.in(scopedByClass, Answer::getClassId, classScope)
+			.eq(!canSeeAll && !scopedByClass, Answer::getCreateBy, currentUserId)
+			.orderByDesc(Answer::getCreateAt);
 		if (!withSnapshot) {
 
 			wrapper.select(Answer::getId, Answer::getProjectId, Answer::getAnswer, Answer::getMetaInfo,
@@ -282,7 +287,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 					Answer::getCreateBy, Answer::getCreateAt, Answer::getUpdateAt);
 		}
 		else if (!withAnswer) {
-
 
 			wrapper.select(Answer::getId, Answer::getProjectId, Answer::getRepoId, Answer::getMetaInfo,
 					Answer::getExamScore, Answer::getExamInfo, Answer::getTempSave, Answer::getExamExerciseType,
@@ -309,20 +313,21 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		}
 		else if (query.getProjectId() != null && Boolean.TRUE.equals(query.getLatest())) {
 			answerView = answerViewMapper.toView(list(Wrappers.<Answer>lambdaQuery()
-					.eq(Answer::getProjectId, query.getProjectId())
-					.eq(SecurityContextUtils.isAuthenticated(), Answer::getCreateBy, SecurityContextUtils.getUserId())
-					.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
-					.orderByDesc(Answer::getCreateAt)).stream().findFirst().orElse(null));
+				.eq(Answer::getProjectId, query.getProjectId())
+				.eq(SecurityContextUtils.isAuthenticated(), Answer::getCreateBy, SecurityContextUtils.getUserId())
+				.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
+				.orderByDesc(Answer::getCreateAt)).stream().findFirst().orElse(null));
 		}
 		if (answerView == null) {
 			return null;
 		}
 
 		if (query.isRankEnabled()) {
-			List<Double> scores = list(Wrappers.<Answer>lambdaQuery().select(Answer::getExamScore, Answer::getId)
-					.eq(Answer::getProjectId, answerView.getProjectId())).stream()
-							.map(x -> Optional.ofNullable(x.getExamScore()).orElse(Double.valueOf(0)))
-							.collect(Collectors.toList());
+			List<Double> scores = list(Wrappers.<Answer>lambdaQuery()
+				.select(Answer::getExamScore, Answer::getId)
+				.eq(Answer::getProjectId, answerView.getProjectId())).stream()
+				.map(x -> Optional.ofNullable(x.getExamScore()).orElse(Double.valueOf(0)))
+				.collect(Collectors.toList());
 			Collections.sort(scores, Collections.reverseOrder());
 			answerView.setRank(scores.indexOf(answerView.getExamScore()) + 1);
 		}
@@ -388,9 +393,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answer.setId(UUID.randomUUID().toString());
 		answer.setCreateAt(new Date());
 
-
 		answer.setMetaInfo(answerMetaEnricher.enrichMetaInfo(answer.getMetaInfo()));
-
 
 		boolean anonymous = false;
 		String anonymousSubjectId = null;
@@ -404,7 +407,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			}
 		}
 
-
 		String actor = anonymous ? null
 				: (StringUtils.hasText(answer.getCreateBy()) ? answer.getCreateBy() : SecurityContextUtils.getUserId());
 		answer.setCreateBy(actor);
@@ -413,7 +415,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answer.setAttemptNo(answerAttemptAllocator.next(answer.getProjectId(), actor));
 
 		answer.setAnswererName(resolveAnswererName(request, answer, null, actor));
-
 
 		String tokenClassId = classResourceService.resolveShareToken(answer.getProjectId(), request.getClassToken());
 		if (tokenClassId != null) {
@@ -428,7 +429,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			answer.setClassId(classResourceService.resolveForStudentRepo(answer.getRepoId(), actor));
 		}
 		else {
-			answer.setClassId(actor == null ? null : classResourceService.resolveForStudent(answer.getProjectId(), actor));
+			answer.setClassId(
+					actor == null ? null : classResourceService.resolveForStudent(answer.getProjectId(), actor));
 		}
 		ProjectSessionView session = projectSessionService.resolveForAnswer(answer.getProjectId(),
 				request.getSession());
@@ -438,7 +440,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			save(scored);
 		}
 		catch (DuplicateKeyException duplicate) {
-
 
 			Answer winner = findAttempt(scored);
 			if (winner != null) {
@@ -496,10 +497,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	/** 唯一键冲突后按 (project_id, create_by, attempt_no) 找回赢家 */
 	private Answer findAttempt(Answer answer) {
-		return getOne(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, answer.getProjectId())
-				.eq(answer.getCreateBy() != null, Answer::getCreateBy, answer.getCreateBy())
-				.isNull(answer.getCreateBy() == null, Answer::getCreateBy)
-				.eq(Answer::getAttemptNo, answer.getAttemptNo()).last("limit 1"), false);
+		return getOne(Wrappers.<Answer>lambdaQuery()
+			.eq(Answer::getProjectId, answer.getProjectId())
+			.eq(answer.getCreateBy() != null, Answer::getCreateBy, answer.getCreateBy())
+			.isNull(answer.getCreateBy() == null, Answer::getCreateBy)
+			.eq(Answer::getAttemptNo, answer.getAttemptNo())
+			.last("limit 1"), false);
 	}
 
 	/** 投影写失败不应该让交卷失败：统计侧有「覆盖数不足就回退内存算法」的兜底 */
@@ -519,26 +522,25 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	@Override
 	public long count(AnswerQuery query) {
-		return count(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, query.getProjectId())
-				.ge(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
-				.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
-				.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
-				.like(query.getIp() != null, Answer::getMetaInfo, query.getIp())
-				.like(query.getValueQuery() != null, Answer::getAnswer, query.getValueQuery())
-				.like(query.getCookie() != null, Answer::getMetaInfo, query.getCookie())
-				.eq(Boolean.TRUE.equals(query.getExcludeAnonymous()), Answer::getIsAnonymous, false));
+		return count(Wrappers.<Answer>lambdaQuery()
+			.eq(Answer::getProjectId, query.getProjectId())
+			.ge(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
+			.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
+			.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
+			.like(query.getIp() != null, Answer::getMetaInfo, query.getIp())
+			.like(query.getValueQuery() != null, Answer::getAnswer, query.getValueQuery())
+			.like(query.getCookie() != null, Answer::getMetaInfo, query.getCookie())
+			.eq(Boolean.TRUE.equals(query.getExcludeAnonymous()), Answer::getIsAnonymous, false));
 	}
 
 	@Override
 	public AnswerView updateAnswer(AnswerRequest request) {
 		Answer answer = answerViewMapper.fromRequest(request);
 
-
 		Answer previous = previousAnswerFor(answer);
 		if (previous != null) {
 			answer.setIsAnonymous(previous.getIsAnonymous());
 			answer.setAnonymousSubjectId(previous.getAnonymousSubjectId());
-
 
 			answer.setGradeStatus(previous.getGradeStatus());
 			answer.setGradedBy(previous.getGradedBy());
@@ -546,7 +548,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			answer.setSessionId(previous.getSessionId());
 
 			if (!StringUtils.hasText(previous.getClassId())) {
-				String tokenClassId = classResourceService.resolveShareToken(previous.getProjectId(), request.getClassToken());
+				String tokenClassId = classResourceService.resolveShareToken(previous.getProjectId(),
+						request.getClassToken());
 				if (tokenClassId != null) {
 					if (StringUtils.hasText(previous.getCreateBy())
 							&& !classResourceService.isStudentInClass(previous.getCreateBy(), tokenClassId)) {
@@ -557,9 +560,9 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			}
 		}
 
-
-		answer.setAnswererName(resolveAnswererName(request, answer, previous == null ? null : previous.getAnswererName(),
-				previous == null ? null : previous.getCreateBy()));
+		answer
+			.setAnswererName(resolveAnswererName(request, answer, previous == null ? null : previous.getAnswererName(),
+					previous == null ? null : previous.getCreateBy()));
 		answer = answerScoringService.beforeSaveAnswer(answer, previous);
 		updateById(answer);
 		rebuildAnswerItems(answer);
@@ -601,9 +604,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 		answerQuery.setAttemptNo(query.getAttemptNo());
 
-
 		answerQuery.setIncludeAnonymous(!Boolean.FALSE.equals(query.getIncludeAnonymous()));
-
 
 		answerQuery.setGradeStatus(query.getGradeStatus());
 		answerQuery.setCreateByName(query.getCreateByName());
@@ -616,7 +617,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		else {
 			answerQuery.setPageSize(Integer.MAX_VALUE);
 		}
-
 
 		boolean projectionReady = projectionCoversAnswers(query.getProjectId());
 		List<AnswerView> answerViews = listAnswer(answerQuery, true, !projectionReady).getList();
@@ -648,7 +648,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setStartTime(query.getStartTime());
 		answerQuery.setEndTime(query.getEndTime());
 
-
 		answerQuery.setAttemptNo(query.getAttemptNo());
 
 		answerQuery.setGradeStatus(query.getGradeStatus());
@@ -662,7 +661,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	/** 按班级导出答卷 PDF（每人一份，整体打成 ZIP）：交给 AnswerPdfJobService 异步渲染；返回 任务 id */
 	public String downloadPdfByClass(DownloadQuery query) {
-
 
 		return answerPdfJobService.createJob(query);
 	}
@@ -712,8 +710,10 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		if (views == null || views.isEmpty()) {
 			return;
 		}
-		List<String> answerIds = views.stream().map(AnswerView::getId).filter(Objects::nonNull)
-				.collect(Collectors.toList());
+		List<String> answerIds = views.stream()
+			.map(AnswerView::getId)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toList());
 		Map<String, List<AnswerItem>> itemsByAnswer = new HashMap<>();
 		for (int from = 0; from < answerIds.size(); from += 500) {
 			List<String> chunk = answerIds.subList(from, Math.min(from + 500, answerIds.size()));
@@ -740,9 +740,6 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		List<String> ids = request.getIds();
 		this.getBaseMapper().batchDestroy(ids);
 
-
-
-
 		runAfterCommit(() -> fileService.deleteByAnswers(ids));
 	}
 
@@ -750,12 +747,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 	private static void runAfterCommit(Runnable action) {
 		if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
 			org.springframework.transaction.support.TransactionSynchronizationManager
-					.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
-						@Override
-						public void afterCommit() {
-							action.run();
-						}
-					});
+				.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+					@Override
+					public void afterCommit() {
+						action.run();
+					}
+				});
 		}
 		else {
 			action.run();

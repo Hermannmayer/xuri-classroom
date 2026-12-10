@@ -78,6 +78,7 @@ sk:
 
     auto-upgrade: ${SK_SCHEMA_AUTO_UPGRADE:true}
   security:
+    trusted-proxies: ${SK_TRUSTED_PROXIES:127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     url-token-authentication:
       enabled: false
     jwt:
@@ -117,6 +118,11 @@ api:
   prefix: /api
 
 surveyking:
+  rate-limit:
+    submit-max-per-minute: 30
+    load-max-per-minute: 120
+    ai-max-per-minute: 20
+    mcp-max-per-minute: 60
   ai:
     siliconflow:
       enabled: true

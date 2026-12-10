@@ -1,9 +1,5 @@
 package cn.surveyking.server.core.constant;
 
-
-
-
-
 public final class CacheConsts {
 
 	public static final String projectCache = "projectCache";
@@ -19,5 +15,7 @@ public final class CacheConsts {
 	public static final String projectPermissionCacheName = "projectPermissionCache";
 
 	public static final String oauthFlowCacheName = "oauthFlowCache";
+
+	public static final String reportCacheName = "reportCache";
 
 }

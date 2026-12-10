@@ -1,15 +1,12 @@
 package cn.surveyking.server.domain.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
-
-
-
-
 
 @Data
 public class AnswerView {
@@ -34,23 +31,11 @@ public class AnswerView {
 
 	private Double examScore;
 
-
-
-
 	private Integer rank;
-
-
-
 
 	private AnswerExamInfo examInfo;
 
-
-
-
 	private Integer tempSave;
-
-
-
 
 	private Integer attemptNo;
 
@@ -60,33 +45,20 @@ public class AnswerView {
 
 	private String createBy;
 
-
-
-
 	private String answererName;
-
-
-
 
 	private String gradeStatus;
 
-
 	private String gradedBy;
-
 
 	private Date gradedAt;
 
-
-
-
-
 	private Boolean aiGraded;
 
-
-
-
-
 	private Boolean isAnonymous;
+
+	@JsonIgnore
+	private String anonymousSubjectId;
 
 	private Date updateAt;
 

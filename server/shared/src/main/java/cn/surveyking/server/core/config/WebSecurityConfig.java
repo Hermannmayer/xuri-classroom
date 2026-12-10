@@ -4,6 +4,7 @@ import cn.surveyking.server.core.security.JwtTokenFilter;
 import cn.surveyking.server.core.security.PasswordEncoder;
 import cn.surveyking.server.core.security.RateLimitFilter;
 import cn.surveyking.server.core.security.RestAuthenticationEntryPoint;
+import cn.surveyking.server.core.uitls.IPUtils;
 import cn.surveyking.server.service.UserService;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -27,29 +28,23 @@ import org.springframework.web.filter.CorsFilter;
 import java.util.ArrayList;
 import java.util.List;
 
-
-
-
-
 @EnableWebSecurity
 @EnableMethodSecurity(securedEnabled = true, prePostEnabled = true)
 @Configuration
 @ConfigurationProperties("sk.security")
 public class WebSecurityConfig {
 
-
-
-
 	private final UrlTokenAuthentication urlTokenAuthentication = new UrlTokenAuthentication();
 
 	private final Cors cors = new Cors();
+
+	private String trustedProxies;
 
 	private final JwtTokenFilter jwtTokenFilter;
 
 	private final UserService userService;
 
 	private final RestAuthenticationEntryPoint authenticationEntryPoint;
-
 
 	private final RateLimitFilter rateLimitFilter;
 
@@ -67,7 +62,6 @@ public class WebSecurityConfig {
 	@Bean
 	public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
 
-
 		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userService);
 		provider.setPasswordEncoder(passwordEncoder);
 		return provider;
@@ -82,20 +76,25 @@ public class WebSecurityConfig {
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
-		http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable));
+		http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
 		http.cors(corsConfigurer -> {
 		});
 		http.csrf(csrf -> csrf.disable());
 		http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 		http.exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint));
 
-
-
-
-		http.authorizeHttpRequests(registry -> registry.requestMatchers("/api/public/**").permitAll()
-				.requestMatchers("/api/system").permitAll().requestMatchers("/api/system/version").permitAll()
-				.requestMatchers("/captcha/get", "/captcha/check").permitAll().requestMatchers("/api/**")
-				.authenticated().anyRequest().permitAll());
+		http.authorizeHttpRequests(registry -> registry.requestMatchers("/api/public/**")
+			.permitAll()
+			.requestMatchers("/api/system")
+			.permitAll()
+			.requestMatchers("/api/system/version")
+			.permitAll()
+			.requestMatchers("/captcha/get", "/captcha/check")
+			.permitAll()
+			.requestMatchers("/api/**")
+			.authenticated()
+			.anyRequest()
+			.permitAll());
 		http.addFilterBefore(jwtTokenFilter, UsernamePasswordAuthenticationFilter.class);
 
 		http.addFilterAfter(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
@@ -117,6 +116,15 @@ public class WebSecurityConfig {
 		return new CorsFilter(source);
 	}
 
+	public String getTrustedProxies() {
+		return trustedProxies;
+	}
+
+	public void setTrustedProxies(String trustedProxies) {
+		this.trustedProxies = trustedProxies;
+		IPUtils.configureTrustedProxies(trustedProxies);
+	}
+
 	public UrlTokenAuthentication getUrlTokenAuthentication() {
 		return urlTokenAuthentication;
 	}
@@ -126,9 +134,6 @@ public class WebSecurityConfig {
 	}
 
 	public static class UrlTokenAuthentication {
-
-
-
 
 		private boolean enabled = false;
 

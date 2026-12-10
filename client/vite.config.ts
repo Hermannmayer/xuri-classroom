@@ -97,11 +97,17 @@ export default defineConfig({
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) {
             return 'react-vendor';
           }
-          if (id.includes('/echarts/') || id.includes('/zrender/')) {
-            return 'charts-vendor';
-          }
           if (id.includes('/antd/') || id.includes('/@ant-design/')) {
             return 'antd-vendor';
+          }
+          if (id.includes('/@tiptap/')) {
+            return 'tiptap-vendor';
+          }
+          if (id.includes('/docx-preview/')) {
+            return 'docx-vendor';
+          }
+          if (id.includes('/katex/')) {
+            return 'katex-vendor';
           }
           return undefined;
         },

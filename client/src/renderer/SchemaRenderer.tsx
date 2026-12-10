@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useMemo, type CSSProperties, type ReactNode } from 'react';
 import RichTextContent from '../components/RichTextContent';
 import { flattenSchema } from '../schema/flatten';
 import { DATA_TYPES, type SurveySchema } from '../schema/types';
@@ -56,8 +56,51 @@ const styles = {
   },
 } satisfies Record<string, CSSProperties>;
 
+interface QuestionNodeProps {
+  node: SurveySchema;
+  value: AnswerValue;
+  onChange: (qId: string, value: AnswerValue) => void;
+  mode: RenderMode;
+  number?: number;
+}
+
+const QuestionNode = memo(function QuestionNode({ node, value, onChange, mode, number }: QuestionNodeProps) {
+  const handleChange = useCallback(
+    (nextValue: AnswerValue) => onChange(node.id, nextValue),
+    [onChange, node.id],
+  );
+
+  const Question = getQuestionComponent(node.type);
+  if (Question) {
+    return (
+      <div style={styles.question} data-qid={node.id} data-type={node.type}>
+        <Question schema={node} value={value} onChange={handleChange} mode={mode} number={number} />
+      </div>
+    );
+  }
+
+  return (
+    <div style={styles.question} data-qid={node.id} data-type={node.type}>
+      <div style={styles.titleRow}>
+        {number !== undefined && <span className="bp-tag sk-question-number">{number}</span>}
+        <span style={styles.title}>
+          <TitleContent schema={node} />
+        </span>
+        {node.attribute?.required && <span style={styles.required}>*</span>}
+      </div>
+      {node.description && (
+        <RichTextContent html={node.description} style={{ ...styles.description, whiteSpace: 'pre-wrap' }} />
+      )}
+      <div style={styles.body}>
+        <div style={styles.placeholder} data-unregistered={node.type}>
+          [未注册题型] {node.type}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export function SchemaRenderer({ schema, values, onChange, mode, displays, numberOffset = 0 }: SchemaRendererProps) {
-  // 题号只对数据题递增，交给 flattenSchema 统一算，避免与设计器大纲/规则引用的编号漂移
   const numbers = useMemo(() => {
     const map = new Map<string, number>();
     for (const q of flattenSchema(schema)) {
@@ -106,63 +149,30 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
           const FileQuestion = getQuestionComponent(node.type);
           if (!FileQuestion) return <Fragment key={node.id}>{renderNodes(node.children)}</Fragment>;
           return (
-            <div key={node.id} style={styles.question} data-qid={node.id} data-type={node.type}>
-              <FileQuestion
-                schema={node}
-                value={values[node.id]}
-                onChange={(value) => onChange(node.id, value)}
-                mode={mode}
-                number={numbers.get(node.id)}
-              />
-            </div>
+            <QuestionNode
+              key={node.id}
+              node={node}
+              value={values[node.id]}
+              onChange={onChange}
+              mode={mode}
+              number={numbers.get(node.id)}
+            />
           );
         }
         default:
-
           return <Fragment key={node.id}>{renderNodes(node.children)}</Fragment>;
       }
     }
 
-    const Question = getQuestionComponent(node.type);
-    const number = numbers.get(node.id);
-
-
-    if (Question) {
-      return (
-        <div key={node.id} style={styles.question} data-qid={node.id} data-type={node.type}>
-          <Question
-            schema={node}
-            value={values[node.id]}
-            onChange={(value) => onChange(node.id, value)}
-            mode={mode}
-            number={number}
-          />
-        </div>
-      );
-    }
-
-
     return (
-      <div key={node.id} style={styles.question} data-qid={node.id} data-type={node.type}>
-        <div style={styles.titleRow}>
-          {number !== undefined && <span className="bp-tag sk-question-number">{number}</span>}
-          <span style={styles.title}>
-            <TitleContent schema={node} />
-          </span>
-          {node.attribute?.required && <span style={styles.required}>*</span>}
-        </div>
-        {node.description && (
-          <RichTextContent
-            html={node.description}
-            style={{ ...styles.description, whiteSpace: 'pre-wrap' }}
-          />
-        )}
-        <div style={styles.body}>
-          <div style={styles.placeholder} data-unregistered={node.type}>
-            [未注册题型] {node.type}
-          </div>
-        </div>
-      </div>
+      <QuestionNode
+        key={node.id}
+        node={node}
+        value={values[node.id]}
+        onChange={onChange}
+        mode={mode}
+        number={numbers.get(node.id)}
+      />
     );
   }
 
