@@ -1,10 +1,12 @@
 import BackButton from '../../components/BackButton';
 import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag } from 'antd';
 import { LinkOutlined, SaveOutlined } from '@ant-design/icons';
 import { get, getCurrentUser, post } from '../../api';
+import { can, loadAuthorities } from '../../auth/permissions';
+import { PERMISSION_CODES } from '../../auth/permission-codes';
 import {
   formatOAuthError,
   listOAuthBindings,
@@ -24,6 +26,7 @@ const PASSWORD_RULE = {
 
 /** 账号设置：个人资料 + 修改密码 */
 export default function AccountSettings() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [profileForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
@@ -32,6 +35,7 @@ export default function AccountSettings() {
   const [savingPwd, setSavingPwd] = useState(false);
   const [bindings, setBindings] = useState<OAuthBindingView[]>([]);
   const [oauthProviders, setOauthProviders] = useState<Record<string, boolean>>({});
+  const [canConfigOAuth, setCanConfigOAuth] = useState(false);
   const [bindingBusy, setBindingBusy] = useState<string | null>(null);
   const [wechatQr, setWechatQr] = useState<OAuthStartResponse['qr']>();
 
@@ -52,12 +56,14 @@ export default function AccountSettings() {
       getCurrentUser(),
       get<SystemInfo>('/api/system').catch(() => undefined),
       listOAuthBindings().catch(() => [] as OAuthBindingView[]),
+      loadAuthorities().catch(() => [] as string[]),
     ])
-      .then(([u, sys, list]) => {
+      .then(([u, sys, list, authorities]) => {
         if (!alive) return;
         setProfile(u);
         setOauthProviders(sys?.oauthProviders || {});
         setBindings(Array.isArray(list) ? list : []);
+        setCanConfigOAuth(can(authorities, PERMISSION_CODES.systemRoleList));
       })
       .catch((e: Error) => message.error(e.message))
       .finally(() => alive && setLoading(false));
@@ -342,6 +348,10 @@ export default function AccountSettings() {
                       onClick={() => void handleBind(item.key)}
                     >
                       绑定
+                    </Button>
+                  ) : canConfigOAuth ? (
+                    <Button size="small" onClick={() => navigate('/system/setting?tab=oauth')}>
+                      去配置
                     </Button>
                   ) : (
                     <Button size="small" disabled>

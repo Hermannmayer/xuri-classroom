@@ -172,6 +172,7 @@ export default function BasicLayout() {
     }
     if (allow(PERMISSION_CODES.systemRoleList)) {
       systemChildren.push({ key: '/system/setting', label: t('menu.system.setting', '系统设置') });
+      systemChildren.push({ key: '/system/setting?tab=oauth', label: '第三方登录' });
     }
 
     if (allow(PERMISSION_CODES.noticeManageSystem) || allow(PERMISSION_CODES.noticeManageClass)) {
@@ -267,7 +268,11 @@ export default function BasicLayout() {
             mode="inline"
             theme={mode}
             items={items}
-            selectedKeys={[location.pathname]}
+            selectedKeys={[
+              location.pathname === '/system/setting' && location.search.includes('tab=oauth')
+                ? '/system/setting?tab=oauth'
+                : location.pathname,
+            ]}
             defaultOpenKeys={['/repo', '/system']}
             onClick={({ key }) => navigate(key)}
             style={{ background: 'transparent', borderInlineEnd: 0 }}

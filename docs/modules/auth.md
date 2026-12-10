@@ -30,6 +30,7 @@ source_globs:
   - client/src/components/LoginCaptcha.tsx
   - client/src/components/WechatQrModal.tsx
   - client/src/pages/system/OAuthSettingPanel.tsx
+  - client/src/pages/system/oauthGuides.ts
 entrypoints:
   - client/src/pages/user/Login.tsx
   - client/src/pages/user/Register.tsx
@@ -55,7 +56,7 @@ tests:
   - client:npm run check
   - nas:python scripts/nas/smoke-test.py
 last_verified: 2026-12-10
-verified_against: 7a86780895dc653408b52fe9d3820a6e2f90c446
+verified_against: ec42902b4d9134a0231ea52624ec92fff47b5a51
 ---
 
 # 登录与账号

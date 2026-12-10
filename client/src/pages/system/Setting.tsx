@@ -101,10 +101,10 @@ function normalizeMode(value?: string | null): WatermarkMode {
   return value === 'name' || value === 'phone' ? value : 'name_phone';
 }
 
-type TabKey = 'basic' | 'access' | 'content' | 'ai' | 'system' | 'backup';
+type TabKey = 'basic' | 'access' | 'oauth' | 'content' | 'ai' | 'system' | 'backup';
 
 
-const TAB_KEYS: TabKey[] = ['basic', 'access', 'content', 'ai', 'system', 'backup'];
+const TAB_KEYS: TabKey[] = ['basic', 'access', 'oauth', 'content', 'ai', 'system', 'backup'];
 
 
 
@@ -124,6 +124,7 @@ const TAB_FIELDS: Record<TabKey, string[]> = {
     'anonymousPurgeDelayDays',
   ],
   content: ['answerPdfConcurrency', 'pauseAnswerPdfDuringExam'],
+  oauth: [],
   backup: [],
   ai: [
     'aiEnabled',
@@ -977,6 +978,7 @@ export default function SystemSetting() {
               {[
                 { key: 'basic', label: '基本' },
                 { key: 'access', label: '登录' },
+                { key: 'oauth', label: '第三方' },
                 { key: 'content', label: '内容' },
                 { key: 'ai', label: 'AI' },
                 { key: 'system', label: '系统' },
@@ -1237,14 +1239,14 @@ export default function SystemSetting() {
                     )}
 
                     {canUpdate && <SaveBar loading={saving === 'access'} onSave={() => void save('access')} />}
-
-                    <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
-                    <div className="bp-title" style={{ fontSize: 13, marginBottom: 10 }}>
-                      第三方登录配置
-                    </div>
-                    <OAuthSettingPanel canUpdate={canUpdate} />
                   </>
                 ),
+              },
+              {
+                key: 'oauth',
+                label: '第三方登录',
+                forceRender: true,
+                children: <OAuthSettingPanel canUpdate={canUpdate} />,
               },
               {
                 key: 'content',
