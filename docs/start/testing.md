@@ -41,18 +41,18 @@ npm run docs:check
 npm run docs:build
 ~~~
 
-## 线上冒烟
+## 本地/发版冒烟
 
 ~~~bash
-python scripts/nas/smoke-test.py
-python scripts/nas/smoke-test.py --base https://<public-host>
+python scripts/nas/smoke-test.py --base http://localhost:5173
+python scripts/nas/smoke-test.py --base http://localhost:7007
 ~~~
 
-冒烟覆盖：前端首页、静态资源、系统信息、admin 登录、试卷列表。
+冒烟覆盖：前端首页、静态资源、系统信息、admin 登录、试卷列表。NAS 仅运行正式发行版，日常改动不发 NAS。
 
 ## 验收顺序
 
 1. 改动的模块页已更新（last_verified / verified_against）。
 2. docs:gen -- --check、docs:check、docs:build 通过。
-3. 前端 npm run check、后端编译通过。
-4. 发布后冒烟通过；涉及权限/数据的改动，用对应角色实际点一遍。
+3. 前端 npm run check、后端编译与单测通过。
+4. 本地验证/冒烟通过（NAS 仅运行正式发行版，日常改动不发 NAS）；涉及权限/数据的改动，用对应角色实际点一遍。
