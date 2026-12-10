@@ -243,10 +243,10 @@ public class ProjectAnswerValidator {
 
 		if (Boolean.TRUE.equals(newAnswer)) {
 			if (answerSetting.getCookieLimit() != null) {
-				answerLimitGuard.validateCookieLimit(project.getId(), project.getSetting());
+				answerLimitGuard.validateCookieLimit(project.getId(), project.getSetting(), true);
 			}
 			if (answerSetting.getIpLimit() != null) {
-				answerLimitGuard.validateIpLimit(project.getId(), project.getSetting());
+				answerLimitGuard.validateIpLimit(project.getId(), project.getSetting(), true);
 			}
 		}
 	}

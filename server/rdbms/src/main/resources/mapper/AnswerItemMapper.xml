@@ -43,6 +43,21 @@
         GROUP BY question_id, option_id
     </select>
 
+    <select id="statNumericOptions" resultType="cn.surveyking.server.domain.dto.AnswerItemStat">
+        SELECT question_id AS questionId,
+               option_id AS optionId,
+               MIN(CAST(value_json AS DECIMAL(20, 6))) AS minVal,
+               MAX(CAST(value_json AS DECIMAL(20, 6))) AS maxVal,
+               SUM(CAST(value_json AS DECIMAL(20, 6))) AS sumVal,
+               AVG(CAST(value_json AS DECIMAL(20, 6))) AS avgVal,
+               COUNT(*) AS cnt
+        FROM t_answer_item
+        WHERE project_id = #{projectId}
+          AND option_id IS NOT NULL
+          AND value_json REGEXP '^-?[0-9]+(\\.[0-9]+)?$'
+        GROUP BY question_id, option_id
+    </select>
+
     <select id="countSyncedAnswers" resultType="long">
         SELECT COUNT(*) FROM t_answer WHERE project_id = #{projectId} AND is_deleted = 0 AND items_synced = 1
     </select>

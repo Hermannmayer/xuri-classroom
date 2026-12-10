@@ -7,9 +7,6 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
-
-
-
 public interface AnswerItemMapper extends BaseMapper<AnswerItem> {
 
 	/** 批量写入（每批 500 条） */
@@ -21,6 +18,8 @@ public interface AnswerItemMapper extends BaseMapper<AnswerItem> {
 	/** 每题每个选项的选择人数 */
 	List<AnswerItemStat> statOptions(@Param("projectId") String projectId);
 
+	/** 每题每个数值选项的极值与汇总 */
+	List<AnswerItemStat> statNumericOptions(@Param("projectId") String projectId);
 
 	long countSyncedAnswers(@Param("projectId") String projectId);
 

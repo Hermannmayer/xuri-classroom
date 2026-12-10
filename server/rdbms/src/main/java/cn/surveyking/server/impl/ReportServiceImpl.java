@@ -83,6 +83,17 @@ public class ReportServiceImpl implements ReportService {
 				ReportData.Data optData = data.computeIfAbsent(stat.getOptionId(), s -> new ReportData.Data());
 				optData.setTotal(stat.getCnt() == null ? 0 : stat.getCnt().intValue());
 			}
+			for (AnswerItemStat stat : answerItemMapper.statNumericOptions(shortId)) {
+				if (stat.getOptionId() == null || stat.getCnt() == null || stat.getCnt() <= 0
+						|| stat.getSumVal() == null) {
+					continue;
+				}
+				ReportData.Data optData = data.computeIfAbsent(stat.getOptionId(), s -> new ReportData.Data());
+				optData.setMin(normalizeNumeric(stat.getMinVal()));
+				optData.setMax(normalizeNumeric(stat.getMaxVal()));
+				optData.setSum(normalizeNumeric(stat.getSumVal()));
+				optData.setAverage(stat.getSumVal().divide(BigDecimal.valueOf(stat.getCnt()), 2, RoundingMode.HALF_UP));
+			}
 			for (Map<String, Object> row : answerMapper.selectDailyCounts(shortId, true, null, null, null)) {
 				Object dayObj = row.get("day");
 				Object cntObj = row.get("cnt");
@@ -176,6 +187,13 @@ public class ReportServiceImpl implements ReportService {
 		BigDecimal b1 = BigDecimal.valueOf(n1.doubleValue());
 		BigDecimal b2 = BigDecimal.valueOf(n2.doubleValue());
 		return b1.compareTo(b2);
+	}
+
+	private BigDecimal normalizeNumeric(BigDecimal val) {
+		if (val == null) {
+			return null;
+		}
+		return val.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO : val.stripTrailingZeros();
 	}
 
 }

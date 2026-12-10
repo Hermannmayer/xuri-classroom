@@ -270,16 +270,26 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
 			.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
 
-			.and(StringUtils.hasText(query.getCreateByName()), filter -> {
-				String like = answererNameLike(query.getCreateByName());
-				filter.apply("answerer_name like {0}", like)
-					.or()
-					.apply("create_by in (select id from t_user where name like {0})", like);
-			})
-
 			.in(scopedByClass, Answer::getClassId, classScope)
 			.eq(!canSeeAll && !scopedByClass, Answer::getCreateBy, currentUserId)
 			.orderByDesc(Answer::getCreateAt);
+		if (StringUtils.hasText(query.getCreateByName())) {
+			String keyword = query.getCreateByName().trim();
+			String like = answererNameLike(keyword);
+			List<String> matchedUserIds = userMapper
+				.selectObjs(
+						Wrappers.<User>lambdaQuery().select(User::getId).like(User::getName, keyword).last("limit 500"))
+				.stream()
+				.filter(Objects::nonNull)
+				.map(Object::toString)
+				.collect(Collectors.toList());
+			wrapper.and(filter -> {
+				filter.apply("answerer_name like {0}", like);
+				if (!matchedUserIds.isEmpty()) {
+					filter.or().in(Answer::getCreateBy, matchedUserIds);
+				}
+			});
+		}
 		if (!withSnapshot) {
 
 			wrapper.select(Answer::getId, Answer::getProjectId, Answer::getAnswer, Answer::getMetaInfo,

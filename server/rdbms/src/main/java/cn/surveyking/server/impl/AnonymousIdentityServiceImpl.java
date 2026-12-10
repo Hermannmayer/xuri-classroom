@@ -1,5 +1,6 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.core.security.AuthenticationCookieService;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.AnonymousSubject;
@@ -58,6 +59,8 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 	private final ClassResourceService classResourceService;
 
 	private final AnswerAttemptAllocator answerAttemptAllocator;
+
+	private final AuthenticationCookieService authenticationCookieService;
 
 	private final FileService fileService;
 
@@ -283,7 +286,7 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 	private void writeCookie(String token, HttpServletRequest request, HttpServletResponse response) {
 		ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token)
 			.httpOnly(true)
-			.secure(request.isSecure())
+			.secure(authenticationCookieService.isSecure(request))
 			.sameSite("Lax")
 			.path("/")
 			.maxAge(Duration.ofDays(TTL_DAYS))

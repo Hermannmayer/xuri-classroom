@@ -4,6 +4,7 @@ import cn.surveyking.server.domain.dto.AnswerQuery;
 import cn.surveyking.server.domain.mapper.AnswerViewMapper;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.mapper.AnswerGradeMapper;
 import cn.surveyking.server.mapper.AnswerItemMapper;
 import cn.surveyking.server.mapper.AnswerMapper;
@@ -29,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -42,16 +44,6 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-
-
-
-
-
-
-
-
-
 
 class AnswerServiceImplListFilterTest {
 
@@ -97,7 +89,6 @@ class AnswerServiceImplListFilterTest {
 
 	private final AnonymousIdentityService anonymousIdentityService = mock(AnonymousIdentityService.class);
 
-
 	private final AnswerMapper answerMapper = mock(AnswerMapper.class);
 
 	private final AnswerServiceImpl service = new TestableAnswerService(projectMapper, userMapper, answerGradeMapper,
@@ -106,15 +97,16 @@ class AnswerServiceImplListFilterTest {
 			answerUploadParser, answerScoringService, answerGradeService, answerMetaEnricher, exerciseAnswerService,
 			answerAttemptAllocator, classResourceService, anonymousIdentityService, answerMapper);
 
-
 	private Wrapper<Answer> lastWrapper;
 
 	/** 单测不启动 MyBatis，Lambda 缓存是空的：Answer::getExamScore 解析不出列名 */
 	@BeforeAll
 	static void initTableInfo() {
-		TableInfo tableInfo = TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
-				Answer.class);
-		LambdaUtils.installCache(tableInfo);
+		for (Class<?> type : List.of(Answer.class, User.class)) {
+			TableInfo tableInfo = TableInfoHelper
+				.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), type);
+			LambdaUtils.installCache(tableInfo);
+		}
 	}
 
 	@AfterEach
@@ -134,16 +126,18 @@ class AnswerServiceImplListFilterTest {
 	@Test
 	@DisplayName("姓名：老答卷没有快照，靠 t_user.name 反查 create_by 也能命中")
 	void nameFilterFallsBackToUserTable() {
-		String sql = sqlOf(query(q -> q.setCreateByName("王小明")));
+		when(userMapper.selectObjs(any())).thenReturn(List.of("u-1"));
+		String sql = sqlOf(query(q -> q.setCreateByName("王小明"))).toLowerCase(Locale.ROOT);
 
-
-		assertTrue(sql.contains("create_by in (select id from t_user where name like"), sql);
-		assertTrue(params().containsValue("%王小明%"), params().toString());
+		assertTrue(sql.contains("create_by in"), sql);
+		assertTrue(params().containsValue("u-1"), params().toString());
+		verify(userMapper, atLeastOnce()).selectObjs(any());
 	}
 
 	@Test
 	@DisplayName("姓名：两个分支用括号 OR 成一个整体，不能把项目/权限条件短路掉")
 	void nameFilterIsNestedInsideOneAnd() {
+		when(userMapper.selectObjs(any())).thenReturn(List.of("u-1"));
 		String sql = sqlOf(query(q -> q.setCreateByName("王")));
 
 		int nameAt = sql.indexOf("answerer_name like");
@@ -158,7 +152,6 @@ class AnswerServiceImplListFilterTest {
 	@DisplayName("姓名：搜索框里的 % 和 _ 当字面量，不能变成通配所有人")
 	void nameFilterEscapesLikeWildcards() {
 		sqlOf(query(q -> q.setCreateByName("张_%")));
-
 
 		assertTrue(params().containsValue("%张\\_\\%%"), params().toString());
 	}
@@ -209,8 +202,6 @@ class AnswerServiceImplListFilterTest {
 		assertFalse(sql.contains("exam_score"), sql);
 	}
 
-
-
 	/** 跑一次 listAnswer 并把生成的 Wrapper 抓下来 */
 	private String sqlOf(AnswerQuery query) {
 		when(answerAccessGuard.canManageProject("p1")).thenReturn(true);
@@ -236,7 +227,6 @@ class AnswerServiceImplListFilterTest {
 		customizer.accept(query);
 		return query;
 	}
-
 
 	private static final class TestableAnswerService extends AnswerServiceImpl {
 

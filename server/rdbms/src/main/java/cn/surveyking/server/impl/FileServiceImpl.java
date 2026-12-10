@@ -31,6 +31,8 @@ import cn.surveyking.server.storage.StorageService;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -78,14 +80,13 @@ import java.util.zip.ZipOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -179,7 +180,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
 
-	private final ConcurrentMap<String, UploadRateWindow> publicUploadRateWindows = new ConcurrentHashMap<>();
+	private final Cache<String, UploadRateWindow> publicUploadRateWindows = Caffeine.newBuilder()
+		.maximumSize(50_000L)
+		.expireAfterAccess(Duration.ofMinutes(5))
+		.build();
 
 	private volatile Semaphore uploadPermits;
 
@@ -1098,7 +1102,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (Boolean.TRUE.equals(request.getPublicUpload()) && SecurityContextUtils.isAnonymous()) {
 			AnonymousIdentityService anonService = anonymousIdentityServiceProvider.getIfAvailable();
 			if (anonService != null) {
-				file.setAnonymousSubjectId(anonService.currentSubjectId());
+				String subjectId = anonService.ensureSubject(ContextHelper.getCurrentHttpRequest(),
+						ContextHelper.getCurrentHttpResponse());
+				file.setAnonymousSubjectId(subjectId);
 			}
 		}
 		String bizType = bizTypeOf(request, file.getOrigin());
@@ -1618,17 +1624,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 						now)) {
 			throw new ErrorCodeException(ErrorCode.FileUploadRateExceeded);
 		}
-		if (publicUploadRateWindows.size() > 10000) {
-			publicUploadRateWindows.entrySet().removeIf(entry -> entry.getValue().isExpired(now));
-		}
 	}
 
 	private boolean acquireRateLimit(String key, int limit, long now) {
 		if (limit <= 0) {
 			return true;
 		}
-		return publicUploadRateWindows.computeIfAbsent(key, ignored -> new UploadRateWindow(now))
-			.tryAcquire(limit, now);
+		return publicUploadRateWindows.get(key, ignored -> new UploadRateWindow(now)).tryAcquire(limit, now);
 	}
 
 	private MultipartFile sanitizeImage(MultipartFile uploadFile, String originalName) {

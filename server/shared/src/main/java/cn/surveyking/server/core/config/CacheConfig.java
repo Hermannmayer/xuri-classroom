@@ -14,10 +14,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 
 @Configuration
 @EnableCaching
@@ -79,8 +80,11 @@ public class CacheConfig {
 			}
 		};
 
-		cacheManager.setCacheNames(
-				entries == null ? Collections.emptyList() : entries.keySet().stream().collect(Collectors.toList()));
+		Set<String> allNames = new LinkedHashSet<>(DEFAULT_SIZES.keySet());
+		if (entries != null) {
+			allNames.addAll(entries.keySet());
+		}
+		cacheManager.setCacheNames(new ArrayList<>(allNames));
 		return cacheManager;
 	}
 

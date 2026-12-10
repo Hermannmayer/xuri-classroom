@@ -16,17 +16,19 @@ import cn.surveyking.server.domain.dto.PublicSwitchScreenRequest;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.service.ProjectService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentMap;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -41,7 +43,10 @@ public class ExamControlService {
 
 	private final CookieSigner cookieSigner;
 
-	private final ConcurrentMap<String, Object> switchScreenLocks = new java.util.concurrent.ConcurrentHashMap<>();
+	private final Cache<String, Object> switchScreenLocks = Caffeine.newBuilder()
+		.maximumSize(20_000L)
+		.expireAfterAccess(Duration.ofHours(4))
+		.build();
 
 	/** 切屏计数落库：累加到答卷 metaInfo.switchScreenTimes */
 	public Integer recordSwitchScreen(PublicSwitchScreenRequest request) {
@@ -84,7 +89,7 @@ public class ExamControlService {
 			return 0;
 		}
 
-		synchronized (switchScreenLocks.computeIfAbsent(answer.getId(), k -> new Object())) {
+		synchronized (switchScreenLocks.get(answer.getId(), k -> new Object())) {
 			Answer latest = answerService.getById(answer.getId());
 			if (latest == null) {
 				return 0;
