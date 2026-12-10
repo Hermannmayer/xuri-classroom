@@ -160,12 +160,6 @@ public class SurveyApi {
 		return publicQueryService.getQueryResult(request);
 	}
 
-	/** 问卷加载字典 */
-	@PostMapping("/loadDict")
-	public List<PublicDictView> loadDict(@RequestBody PublicDictRequest request) {
-		return surveyService.loadDict(request);
-	}
-
 	/** 加载问卷结果 */
 	@PostMapping("/loadExamResult")
 	public PublicExamResult loadExamResult(@RequestBody PublicExamRequest request) {

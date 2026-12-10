@@ -27,10 +27,10 @@ description: "当前做了什么、有意不做什么、已知缺口"
 | 模板广场 | 后端创建项目不读模板；模板只在客户端 localStorage 参与 |
 | 流程编排 | `flow` 模块不在 api 构建里，`/api/workflow/*` 不可用 |
 | 系统管理·职务 | 唯一下游是工作流审批，权限体系用不到 |
-| 系统管理·数据字典 | 仅 `dataType=selectDict` 时使用，初始库无默认字典 |
+| 系统管理·数据字典 | `selectDict` 与 `/api/public/loadDict` 已下线清理；表单用下拉题/级联题替代 |
 | 独立角色权限矩阵页 | 权限矩阵已并入「权限配置」 |
 | 模板相关接口 | `/api/template/get`、`create`、`listCategory`、`listTag` 前端不接；模板只在客户端 localStorage 参与「从模板新建」 |
-| 文件管理页 | `/api/file/list`、`/api/file/delete` 无前端入口；附件只通过题库导入、答题上传两条路径产生 |
+| 文件管理页 | **已产品化**（见 `docs/modules/files.md`）：文件柜、文件夹树、回收站、分享链接、跨页类型筛选均已接入 |
 | OAuth 账号绑定 | `/api/oauth/bind/*`、`/api/oauth/bindings` 无前端入口；当前只支持「用第三方登录」，不支持在已登录状态下绑定 |
 
 > 这些是“前端不提供入口/不进入主流程”，后端数据与接口不一定删除。
@@ -39,8 +39,8 @@ description: "当前做了什么、有意不做什么、已知缺口"
 
 | 项 | 状态 |
 |---|---|
-| 多数据库支持 | 只支持 MySQL 8，没有通用迁移工具 |
-| 整站备份按钮 | 只有脚本，无产品化按钮 |
+| 多实例高可用 | 当前为单实例部署；已预留 `DistributedLock`（默认 MySQL `GET_LOCK`）、`RateLimiter`、`LoginAttemptStore`、`SubmitIdempotencyStore`、外置 RSA 密钥及条件化 `CacheManager` 接口 |
+| 整站备份按钮 | **已产品化**（系统设置页提供备份下载与恢复入口） |
 | 学员答题状态跨设备 | 部分依赖本地 localStorage |
 | 标签筛选（题库内） | 后端 `listTag` 硬编码 `question_type=Survey`，题库题型查不到 |
 | 白名单前端入口 | 后端支持，前端入口不完整 |
@@ -53,12 +53,13 @@ description: "当前做了什么、有意不做什么、已知缺口"
 | 端点 | 结论 |
 |---|---|
 | `/api/template/get`、`create`、`listCategory`、`listTag` | **有意不接**：模板广场不做，模板只在客户端 localStorage 参与「从模板新建」 |
-| `/api/file/list`、`file/delete` | **有意不接**：没有文件管理页；附件只经题库导入与答题上传产生 |
+| `/api/file/list`、`file/delete` | **已产品化**：文件柜模块（`module-files`）已提供完整前后端闭环 |
 | `/api/oauth/bind/{provider}/start`、`/api/oauth/bindings`、`/api/oauth/bindings/{id}` | **有意不接**：当前只支持「用第三方登录」，不支持在已登录状态下绑定 |
 | `/api/public/oauth/login/{provider}/start`、`oauth/callback`、`oauth/register/{ticket}`、`/api/public/listRegisterRole` | **扫描误报**：浏览器整页跳转，不走 fetch |
 | `/api/public/validateProject` | **扫描误报**：答题页在 `submit` 前调用，路径由 `PublicAnswer.tsx` 动态拼接 |
 | `/api/public/statistics` | **已迁移**：改成 `/api/report/statistics`（S6-6） |
-| `/api/public/loadDict`、`loadLinkResult` | **待接**：字典下拉与「关联结果」两块前端还没做，接口保留 |
+| `/api/public/loadDict` | **已下线**：`selectDict` 与字典接口已移除（仅保留反序列化枚举兼容历史数据） |
+| `/api/public/loadLinkResult` | **待接**：关联结果前端展示页待补全 |
 | `/api/dashboard/list` | **待确认**：首页看板目前走 `/api/project/list` 与 `/api/exercise/list` 拼数据；该端点可能是早期实现，候选删除 |
 | `/api/repo/batchCreate`、`repo/unbind`、`repo/book/create` | **待接**：题库批量建卷与「我的题库」绑定入口没做，接口保留 |
 | `/api/userOverview`、`/api/listUserTask`、`/api/listHistoryTask` | **待确认**：学员任务页已改用 `/api/exercise/list` 与 `/api/teaching/*`；这三个可能是旧实现，候选删除 |

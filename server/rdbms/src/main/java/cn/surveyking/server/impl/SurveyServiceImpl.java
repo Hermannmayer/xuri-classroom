@@ -83,11 +83,6 @@ public class SurveyServiceImpl implements SurveyService {
 	}
 
 	@Override
-	public List<PublicDictView> loadDict(PublicDictRequest request) {
-		return publicSurveyExtrasService.loadDict(request);
-	}
-
-	@Override
 	public PublicExamResult loadExamResult(PublicExamRequest request) {
 		return publicSurveyExtrasService.loadExamResult(request);
 	}

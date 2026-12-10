@@ -52,6 +52,7 @@ export type FilePageParams = {
   pageSize?: number;
   folderId?: string;
   keyword?: string;
+  kind?: string;
   type?: number;
   scope?: 'mine' | 'admin';
   trash?: boolean;

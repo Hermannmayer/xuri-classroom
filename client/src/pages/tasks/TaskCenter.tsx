@@ -25,8 +25,7 @@ export default function TaskCenter() {
 
   const teachingView = can(authorities, PERMISSION_CODES.portalTeacher) && can(authorities, PERMISSION_CODES.projectReport);
   if (teachingView || can(authorities, PERMISSION_CODES.portalAdmin)) {
-
-    return <Navigate to={can(authorities, PERMISSION_CODES.projectList) ? '/project' : '/teaching'} replace />;
+    return <Navigate to="/teaching/exam" replace />;
   }
   const canExam = can(authorities, PERMISSION_CODES.projectList);
   const canPractice = can(authorities, PERMISSION_CODES.exerciseList);

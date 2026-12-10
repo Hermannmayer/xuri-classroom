@@ -2,6 +2,7 @@ package cn.surveyking.server.core.security;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -11,22 +12,26 @@ import java.util.Locale;
 
 
 @Component
-public class LoginAttemptLimiter {
+@ConditionalOnMissingBean(LoginAttemptStore.class)
+public class LoginAttemptLimiter implements LoginAttemptStore {
 
 	private static final int MAX_FAILURES = 10;
 
 	private final Cache<String, Integer> failures = Caffeine.newBuilder().maximumSize(10_000)
 			.expireAfterWrite(Duration.ofMinutes(10)).build();
 
+	@Override
 	public boolean isAllowed(String username, String clientAddress) {
 		Integer failureCount = failures.getIfPresent(key(username, clientAddress));
 		return failureCount == null || failureCount < MAX_FAILURES;
 	}
 
+	@Override
 	public void recordFailure(String username, String clientAddress) {
 		failures.asMap().compute(key(username, clientAddress), (key, count) -> count == null ? 1 : count + 1);
 	}
 
+	@Override
 	public void recordSuccess(String username, String clientAddress) {
 		failures.invalidate(key(username, clientAddress));
 	}

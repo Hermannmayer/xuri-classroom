@@ -41,7 +41,7 @@ description: "写了但没接上的功能、配了但没读的开关、建了但
 | 公开查询结果 | `SurveyServiceImpl:617` `getQueryResult` | 同上，能直接看到结果 |
 | 关联结果 | `SurveyServiceImpl:751` `loadLinkResult` | 同上 |
 
-也就是说：**"只在微信里能打开"这个限制，可以从公开查询这条路绕过去**。修法是在这三个方法开头也调 `wechatAccessGuard.requireWechatAccess(project)`。
+**状态：已修复**。`PublicQueryService#loadQuery`/`getQueryResult` 与 `PublicSurveyExtrasService#loadLinkResult` 均已补齐 `wechatAccessGuard.requireWechatAccess(...)` 校验。
 
 ### 1.2 27 个后端端点前端没有任何调用方
 
@@ -50,14 +50,14 @@ description: "写了但没接上的功能、配了但没读的开关、建了但
 | 分组 | 端点 | 判断 |
 |---|---|---|
 | 模板 | `/api/template/get`、`create`、`listCategory`、`listTag` | `scope.md` 已说明「模板广场不做」，属于**有意不接** |
-| 文件 | `/api/file/list`、`/api/file/delete` | 没有文件管理页，属于**功能缺口** |
+| 文件 | `/api/file/list`、`/api/file/delete` | 已在 `module-files` 文件柜中产品化 |
 | OAuth 绑定 | `/api/oauth/bind/{provider}/start`、`/api/oauth/bindings`、`/api/oauth/bindings/{id}` | 绑定功能没有入口，属于**功能缺口** |
 | OAuth 跳转 | `/api/public/oauth/*` | 浏览器跳转不走 fetch，属**扫描误报** |
 | 题库 | `/api/repo/batchCreate`、`/api/repo/unbind`、`/api/repo/book/create` | 待确认：要么有别的入口，要么没接上 |
 | 看板 | `/api/dashboard/list` | 首页看板走的是别的接口，待确认 |
 | 任务 | `/api/listUserTask`、`/api/listHistoryTask` | 学员任务页可能已改用 `/api/exercise/list` |
 | 统计 | `/api/public/statistics` | 前端零调用，但接口本身有用（第三方/调试），已加权限 |
-| 公开 | `/api/public/loadDict`、`loadLinkResult`、`validateProject` | 待确认是否前端已改用别的路径 |
+| 公开 | `/api/public/loadLinkResult`、`validateProject` | `loadDict` 已下线；`loadLinkResult` 待补前端 |
 
 **建议**：把「有意不接」的写进 `docs/architecture/scope.md`，把「忘了接」的补前端或删端点——不要让它悬着。
 

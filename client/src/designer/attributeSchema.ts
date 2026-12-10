@@ -37,7 +37,6 @@ const DATA_TYPE_OPTIONS: AttributeOption[] = [
   { label: '手机号', value: 'mobile' },
   { label: '身份证号', value: 'idCard' },
   { label: '下拉单选', value: 'select' },
-  { label: '下拉字典', value: 'selectDict' },
   { label: '中文', value: 'chinese' },
   { label: '字母', value: 'alphabet' },
   { label: '横线填空', value: 'horzBlank' },

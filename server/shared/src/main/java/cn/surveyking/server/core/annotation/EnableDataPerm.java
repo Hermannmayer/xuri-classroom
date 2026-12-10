@@ -22,4 +22,7 @@ public @interface EnableDataPerm {
 	/** 默认通过 url 来获取 */
 	String permFrom() default "";
 
+	/** 最低协作级别：1 只读、2 可编辑、3 可授权 */
+	int minAccessLevel() default 1;
+
 }

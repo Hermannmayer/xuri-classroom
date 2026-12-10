@@ -868,7 +868,7 @@ export default function SurveyEditor() {
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx;
     if (typeof idx === 'number' && idx > 0) navigate(-1);
-    else navigate('/project', { replace: true });
+    else navigate(setting.mode === 'survey' ? '/survey/list' : '/teaching/exam', { replace: true });
   };
 
   /** 离开编辑器前先把未保存内容写库；打印页读的是服务端数据，也必须先保存 */

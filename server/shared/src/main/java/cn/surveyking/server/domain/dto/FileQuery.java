@@ -42,6 +42,9 @@ public class FileQuery extends PageQuery {
 	/** 文件名前缀，按 like 'kw%' 匹配，不做前置通配 */
 	String keyword;
 
+	/** 文件类型分组（逗号分隔）：image/doc/sheet/slide/archive/media/text */
+	String kind;
+
 	/** true 时查回收站（需 file:restore） */
 	Boolean trash;
 

@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.ObjectMapper;
 
+import cn.surveyking.server.core.lock.DistributedLock;
 import cn.surveyking.server.schema.SchemaUpgradeResult.Status;
 import lombok.extern.slf4j.Slf4j;
 
@@ -79,13 +82,29 @@ public class SchemaUpgradeService {
 
 	private volatile SchemaUpgradeResult lastResult;
 
+	private final DistributedLock distributedLock;
+
 	public SchemaUpgradeService(DataSource dataSource, ObjectMapper objectMapper) {
+		this(dataSource, objectMapper, null);
+	}
+
+	@Autowired
+	public SchemaUpgradeService(DataSource dataSource, ObjectMapper objectMapper,
+			ObjectProvider<DistributedLock> distributedLockProvider) {
 		this.dataSource = dataSource;
 		this.objectMapper = objectMapper;
+		this.distributedLock = distributedLockProvider == null ? null : distributedLockProvider.getIfAvailable();
 	}
 
 	/** 检查并升级结构；返回 本次结果（也缓存给 /api/system） */
 	public synchronized SchemaUpgradeResult ensureUpToDate() {
+		if (distributedLock != null) {
+			return distributedLock.withLock("xuri_schema_upgrade", 60, this::ensureUpToDateInternal);
+		}
+		return ensureUpToDateInternal();
+	}
+
+	private SchemaUpgradeResult ensureUpToDateInternal() {
 		if (!enabled) {
 			SchemaUpgradeResult result = SchemaUpgradeResult.of(appVersion, null, Status.DISABLED,
 					"已通过 sk.schema.auto-upgrade=false 关闭自动升级");

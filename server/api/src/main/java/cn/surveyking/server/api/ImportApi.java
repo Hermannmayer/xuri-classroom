@@ -42,7 +42,7 @@ public class ImportApi {
 	/** 导入完成后的审计记录（幂等，不改任何业务数据） */
 	@PostMapping("/record")
 	@PreAuthorize("hasAnyAuthority('project:update') or hasRole('admin')")
-	@EnableDataPerm(key = "#request.projectId")
+	@EnableDataPerm(key = "#request.projectId", minAccessLevel = 2)
 	public void record(@RequestBody PaperImportRecordRequest request) {
 		importService.recordPaperImport(request);
 	}

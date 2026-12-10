@@ -54,11 +54,18 @@ public class DataPermAspect {
 		for (int i = 0; i < paramNameList.size(); i++) {
 			ctx.setVariable(paramNameList.get(i), paramList.get(i));
 		}
-		String value = spelParser.parseExpression(dataPerm.key()).getValue(ctx).toString();
+		Object rawValue = spelParser.parseExpression(dataPerm.key()).getValue(ctx);
+		String value = rawValue == null ? null : rawValue.toString();
 		if (!StringUtils.hasText(value)) {
 			throw new org.springframework.security.access.AccessDeniedException("未找到对应的问卷");
 		}
 
+		if (dataPerm.minAccessLevel() > 1) {
+			if (projectPartnerService.accessLevel(value) < dataPerm.minAccessLevel()) {
+				throw new org.springframework.security.access.AccessDeniedException("没有权限操作本问卷");
+			}
+			return;
+		}
 		if (!projectPartnerService.hasProjectAccess(value)) {
 			throw new org.springframework.security.access.AccessDeniedException("没有权限访问本问卷");
 		}

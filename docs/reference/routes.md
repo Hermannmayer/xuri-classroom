@@ -20,10 +20,10 @@
 | `/project` | `ProjectEntry` | `project:list` |
 | `/project/trash` | `ProjectTrash` | `project:list` |
 | `/file` | `FileManager` | `file:list` |
-| `/project/:id` | `Placeholder` | 公开/仅登录 |
+| `/project/:id` | `ProjectDetailRedirect` | 公开/仅登录 |
 | `/exercise` | `ExerciseList` | `exercise:list` |
 | `/exercise/practice/:repoId` | `Practice` | `exercise:list` |
-| `/exercise/:repoId` | `Placeholder` | 公开/仅登录 |
+| `/exercise/:repoId` | `ExerciseRepoRedirect` | 公开/仅登录 |
 | `/repo/index` | `RepoList` | `repo:list` |
 | `/repo/:repoId/report` | `RepoReport` | `repo:report` |
 | `/repo/book` | `RepoBook` | `repo:book` |

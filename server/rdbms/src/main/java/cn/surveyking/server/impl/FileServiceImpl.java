@@ -1891,7 +1891,93 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				wrapper.likeRight(File::getOriginalName, keyword);
 			}
 		}
+		applyKindFilter(wrapper, query.getKind());
 		return wrapper;
+	}
+
+	private void applyKindFilter(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> wrapper,
+			String rawKind) {
+		String trimmed = StringUtils.trimToNull(rawKind);
+		if (trimmed == null) {
+			return;
+		}
+		List<String> kinds = Arrays.stream(trimmed.split(","))
+				.map(s -> s.trim().toLowerCase())
+				.filter(s -> !s.isEmpty())
+				.distinct()
+				.collect(java.util.stream.Collectors.toList());
+		if (kinds.isEmpty()) {
+			return;
+		}
+		wrapper.and(w -> {
+			boolean first = true;
+			for (String kind : kinds) {
+				java.util.function.Consumer<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File>> clause = kindClause(
+						kind);
+				if (clause == null) {
+					continue;
+				}
+				if (first) {
+					clause.accept(w);
+					first = false;
+				}
+				else {
+					w.or(clause);
+				}
+			}
+			if (first) {
+				w.apply("1 = 1");
+			}
+		});
+	}
+
+	private java.util.function.Consumer<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File>> kindClause(
+			String kind) {
+		switch (kind) {
+			case "image":
+				return c -> c.likeRight(File::getMimeType, "image/")
+						.or(e -> applyExtMatch(e, "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico"));
+			case "doc":
+				return c -> c.eq(File::getMimeType, "application/pdf")
+						.or().like(File::getMimeType, "word")
+						.or().like(File::getMimeType, "opendocument.text")
+						.or(e -> applyExtMatch(e, "pdf", "doc", "docx", "wps"));
+			case "sheet":
+				return c -> c.like(File::getMimeType, "excel")
+						.or().like(File::getMimeType, "spreadsheet")
+						.or(e -> applyExtMatch(e, "xls", "xlsx", "csv"));
+			case "slide":
+				return c -> c.like(File::getMimeType, "presentation")
+						.or().like(File::getMimeType, "powerpoint")
+						.or(e -> applyExtMatch(e, "ppt", "pptx"));
+			case "archive":
+				return c -> c.like(File::getMimeType, "zip")
+						.or().like(File::getMimeType, "compressed")
+						.or().like(File::getMimeType, "gzip")
+						.or(e -> applyExtMatch(e, "zip", "rar", "7z", "tar", "gz"));
+			case "media":
+				return c -> c.likeRight(File::getMimeType, "audio/")
+						.or().likeRight(File::getMimeType, "video/")
+						.or(e -> applyExtMatch(e, "mp3", "wav", "ogg", "m4a", "flac", "aac", "mp4", "webm", "mov",
+								"avi", "mkv"));
+			case "text":
+				return c -> c.likeRight(File::getMimeType, "text/")
+						.or().like(File::getMimeType, "json")
+						.or().like(File::getMimeType, "xml")
+						.or(e -> applyExtMatch(e, "txt", "md", "json", "xml", "yaml", "yml", "log"));
+			default:
+				return null;
+		}
+	}
+
+	private void applyExtMatch(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> wrapper,
+			String... exts) {
+		for (int i = 0; i < exts.length; i++) {
+			if (i > 0) {
+				wrapper.or();
+			}
+			wrapper.likeLeft(File::getOriginalName, "." + exts[i]);
+		}
 	}
 
 	@Override

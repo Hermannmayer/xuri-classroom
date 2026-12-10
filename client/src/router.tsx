@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import type { JSX } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom';
 import BasicLayout from './layout/BasicLayout';
 import RequirePerm from './components/RequirePerm';
 import Placeholder from './pages/Placeholder';
@@ -55,7 +55,15 @@ const PageLoading = () => (
 /** 顶层路由（布局与公开页）包一层 Suspense；布局内的子路由由它一并覆盖 */
 const withSuspense = (element: JSX.Element) => <Suspense fallback={<PageLoading />}>{element}</Suspense>;
 
-/** 页面级权限守卫：角色权限在 auth/permissions.ts 里统一判定 */
+const ProjectDetailRedirect = () => {
+  const { id } = useParams();
+  return <Navigate to={id ? `/survey/${id}` : '/teaching/exam'} replace />;
+};
+
+const ExerciseRepoRedirect = () => {
+  const { repoId } = useParams();
+  return <Navigate to={repoId ? `/repo/${repoId}/practice` : '/repo/index'} replace />;
+};
 const guard = (perm: string | string[], element: JSX.Element) => (
   <RequirePerm perm={perm}>{element}</RequirePerm>
 );
@@ -103,10 +111,10 @@ export const router = createBrowserRouter([
       { path: 'project/trash', element: guard(PERMISSION_CODES.projectList, <ProjectTrash />) },
       { path: 'file', element: guard(PERMISSION_CODES.fileList, <FileManager />) },
 
-      { path: 'project/:id', element: <Placeholder title="项目详情" /> },
+      { path: 'project/:id', element: <ProjectDetailRedirect /> },
       { path: 'exercise', element: guard(PERMISSION_CODES.exerciseList, <ExerciseList />) },
       { path: 'exercise/practice/:repoId', element: guard(PERMISSION_CODES.exerciseList, <Practice />) },
-      { path: 'exercise/:repoId', element: <Placeholder title="练习详情" /> },
+      { path: 'exercise/:repoId', element: <ExerciseRepoRedirect /> },
       { path: 'repo/index', element: guard(PERMISSION_CODES.repoList, <RepoList />) },
     {
       path: 'repo/:repoId/report',

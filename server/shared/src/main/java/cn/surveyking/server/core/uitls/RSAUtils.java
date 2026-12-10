@@ -1,7 +1,9 @@
 package cn.surveyking.server.core.uitls;
 
 import lombok.SneakyThrows;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import java.util.Base64;
 
 import jakarta.annotation.PostConstruct;
@@ -25,10 +27,25 @@ public class RSAUtils {
 
 	public static String DEFAULT_PRIVATE_KEY = "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAICH+nMOUCp/XcNs/mVUTaShftG8koZ+sDkyXldYJDqQ1CTJvYy/UvwY4gwu+XIxa3czLnB6KWQkZZL1H3jeDtl7dtlmIJX33gEW9fQh0my1WimkqImWUXWLv7pQ2Oj06v+rMUFGbLvRnmLjgGG8rCzfaA8dLhKJvWnWYNdVtXolAgMBAAECgYBI72CSS4v4IaBOVhoh2+3XPwEc+TnYcimDu25HeC/OwAJyAby7EpJ/lYsoSLuqLhsCYBu5HclBF1pAQzKhvriDqSqq8fs0psToB3PrRDbTbqg6XrWxOjf/5xqa1mN/tICZgqItnNkFT0w+WkBJpxZfMdohw3raEDPGSrr9UZj9vQJBALWvD3Y3oAFgaOdI3AiZKkZ+FunuTlq0r1bBNs/NYKxJBxI5HdZhKDt9JCv8Us3NGox9M4auSjwO/BQ/rOyTVE8CQQC1Gw+TXR6sbmrMlbgFYlEQiK0gJvz/V/MaJqO2lad+ojgEFu2CmXahlKPJoul4F40Etzft5B3HVs8Tz2132wlLAkAznFQ/F9QbMAD82qSuyJvKxJzLvUeC2tsIQQDKDSSOLHyWv6TrNlRQed8ho57+GWqWSCav9qjd4L/ZHLGJztxfAkAZLiIEQzY4k0GWIFrtpLXQrrAjgEg82GWchTLN+BDJspRHPUjYl62+2YPMTTJY2C1rMm48TTM2vAMepgB6YaHxAkEAgyAh6Zw4V4BROS+ysU7pjdsqqGIr8NWpjtQWKPLSn5RgDgzK6UMWpB7A39p3C/5vYR/Os288GdYUrASJzWr6Cw==";
 
+	@Value("${sk.security.rsa.public-key:}")
+	private String configuredPublicKey;
+
+	@Value("${sk.security.rsa.private-key:}")
+	private String configuredPrivateKey;
+
 	@PostConstruct
 	@SneakyThrows
 	public void init() {
-
+		if (StringUtils.hasText(configuredPublicKey) && StringUtils.hasText(configuredPrivateKey)) {
+			String pub = configuredPublicKey.trim();
+			String pri = configuredPrivateKey.trim();
+			KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+			keyFactory.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(pub)));
+			keyFactory.generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(pri)));
+			DEFAULT_PUBLIC_KEY = pub;
+			DEFAULT_PRIVATE_KEY = pri;
+			return;
+		}
 		HashMap<String, String> keyPair = genKeyPair();
 		DEFAULT_PUBLIC_KEY = keyPair.get("publicKey");
 		DEFAULT_PRIVATE_KEY = keyPair.get("privateKey");

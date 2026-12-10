@@ -137,7 +137,7 @@ const FILE_KIND_ICONS: Record<FileKind, ReactNode> = {
   other: <FileOutlined />,
 };
 
-/** 筛选区给出的类型分组：后端不支持按类型查询，只用于当前页过滤 */
+/** 筛选区给出的类型分组：透传给后端 /api/file/page 做跨页过滤 */
 type FilterKindGroup = 'image' | 'doc' | 'sheet' | 'slide' | 'archive' | 'media' | 'text';
 
 const FILTER_KIND_OPTIONS: { value: FilterKindGroup; label: string; kinds: FileKind[] }[] = [
@@ -432,23 +432,20 @@ export default function FileManager() {
     return chain;
   }, [folders, folderId]);
 
-  /** 筛选是否生效：后端 /api/file/page 暂不支持类型、大小、时间参数，只对当前页做前端过滤 */
+  /** 筛选是否生效：类型走后端跨页过滤，大小、时间对当前页做前端过滤 */
   const filterActive =
     filterKinds.length > 0 || sizeMinMb !== null || sizeMaxMb !== null || Boolean(filterTime?.[0] || filterTime?.[1]);
 
-  /** 当前页按类型 / 大小 / 创建时间过滤后的文件；没有筛选条件时原样返回 */
+  const localFilterActive = sizeMinMb !== null || sizeMaxMb !== null || Boolean(filterTime?.[0] || filterTime?.[1]);
+
+  /** 当前页按大小 / 创建时间过滤后的文件；类型已由后端分页筛选 */
   const filteredRows = useMemo(() => {
-    if (!filterActive) return rows;
-    const kinds = new Set<FileKind>();
-    FILTER_KIND_OPTIONS.forEach((option) => {
-      if (filterKinds.includes(option.value)) option.kinds.forEach((kind) => kinds.add(kind));
-    });
+    if (!localFilterActive) return rows;
     const min = sizeMinMb === null ? undefined : sizeMinMb * 1024 * 1024;
     const max = sizeMaxMb === null ? undefined : sizeMaxMb * 1024 * 1024;
     const from = filterTime?.[0] ? filterTime[0].startOf('day').valueOf() : undefined;
     const to = filterTime?.[1] ? filterTime[1].endOf('day').valueOf() : undefined;
     return rows.filter((row) => {
-      if (kinds.size > 0 && !kinds.has(kindOf(row))) return false;
       const size = Number(row.fileSize);
       if (min !== undefined && !(Number.isFinite(size) && size >= min)) return false;
       if (max !== undefined && !(Number.isFinite(size) && size <= max)) return false;
@@ -460,7 +457,7 @@ export default function FileManager() {
       }
       return true;
     });
-  }, [filterActive, filterKinds, rows, sizeMaxMb, sizeMinMb, filterTime]);
+  }, [localFilterActive, rows, sizeMaxMb, sizeMinMb, filterTime]);
 
   const listRows = useMemo<ListRow[]>(
     () => [
@@ -515,6 +512,7 @@ export default function FileManager() {
         pageSize,
         folderId,
         keyword: keyword || undefined,
+        kind: filterKinds.length > 0 ? filterKinds.join(',') : undefined,
         scope: effectiveScope,
       };
       const res = await listFilePage(params);
@@ -531,7 +529,7 @@ export default function FileManager() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, folderId, keyword, effectiveScope]);
+  }, [page, pageSize, folderId, keyword, filterKinds, effectiveScope]);
 
   useEffect(() => {
     void loadAuthorities().then((next) => {
@@ -1048,6 +1046,7 @@ export default function FileManager() {
     setSizeMinMb(null);
     setSizeMaxMb(null);
     setFilterTime(null);
+    setPage(1);
   };
 
   const filterContent = (
@@ -1056,7 +1055,10 @@ export default function FileManager() {
         <div style={{ fontSize: 12, marginBottom: 6 }}>类型</div>
         <Checkbox.Group<FilterKindGroup>
           value={filterKinds}
-          onChange={(values) => setFilterKinds(values as FilterKindGroup[])}
+          onChange={(values) => {
+            setFilterKinds(values as FilterKindGroup[]);
+            setPage(1);
+          }}
           options={FILTER_KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
         />
       </div>

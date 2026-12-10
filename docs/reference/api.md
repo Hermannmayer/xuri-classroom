@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 319 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 317 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -148,7 +148,6 @@
 | POST | `${api.prefix}/project/selectDept` | `ProjectApi#selectDept` | `hasAnyAuthority('project:detail','project:create','project:update')` | — |
 | POST | `${api.prefix}/project/selectRole` | `ProjectApi#selectRole` | `hasAnyAuthority('project:detail','project:create','project:update')` | — |
 | POST | `${api.prefix}/project/selectPosition` | `ProjectApi#selectPosition` | `hasAnyAuthority('project:detail','project:create','project:update')` | — |
-| POST | `${api.prefix}/project/selectDict` | `ProjectApi#selectDict` | `hasAnyAuthority('project:detail','project:create','project:update')` | — |
 | POST | `${api.prefix}/project/selectTemplate` | `ProjectApi#selectTemplate` | `hasAnyAuthority('project:detail','project:create','project:update')` | — |
 | POST | `${api.prefix}/project/selectRepo` | `ProjectApi#selectRepo` | — | — |
 | POST | `${api.prefix}/project/selectTag` | `ProjectApi#selectTag` | — | — |
@@ -184,6 +183,9 @@
 | POST | `${api.prefix}/repo/book/delete` | `RepoApi#deleteUserBook` | `hasAuthority('repo:book')` | — |
 | GET | `${api.prefix}/repo/export` | `RepoApi#exportRepoQuestions` | `hasAuthority('repo:export')` | — |
 | POST | `${api.prefix}/repo/export/token` | `RepoApi#exportToken` | `hasAuthority('repo:export') or hasAuthority('answer:export')` | — |
+| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | GET | `/api/repo/tag/list` | `RepoTagApi#list` | `hasAuthority('repo:list')` | — |
 | POST | `/api/repo/tag/approve` | `RepoTagApi#approve` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/merge` | `RepoTagApi#merge` | `hasAuthority('repo:update')` | — |
@@ -191,9 +193,6 @@
 | POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
 | GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
-| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | POST | `${api.prefix}/public/loadProject` | `SurveyApi#loadProject` | — | — |
 | POST | `${api.prefix}/public/projectOutline` | `SurveyApi#projectOutline` | — | — |
 | POST | `${api.prefix}/public/validateProjectOutline` | `SurveyApi#validateProjectOutline` | — | — |
@@ -208,7 +207,6 @@
 | GET | `${api.prefix}/public/share/{token}` | `SurveyApi#shareDownload` | — | — |
 | POST | `${api.prefix}/public/loadQuery` | `SurveyApi#loadQuery` | — | — |
 | POST | `${api.prefix}/public/getQueryResult` | `SurveyApi#getQueryResult` | — | — |
-| POST | `${api.prefix}/public/loadDict` | `SurveyApi#loadDict` | — | — |
 | POST | `${api.prefix}/public/loadExamResult` | `SurveyApi#loadExamResult` | — | — |
 | POST | `${api.prefix}/public/loadLinkResult` | `SurveyApi#loadLinkResult` | — | — |
 | POST | `${api.prefix}/public/exam/switch-screen` | `SurveyApi#recordSwitchScreen` | — | — |

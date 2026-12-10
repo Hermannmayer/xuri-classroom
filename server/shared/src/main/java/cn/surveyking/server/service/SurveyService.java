@@ -26,8 +26,6 @@ public interface SurveyService {
 
 	PublicProjectView validateProject(ProjectQuery query);
 
-	List<PublicDictView> loadDict(PublicDictRequest request);
-
 	PublicExamResult loadExamResult(PublicExamRequest request);
 
 	void tempSaveAnswer(AnswerRequest request);

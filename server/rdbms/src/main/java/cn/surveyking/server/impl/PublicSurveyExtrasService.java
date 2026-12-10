@@ -304,25 +304,6 @@ public class PublicSurveyExtrasService {
 		}).collect(Collectors.toList());
 	}
 
-	public List<PublicDictView> loadDict(PublicDictRequest request) {
-		int limit = Math.min(Math.max(request.getLimit() != null ? request.getLimit() : 50, 1), 100);
-		return dictItemService
-				.list(Wrappers.<CommDictItem>lambdaQuery().eq(CommDictItem::getDictCode, request.getDictCode())
-						.eq(request.getCascaderLevel() != null, CommDictItem::getItemLevel, request.getCascaderLevel())
-						.eq(request.getParentValue() != null, CommDictItem::getParentItemValue,
-								request.getParentValue())
-						.and(isNotBlank(request.getSearch()),
-								i -> i.like(CommDictItem::getItemName, request.getSearch()).or()
-										.like(CommDictItem::getItemValue, request.getSearch()))
-						.last("limit " + limit))
-				.stream().map(x -> {
-					PublicDictView view = new PublicDictView();
-					view.setLabel(x.getItemName());
-					view.setValue(x.getItemValue());
-					return view;
-				}).collect(Collectors.toList());
-	}
-
 	public PublicLinkResult loadLinkResult(PublicLinkRequest request) {
 		PublicLinkResult result = new PublicLinkResult();
 		ProjectView projectView = projectService.getProject(request.getProjectId());

@@ -3,10 +3,10 @@ package cn.surveyking.server.core.config;
 import cn.surveyking.server.core.constant.CacheConsts;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.annotation.CachingConfigurerSupport;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 @Configuration
 @EnableCaching
 @ConfigurationProperties("custom-cache")
-public class CacheConfig extends CachingConfigurerSupport {
+public class CacheConfig {
 
 
 
@@ -62,7 +62,7 @@ public class CacheConfig extends CachingConfigurerSupport {
 	private Map<String, Duration> entries;
 
 	@Bean
-	@Override
+	@ConditionalOnMissingBean(CacheManager.class)
 	public CacheManager cacheManager() {
 		ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager() {
 

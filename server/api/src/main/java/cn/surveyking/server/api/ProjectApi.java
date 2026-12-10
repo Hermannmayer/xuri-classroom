@@ -36,8 +36,6 @@ public class ProjectApi {
 
 	private final RoleService roleService;
 
-	private final DictService dictService;
-
 	private final TemplateService templateService;
 
 	private final RepoService repoService;
@@ -90,7 +88,7 @@ public class ProjectApi {
 	/** 新建场次；返回 新建的场次（带 24 位分发 token，链接形如 /s/{projectId}?s={token}） */
 	@PostMapping("/{id}/sessions")
 	@PreAuthorize("hasAuthority('project:update')")
-	@EnableDataPerm(key = "#id")
+	@EnableDataPerm(key = "#id", minAccessLevel = 2)
 	public ProjectSessionView createProjectSession(@PathVariable("id") String id,
 			@RequestBody ProjectSessionRequest request) {
 		request.setProjectId(id);
@@ -100,7 +98,7 @@ public class ProjectApi {
 	/** 修改场次；body 里的 id 必填，token 与默认标记不变 */
 	@PutMapping("/{id}/sessions")
 	@PreAuthorize("hasAuthority('project:update')")
-	@EnableDataPerm(key = "#id")
+	@EnableDataPerm(key = "#id", minAccessLevel = 2)
 	public ProjectSessionView updateProjectSession(@PathVariable("id") String id,
 			@RequestBody ProjectSessionRequest request) {
 		request.setProjectId(id);
@@ -110,7 +108,7 @@ public class ProjectApi {
 	/** 删除场次；默认场次不允许删除 */
 	@DeleteMapping("/{id}/sessions/{sessionId}")
 	@PreAuthorize("hasAuthority('project:update')")
-	@EnableDataPerm(key = "#id")
+	@EnableDataPerm(key = "#id", minAccessLevel = 2)
 	public void deleteProjectSession(@PathVariable("id") String id, @PathVariable("sessionId") String sessionId) {
 		projectSessionService.delete(id, sessionId);
 	}
@@ -152,7 +150,7 @@ public class ProjectApi {
 
 	@PostMapping("/update")
 	@PreAuthorize("hasAuthority('project:update')")
-	@EnableDataPerm(key = "#project.id")
+	@EnableDataPerm(key = "#project.id", minAccessLevel = 2)
 	public void updateProject(@RequestBody ProjectRequest project) {
 		projectService.updateProject(project);
 	}
@@ -160,7 +158,7 @@ public class ProjectApi {
 	/** 只改发布状态（开启/关闭收集） */
 	@PostMapping("/status")
 	@PreAuthorize("hasAuthority('project:publish') or hasRole('admin')")
-	@EnableDataPerm(key = "#request.id")
+	@EnableDataPerm(key = "#request.id", minAccessLevel = 2)
 	public void updateProjectStatus(@RequestBody ProjectStatusRequest request) {
 		projectService.updateProjectStatus(request);
 	}
@@ -171,7 +169,7 @@ public class ProjectApi {
 
 	@PostMapping("/delete")
 	@PreAuthorize("hasAuthority('project:delete')")
-	@EnableDataPerm(key = "#project.id")
+	@EnableDataPerm(key = "#project.id", minAccessLevel = 2)
 	public void deleteProject(@RequestBody ProjectRequest project) {
 		projectService.deleteProject(project);
 	}
@@ -309,16 +307,6 @@ public class ProjectApi {
 	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
 	public List<PositionView> selectPosition(@RequestBody SelectPositionRequest request) {
 		return positionService.selectPositions(request);
-	}
-
-
-
-
-
-	@PostMapping("/selectDict")
-	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
-	public List<CommDictView> selectDict() {
-		return dictService.selectDict();
 	}
 
 	/** 编辑器里面获取题库模板 */

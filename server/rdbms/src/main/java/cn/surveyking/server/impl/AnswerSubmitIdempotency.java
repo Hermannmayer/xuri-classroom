@@ -11,7 +11,9 @@ import cn.surveyking.server.domain.dto.AnswerView;
 import cn.surveyking.server.domain.dto.ExerciseProjectTemplate;
 import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.service.ProjectService;
+import cn.surveyking.server.service.SubmitIdempotencyStore;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.WebUtils;
@@ -30,8 +32,9 @@ import java.util.concurrent.ConcurrentMap;
 
 
 @Component
+@ConditionalOnMissingBean(SubmitIdempotencyStore.class)
 @RequiredArgsConstructor
-public class AnswerSubmitIdempotency {
+public class AnswerSubmitIdempotency implements SubmitIdempotencyStore {
 
 
 	private static final long SUBMIT_IDEMPOTENCY_WINDOW_MS = 15 * 1000L;
