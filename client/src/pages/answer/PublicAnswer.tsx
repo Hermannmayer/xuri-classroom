@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { Alert, App, Button, Drawer, Input, message, Slider, Spin } from 'antd';
-import { ArrowLeftOutlined, FileTextOutlined, FlagFilled, FlagOutlined, MenuOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Drawer, Input, message, Spin } from 'antd';
+import { ArrowLeftOutlined, FileTextOutlined, FlagFilled, FlagOutlined, FullscreenExitOutlined, FullscreenOutlined, MenuOutlined, MoonOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import dayjs from 'dayjs';
 import { ApiError, get, post } from '../../api';
 import { startSurveyWechatOAuth } from '../../api/oauth';
 import type { PublicSessionFields } from '../../api/project';
+import ZoomControl from '../../components/ZoomControl';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { useThemeMode } from '../../theme/ThemeProvider';
+import { applyZoom, readZoom } from '../../utils/uiZoom';
 import { COPY_PROTECT_EVENT } from '../../components/CopyGuard';
 import type { AnswerValue } from '../../renderer/types';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
@@ -81,10 +85,6 @@ function calculatedAnswer(schema: SurveySchema, result: number): AnswerValue {
   const id = blankId(schema);
   return schema.type === 'FillBlank' && id ? { [id]: text } : text;
 }
-
-const FONT_MIN = 0.9;
-const FONT_MAX = 2;
-const FONT_KEY = 'sk-font-scale';
 
 const ANSWERER_NAME_KEY = 'sk-answerer-name';
 
@@ -317,8 +317,28 @@ export default function PublicAnswer() {
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
 
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const isMobile = useIsMobile();
+  const { mode, toggle: toggleTheme } = useThemeMode();
+  const [zoom, setZoom] = useState<number>(() => readZoom());
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const [fontScale, setFontScale] = useState<number>(() => Number(localStorage.getItem(FONT_KEY)) || 1);
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const canFullscreen =
+    typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function';
+
+  const toggleFullscreen = () => {
+    if (!canFullscreen) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+  };
 
   const [answererName, setAnswererName] = useState<string>(() => {
     try {
@@ -1108,15 +1128,8 @@ export default function PublicAnswer() {
     }
   };
 
-  const changeFont = (value: number) => {
-    setFontScale(value);
-    localStorage.setItem(FONT_KEY, String(value));
-  };
-
-  /** A- / A+ 按档走，老年人不用精确拖滑块 */
-  const bumpFont = (delta: number) => {
-    const next = Math.min(FONT_MAX, Math.max(FONT_MIN, Number((fontScale + delta).toFixed(2))));
-    changeFont(next);
+  const changeZoom = (value: number) => {
+    setZoom(applyZoom(value));
   };
 
   /** 交卷用的整卷 schema */
@@ -1248,22 +1261,6 @@ export default function PublicAnswer() {
   const sessionName = publicSession?.sessionName;
   const sessionEndAt = publicSession?.sessionEndAt;
 
-  useEffect(() => {
-    if (!sessionEndAt) {
-      setSessionLeftMs(undefined);
-      return;
-    }
-    const end = dayjs(sessionEndAt).valueOf();
-    if (!Number.isFinite(end)) {
-      setSessionLeftMs(undefined);
-      return;
-    }
-    const tick = () => setSessionLeftMs(end - Date.now());
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [sessionEndAt]);
-
   const minSubmitMinutes = project?.setting?.examSetting?.minSubmitMinutes;
 
   const switchLimit = project?.setting?.examSetting?.maxSwitchScreenTimes;
@@ -1274,43 +1271,52 @@ export default function PublicAnswer() {
 
   const minWaitMs =
     minSubmitMinutes && startedAt ? Math.max(0, startedAt + minSubmitMinutes * 60_000 - clock) : 0;
-  useEffect(() => {
-    if (!minSubmitMinutes) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [minSubmitMinutes]);
-
 
   useEffect(() => {
     const minutes = project?.setting?.examSetting?.maxSubmitMinutes;
-    if (!minutes) return;
-    const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
-    let deadline = Date.now() + minutes * 60_000;
-    if (!freshAttempt) {
-      try {
-        const raw = sessionStorage.getItem(timerKey);
-        if (raw) {
-          const parsed = JSON.parse(raw) as { startedAt?: number; deadline?: number };
-          if (typeof parsed.deadline === 'number' && parsed.deadline > 0) {
-            deadline = parsed.deadline;
+    const end = sessionEndAt ? dayjs(sessionEndAt).valueOf() : NaN;
+    const hasSessionEnd = Boolean(sessionEndAt && Number.isFinite(end));
+    if (!hasSessionEnd) {
+      setSessionLeftMs(undefined);
+    }
+    if (!minutes && !minSubmitMinutes && !hasSessionEnd) return;
+
+    let deadline = 0;
+    if (minutes) {
+      const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
+      deadline = Date.now() + minutes * 60_000;
+      if (!freshAttempt) {
+        try {
+          const raw = sessionStorage.getItem(timerKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as { startedAt?: number; deadline?: number };
+            if (typeof parsed.deadline === 'number' && parsed.deadline > 0) {
+              deadline = parsed.deadline;
+            } else {
+              sessionStorage.setItem(timerKey, JSON.stringify({ ...parsed, deadline }));
+            }
           } else {
-            sessionStorage.setItem(timerKey, JSON.stringify({ ...parsed, deadline }));
+            sessionStorage.setItem(timerKey, JSON.stringify({ startedAt, deadline }));
           }
-        } else {
-          sessionStorage.setItem(timerKey, JSON.stringify({ startedAt, deadline }));
+        } catch {
+          // ignore storage errors
         }
-      } catch {
-        // ignore storage errors
       }
     }
+
     const tick = () => {
-      const left = deadline - Date.now();
-      setRemainMs(left);
-      if (left <= 0) {
-        window.clearInterval(timer);
-        if (!submittedRef.current) {
-          message.warning('答题时间到，已自动交卷');
-          void doSubmitRef.current('auto');
+      const now = Date.now();
+      if (minSubmitMinutes) setClock(now);
+      if (hasSessionEnd) setSessionLeftMs(end - now);
+      if (deadline > 0) {
+        const left = deadline - now;
+        setRemainMs(left);
+        if (left <= 0) {
+          window.clearInterval(timer);
+          if (!submittedRef.current) {
+            message.warning('答题时间到，已自动交卷');
+            void doSubmitRef.current('auto');
+          }
         }
       }
     };
@@ -1318,7 +1324,7 @@ export default function PublicAnswer() {
     tick();
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.setting?.examSetting?.maxSubmitMinutes]);
+  }, [project?.setting?.examSetting?.maxSubmitMinutes, minSubmitMinutes, sessionEndAt]);
 
 
 
@@ -2055,24 +2061,25 @@ export default function PublicAnswer() {
             })()}
           </span>
         ) : null}
-        <div className="sk-font-ctl">
-          <Button size="small" className="sk-font-btn" onClick={() => bumpFont(-0.15)}>
-            A-
-          </Button>
-          <Slider
-            min={FONT_MIN}
-            max={FONT_MAX}
-            step={0.05}
-            value={fontScale}
-            onChange={changeFont}
-            className="sk-font-slider"
-            ariaLabelForHandle="字号"
-            tooltip={{ formatter: (v) => `${Number(v).toFixed(2)}×` }}
+        {project?.setting?.mode === 'exam' && canFullscreen && (
+          <Button
+            type="text"
+            size="small"
+            aria-label={isFullscreen ? '退出全屏' : '全屏答题'}
+            title={isFullscreen ? '退出全屏' : '全屏答题'}
+            icon={isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+            onClick={toggleFullscreen}
           />
-          <Button size="small" className="sk-font-btn" onClick={() => bumpFont(0.15)}>
-            A+
-          </Button>
-        </div>
+        )}
+        <ZoomControl value={zoom} onChange={changeZoom} compact={isMobile} hideLabel />
+        <Button
+          type="text"
+          size="small"
+          aria-label={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+          title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+          icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+          onClick={toggleTheme}
+        />
         {showSheet && (
           <Button size="small" icon={<MenuOutlined />} onClick={() => setSheetOpen(true)} className="sk-answer-sheet-btn">
             答题卡
@@ -2192,7 +2199,7 @@ export default function PublicAnswer() {
         </aside>
         )}
 
-        <div style={{ flex: 1, minWidth: 0, zoom: fontScale }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           {onePage && (
             <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
               第 {currentIndex + 1} / {total} 题

@@ -156,6 +156,7 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: clip;
 }
 
 
@@ -361,7 +362,6 @@ body {
   .sk-designer > div {
     width: 100% !important;
     flex: none !important;
-    max-height: 60vh;
   }
   .sk-designer canvas {
     min-height: 40vh;
@@ -783,18 +783,9 @@ body {
 
   .sk-designer {
     flex-direction: column !important;
-    overflow-y: auto;
   }
-  .sk-designer > div:first-child {
-    width: 100% !important;
-    flex: none !important;
-    max-height: 220px;
-  }
-  .sk-designer > div:nth-child(2) {
-    width: 100% !important;
-    flex: none !important;
-    min-height: 60vh;
-  }
+  .sk-designer > div:first-child,
+  .sk-designer > div:nth-child(2),
   .sk-designer > div:last-child {
     width: 100% !important;
     flex: none !important;
@@ -803,6 +794,16 @@ body {
   .sk-editor-toolbar {
     flex-wrap: wrap;
     gap: 8px !important;
+  }
+
+  .ant-picker-panels {
+    overflow-x: auto;
+    max-width: calc(100vw - 24px);
+  }
+
+  .sk-perm-savebar,
+  .sk-settings-savebar {
+    padding-right: 72px;
   }
 }
 

@@ -82,6 +82,8 @@ export interface AnswerFilterParams {
 
   aiReview?: boolean;
 
+  tempSave?: number;
+
   createByName?: string;
   minScore?: number;
   maxScore?: number;
@@ -114,6 +116,7 @@ export function toFilterParams(
     gradeStatus:
       filters.gradeStatus === 'pending' || filters.gradeStatus === 'graded' ? filters.gradeStatus : undefined,
     aiReview: filters.gradeStatus === 'ai' ? true : undefined,
+    tempSave: filters.submitStatus === 'submitted' ? 1 : undefined,
     createByName: createByName?.trim() || undefined,
     minScore: filters.minScore ?? undefined,
     maxScore: filters.maxScore ?? undefined,

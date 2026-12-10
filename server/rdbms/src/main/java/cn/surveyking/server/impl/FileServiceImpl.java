@@ -1033,6 +1033,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 
 		assertUploadAllowed(request, uploadSchema, originalName, extName);
+		validateMagicBytes(uploadFile, extName);
 		assertUploadSize(request, uploadSchema, uploadFile.getSize());
 		assertPolicyQuota(request, uploadSchema, uploadFile.getSize());
 		if (Boolean.TRUE.equals(request.getPublicUpload())) {
@@ -1225,6 +1226,39 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	/** 上传校验：先按题目配置拦，再按当前档位的文件策略拦（策略比题目更宽时以题目为准） */
+	private void validateMagicBytes(MultipartFile file, String extName) {
+		if (file == null || file.isEmpty() || StringUtils.isBlank(extName)) {
+			return;
+		}
+		String ext = extName.toLowerCase(Locale.ROOT);
+		byte[] head = new byte[12];
+		int n;
+		try (InputStream in = file.getInputStream()) {
+			n = in.read(head);
+		}
+		catch (IOException e) {
+			throw new ErrorCodeException(ErrorCode.FileUploadError);
+		}
+		if (n < 4) {
+			return;
+		}
+		boolean ok = switch (ext) {
+			case "pdf" -> head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F';
+			case "zip", "docx", "xlsx", "pptx" ->
+				head[0] == 'P' && head[1] == 'K' && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
+			case "doc", "xls", "ppt" ->
+				(head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF && (head[2] & 0xFF) == 0x11
+						&& (head[3] & 0xFF) == 0xE0;
+			case "mp4", "m4a" -> n >= 8 && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p';
+			case "mp3" -> (head[0] == 'I' && head[1] == 'D' && head[2] == '3')
+					|| ((head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0);
+			default -> true;
+		};
+		if (!ok) {
+			throw new ErrorCodeException(ErrorCode.FileUploadError);
+		}
+	}
+
 	private void assertUploadAllowed(UploadFileRequest request, SurveySchema uploadSchema, String originalName,
 			String extName) {
 		assertQuestionAccepts(uploadSchema, originalName, extName);

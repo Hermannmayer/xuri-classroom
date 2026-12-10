@@ -2,8 +2,8 @@ import BackButton from '../../components/BackButton';
 import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag } from 'antd';
-import { LinkOutlined, LogoutOutlined, SaveOutlined } from '@ant-design/icons';
+import { Avatar, Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag, Upload } from 'antd';
+import { LinkOutlined, LogoutOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons';
 import { get, getCurrentUser, logout, post } from '../../api';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -32,6 +32,7 @@ export default function AccountSettings() {
   const [pwdForm] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
   const [bindings, setBindings] = useState<OAuthBindingView[]>([]);
   const [oauthProviders, setOauthProviders] = useState<Record<string, boolean>>({});
@@ -207,6 +208,42 @@ export default function AccountSettings() {
         title={<span className="bp-title">个人资料</span>}
         style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
       >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+          <Avatar
+            size={56}
+            src={profile?.avatar || undefined}
+            style={{ background: 'var(--bp-blue-weak)', border: '1px solid var(--bp-line)', flex: '0 0 auto' }}
+          >
+            {(profile?.name || profile?.userId || '?').slice(0, 1).toUpperCase()}
+          </Avatar>
+          <Upload
+            accept="image/*"
+            showUploadList={false}
+            customRequest={async ({ file, onSuccess, onError }) => {
+              const form = new FormData();
+              form.append('file', file as File);
+              setUploadingAvatar(true);
+              try {
+                const res = await post<{ url: string }>('/api/user/avatar', form);
+                if (res?.url) {
+                  setProfile((prev) => (prev ? { ...prev, avatar: res.url } : prev));
+                  notifyAuthChanged();
+                }
+                message.success('头像已更新');
+                onSuccess?.({});
+              } catch (e) {
+                message.error((e as Error).message);
+                onError?.(e as Error);
+              } finally {
+                setUploadingAvatar(false);
+              }
+            }}
+          >
+            <Button size="small" icon={<UploadOutlined />} loading={uploadingAvatar}>
+              更换头像
+            </Button>
+          </Upload>
+        </div>
         <Form form={profileForm} layout="vertical" size="small" requiredMark={false}>
           <Form.Item name="name" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
             <Input placeholder="真实姓名" />

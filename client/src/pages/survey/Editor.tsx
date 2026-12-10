@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Popconfirm, Radio, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
+import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Popconfirm, Radio, Segmented, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
 import {
   ArrowLeftOutlined,
   AuditOutlined,
@@ -23,7 +23,8 @@ import {
   UpOutlined,
   DownloadOutlined,
 } from '@ant-design/icons';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -151,7 +152,6 @@ function OutlineRow({
         borderLeft: selected ? '2px solid var(--bp-orange)' : '2px solid transparent',
         background: selected ? 'var(--bp-selected-bg)' : 'transparent',
         color: 'var(--bp-selected-text)',
-        touchAction: 'none',
       }}
     >
       <span
@@ -160,7 +160,7 @@ function OutlineRow({
           e.stopPropagation();
           if (hasChildren) onToggle();
         }}
-        style={{ width: 12, fontSize: 10, cursor: hasChildren ? 'pointer' : 'default', color: 'var(--bp-text-soft)' }}
+        style={{ width: 16, fontSize: 11, cursor: hasChildren ? 'pointer' : 'default', color: 'var(--bp-text-soft)' }}
       >
         {hasChildren ? (collapsed ? '▸' : '▾') : ''}
       </span>
@@ -168,12 +168,12 @@ function OutlineRow({
       <span
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        style={{ display: 'inline-flex', gap: 3, cursor: 'pointer' }}
+        style={{ display: 'inline-flex', gap: 2, cursor: 'pointer', alignItems: 'center' }}
       >
-        <UpOutlined style={{ fontSize: 10 }} onClick={() => onMove(item.id, -1)} />
-        <DownOutlined style={{ fontSize: 10 }} onClick={() => onMove(item.id, 1)} />
+        <UpOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, -1)} />
+        <DownOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, 1)} />
         <Popconfirm title="确认删除该节点？" okText="删除" cancelText="取消" onConfirm={() => onRemove(item.id)}>
-          <DeleteOutlined style={{ fontSize: 10 }} />
+          <DeleteOutlined style={{ fontSize: 11, padding: '4px 5px' }} />
         </Popconfirm>
       </span>
     </div>
@@ -246,6 +246,9 @@ function OutlineList({
 export default function SurveyEditor() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
+  const [mobilePane, setMobilePane] = useState<'canvas' | 'palette' | 'props'>('canvas');
+  const skipBlockRef = useRef(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -917,8 +920,12 @@ export default function SurveyEditor() {
   /** 离开编辑器前先把未保存内容写库；打印页读的是服务端数据，也必须先保存 */
   const leaveTo = async (target?: string) => {
     const action = () => {
+      skipBlockRef.current = true;
       if (target) navigate(target);
       else goBack();
+      window.setTimeout(() => {
+        skipBlockRef.current = false;
+      }, 0);
     };
     if (!dirty) {
       action();
@@ -936,6 +943,45 @@ export default function SurveyEditor() {
       setSaving(false);
     }
   };
+
+  const blocker = useBlocker(() => dirty && !skipBlockRef.current);
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    Modal.confirm({
+      title: '有未保存的修改',
+      content: '离开前是否保存当前问卷/试卷的改动？',
+      okText: '保存并离开',
+      cancelText: '留在此页',
+      footer: (_, { OkBtn, CancelBtn }) => (
+        <Space>
+          <CancelBtn />
+          <Button
+            danger
+            onClick={() => {
+              Modal.destroyAll();
+              blocker.proceed();
+            }}
+          >
+            放弃修改
+          </Button>
+          <OkBtn />
+        </Space>
+      ),
+      onCancel: () => blocker.reset(),
+      onOk: async () => {
+        try {
+          await updateProject({ id, name, survey: normalizeSchema(survey), setting });
+          baselineRef.current = JSON.stringify({ name, survey });
+          message.success('已保存');
+          blocker.proceed();
+        } catch (e) {
+          message.error('保存失败：' + (e as Error).message);
+          blocker.reset();
+        }
+      },
+    });
+  }, [blocker, id, name, survey, setting]);
 
   /** 导入落地：新题组追加到末尾，或并入现有题组；一次 setSurvey = 一个撤销步 */
   const handleImportSubmit = async ({ preview, destination }: ImportSubmitPayload) => {
@@ -988,9 +1034,101 @@ export default function SurveyEditor() {
   return (
 
 
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: 'calc(100dvh - 88px)', minHeight: 0 }}>
-
+    <div
+      style={
+        isMobile
+          ? { display: 'flex', flexDirection: 'column', gap: 10, minHeight: 'calc(100dvh - 130px)' }
+          : { display: 'flex', flexDirection: 'column', gap: 12, height: 'calc(100dvh - 88px)', minHeight: 0 }
+      }
+    >
+      {isMobile ? (
+        <>
+          <div
+            className="sk-editor-toolbar"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              border: '1px solid var(--bp-line)',
+              background: 'var(--bp-toolbar)',
+              padding: '6px 8px',
+            }}
+          >
+            <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => void leaveTo()} />
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              variant="borderless"
+              style={{ flex: 1, minWidth: 60, fontWeight: 600 }}
+              placeholder="问卷/考试名称"
+            />
+            {dirty && (
+              <span className="bp-tag" style={{ borderColor: 'var(--bp-orange)', color: 'var(--bp-orange)', fontSize: 10 }}>
+                未保存
+              </span>
+            )}
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'preview', icon: <EyeOutlined />, label: '预览答题页' },
+                  { key: 'undo', icon: <UndoOutlined />, label: '撤销', disabled: !canUndo },
+                  { key: 'redo', icon: <RedoOutlined />, label: '重做', disabled: !canRedo },
+                  { type: 'divider' },
+                  { key: 'publish', label: setting.status === 1 ? '暂停发布' : setting.mode === 'survey' ? '发布问卷' : '发布考试' },
+                  { key: 'setting', label: '项目设置' },
+                  { key: 'report', label: '统计报表' },
+                  { key: 'share', label: '复制分享链接' },
+                  { type: 'divider' },
+                  { key: 'bank', label: '从题库抽题' },
+                  { key: 'theme', icon: <BgColorsOutlined />, label: '主题设置' },
+                  { key: 'json', icon: <CodeOutlined />, label: '查看/编辑 JSON' },
+                  { key: 'print', icon: <PrinterOutlined />, label: '试卷打印' },
+                  { key: 'export', icon: <DownloadOutlined />, label: '导出文件' },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'preview') void openAnswerPreview();
+                  else if (key === 'undo') undo();
+                  else if (key === 'redo') redo();
+                  else if (key === 'publish') publish();
+                  else if (key === 'setting') void leaveTo('/survey/' + id);
+                  else if (key === 'report') void leaveTo('/survey/' + id + '/report');
+                  else if (key === 'share') void share();
+                  else if (key === 'bank') setBankOpen(true);
+                  else if (key === 'theme') {
+                    setThemeText({
+                      backgroundImage: survey.attribute?.backgroundImage ?? '',
+                      headerImage: survey.attribute?.headerImage ?? '',
+                    });
+                    setThemeOpen(true);
+                  } else if (key === 'json') {
+                    setJsonText(JSON.stringify(survey, null, 2));
+                    setJsonOpen(true);
+                  } else if (key === 'print') void leaveTo('/survey/' + id + '/print');
+                  else if (key === 'export') setExportTarget({ id, name, mode: setting.mode === 'survey' ? 'survey' : 'exam' });
+                },
+              }}
+            >
+              <Button size="small" icon={<MoreOutlined />} aria-label="更多操作" />
+            </Dropdown>
+            <Button size="small" type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
+              保存
+            </Button>
+          </div>
+          <Segmented
+            block
+            value={mobilePane}
+            onChange={(v) => setMobilePane(v as 'canvas' | 'palette' | 'props')}
+            options={[
+              { value: 'canvas', label: '画布' },
+              { value: 'palette', label: '题型 / 大纲' },
+              { value: 'props', label: '题目属性' },
+            ]}
+          />
+        </>
+      ) : (
       <div
+        className="sk-editor-toolbar"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -1120,9 +1258,10 @@ export default function SurveyEditor() {
           </Button>
         </Tooltip>
       </div>
+      )}
 
 
-      {canAi && aiChip && aiTarget && (
+      {!isMobile && canAi && aiChip && aiTarget && (
         <Button
           size="small"
           icon={<ThunderboltOutlined />}
@@ -1148,15 +1287,25 @@ export default function SurveyEditor() {
 
       <div className="sk-designer" style={{ display: 'flex', gap: 12, flex: 1, minHeight: 0 }}>
 
+        {(!isMobile || mobilePane === 'palette') && (
         <div
-          style={{
-            width: 220,
-            flex: '0 0 220px',
-            border: '1px solid var(--bp-line)',
-            background: 'var(--bp-panel-strong)',
-            overflow: 'auto',
-            padding: 10,
-          }}
+          style={
+            isMobile
+              ? {
+                  width: '100%',
+                  border: '1px solid var(--bp-line)',
+                  background: 'var(--bp-panel-strong)',
+                  padding: 10,
+                }
+              : {
+                  width: 220,
+                  flex: '0 0 220px',
+                  border: '1px solid var(--bp-line)',
+                  background: 'var(--bp-panel-strong)',
+                  overflow: 'auto',
+                  padding: 10,
+                }
+          }
         >
           <Tabs
             size="small"
@@ -1249,17 +1398,18 @@ export default function SurveyEditor() {
             ]}
           />
         </div>
+        )}
 
-
+        {(!isMobile || mobilePane === 'canvas') && (
         <Card
           style={{
             flex: 1,
             minWidth: 0,
-            overflow: 'auto',
+            overflow: isMobile ? 'visible' : 'auto',
             border: '1px solid var(--bp-line)',
             background: 'var(--bp-panel-soft)',
           }}
-          styles={{ body: { padding: 20 } }}
+          styles={{ body: { padding: isMobile ? 12 : 20 } }}
         >
           {selectedId && selected && (
             <div
@@ -1280,6 +1430,20 @@ export default function SurveyEditor() {
                 已选中：{selected.title || selected.type}
               </span>
               <Space size={4} wrap>
+                {isMobile && (
+                  <Button
+                    size="small"
+                    type="primary"
+                    ghost
+                    icon={<EditOutlined />}
+                    onClick={() => {
+                      setRightTab('question');
+                      setMobilePane('props');
+                    }}
+                  >
+                    属性
+                  </Button>
+                )}
                 <Button size="small" icon={<UpOutlined />} onClick={() => handleContextAction('up', selectedId)}>
                   上移
                 </Button>
@@ -1407,17 +1571,27 @@ export default function SurveyEditor() {
             )}
           </div>
         </Card>
+        )}
 
-
+        {(!isMobile || mobilePane === 'props') && (
         <div
-          style={{
-            width: 340,
-            flex: '0 0 340px',
-            border: '1px solid var(--bp-line)',
-            background: 'var(--bp-panel-strong)',
-            overflow: 'auto',
-            padding: 12,
-          }}
+          style={
+            isMobile
+              ? {
+                  width: '100%',
+                  border: '1px solid var(--bp-line)',
+                  background: 'var(--bp-panel-strong)',
+                  padding: 12,
+                }
+              : {
+                  width: 340,
+                  flex: '0 0 340px',
+                  border: '1px solid var(--bp-line)',
+                  background: 'var(--bp-panel-strong)',
+                  overflow: 'auto',
+                  padding: 12,
+                }
+          }
         >
           <Tabs
             size="small"
@@ -1620,6 +1794,7 @@ export default function SurveyEditor() {
             ]}
           />
         </div>
+        )}
       </div>
 
 
@@ -2013,17 +2188,14 @@ export default function SurveyEditor() {
         onCancel={() => setPreviewOpen(false)}
         footer={null}
         width="96%"
-        styles={{ body: { padding: 0, height: '85vh', overflow: 'hidden' } }}
+        styles={{ body: { padding: 0, height: isMobile ? 'calc(100dvh - 180px)' : '85vh', overflow: 'hidden' } }}
         destroyOnHidden
       >
         {previewOpen && (
           <iframe
             title="答题页预览"
-
-
-
             src={'/s/' + id + '?preview=1'}
-            style={{ width: '100%', height: '85vh', border: 0, display: 'block' }}
+            style={{ width: '100%', height: isMobile ? 'calc(100dvh - 180px)' : '85vh', border: 0, display: 'block' }}
           />
         )}
       </Modal>

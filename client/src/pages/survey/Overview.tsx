@@ -905,10 +905,10 @@ export default function SurveyOverview() {
                         <Switch />
                       </Form.Item>
                       <Form.Item name="ipLimitNum" noStyle>
-                        <InputNumber min={1} style={{ width: '38%' }} placeholder="次数" />
+                        <InputNumber min={1} style={{ flex: 1, minWidth: 0 }} placeholder="次数" />
                       </Form.Item>
                       <Form.Item name="ipLimitFreq" noStyle>
-                        <Select style={{ width: '52%' }} placeholder="频率" options={limitFreqOptions} />
+                        <Select style={{ flex: 1, minWidth: 0 }} placeholder="频率" options={limitFreqOptions} />
                       </Form.Item>
                     </Space.Compact>
                   </Form.Item>
@@ -920,10 +920,10 @@ export default function SurveyOverview() {
                         <Switch />
                       </Form.Item>
                       <Form.Item name="deviceLimitNum" noStyle>
-                        <InputNumber min={1} style={{ width: '38%' }} placeholder="次数" />
+                        <InputNumber min={1} style={{ flex: 1, minWidth: 0 }} placeholder="次数" />
                       </Form.Item>
                       <Form.Item name="deviceLimitFreq" noStyle>
-                        <Select style={{ width: '52%' }} placeholder="频率" options={limitFreqOptions} />
+                        <Select style={{ flex: 1, minWidth: 0 }} placeholder="频率" options={limitFreqOptions} />
                       </Form.Item>
                     </Space.Compact>
                   </Form.Item>

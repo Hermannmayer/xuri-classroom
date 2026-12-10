@@ -133,6 +133,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				.gt(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
 
 				.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
+				.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
 				.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
 
 
@@ -254,6 +255,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				.eq(query.getId() != null, Answer::getId, query.getId())
 
 				.eq(query.getAttemptNo() != null, Answer::getAttemptNo, query.getAttemptNo())
+				.eq(query.getTempSave() != null, Answer::getTempSave, query.getTempSave())
 				.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
 				.apply(Boolean.TRUE.equals(query.getAiReview()),
 						"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")

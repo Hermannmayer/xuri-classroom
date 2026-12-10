@@ -27,6 +27,8 @@ public class AnswerMetaInfo {
 
 	private Integer switchScreenTimes;
 
+	private List<Long> switchScreenAt;
+
 
 
 

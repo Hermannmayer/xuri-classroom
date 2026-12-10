@@ -2226,13 +2226,16 @@ export default function SystemSetting() {
 
 /** 一行设置：左侧固定宽度标签 + 控件，下面一行灰色说明 */
 function ProtectionRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+  const isMobile = useIsMobile();
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ width: 96, flex: '0 0 auto', fontSize: 13 }}>{label}</span>
+        <span style={{ width: isMobile ? '100%' : 96, flex: '0 0 auto', fontSize: 13 }}>{label}</span>
         {children}
       </div>
-      <div style={{ marginTop: 4, paddingLeft: 108, fontSize: 11, color: 'var(--bp-text-soft)' }}>{hint}</div>
+      <div style={{ marginTop: 4, paddingLeft: isMobile ? 0 : 108, fontSize: 11, color: 'var(--bp-text-soft)' }}>
+        {hint}
+      </div>
     </div>
   );
 }

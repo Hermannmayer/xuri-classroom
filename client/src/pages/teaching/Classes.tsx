@@ -2327,9 +2327,9 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                     <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>
                       注册时间 {(row as { createAt?: string }).createAt || '—'}
                     </div>
-                    <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                       <Select
-                        style={{ flex: 1, minWidth: 0 }}
+                        style={{ flex: 1, minWidth: 140 }}
                         placeholder="选择教学班"
                         value={picked}
                         onChange={(v) => setPendingDept((prev) => ({ ...prev, [row.id]: v }))}
@@ -2342,6 +2342,16 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                       >
                         通过
                       </Button>
+                      <Popconfirm
+                        title={'拒绝「' + (row.name || row.phone || '该学员') + '」的注册申请？'}
+                        description="账号会被删除，手机号可以重新注册；不可恢复。"
+                        okText="拒绝"
+                        okButtonProps={{ danger: true }}
+                        cancelText="取消"
+                        onConfirm={() => void rejectPending(row)}
+                      >
+                        <Button danger>拒绝</Button>
+                      </Popconfirm>
                     </div>
                   </div>
                 );

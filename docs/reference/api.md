@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 320 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 321 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -320,7 +320,8 @@
 | GET | `${api.prefix}/currentUser` | `UserApi#currentUser` | `isAuthenticated()` | — |
 | GET | `${api.prefix}/userOverview` | `UserApi#userOverview` | `isAuthenticated()` | — |
 | POST | `${api.prefix}/user` | `UserApi#updateUser` | `hasAuthority('user:update')` | — |
-| GET | `${api.prefix}/public/listRegisterRole` | `UserApi#getRegisterRoles` | `hasAuthority('user:update')` | — |
+| POST | `${api.prefix}/user/avatar` | `UserApi#uploadAvatar` | `isAuthenticated()` | — |
+| GET | `${api.prefix}/public/listRegisterRole` | `UserApi#getRegisterRoles` | `isAuthenticated()` | — |
 | POST | `${api.prefix}/importUser` | `UserApi#importUser` | `hasAnyAuthority('user:import','system:user:create','system:user:create:student','system:user:create:teacher') or hasRole('admin')` | — |
 | POST | `${api.prefix}/user/ui-zoom` | `UserApi#updateUiZoom` | `isAuthenticated()` | — |
 | POST | `${api.prefix}/user/ui-theme` | `UserApi#updateUiTheme` | `isAuthenticated()` | — |

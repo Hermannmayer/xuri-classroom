@@ -50,7 +50,7 @@
 }
 
 .sk-file-image {
-  max-width: 320px;
+  max-width: 100%;
   max-height: 180px;
   border: 1px solid var(--bp-line);
   background: var(--bp-paper);

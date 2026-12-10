@@ -534,7 +534,7 @@ export default function RepoBook() {
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>来源考试</span>
         <Select<string>
           value={projectId || ''}
-          style={{ width: 176 }}
+          style={{ width: isMobile ? '100%' : 176 }}
           showSearch
           optionFilterProp="label"
           onChange={(value) => {
@@ -551,7 +551,7 @@ export default function RepoBook() {
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>错误次数</span>
         <Select<number>
           value={timesMin}
-          style={{ width: 132 }}
+          style={{ width: isMobile ? '100%' : 132 }}
           onChange={setTimesMin}
           options={[
             { label: '全部', value: 0 },
@@ -562,7 +562,7 @@ export default function RepoBook() {
         <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>时间</span>
         <Select<RangePreset>
           value={rangePreset}
-          style={{ width: 122 }}
+          style={{ width: isMobile ? '100%' : 122 }}
           onChange={setRangePreset}
           options={[
             { label: '全部', value: 'all' },
@@ -575,7 +575,7 @@ export default function RepoBook() {
           <RangePicker
             value={customRange}
             placeholder={['开始日期', '结束日期']}
-            style={{ width: 236 }}
+            style={{ width: isMobile ? '100%' : 236 }}
             onChange={(dates) => setCustomRange((dates ?? null) as [Dayjs | null, Dayjs | null] | null)}
           />
         )}

@@ -1,5 +1,6 @@
 /** 签名题：Canvas 手写 → PNG → 上传，答案按后端约定存 { 空位id: fileId } */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { App, Button, Modal, Segmented } from 'antd';
 import {
   CheckOutlined,
@@ -216,6 +217,11 @@ export default function Signature(props: QuestionComponentProps) {
   const params = useParams<{ id?: string }>();
   const projectId = params.id ?? '';
   const isMobile = useIsMobile();
+  const isCoarsePointer =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false;
+  const useFullscreenOverlay = isMobile || isCoarsePointer;
   const [answer, setAnswer] = useAnswerState(props);
   const blank = blankId(schema) ?? schema.id;
   const fileId = signatureFileId(answer, blank);
@@ -237,13 +243,16 @@ export default function Signature(props: QuestionComponentProps) {
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [isPortrait, setIsPortrait] = useState(() =>
-    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false,
+  const [viewport, setViewport] = useState(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 375, h: 812 },
   );
+  const isPortrait = viewport.h > viewport.w;
   const [uploading, setUploading] = useState(false);
   const [brokenPreview, setBrokenPreview] = useState(false);
 
-  const rotated = isMobile && expanded && isPortrait;
+  const rotated = useFullscreenOverlay && expanded && isPortrait;
   const activeCanvas = () => (expanded ? expandedCanvasRef.current : canvasRef.current);
 
 
@@ -265,25 +274,42 @@ export default function Signature(props: QuestionComponentProps) {
   }, [fileId]);
 
   useEffect(() => {
-    if (!expanded || !isMobile) return undefined;
-    const update = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    if (!expanded || !useFullscreenOverlay) return undefined;
+    const update = () => {
+      const vv = window.visualViewport;
+      setViewport({
+        w: Math.round(vv?.width || window.innerWidth),
+        h: Math.round(vv?.height || window.innerHeight),
+      });
+    };
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void })
+      | undefined;
+    orientation?.lock?.('landscape').catch(() => undefined);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      try {
+        orientation?.unlock?.();
+      } catch {
+        // ignore unsupported unlock
+      }
     };
-  }, [expanded, isMobile]);
+  }, [expanded, useFullscreenOverlay]);
 
   useEffect(() => {
-    if (!expanded || !isMobile) return undefined;
+    if (!expanded || !useFullscreenOverlay) return undefined;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [expanded, isMobile]);
+  }, [expanded, useFullscreenOverlay]);
 
   useEffect(() => {
     if (!showPad) return undefined;
@@ -310,7 +336,7 @@ export default function Signature(props: QuestionComponentProps) {
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [showPad, expanded, isMobile, isPortrait]);
+  }, [showPad, expanded, useFullscreenOverlay, isPortrait, viewport.w, viewport.h]);
 
   /** 速度 → 线宽：运笔越快越细；压感只认手写笔（鼠标恒为 0.5、触摸恒为 1，用了反而失真） */
   const widthUnit = (canvas: HTMLCanvasElement, speed: number, pressure: number) => {
@@ -504,10 +530,10 @@ export default function Signature(props: QuestionComponentProps) {
                 />
                 <Button
                   size="small"
-                  icon={isMobile ? <FullscreenOutlined /> : <ExpandOutlined />}
+                  icon={useFullscreenOverlay ? <FullscreenOutlined /> : <ExpandOutlined />}
                   onClick={() => setExpanded(true)}
                 >
-                  {isMobile ? '全屏横屏签名' : '放大签名'}
+                  {useFullscreenOverlay ? '全屏横屏签名' : '放大签名'}
                 </Button>
                 <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
                   撤销
@@ -563,57 +589,80 @@ export default function Signature(props: QuestionComponentProps) {
         )}
       </div>
 
-      {!locked && showPad && expanded && isMobile && (
-        <div className="sk-sign-fullscreen" role="dialog" aria-modal="true" aria-label="全屏横屏手写签名">
-          <div className={rotated ? 'sk-sign-fs-stage rotated' : 'sk-sign-fs-stage'}>
-            <div className="sk-sign-fs-bar">
-              <span className="sk-sign-fs-title">请横屏手写签名</span>
-              <div className="sk-sign-fs-actions">
-                <Segmented
-                  size="small"
-                  value={pen}
-                  options={PEN_SIZES}
-                  onChange={(value) => setPen(Number(value))}
-                />
-                <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
-                  撤销
-                </Button>
-                <Button size="small" icon={<ClearOutlined />} disabled={inkCount === 0} onClick={clear}>
-                  清空
-                </Button>
-                <Button size="small" icon={<CloseOutlined />} onClick={() => setExpanded(false)}>
-                  取消
-                </Button>
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<CheckOutlined />}
-                  loading={uploading}
-                  disabled={inkCount === 0}
-                  onClick={() => void save()}
-                >
-                  保存签名
-                </Button>
+      {!locked && showPad && expanded && useFullscreenOverlay && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="sk-sign-fullscreen"
+              role="dialog"
+              aria-modal="true"
+              aria-label="全屏横屏手写签名"
+              style={{
+                width: viewport.w,
+                height: viewport.h,
+                zoom: (() => {
+                  const z = Number(document.documentElement.style.zoom);
+                  return Number.isFinite(z) && z > 0 ? 1 / z : 1;
+                })(),
+              }}
+            >
+              <div
+                className={rotated ? 'sk-sign-fs-stage rotated' : 'sk-sign-fs-stage'}
+                style={
+                  rotated
+                    ? { width: viewport.h, height: viewport.w }
+                    : { width: viewport.w, height: viewport.h }
+                }
+              >
+                <div className="sk-sign-fs-bar">
+                  <span className="sk-sign-fs-title">请横屏手写签名</span>
+                  <div className="sk-sign-fs-actions">
+                    <Segmented
+                      size="small"
+                      value={pen}
+                      options={PEN_SIZES}
+                      onChange={(value) => setPen(Number(value))}
+                    />
+                    <Button size="small" icon={<UndoOutlined />} disabled={inkCount === 0} onClick={undo}>
+                      撤销
+                    </Button>
+                    <Button size="small" icon={<ClearOutlined />} disabled={inkCount === 0} onClick={clear}>
+                      清空
+                    </Button>
+                    <Button size="small" icon={<CloseOutlined />} onClick={() => setExpanded(false)}>
+                      取消
+                    </Button>
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<CheckOutlined />}
+                      loading={uploading}
+                      disabled={inkCount === 0}
+                      onClick={() => void save()}
+                    >
+                      保存签名
+                    </Button>
+                  </div>
+                </div>
+                <div className="sk-sign-fs-pad">
+                  <canvas
+                    ref={expandedCanvasRef}
+                    className="sk-sign-canvas"
+                    role="img"
+                    aria-label="全屏横屏手写签名区域"
+                    onPointerDown={(e) => handleDown(e, rotated)}
+                    onPointerMove={(e) => handleMove(e, rotated)}
+                    onPointerUp={handleUp}
+                    onPointerCancel={handleUp}
+                  />
+                  {!touched && <span className="sk-sign-hint">{hint}</span>}
+                </div>
               </div>
-            </div>
-            <div className="sk-sign-fs-pad">
-              <canvas
-                ref={expandedCanvasRef}
-                className="sk-sign-canvas"
-                role="img"
-                aria-label="全屏横屏手写签名区域"
-                onPointerDown={(e) => handleDown(e, rotated)}
-                onPointerMove={(e) => handleMove(e, rotated)}
-                onPointerUp={handleUp}
-                onPointerCancel={handleUp}
-              />
-              {!touched && <span className="sk-sign-hint">{hint}</span>}
-            </div>
-          </div>
-        </div>
-      )}
+            </div>,
+            document.body,
+          )
+        : null}
 
-      {!locked && showPad && expanded && !isMobile && (
+      {!locked && showPad && expanded && !useFullscreenOverlay && (
         <Modal
           title="放大手写签名"
           open

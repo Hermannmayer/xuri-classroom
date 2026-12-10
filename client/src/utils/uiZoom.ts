@@ -1,4 +1,10 @@
 /** 全局界面缩放：一处控制，全站生效 */
+export const ZOOM_OPTIONS = [
+  { value: 0.9, label: '小', pct: '90%' },
+  { value: 1, label: '中', pct: '100%' },
+  { value: 1.15, label: '大', pct: '115%' },
+  { value: 1.3, label: '特大', pct: '130%' },
+] as const;
 export const ZOOM_PRESETS = [0.9, 1, 1.15, 1.3] as const;
 export const ZOOM_MIN = ZOOM_PRESETS[0];
 export const ZOOM_MAX = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];

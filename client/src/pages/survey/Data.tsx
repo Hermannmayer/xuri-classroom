@@ -146,9 +146,21 @@ export default function SurveyData() {
 
   useEffect(() => {
     const answerId = searchParams.get('answerId');
-    if (!answerId || rows.length === 0) return;
+    if (!answerId || detail?.id === answerId) return;
     const row = rows.find((item) => item.id === answerId);
-    if (row && detail?.id !== answerId) setDetail(row);
+    if (row) {
+      setDetail(row);
+      return;
+    }
+    let alive = true;
+    get<Answer>('/api/answer', { id: answerId })
+      .then((item) => {
+        if (alive && item) setDetail(item);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [searchParams, rows, detail]);
 
   const [grading, setGrading] = useState<string>();
@@ -306,21 +318,23 @@ export default function SurveyData() {
   const rangeKey = `${filterParams.startTime ?? ''}|${filterParams.endTime ?? ''}`;
   const hasTimeFilter = Boolean(filterParams.startTime || filterParams.endTime);
 
-  /** 取一份答卷列表 */
+  /** 取一份答卷列表（服务端分页） */
+  const [total, setTotal] = useState(0);
+
   const fetchAnswers = useCallback(
     (withTime: boolean) => {
       const { startTime, endTime, ...rest } = filterParams;
       return getWithPagination<Answer>('/api/answer/list', {
         projectId: id,
-        current: 1,
-        pageSize: -1,
+        current: page,
+        pageSize,
         ...rest,
         sessionId,
         startTime: withTime ? startTime : undefined,
         endTime: withTime ? endTime : undefined,
       });
     },
-    [id, filterParams, sessionId],
+    [id, page, pageSize, filterParams, sessionId],
   );
 
   const load = useCallback(async () => {
@@ -330,17 +344,22 @@ export default function SurveyData() {
       void get<Project>('/api/project', { id })
         .then((value) => setProject(value))
         .catch(() => undefined);
-      let list: Answer[] = [];
+      let resData: Answer[] = [];
+      let resTotal = 0;
 
       if (hasTimeFilter && brokenTimeRange.current !== rangeKey) {
         try {
-          list = (await fetchAnswers(true)).data;
+          const res = await fetchAnswers(true);
+          resData = res.data;
+          resTotal = res.total;
           setTimeOnServer(true);
         } catch (e) {
           const code = (e as { code?: number }).code;
           if (code === 401 || code === 403 || code === -1) throw e;
           brokenTimeRange.current = rangeKey;
-          list = (await fetchAnswers(false)).data;
+          const res = await fetchAnswers(false);
+          resData = res.data;
+          resTotal = res.total;
           setTimeOnServer(false);
           if (!degradedWarned.current) {
             degradedWarned.current = true;
@@ -348,10 +367,13 @@ export default function SurveyData() {
           }
         }
       } else {
-        list = (await fetchAnswers(false)).data;
+        const res = await fetchAnswers(false);
+        resData = res.data;
+        resTotal = res.total;
         setTimeOnServer(!hasTimeFilter);
       }
-      setRows(list);
+      setRows(resData);
+      setTotal(resTotal);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -413,11 +435,8 @@ export default function SurveyData() {
   const anonymousCount = useMemo(() => rows.filter((row) => row.isAnonymous).length, [rows]);
 
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageRows = useMemo(
-    () => (mobile ? filtered.slice((page - 1) * pageSize, page * pageSize) : []),
-    [mobile, filtered, page, pageSize],
-  );
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pageRows = mobile ? filtered : [];
 
 
   const unsubmittedMode = filters.submitStatus === 'unsubmitted';
@@ -842,7 +861,7 @@ export default function SurveyData() {
                 />
               )}
             </Spin>
-            {filtered.length > 0 && (
+            {total > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                 <Button
                   style={{ height: 36 }}
@@ -852,7 +871,7 @@ export default function SurveyData() {
                   上一页
                 </Button>
                 <div style={{ flex: 1, textAlign: 'center', fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                  第 {Math.min(page, pageCount)} / {pageCount} 页 · 共 {filtered.length} 条
+                  第 {Math.min(page, pageCount)} / {pageCount} 页 · 共 {total} 条
                 </div>
                 <Button
                   style={{ height: 36 }}
@@ -885,7 +904,7 @@ export default function SurveyData() {
               pagination={{
                 current: page,
                 pageSize,
-                total: filtered.length,
+                total,
                 showSizeChanger: true,
                 pageSizeOptions: [20, 50, 100],
                 showTotal: (t) => `共 ${t} 条`,
@@ -940,7 +959,7 @@ export default function SurveyData() {
         projectName={project?.name}
         sessionLabel={exportScope?.sessionLabel}
         filters={exportScope?.filters ?? filterParams}
-        filteredCount={exportScope?.count ?? filtered.length}
+        filteredCount={exportScope?.count ?? total}
         selectedIds={exportScope?.ids ?? selected}
         onClose={() => {
           setExportOpen(false);
@@ -1019,6 +1038,20 @@ export default function SurveyData() {
                 ? ` · 得分 ${detail.examScore}`
                 : ''}
             </div>
+            {(() => {
+              const meta = detail.metaInfo as { switchScreenTimes?: number; switchScreenAt?: number[] } | undefined;
+              const times = meta?.switchScreenTimes ?? 0;
+              if (!(times > 0)) return null;
+              const atList = Array.isArray(meta?.switchScreenAt) ? meta.switchScreenAt : [];
+              return (
+                <div style={{ fontSize: 12, color: 'var(--bp-orange)' }}>
+                  切屏 {times} 次
+                  {atList.length > 0
+                    ? `（${atList.map((ts) => dayjs(ts).format('HH:mm:ss')).join('、')}）`
+                    : ''}
+                </div>
+              );
+            })()}
             <hr className="bp-dim" style={{ margin: 0 }} />
             {detailQuestions.map((q, i) => {
               const got = detailScores[q.id];

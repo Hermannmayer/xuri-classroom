@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Empty, message, Modal, Segmented, Slider, Spin, Tag } from 'antd';
+import { Button, Empty, message, Modal, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, LeftOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
+import ZoomControl from '../../components/ZoomControl';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { useThemeMode } from '../../theme/ThemeProvider';
+import { applyZoom, readZoom } from '../../utils/uiZoom';
 import { get, getWithPagination, post } from '../../api';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
 import type { AnswerValue } from '../../renderer/types';
@@ -24,7 +28,7 @@ import {
   type UserBookView,
 } from './Book';
 
-const FONT_KEY = 'sk-font-scale';
+
 
 const MAX_QUESTIONS = 100;
 
@@ -254,7 +258,9 @@ export default function BookPractice() {
   const [phase, setPhase] = useState<'answer' | 'result'>('answer');
   const [mastered, setMastered] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
-  const [fontScale, setFontScale] = useState(() => Number(localStorage.getItem(FONT_KEY)) || 1);
+  const isMobile = useIsMobile();
+  const { mode, toggle: toggleTheme } = useThemeMode();
+  const [zoom, setZoom] = useState(() => readZoom());
 
   useEffect(() => {
     let cancelled = false;
@@ -451,13 +457,8 @@ export default function BookPractice() {
     }
   }, [loading, phase, items.length, values, index, layout, searchKey]);
 
-  const setFont = (value: number) => {
-    setFontScale(value);
-    try {
-      localStorage.setItem(FONT_KEY, String(value));
-    } catch {
-      // 忽略存储异常
-    }
+  const setZoomTier = (value: number) => {
+    setZoom(applyZoom(value));
   };
 
   const qIndex = Math.min(index, Math.max(flat.length - 1, 0));
@@ -625,21 +626,15 @@ export default function BookPractice() {
                 { label: '瀑布流', value: 'scroll' },
               ]}
             />
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--bp-text-soft)' }}
-            >
-              <span>字号</span>
-              <Slider
-                min={0.9}
-                max={2}
-                step={0.05}
-                value={fontScale}
-                onChange={setFont}
-
-                ariaLabelForHandle="字号"
-                style={{ width: 100, margin: 0 }}
-              />
-            </div>
+            <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
+            <Button
+              type="text"
+              size="small"
+              aria-label={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+              title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+              icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+            />
           </>
         )}
       </div>
@@ -652,7 +647,7 @@ export default function BookPractice() {
 
       {phase === 'answer' ? (
         <>
-          <div className="bp-card" style={{ padding: 18, minHeight: 260, zoom: fontScale }}>
+          <div className="bp-card" style={{ padding: 18, minHeight: 260 }}>
             {layout === 'single' && pageSchema ? (
               <SchemaRenderer
                 schema={pageSchema}

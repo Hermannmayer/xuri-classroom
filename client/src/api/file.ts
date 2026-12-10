@@ -138,6 +138,45 @@ export const uploadFile = (file: File, extra: { folderId?: string; publicRead?: 
   return post<FileItem>('/api/file/create', form);
 };
 
+export const uploadFileWithProgress = (
+  file: File,
+  extra: { folderId?: string; publicRead?: boolean } = {},
+  onProgress?: (percent: number) => void,
+): Promise<FileItem> =>
+  new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (extra.folderId) form.append('folderId', extra.folderId);
+    if (extra.publicRead) form.append('publicRead', 'true');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/file/create');
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const body = JSON.parse(xhr.responseText || '{}') as {
+          code?: number;
+          data?: FileItem;
+          message?: string;
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && (body.code === undefined || body.code === 200)) {
+          onProgress?.(100);
+          resolve((body.data ?? body) as FileItem);
+        } else {
+          reject(new Error(body.message || `上传失败（${xhr.status}）`));
+        }
+      } catch {
+        reject(new Error(`上传失败（${xhr.status}）`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('网络异常，上传失败'));
+    xhr.send(form);
+  });
+
 export const fileUrl = (id: string) => '/api/file?id=' + encodeURIComponent(id);
 
 /** 缩略图地址：id 末尾带 @ 时后端读缩略图，必须配 inline 才会按图片返回（缺缩略图会 404） */

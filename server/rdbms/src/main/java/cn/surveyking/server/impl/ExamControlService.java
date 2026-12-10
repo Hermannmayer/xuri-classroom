@@ -97,6 +97,12 @@ public class ExamControlService {
 			int times = metaInfo.getSwitchScreenTimes() == null ? 0 : metaInfo.getSwitchScreenTimes();
 			times += 1;
 			metaInfo.setSwitchScreenTimes(times);
+			java.util.List<Long> switchAt = metaInfo.getSwitchScreenAt() == null ? new java.util.ArrayList<>()
+					: new java.util.ArrayList<>(metaInfo.getSwitchScreenAt());
+			if (switchAt.size() < 100) {
+				switchAt.add(System.currentTimeMillis());
+			}
+			metaInfo.setSwitchScreenAt(switchAt);
 
 			Answer patch = new Answer();
 			patch.setId(latest.getId());

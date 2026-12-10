@@ -142,7 +142,7 @@ verified_against: b535541116aa14d430d00a031af1d4ba549a1df6
   `registerInfo` 为空时按「全局注册开启」处理。
 - **登录失败的"地址"维度依赖 `IPUtils`**：`LoginAttemptLimiter` 的 key 是 `用户名|客户端地址`，地址必须走 `IPUtils.getClientIpAddress`（XFF 最左公网地址优先）。用 `getRemoteAddr()` 会在 nginx 后面拿到 docker 网关（172.19.0.1），把「同一账号 + 同一地址」的失败计数退化成「全站按账号锁定」——任何人都能用错密码把 admin 锁 10 分钟。
 - **首次部署初始化向导（`/setup`）**：`Login.tsx` 启动时探测 `GET /api/public/setup/status`，未初始化站点自动跳转 `/setup`。`SetupWizard.tsx` 使用系统 RSA 公钥加密新管理员密码，同步设置站点名称、简介、公开注册开关与滑块开关；后端 `SystemServiceImpl#mergeSysInfo` 持久化 `setupCompleted=true`，`SetupServiceImpl#init` 校验失败抛出 `ValidationException` 返回 400。
-- **个人中心改密规则**：`Settings.tsx` 与后端 `UserAdminService#STRONG_PASSWORD_PATTERN` 对齐为 8–32 位字符，保存资料后通过 `notifyAuthChanged()` 原地刷新而不整页重载，并在底部提供退出登录入口。
+- **个人中心改密与头像**：`Settings.tsx` 与后端 `UserAdminService#STRONG_PASSWORD_PATTERN` 对齐为 8–32 位字符，保存资料后通过 `notifyAuthChanged()` 原地刷新而不整页重载，底部提供退出登录入口；新增 `POST /api/user/avatar`（`@PreAuthorize("isAuthenticated()")`）支持所有已登录师生上传头像。
 - 密码必须 RSA 加密；发明文一定报账号或密码错误。
 - 后端重启后 RSA 公钥可能变化，登录页要重新取 `/api/system`。
 - `sk-token` 是 HttpOnly，JS 读不到；调试看 Network/Set-Cookie，不要 `document.cookie`。

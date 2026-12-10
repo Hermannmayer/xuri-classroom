@@ -8,6 +8,7 @@ import cn.surveyking.server.core.security.AuthenticationCookieService;
 import cn.surveyking.server.core.uitls.RSAUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
+import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.UserService;
 import com.anji.captcha.model.common.ResponseModel;
 import com.anji.captcha.model.vo.CaptchaVO;
@@ -28,7 +29,9 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.web.multipart.MultipartFile;
 
 
 
@@ -48,6 +51,8 @@ public class UserApi {
 	private final LoginAttemptLimiter loginAttemptLimiter;
 
 	private final cn.surveyking.server.core.audit.AuditRecorder auditRecorder;
+
+	private final FileService fileService;
 
 	@PostMapping("/public/login")
 	public ResponseEntity login(@RequestBody @Valid AuthRequest request, HttpServletRequest httpRequest) {
@@ -129,6 +134,21 @@ public class UserApi {
 		String userId = SecurityContextUtils.getUserId();
 		userService.updateUserProfile(userId, request);
 		return userService.loadUserById(SecurityContextUtils.getUserId());
+	}
+
+	@PostMapping("/user/avatar")
+	@PreAuthorize("isAuthenticated()")
+	public Map<String, String> uploadAvatar(@RequestParam("file") MultipartFile file) {
+		UploadFileRequest uploadReq = new UploadFileRequest();
+		uploadReq.setFile(file);
+		uploadReq.setPublicUpload(false);
+		uploadReq.setPublicRead(true);
+		FileView view = fileService.upload(uploadReq);
+		String avatarUrl = "/api/public/preview/" + view.getId();
+		UserProfileRequest profileReq = new UserProfileRequest();
+		profileReq.setAvatar(avatarUrl);
+		userService.updateUserProfile(SecurityContextUtils.getUserId(), profileReq);
+		return Map.of("id", view.getId(), "url", avatarUrl);
 	}
 
 	@GetMapping("/public/listRegisterRole")

@@ -491,7 +491,7 @@ export default function BasicLayout() {
               onClick={() => setHelpOpen(true)}
             />
             <NoticeBell authorities={authorities} />
-            <ZoomControl value={zoom} onChange={changeZoom} hideLabel={isMobile} />
+            <ZoomControl value={zoom} onChange={changeZoom} hideLabel={isMobile} compact={isMobile} />
             <Button
               type="text"
               size="small"

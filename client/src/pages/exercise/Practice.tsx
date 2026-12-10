@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, Empty, message, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, RightOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MoonOutlined, RightOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { get, getWithPagination, post } from '../../api';
 import ZoomControl from '../../components/ZoomControl';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { useThemeMode } from '../../theme/ThemeProvider';
+import { applyZoom, readZoom } from '../../utils/uiZoom';
 import type { AnswerValue } from '../../renderer/types';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
 import {
@@ -26,7 +29,7 @@ interface TemplateView {
   template?: SurveySchema;
 }
 
-const FONT_KEY = 'sk-font-scale';
+
 const PRACTICE_TYPES = ['Radio', 'Checkbox', 'Judge', 'FillBlank', 'Textarea'] as const;
 type Layout = 'single' | 'scroll';
 
@@ -153,7 +156,9 @@ export default function Practice() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
-  const [fontScale, setFontScale] = useState(() => Number(localStorage.getItem(FONT_KEY)) || 1);
+  const isMobile = useIsMobile();
+  const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
+  const [zoom, setZoom] = useState(() => readZoom());
   const [initialized, setInitialized] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [marks, setMarks] = useState<Record<string, boolean>>(() => readMarks(repoId));
@@ -469,9 +474,8 @@ export default function Practice() {
     setScrollTarget(undefined);
   }, [scrollTarget, questions]);
 
-  const setFont = (value: number) => {
-    setFontScale(value);
-    localStorage.setItem(FONT_KEY, String(value));
+  const setZoomTier = (value: number) => {
+    setZoom(applyZoom(value));
   };
 
   const submit = async () => {
@@ -633,7 +637,15 @@ export default function Practice() {
             { label: '瀑布流', value: 'scroll' },
           ]}
         />
-        <ZoomControl value={fontScale} onChange={setFont} hideLabel />
+        <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
+        <Button
+          type="text"
+          size="small"
+          aria-label={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+          title={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+          icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+          onClick={toggleTheme}
+        />
       </div>
 
 
@@ -698,7 +710,7 @@ export default function Practice() {
 
       <div
         className="bp-card"
-        style={{ padding: 18, minHeight: 260, zoom: fontScale }}
+        style={{ padding: 18, minHeight: 260 }}
       >
         <QuestionFavoriteContext.Provider value={favoriteApi}>
           <QuestionMarkContext.Provider value={markApi}>

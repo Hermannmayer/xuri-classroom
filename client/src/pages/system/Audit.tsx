@@ -262,12 +262,12 @@ export default function SystemAudit() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div>
+          <div style={isMobile ? { width: '100%' } : undefined}>
             <div style={{ fontSize: 11, marginBottom: 4 }}>操作人</div>
             <Input
               allowClear
               placeholder="按姓名搜索"
-              style={{ width: 180 }}
+              style={{ width: isMobile ? '100%' : 180 }}
               value={operator}
               onChange={(e) => {
                 setOperator(e.target.value);
@@ -275,12 +275,12 @@ export default function SystemAudit() {
               }}
             />
           </div>
-          <div>
+          <div style={isMobile ? { width: '100%' } : undefined}>
             <div style={{ fontSize: 11, marginBottom: 4 }}>关键词</div>
             <Input
               allowClear
               placeholder="对象名称 / 说明"
-              style={{ width: 240 }}
+              style={{ width: isMobile ? '100%' : 240 }}
               value={keyword}
               onChange={(e) => {
                 setKeyword(e.target.value);

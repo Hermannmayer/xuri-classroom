@@ -49,9 +49,7 @@ public class AnswerQuery extends PageQuery {
 
 	private Integer attemptNo;
 
-
-
-
+	private Integer tempSave;
 
 	private String gradeStatus;
 

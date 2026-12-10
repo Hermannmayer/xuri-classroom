@@ -11,8 +11,12 @@ import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.domain.model.Repo;
+import cn.surveyking.server.domain.model.RepoPartner;
+import cn.surveyking.server.domain.model.UserDept;
 import cn.surveyking.server.mapper.FileFolderMapper;
 import cn.surveyking.server.mapper.FileMapper;
+import cn.surveyking.server.mapper.RepoPartnerMapper;
+import cn.surveyking.server.mapper.UserDeptMapper;
 import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.FileFolderService;
@@ -21,6 +25,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.validation.ValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DuplicateKeyException;
@@ -93,6 +98,12 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private final cn.surveyking.server.mapper.ProjectSessionMapper projectSessionMapper;
 
+	private final ObjectProvider<AnswerAccessGuard> answerAccessGuardProvider;
+
+	private final UserDeptMapper userDeptMapper;
+
+	private final RepoPartnerMapper repoPartnerMapper;
+
 	/** 目录结构一变，业务目录缓存就不可信；这里统一清空，宁可多重建一次也不要写进死目录 */
 	private void evictFolders() {
 		fileCatalogService.evictAllProjectFolders();
@@ -117,6 +128,11 @@ public class FileFolderServiceImpl implements FileFolderService {
 					.in(FileFolder::getParentId, expandableDrawers)
 					.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
 					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName));
+			boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+			if (!canManage) {
+				String userId = SecurityContextUtils.getUserId();
+				drawerChildren = filterVisibleChildren(drawerChildren, userId);
+			}
 			folders.addAll(drawerChildren);
 			// 第三层：场次目录（答卷/<试卷>/<场次>）与课程下的二级目录
 			Set<String> bizParents = drawerChildren.stream()
@@ -137,6 +153,53 @@ public class FileFolderServiceImpl implements FileFolderService {
 				.collect(Collectors.toList());
 		attachCovers(views);
 		return views;
+	}
+
+	private List<FileFolder> filterVisibleChildren(List<FileFolder> children, String userId) {
+		if (children.isEmpty() || !StringUtils.hasText(userId)) {
+			return List.of();
+		}
+		Set<String> visibleDepts = userDeptMapper
+				.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId)).stream()
+				.map(UserDept::getDeptId).filter(StringUtils::hasText).collect(Collectors.toSet());
+		Set<String> visibleRepos = new java.util.HashSet<>();
+		repoMapper.selectList(Wrappers.<Repo>lambdaQuery().eq(Repo::getCreateBy, userId).select(Repo::getId))
+				.forEach(r -> visibleRepos.add(r.getId()));
+		repoPartnerMapper
+				.selectList(Wrappers.<RepoPartner>lambdaQuery().eq(RepoPartner::getUserId, userId)
+						.select(RepoPartner::getRepoId))
+				.forEach(p -> visibleRepos.add(p.getRepoId()));
+		AnswerAccessGuard guard = answerAccessGuardProvider.getIfAvailable();
+		Map<String, Boolean> projectAccess = new HashMap<>();
+		List<FileFolder> filtered = new ArrayList<>(children.size());
+		for (FileFolder folder : children) {
+			String ownerType = folder.getOwnerType();
+			if (OWNER_TYPE_DEPT.equals(ownerType)) {
+				if (visibleDepts.contains(folder.getOwnerId())) {
+					filtered.add(folder);
+				}
+				continue;
+			}
+			if (OWNER_TYPE_BIZ.equals(ownerType)) {
+				String bizType = folder.getBizType();
+				String bizId = StringUtils.hasText(folder.getBizId()) ? folder.getBizId() : folder.getOwnerId();
+				if ("project".equals(bizType) || "answer".equals(bizType)) {
+					boolean ok = projectAccess.computeIfAbsent(bizId,
+							id -> guard != null && guard.canReadProject(id));
+					if (ok) {
+						filtered.add(folder);
+					}
+				}
+				else if ("repo".equals(bizType)) {
+					if (visibleRepos.contains(bizId)) {
+						filtered.add(folder);
+					}
+				}
+				continue;
+			}
+			filtered.add(folder);
+		}
+		return filtered;
 	}
 
 	/** 目录封面：底层目录优先用自己的第一张图，没有就用子目录里第一个有图的，逐层往上冒泡 */

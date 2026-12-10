@@ -65,6 +65,7 @@ import {
   createFolder,
   deleteFiles,
   deleteFolder,
+  downloadFileByUrl,
   downloadFilesZip,
   fileUrl,
   listFilePage,
@@ -73,7 +74,7 @@ import {
   moveFiles,
   thumbUrl,
   updateFolder,
-  uploadFile,
+  uploadFileWithProgress,
 } from '../../api/file';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../repo/table';
@@ -347,6 +348,8 @@ export default function FileManager() {
   const [savingFolder, setSavingFolder] = useState(false);
   const uploadRef = useRef({ total: 0, done: 0 });
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
+  const [uploadPercent, setUploadPercent] = useState<number>();
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
   const [viewMode, setViewMode] = useViewMode('file-list');
   const gridRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
@@ -849,9 +852,15 @@ export default function FileManager() {
             </>
           ) : (
             <>
-              <a href={fileUrl(row.file.id)} target="_blank" rel="noreferrer">
+              <LinkAction
+                onClick={() =>
+                  void downloadFileByUrl(fileUrl(row.file.id), row.file.originalName || 'download').catch((e: Error) =>
+                    message.error(e.message),
+                  )
+                }
+              >
                 下载
-              </a>
+              </LinkAction>
               {canShare && <LinkAction onClick={() => setShareId(row.file.id)}>分享</LinkAction>}
               {canFolder && <LinkAction onClick={() => openMove([row.file.id])}>移动</LinkAction>}
               {canDelete && (
@@ -950,7 +959,7 @@ export default function FileManager() {
         </div>
         <GridCellActions>
           <span
-            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12 }}
+            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12, flexWrap: 'wrap' }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
@@ -1020,14 +1029,20 @@ export default function FileManager() {
         />
         <GridCellActions>
           <span
-            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12 }}
+            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12, flexWrap: 'wrap' }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
             <LinkAction onClick={() => setPreviewFile(row)}>打开</LinkAction>
-            <a href={fileUrl(row.id)} target="_blank" rel="noreferrer">
+            <LinkAction
+              onClick={() =>
+                void downloadFileByUrl(fileUrl(row.id), row.originalName || 'download').catch((e: Error) =>
+                  message.error(e.message),
+                )
+              }
+            >
               下载
-            </a>
+            </LinkAction>
             {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
             {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
             <LinkAction onClick={() => setRefFile(row)}>引用</LinkAction>
@@ -1142,21 +1157,57 @@ export default function FileManager() {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
-        <LeftRail mobile={isMobile}>
-          <RailSection title="目录">
-            <FolderTree
-              folders={folders}
-              selectedId={folderId}
-              loading={folderLoading}
-              canManage={canManageFolder}
-              onSelect={selectFolder}
-              onCreateChild={openCreateFolder}
-              onRename={openRenameFolder}
-              onDelete={confirmDeleteFolder}
-              onGroupSelect={() => selectFolder(undefined)}
-            />
-          </RailSection>
-        </LeftRail>
+        {isMobile ? (
+          <div style={{ width: '100%' }}>
+            <Button
+              size="small"
+              block
+              onClick={() => setMobileTreeOpen((prev) => !prev)}
+              style={{ marginBottom: mobileTreeOpen ? 8 : 0 }}
+            >
+              {mobileTreeOpen ? '收起目录树' : '展开目录树'}
+            </Button>
+            {mobileTreeOpen && (
+              <LeftRail mobile={isMobile}>
+                <RailSection title="目录">
+                  <FolderTree
+                    folders={folders}
+                    selectedId={folderId}
+                    loading={folderLoading}
+                    canManage={canManageFolder}
+                    onSelect={(id) => {
+                      selectFolder(id);
+                      setMobileTreeOpen(false);
+                    }}
+                    onCreateChild={openCreateFolder}
+                    onRename={openRenameFolder}
+                    onDelete={confirmDeleteFolder}
+                    onGroupSelect={() => {
+                      selectFolder(undefined);
+                      setMobileTreeOpen(false);
+                    }}
+                  />
+                </RailSection>
+              </LeftRail>
+            )}
+          </div>
+        ) : (
+          <LeftRail mobile={false}>
+            <RailSection title="目录">
+              <FolderTree
+                folders={folders}
+                selectedId={folderId}
+                loading={folderLoading}
+                canManage={canManageFolder}
+                onSelect={selectFolder}
+                onCreateChild={openCreateFolder}
+                onRename={openRenameFolder}
+                onDelete={confirmDeleteFolder}
+                onGroupSelect={() => selectFolder(undefined)}
+              />
+            </RailSection>
+          </LeftRail>
+        )}
 
         <div style={{ flex: '1 1 520px', minWidth: 0, maxWidth: '100%' }}>
           <Card
@@ -1188,8 +1239,11 @@ export default function FileManager() {
                   }}
                   customRequest={async ({ file, onSuccess, onError }) => {
                     const raw = file as File;
+                    setUploadPercent(0);
                     try {
-                      const uploaded = await uploadFile(raw, { folderId });
+                      const uploaded = await uploadFileWithProgress(raw, { folderId }, (pct) =>
+                        setUploadPercent(pct),
+                      );
                       message.success(
                         (uploaded as { duplicate?: boolean } | undefined)?.duplicate
                           ? '已存在相同内容的文件，已复用：' + raw.name
@@ -1204,6 +1258,7 @@ export default function FileManager() {
                       if (uploadRef.current.done >= uploadRef.current.total) {
                         uploadRef.current = { total: 0, done: 0 };
                         setUploading(undefined);
+                        setUploadPercent(undefined);
                         await loadFiles();
                       } else {
                         markUploading();
@@ -1211,8 +1266,10 @@ export default function FileManager() {
                     }
                   }}
                 >
-                  <Button type="primary" icon={<UploadOutlined />}>
-                    上传
+                  <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploading)}>
+                    {uploading
+                      ? `上传中 ${uploading.done}/${uploading.total}${uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''}`
+                      : '上传'}
                   </Button>
                 </Upload>
               )}
@@ -1289,7 +1346,7 @@ export default function FileManager() {
               <Input.Search
                 allowClear
                 placeholder="搜索文件名（前缀匹配）"
-                style={{ width: 220 }}
+                style={{ width: isMobile ? '100%' : 220 }}
                 onSearch={(value) => {
                   setKeyword(value.trim());
                   setPage(1);
