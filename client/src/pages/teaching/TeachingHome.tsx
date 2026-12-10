@@ -106,7 +106,12 @@ export default function TeachingHome() {
       </div>
 
       {isMobile && tabs.length > 1 ? (
-        <div className="sk-class-tabs" role="tablist" aria-label="教学分类">
+        <div
+          className="sk-class-tabs"
+          role="tablist"
+          aria-label="教学分类"
+          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+        >
           {tabs.map((key) => (
             <button
               key={key}

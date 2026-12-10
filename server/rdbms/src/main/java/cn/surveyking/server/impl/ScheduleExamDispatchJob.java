@@ -37,7 +37,7 @@ public class ScheduleExamDispatchJob {
 	private final PlatformTransactionManager transactionManager;
 
 	/** 每 30 秒扫描一次到期的定时发卷绑定记录 */
-	@Scheduled(fixedDelay = 30_000L)
+	@Scheduled(initialDelay = 30_000L, fixedDelay = 30_000L)
 	public void scanAndDispatch() {
 		Date now = new Date();
 		List<ScheduleExamBinding> dueList = bindingMapper.selectList(Wrappers.<ScheduleExamBinding>lambdaQuery()

@@ -108,19 +108,43 @@ export default function ScheduleMobileTimeline({
           alignItems: 'center',
           justifyContent: 'space-between',
           background: 'var(--bp-surface)',
-          border: '1px solid var(--bp-border)',
+          border: '1px solid var(--bp-line, #e5e7eb)',
           borderRadius: 10,
           padding: '6px 8px',
           marginBottom: 8,
+          gap: 4,
         }}
       >
-        <Button size="small" type="text" icon={<LeftOutlined />} onClick={onPrevWeek}>
+        <Button
+          size="small"
+          type="text"
+          icon={<LeftOutlined />}
+          onClick={onPrevWeek}
+          style={{ padding: '0 4px', flexShrink: 0 }}
+        >
           上周
         </Button>
-        <Button size="small" type="text" onClick={onToday} style={{ fontWeight: 600 }}>
+        <Button
+          size="small"
+          type="text"
+          onClick={onToday}
+          style={{
+            fontWeight: 600,
+            fontSize: 12,
+            padding: '0 4px',
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
           {getWeekTitle(weekStart)} · 今天
         </Button>
-        <Button size="small" type="text" onClick={onNextWeek}>
+        <Button
+          size="small"
+          type="text"
+          onClick={onNextWeek}
+          style={{ padding: '0 4px', flexShrink: 0 }}
+        >
           下周 <RightOutlined />
         </Button>
       </div>
@@ -144,8 +168,8 @@ export default function ScheduleMobileTimeline({
               onClick={() => setActiveDate(d.date)}
               style={{
                 flex: 1,
-                border: isToday && !isSelected ? '1px solid var(--bp-accent)' : '1px solid transparent',
-                background: isSelected ? 'var(--bp-accent)' : 'var(--bp-surface)',
+                border: isToday && !isSelected ? '1px solid var(--bp-orange, #1677ff)' : '1px solid transparent',
+                background: isSelected ? 'var(--bp-orange, #1677ff)' : 'var(--bp-surface)',
                 color: isSelected ? '#fff' : 'var(--bp-text)',
                 borderRadius: 10,
                 padding: '6px 2px',
@@ -163,7 +187,7 @@ export default function ScheduleMobileTimeline({
                   width: 5,
                   height: 5,
                   borderRadius: '50%',
-                  background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-accent)') : 'transparent',
+                  background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-orange, #1677ff)') : 'transparent',
                 }}
               />
             </button>
@@ -193,7 +217,7 @@ export default function ScheduleMobileTimeline({
                 style={{
                   borderRadius: 10,
                   background: 'var(--bp-surface)',
-                  border: '1px solid var(--bp-border)',
+                  border: '1px solid var(--bp-line, #e5e7eb)',
                   padding: 12,
                   display: 'flex',
                   gap: 12,
@@ -203,7 +227,7 @@ export default function ScheduleMobileTimeline({
                 <div
                   style={{
                     minWidth: 54,
-                    borderRight: '2px solid var(--bp-accent)',
+                    borderRight: '2px solid var(--bp-orange, #1677ff)',
                     paddingRight: 8,
                     display: 'flex',
                     flexDirection: 'column',

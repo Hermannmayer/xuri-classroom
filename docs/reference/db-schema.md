@@ -84,7 +84,6 @@
 - `server/rdbms/src/main/resources/db/migration/V2.8.1__file_anonymous_subject.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.8.2__answer_query_index.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.9.0__course_schedule.sql`
-- `server/rdbms/src/main/resources/db/migration/V2.9.1__schedule_permissions.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

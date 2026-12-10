@@ -329,11 +329,6 @@
         "index:t_schedule_item.idx_schedule_item_teacher_time",
         "index:t_schedule_exam_binding.idx_binding_dispatch_scan"
       ]
-    },
-    {
-      "_comment": "2.9.1 补齐课程与课表内置角色权限（纯数据 UPDATE，无结构变更）",
-      "version": "2.9.1",
-      "requires": []
     }
   ]
 }

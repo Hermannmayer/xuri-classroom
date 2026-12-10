@@ -32,7 +32,7 @@ export default function ScheduleWeekGrid({ weekStart, items, onSelectItem, onQui
             key={day.date}
             style={{
               background: 'var(--bp-surface)',
-              border: isToday ? '1.5px solid var(--bp-accent)' : '1px solid var(--bp-border)',
+              border: isToday ? '1.5px solid var(--bp-orange, #1677ff)' : '1px solid var(--bp-line, #e5e7eb)',
               borderRadius: 10,
               padding: 10,
               minHeight: 260,
@@ -47,23 +47,23 @@ export default function ScheduleWeekGrid({ weekStart, items, onSelectItem, onQui
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 paddingBottom: 6,
-                borderBottom: '1px solid var(--bp-border)',
+                borderBottom: '1px solid var(--bp-line, #e5e7eb)',
               }}
             >
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{day.label}</div>
-                <div style={{ fontSize: 11, color: isToday ? 'var(--bp-accent)' : 'var(--bp-text-soft)' }}>
+                <div style={{ fontSize: 11, color: isToday ? 'var(--bp-orange, #1677ff)' : 'var(--bp-text-soft)' }}>
                   {day.date.slice(5)}
                 </div>
               </div>
               {canQuickAdd && onQuickAddDate ? (
-                <button
+                    <button
                   type="button"
                   onClick={() => onQuickAddDate(day.date)}
                   style={{
                     border: 'none',
                     background: 'var(--bp-surface-2)',
-                    color: 'var(--bp-accent)',
+                    color: 'var(--bp-orange, #1677ff)',
                     borderRadius: 6,
                     padding: '2px 7px',
                     fontSize: 12,
@@ -91,7 +91,7 @@ export default function ScheduleWeekGrid({ weekStart, items, onSelectItem, onQui
                       borderRadius: 8,
                       cursor: 'pointer',
                       background: cancelled ? 'var(--bp-surface-2)' : 'rgba(22, 119, 255, 0.06)',
-                      borderLeft: cancelled ? '3px solid #999' : '3px solid var(--bp-accent)',
+                      borderLeft: cancelled ? '3px solid #999' : '3px solid var(--bp-orange, #1677ff)',
                       opacity: cancelled ? 0.65 : 1,
                     }}
                   >

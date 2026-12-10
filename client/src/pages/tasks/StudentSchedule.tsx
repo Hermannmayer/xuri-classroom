@@ -58,19 +58,35 @@ export default function StudentSchedule() {
           alignItems: 'center',
           justifyContent: 'space-between',
           background: 'var(--bp-surface)',
-          border: '1px solid var(--bp-border)',
+          border: '1px solid var(--bp-line, #e5e7eb)',
           borderRadius: 10,
           padding: '8px 12px',
           marginBottom: 12,
+          gap: 4,
         }}
       >
-        <Button size={isMobile ? 'small' : 'middle'} icon={<LeftOutlined />} onClick={() => setWeekStart(addDays(weekStart, -7))}>
+        <Button
+          size={isMobile ? 'small' : 'middle'}
+          icon={<LeftOutlined />}
+          onClick={() => setWeekStart(addDays(weekStart, -7))}
+          style={isMobile ? { padding: '0 4px', flexShrink: 0 } : undefined}
+        >
           {isMobile ? '上周' : ''}
         </Button>
-        <Button size={isMobile ? 'small' : 'middle'} type="text" onClick={() => setWeekStart(getMondayOfWeek(new Date()))} style={{ fontWeight: 600 }}>
+        <Button
+          size={isMobile ? 'small' : 'middle'}
+          type="text"
+          onClick={() => setWeekStart(getMondayOfWeek(new Date()))}
+          style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}
+        >
           {getWeekTitle(weekStart)} · 今天
         </Button>
-        <Button size={isMobile ? 'small' : 'middle'} icon={<RightOutlined />} onClick={() => setWeekStart(addDays(weekStart, 7))}>
+        <Button
+          size={isMobile ? 'small' : 'middle'}
+          icon={<RightOutlined />}
+          onClick={() => setWeekStart(addDays(weekStart, 7))}
+          style={isMobile ? { padding: '0 4px', flexShrink: 0 } : undefined}
+        >
           {isMobile ? '下周' : ''}
         </Button>
       </div>
@@ -90,8 +106,8 @@ export default function StudentSchedule() {
                     onClick={() => setActiveDate(d.date)}
                     style={{
                       flex: 1,
-                      border: isToday && !isSelected ? '1px solid var(--bp-accent)' : '1px solid transparent',
-                      background: isSelected ? 'var(--bp-accent)' : 'var(--bp-surface)',
+                      border: isToday && !isSelected ? '1px solid var(--bp-orange, #1677ff)' : '1px solid transparent',
+                      background: isSelected ? 'var(--bp-orange, #1677ff)' : 'var(--bp-surface)',
                       color: isSelected ? '#fff' : 'var(--bp-text)',
                       borderRadius: 10,
                       padding: '6px 2px',
@@ -109,7 +125,7 @@ export default function StudentSchedule() {
                         width: 5,
                         height: 5,
                         borderRadius: '50%',
-                        background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-accent)') : 'transparent',
+                        background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-orange, #1677ff)') : 'transparent',
                       }}
                     />
                   </button>
@@ -132,7 +148,7 @@ export default function StudentSchedule() {
                       style={{
                         borderRadius: 10,
                         background: 'var(--bp-surface)',
-                        border: '1px solid var(--bp-border)',
+                        border: '1px solid var(--bp-line, #e5e7eb)',
                         padding: 12,
                         display: 'flex',
                         gap: 12,
@@ -142,7 +158,7 @@ export default function StudentSchedule() {
                       <div
                         style={{
                           minWidth: 54,
-                          borderRight: '2px solid var(--bp-accent)',
+                          borderRight: '2px solid var(--bp-orange, #1677ff)',
                           paddingRight: 8,
                           display: 'flex',
                           flexDirection: 'column',
@@ -187,7 +203,7 @@ export default function StudentSchedule() {
                   key={day.date}
                   style={{
                     background: 'var(--bp-surface)',
-                    border: isToday ? '1.5px solid var(--bp-accent)' : '1px solid var(--bp-border)',
+                    border: isToday ? '1.5px solid var(--bp-orange, #1677ff)' : '1px solid var(--bp-line, #e5e7eb)',
                     borderRadius: 10,
                     padding: 10,
                     minHeight: 240,
@@ -196,9 +212,9 @@ export default function StudentSchedule() {
                     gap: 8,
                   }}
                 >
-                  <div style={{ paddingBottom: 6, borderBottom: '1px solid var(--bp-border)' }}>
+                  <div style={{ paddingBottom: 6, borderBottom: '1px solid var(--bp-line, #e5e7eb)' }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{day.label}</div>
-                    <div style={{ fontSize: 11, color: isToday ? 'var(--bp-accent)' : 'var(--bp-text-soft)' }}>
+                    <div style={{ fontSize: 11, color: isToday ? 'var(--bp-orange, #1677ff)' : 'var(--bp-text-soft)' }}>
                       {day.date.slice(5)}
                     </div>
                   </div>
@@ -216,7 +232,7 @@ export default function StudentSchedule() {
                           borderRadius: 8,
                           cursor: 'pointer',
                           background: item.status === 'CANCELLED' ? 'var(--bp-surface-2)' : 'rgba(22, 119, 255, 0.06)',
-                          borderLeft: item.status === 'CANCELLED' ? '3px solid #999' : '3px solid var(--bp-accent)',
+                          borderLeft: item.status === 'CANCELLED' ? '3px solid #999' : '3px solid var(--bp-orange, #1677ff)',
                           opacity: item.status === 'CANCELLED' ? 0.65 : 1,
                         }}
                       >
