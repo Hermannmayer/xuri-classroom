@@ -28,6 +28,8 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/core/config/CaptchaConfig.java
   - server/shared/src/main/java/cn/surveyking/server/core/config/CaptchaProperties.java
   - client/src/components/LoginCaptcha.tsx
+  - client/src/components/WechatQrModal.tsx
+  - client/src/pages/system/OAuthSettingPanel.tsx
 entrypoints:
   - client/src/pages/user/Login.tsx
   - client/src/pages/user/Register.tsx
@@ -52,8 +54,8 @@ tables:
 tests:
   - client:npm run check
   - nas:python scripts/nas/smoke-test.py
-last_verified: 2026-11-17
-verified_against: a2d304a31f0d64d28a8502fdcda02ef55c9a55de
+last_verified: 2026-12-10
+verified_against: 7a86780895dc653408b52fe9d3820a6e2f90c446
 ---
 
 # 登录与账号
@@ -77,7 +79,9 @@ verified_against: a2d304a31f0d64d28a8502fdcda02ef55c9a55de
 |---|---|---|
 | 登录页 | `client/src/pages/user/Login.tsx` | 用户名（或手机号）/密码，RSA 加密；「注册」链接按 `/api/public/registerOptions` 的 `enabled` 显示 |
 | 注册页 | `client/src/pages/user/Register.tsx` | 选开放注册的教学班 + 手机号/姓名/密码；提交后显示待审核回执，不自动跳登录 |
-| 账号设置 | `client/src/pages/account/Settings.tsx` | 资料、密码、缩放、主题 |
+| 账号设置 | `client/src/pages/account/Settings.tsx` | 资料、密码、第三方账号绑定（微信/企微/钉钉/QQ/飞书） |
+| 第三方配置 | `client/src/pages/system/OAuthSettingPanel.tsx` | 管理员配置微信/企微/钉钉/QQ/飞书 OAuth 凭证与回调地址 |
+| 微信扫码弹窗 | `client/src/components/WechatQrModal.tsx` | PC 端动态加载 `wxLogin.js` 渲染微信扫码登录/绑定 |
 | 前端 API | `client/src/api/index.ts` | `login` / `logout` / `getCurrentUser` |
 | 请求层 | `client/src/api/request.ts` | 401 统一跳登录 |
 | 登录接口 | `server/api/.../UserApi.java` | `/public/login`、`/currentUser` |

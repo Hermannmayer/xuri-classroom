@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, Button, Card, Form, Input, message, Select, Spin, Tag } from 'antd';
 import { ArrowLeftOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { get, post } from '../../api';
+import { completeOAuthRegistration, getOAuthRegistration } from '../../api/oauth';
 import type { RegisterOptions, SystemInfo } from '../../api';
 
 
@@ -15,6 +16,9 @@ interface SubmittedInfo {
 /** 学员注册页：手机号即登录账号 */
 export default function Register() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const oauthTicket = searchParams.get('oauthTicket')?.trim() || '';
+  const [oauthError, setOauthError] = useState<string>();
   const [system, setSystem] = useState<SystemInfo>();
   const [options, setOptions] = useState<RegisterOptions>();
   const [loading, setLoading] = useState(true);
@@ -31,17 +35,26 @@ export default function Register() {
     Promise.all([
       get<SystemInfo>('/api/system').catch(() => undefined),
       get<RegisterOptions>('/api/public/registerOptions').catch(() => undefined),
+      oauthTicket
+        ? getOAuthRegistration(oauthTicket).catch((e: Error) => {
+            if (alive) setOauthError(e.message || '第三方注册凭证已失效，请重新发起登录');
+            return undefined;
+          })
+        : Promise.resolve(undefined),
     ])
-      .then(([sys, opts]) => {
+      .then(([sys, opts, oauthInfo]) => {
         if (!alive) return;
         setSystem(sys);
         setOptions(opts);
+        if (oauthInfo?.name && !form.getFieldValue('name')) {
+          form.setFieldValue('name', oauthInfo.name);
+        }
       })
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [oauthTicket, form]);
 
 
   useEffect(() => {
@@ -59,14 +72,18 @@ export default function Register() {
     const target = classes.find((item) => item.id === values.classId);
     setSaving(true);
     try {
-
-      await post('/api/public/register', {
+      const payload = {
         deptId: values.classId,
         username: values.phone.trim(),
         phone: values.phone.trim(),
         password: values.password,
         name: values.name.trim(),
-      });
+      };
+      if (oauthTicket) {
+        await completeOAuthRegistration(oauthTicket, payload);
+      } else {
+        await post('/api/public/register', payload);
+      }
       setSubmitted({
         phone: values.phone.trim(),
         className: target?.path || target?.name || '所选班级',
@@ -141,6 +158,22 @@ export default function Register() {
     );
   }
 
+  if (oauthError) {
+    return shell(
+      <Alert
+        type="error"
+        showIcon
+        title="第三方授权信息已过期"
+        description={oauthError}
+        action={
+          <Button size="small" onClick={() => navigate('/user/login')}>
+            返回登录
+          </Button>
+        }
+      />,
+    );
+  }
+
   if (!globalEnabled) {
     return shell(
       <Alert
@@ -175,6 +208,15 @@ export default function Register() {
 
   return shell(
     <>
+      {oauthTicket && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="第三方账号首次登录"
+          description="请完善班级、手机号与真实姓名；提交后将自动绑定该第三方账号，待老师审核通过后即可一键登录。"
+        />
+      )}
       <div
         className="sk-register-steps"
         style={{

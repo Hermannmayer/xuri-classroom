@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Card, Form, Input, message, Result, Space, Spin, Steps } from 'antd';
 import { get, post } from '../../api';
@@ -73,41 +73,99 @@ export default function SetupWizard() {
     }
   };
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <Spin />
+  const shell = (children: ReactNode) => (
+    <div
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+        background: 'var(--bp-bg)',
+      }}
+    >
+      <div style={{ width: '100%', maxWidth: 560 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            fontSize: 10,
+            letterSpacing: '0.16em',
+            color: 'var(--bp-text-soft)',
+            marginBottom: 8,
+          }}
+        >
+          <span>SYSTEM SETUP</span>
+          <span>INITIALIZATION</span>
+        </div>
+        <Card
+          className="bp-corners"
+          style={{
+            width: '100%',
+            border: '1px solid var(--bp-line)',
+            background: 'var(--bp-panel)',
+            boxShadow: 'inset 0 0 0 1px var(--bp-fill-soft)',
+          }}
+        >
+          {children}
+        </Card>
+        <div
+          style={{
+            marginTop: 10,
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: 10,
+            color: 'var(--bp-hint)',
+            letterSpacing: '0.1em',
+          }}
+        >
+          <span>SCALE 1:1</span>
+          <span>GRID 20 / 20</span>
+        </div>
       </div>
+    </div>
+  );
+
+  if (loading) {
+    return shell(
+      <div style={{ padding: 64, textAlign: 'center' }}>
+        <Spin />
+      </div>,
     );
   }
 
   if (status?.initialized) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
-        <Card style={{ maxWidth: 520, width: '100%' }}>
-          <Result
-            status="success"
-            title="系统已完成初始化"
-            subTitle={`当前站点：${status.siteName || '旭日云课堂'}${status.version ? `（v${status.version}）` : ''}`}
-            extra={
-              <Button type="primary" onClick={() => navigate('/user/login', { replace: true })}>
-                前往登录
-              </Button>
-            }
-          />
-        </Card>
-      </div>
+    return shell(
+      <>
+        <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>
+          SETUP / 系统初始化向导
+        </div>
+        <Result
+          status="success"
+          title="系统已完成初始化"
+          subTitle={`当前站点：${status.siteName || '旭日云课堂'}${status.version ? `（v${status.version}）` : ''}`}
+          extra={
+            <Button type="primary" onClick={() => navigate('/user/login', { replace: true })}>
+              前往登录
+            </Button>
+          }
+        />
+      </>,
     );
   }
 
-  return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--bp-bg)' }}>
-      <Card
-        className="bp-corners"
-        style={{ maxWidth: 600, width: '100%', border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
-        title={<span className="bp-title">系统初始化向导</span>}
-      >
-        <Steps
+  return shell(
+    <>
+      <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>
+        SETUP / 系统初始化向导
+      </div>
+      <h1 className="bp-title" style={{ fontSize: 18, margin: '8px 0 10px' }}>
+        首次部署初始化
+      </h1>
+      <hr className="bp-dim" style={{ margin: '0 0 20px' }} />
+
+      <Steps
           current={step}
           size="small"
           style={{ marginBottom: 24 }}
@@ -191,7 +249,6 @@ export default function SetupWizard() {
             )}
           </Space>
         </div>
-      </Card>
-    </div>
+    </>,
   );
 }

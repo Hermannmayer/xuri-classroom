@@ -224,6 +224,10 @@ public final class AuditActionCatalog {
 		map.put("OAUTHSETTING", "第三方登录设置");
 		map.put("OAUTH", "第三方登录");
 		map.put("WECHAT", "微信");
+		map.put("WECOM", "企业微信");
+		map.put("DINGTALK", "钉钉");
+		map.put("QQ", "QQ");
+		map.put("FEISHU", "飞书");
 		map.put("SURVEY", "问卷");
 		map.put("BIND", "绑定");
 		map.put("START", "开始");

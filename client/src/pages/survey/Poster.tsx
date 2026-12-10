@@ -7,12 +7,22 @@ import BackButton from '../../components/BackButton';
 import { get } from '../../api';
 import type { ProjectView, SystemInfo } from '../../api/types';
 
-type PosterTheme = 'navy' | 'light' | 'warm';
+type PosterTheme = 'blueprint' | 'navy' | 'light' | 'warm';
 
 const THEMES: Record<
   PosterTheme,
-  { label: string; bgTop: string; bgBottom: string; cardBg: string; titleColor: string; subColor: string; accent: string }
+  { label: string; bgTop: string; bgBottom: string; cardBg: string; titleColor: string; subColor: string; accent: string; grid?: boolean }
 > = {
+  blueprint: {
+    label: '工程蓝图',
+    bgTop: '#152a44',
+    bgBottom: '#0f1f36',
+    cardBg: '#fffdf8',
+    titleColor: '#ffffff',
+    subColor: 'rgba(255,255,255,0.82)',
+    accent: '#7dd3fc',
+    grid: true,
+  },
   navy: {
     label: '深蓝典雅',
     bgTop: '#1e3a5f',
@@ -64,7 +74,7 @@ export default function SurveyPoster() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [project, setProject] = useState<ProjectView>();
-  const [theme, setTheme] = useState<PosterTheme>('navy');
+  const [theme, setTheme] = useState<PosterTheme>('blueprint');
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('微信扫一扫或长按识别二维码参与作答');
   const [footer, setFooter] = useState('旭日云课堂');
@@ -113,6 +123,23 @@ export default function SurveyPoster() {
     grad.addColorStop(1, palette.bgBottom);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+
+    if (palette.grid) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 28; x < w; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 28; y < h; y += 28) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+    }
 
     ctx.fillStyle = palette.accent;
     ctx.fillRect(60, 86, 48, 6);
@@ -180,7 +207,13 @@ export default function SurveyPoster() {
 
   return (
     <div style={{ maxWidth: 1080 }}>
-      <BackButton label="返回概述" fallback={`/survey/${id}`} style={{ marginBottom: 8 }} />
+      <BackButton label="返回概述" fallback={`/survey/${id}`} style={{ marginBottom: 4 }} />
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>POSTER / 分享海报</div>
+        <div className="bp-title" style={{ fontSize: 16, marginTop: 4 }}>
+          分享海报生成
+        </div>
+      </div>
       <Row gutter={[16, 16]}>
         <Col xs={24} md={10}>
           <Card

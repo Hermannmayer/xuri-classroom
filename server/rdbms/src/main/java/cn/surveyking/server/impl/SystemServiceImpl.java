@@ -455,9 +455,12 @@ public class SystemServiceImpl implements SystemService {
 		OAuthSetting setting = getSystemOAuthSetting();
 		OAuthSettingView view = new OAuthSettingView();
 		view.setPublicBaseUrl(setting.getPublicBaseUrl());
-		view.setGoogle(toGoogleView(setting.getGoogle()));
 		view.setWechatWeb(toWechatView(setting.getWechatWeb()));
 		view.setWechatOfficial(toWechatView(setting.getWechatOfficial()));
+		view.setWecom(toWecomView(setting.getWecom()));
+		view.setDingtalk(toAppView(setting.getDingtalk()));
+		view.setQq(toAppView(setting.getQq()));
+		view.setFeishu(toAppView(setting.getFeishu()));
 		return view;
 	}
 
@@ -474,9 +477,12 @@ public class SystemServiceImpl implements SystemService {
 			setting = new OAuthSetting();
 		}
 		setting.setPublicBaseUrl(normalizeBaseUrl(request.getPublicBaseUrl()));
-		setting.setGoogle(mergeGoogle(setting.getGoogle(), request.getGoogle()));
 		setting.setWechatWeb(mergeWechat(setting.getWechatWeb(), request.getWechatWeb()));
 		setting.setWechatOfficial(mergeWechat(setting.getWechatOfficial(), request.getWechatOfficial()));
+		setting.setWecom(mergeWecom(setting.getWecom(), request.getWecom()));
+		setting.setDingtalk(mergeApp(setting.getDingtalk(), request.getDingtalk()));
+		setting.setQq(mergeApp(setting.getQq(), request.getQq()));
+		setting.setFeishu(mergeApp(setting.getFeishu(), request.getFeishu()));
 		validateOAuthSetting(setting);
 		sysInfo.setOauthSetting(setting);
 		if (exists) {
@@ -491,18 +497,10 @@ public class SystemServiceImpl implements SystemService {
 		if (setting == null || !isNotBlank(setting.getPublicBaseUrl())) {
 			return new OAuthProviderAvailability();
 		}
-		return new OAuthProviderAvailability(isGoogleComplete(setting.getGoogle()),
-				isWechatComplete(setting.getWechatWeb()), isWechatComplete(setting.getWechatOfficial()));
-	}
-
-	private OAuthSettingView.GoogleClient toGoogleView(OAuthSetting.GoogleClient client) {
-		OAuthSettingView.GoogleClient view = new OAuthSettingView.GoogleClient();
-		if (client != null) {
-			view.setEnabled(client.getEnabled());
-			view.setClientId(client.getClientId());
-			view.setSecretConfigured(isNotBlank(client.getClientSecret()));
-		}
-		return view;
+		return new OAuthProviderAvailability(isWechatComplete(setting.getWechatWeb()),
+				isWechatComplete(setting.getWechatOfficial()), isWecomComplete(setting.getWecom()),
+				isAppComplete(setting.getDingtalk()), isAppComplete(setting.getQq()),
+				isAppComplete(setting.getFeishu()));
 	}
 
 	private OAuthSettingView.WechatClient toWechatView(OAuthSetting.WechatClient client) {
@@ -515,21 +513,25 @@ public class SystemServiceImpl implements SystemService {
 		return view;
 	}
 
-	private OAuthSetting.GoogleClient mergeGoogle(OAuthSetting.GoogleClient target,
-			OAuthSettingRequest.GoogleClient source) {
-		OAuthSetting.GoogleClient result = target == null ? new OAuthSetting.GoogleClient() : target;
-		if (source == null) {
-			return result;
+	private OAuthSettingView.WecomClient toWecomView(OAuthSetting.WecomClient client) {
+		OAuthSettingView.WecomClient view = new OAuthSettingView.WecomClient();
+		if (client != null) {
+			view.setEnabled(client.getEnabled());
+			view.setCorpId(client.getCorpId());
+			view.setAgentId(client.getAgentId());
+			view.setSecretConfigured(isNotBlank(client.getSecret()));
 		}
-		result.setEnabled(source.getEnabled());
-		result.setClientId(trimToNull(source.getClientId()));
-		if (isNotBlank(source.getClientSecret())) {
-			result.setClientSecret(source.getClientSecret().trim());
+		return view;
+	}
+
+	private OAuthSettingView.AppClient toAppView(OAuthSetting.AppClient client) {
+		OAuthSettingView.AppClient view = new OAuthSettingView.AppClient();
+		if (client != null) {
+			view.setEnabled(client.getEnabled());
+			view.setAppId(client.getAppId());
+			view.setSecretConfigured(isNotBlank(client.getAppSecret()));
 		}
-		else if (Boolean.TRUE.equals(source.getClearSecret())) {
-			result.setClientSecret(null);
-		}
-		return result;
+		return view;
 	}
 
 	private OAuthSetting.WechatClient mergeWechat(OAuthSetting.WechatClient target,
@@ -549,17 +551,51 @@ public class SystemServiceImpl implements SystemService {
 		return result;
 	}
 
+	private OAuthSetting.WecomClient mergeWecom(OAuthSetting.WecomClient target,
+			OAuthSettingRequest.WecomClient source) {
+		OAuthSetting.WecomClient result = target == null ? new OAuthSetting.WecomClient() : target;
+		if (source == null) {
+			return result;
+		}
+		result.setEnabled(source.getEnabled());
+		result.setCorpId(trimToNull(source.getCorpId()));
+		result.setAgentId(trimToNull(source.getAgentId()));
+		if (isNotBlank(source.getSecret())) {
+			result.setSecret(source.getSecret().trim());
+		}
+		else if (Boolean.TRUE.equals(source.getClearSecret())) {
+			result.setSecret(null);
+		}
+		return result;
+	}
+
+	private OAuthSetting.AppClient mergeApp(OAuthSetting.AppClient target,
+			OAuthSettingRequest.AppClient source) {
+		OAuthSetting.AppClient result = target == null ? new OAuthSetting.AppClient() : target;
+		if (source == null) {
+			return result;
+		}
+		result.setEnabled(source.getEnabled());
+		result.setAppId(trimToNull(source.getAppId()));
+		if (isNotBlank(source.getAppSecret())) {
+			result.setAppSecret(source.getAppSecret().trim());
+		}
+		else if (Boolean.TRUE.equals(source.getClearSecret())) {
+			result.setAppSecret(null);
+		}
+		return result;
+	}
+
 	private void validateOAuthSetting(OAuthSetting setting) {
-		boolean anyEnabled = Boolean.TRUE.equals(setting.getGoogle() == null ? null : setting.getGoogle().getEnabled())
-				|| Boolean.TRUE.equals(setting.getWechatWeb() == null ? null : setting.getWechatWeb().getEnabled())
+		boolean anyEnabled = Boolean.TRUE.equals(setting.getWechatWeb() == null ? null : setting.getWechatWeb().getEnabled())
 				|| Boolean.TRUE
-						.equals(setting.getWechatOfficial() == null ? null : setting.getWechatOfficial().getEnabled());
+						.equals(setting.getWechatOfficial() == null ? null : setting.getWechatOfficial().getEnabled())
+				|| Boolean.TRUE.equals(setting.getWecom() == null ? null : setting.getWecom().getEnabled())
+				|| Boolean.TRUE.equals(setting.getDingtalk() == null ? null : setting.getDingtalk().getEnabled())
+				|| Boolean.TRUE.equals(setting.getQq() == null ? null : setting.getQq().getEnabled())
+				|| Boolean.TRUE.equals(setting.getFeishu() == null ? null : setting.getFeishu().getEnabled());
 		if (anyEnabled && !isNotBlank(setting.getPublicBaseUrl())) {
 			throw new ValidationException("启用第三方登录前必须配置系统外部访问地址");
-		}
-		if (Boolean.TRUE.equals(setting.getGoogle() == null ? null : setting.getGoogle().getEnabled())
-				&& !isGoogleComplete(setting.getGoogle())) {
-			throw new ValidationException("Google Client ID 和 Client Secret 不能为空");
 		}
 		if (Boolean.TRUE.equals(setting.getWechatWeb() == null ? null : setting.getWechatWeb().getEnabled())
 				&& !isWechatComplete(setting.getWechatWeb())) {
@@ -568,6 +604,22 @@ public class SystemServiceImpl implements SystemService {
 		if (Boolean.TRUE.equals(setting.getWechatOfficial() == null ? null : setting.getWechatOfficial().getEnabled())
 				&& !isWechatComplete(setting.getWechatOfficial())) {
 			throw new ValidationException("微信公众号 AppID 和 AppSecret 不能为空");
+		}
+		if (Boolean.TRUE.equals(setting.getWecom() == null ? null : setting.getWecom().getEnabled())
+				&& !isWecomComplete(setting.getWecom())) {
+			throw new ValidationException("企业微信 CorpID、AgentID 和 Secret 不能为空");
+		}
+		if (Boolean.TRUE.equals(setting.getDingtalk() == null ? null : setting.getDingtalk().getEnabled())
+				&& !isAppComplete(setting.getDingtalk())) {
+			throw new ValidationException("钉钉 Client ID 和 Client Secret 不能为空");
+		}
+		if (Boolean.TRUE.equals(setting.getQq() == null ? null : setting.getQq().getEnabled())
+				&& !isAppComplete(setting.getQq())) {
+			throw new ValidationException("QQ AppID 和 AppKey 不能为空");
+		}
+		if (Boolean.TRUE.equals(setting.getFeishu() == null ? null : setting.getFeishu().getEnabled())
+				&& !isAppComplete(setting.getFeishu())) {
+			throw new ValidationException("飞书 App ID 和 App Secret 不能为空");
 		}
 	}
 
@@ -594,12 +646,17 @@ public class SystemServiceImpl implements SystemService {
 		return normalized;
 	}
 
-	private boolean isGoogleComplete(OAuthSetting.GoogleClient client) {
-		return client != null && Boolean.TRUE.equals(client.getEnabled()) && isNotBlank(client.getClientId())
-				&& isNotBlank(client.getClientSecret());
+	private boolean isWechatComplete(OAuthSetting.WechatClient client) {
+		return client != null && Boolean.TRUE.equals(client.getEnabled()) && isNotBlank(client.getAppId())
+				&& isNotBlank(client.getAppSecret());
 	}
 
-	private boolean isWechatComplete(OAuthSetting.WechatClient client) {
+	private boolean isWecomComplete(OAuthSetting.WecomClient client) {
+		return client != null && Boolean.TRUE.equals(client.getEnabled()) && isNotBlank(client.getCorpId())
+				&& isNotBlank(client.getAgentId()) && isNotBlank(client.getSecret());
+	}
+
+	private boolean isAppComplete(OAuthSetting.AppClient client) {
 		return client != null && Boolean.TRUE.equals(client.getEnabled()) && isNotBlank(client.getAppId())
 				&& isNotBlank(client.getAppSecret());
 	}

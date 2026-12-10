@@ -21,6 +21,7 @@ import { AI_PROVIDERS, findAiProvider } from './aiProviders';
 import ApiTokenPanel from './ApiTokenPanel';
 
 import McpGuide from '../ai-guide/McpGuide';
+import OAuthSettingPanel from './OAuthSettingPanel';
 
 
 
@@ -1236,6 +1237,12 @@ export default function SystemSetting() {
                     )}
 
                     {canUpdate && <SaveBar loading={saving === 'access'} onSave={() => void save('access')} />}
+
+                    <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
+                    <div className="bp-title" style={{ fontSize: 13, marginBottom: 10 }}>
+                      第三方登录配置
+                    </div>
+                    <OAuthSettingPanel canUpdate={canUpdate} />
                   </>
                 ),
               },

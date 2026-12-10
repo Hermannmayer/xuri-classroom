@@ -8,30 +8,17 @@ public class OAuthSettingRequest {
 
 	private String publicBaseUrl;
 
-	private GoogleClient google;
-
 	private WechatClient wechatWeb;
 
 	private WechatClient wechatOfficial;
 
-	@Data
-	public static class GoogleClient {
+	private WecomClient wecom;
 
-		private Boolean enabled;
+	private AppClient dingtalk;
 
-		private String clientId;
+	private AppClient qq;
 
-		private String clientSecret;
-
-		private Boolean clearSecret;
-
-		@Override
-		public String toString() {
-			return "GoogleClient(enabled=" + enabled + ", clientId=" + clientId
-					+ ", clientSecret=<redacted>, clearSecret=" + clearSecret + ")";
-		}
-
-	}
+	private AppClient feishu;
 
 	@Data
 	public static class WechatClient {
@@ -47,6 +34,46 @@ public class OAuthSettingRequest {
 		@Override
 		public String toString() {
 			return "WechatClient(enabled=" + enabled + ", appId=" + appId + ", appSecret=<redacted>, clearSecret="
+					+ clearSecret + ")";
+		}
+
+	}
+
+	@Data
+	public static class WecomClient {
+
+		private Boolean enabled;
+
+		private String corpId;
+
+		private String agentId;
+
+		private String secret;
+
+		private Boolean clearSecret;
+
+		@Override
+		public String toString() {
+			return "WecomClient(enabled=" + enabled + ", corpId=" + corpId + ", agentId=" + agentId
+					+ ", secret=<redacted>, clearSecret=" + clearSecret + ")";
+		}
+
+	}
+
+	@Data
+	public static class AppClient {
+
+		private Boolean enabled;
+
+		private String appId;
+
+		private String appSecret;
+
+		private Boolean clearSecret;
+
+		@Override
+		public String toString() {
+			return "AppClient(enabled=" + enabled + ", appId=" + appId + ", appSecret=<redacted>, clearSecret="
 					+ clearSecret + ")";
 		}
 

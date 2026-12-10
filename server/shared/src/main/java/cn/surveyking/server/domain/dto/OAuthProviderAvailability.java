@@ -10,10 +10,16 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class OAuthProviderAvailability {
 
-	private boolean google;
-
 	private boolean wechatWeb;
 
 	private boolean wechatOfficial;
+
+	private boolean wecom;
+
+	private boolean dingtalk;
+
+	private boolean qq;
+
+	private boolean feishu;
 
 }

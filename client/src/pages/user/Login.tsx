@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Button, Form, Input, message } from 'antd';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
+import WechatQrModal from '../../components/WechatQrModal';
 import { get, getCurrentUser, getSystem, login } from '../../api';
+import { formatOAuthError, startOAuthLogin, type OAuthStartResponse } from '../../api/oauth';
 import type { RegisterOptions, SystemInfo } from '../../api';
 import { notifyAuthChanged } from '../../auth/permissions';
 import { encryptPassword } from '../../utils/crypto';
 import { t } from '../../i18n';
 import LoginCaptcha from '../../components/LoginCaptcha';
+
+const OAUTH_PROVIDERS = [
+  { key: 'wechat', label: '微信' },
+  { key: 'wecom', label: '企业微信' },
+  { key: 'dingtalk', label: '钉钉' },
+  { key: 'qq', label: 'QQ' },
+  { key: 'feishu', label: '飞书' },
+] as const;
 
 function versionTag(version?: string) {
   return version && /^\d/.test(version) ? `v${version}` : 'BUILD DEV';
@@ -21,8 +31,48 @@ export default function Login() {
   const [captchaVerification, setCaptchaVerification] = useState<string>();
 
   const [captchaKey, setCaptchaKey] = useState(0);
+  const [oauthBusy, setOauthBusy] = useState<string | null>(null);
+  const [wechatQr, setWechatQr] = useState<OAuthStartResponse['qr']>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const captchaEnabled = Boolean(system?.setting?.captchaEnabled);
+
+  useEffect(() => {
+    const err = searchParams.get('oauthError');
+    if (!err) return;
+    message.error(formatOAuthError(err));
+    const next = new URLSearchParams(searchParams);
+    next.delete('oauthError');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const availableOAuth = OAUTH_PROVIDERS.filter((item) => {
+    const p = system?.oauthProviders;
+    if (!p) return false;
+    if (item.key === 'wechat') return Boolean(p.wechatWeb || p.wechatOfficial);
+    return Boolean(p[item.key]);
+  });
+
+  const handleOAuthLogin = async (provider: string) => {
+    setOauthBusy(provider);
+    try {
+      const redirect = searchParams.get('redirect') || '/home';
+      const res = await startOAuthLogin(provider, redirect);
+      if (res?.mode === 'wechat_qr' && res.qr) {
+        setWechatQr(res.qr);
+        return;
+      }
+      if (res?.authorizationUrl) {
+        window.location.href = res.authorizationUrl;
+        return;
+      }
+      message.error('未能获取第三方授权链接');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setOauthBusy(null);
+    }
+  };
 
   useEffect(() => {
     getSystem()
@@ -174,7 +224,30 @@ export default function Login() {
               </div>
             )}
           </Form>
+
+          {availableOAuth.length > 0 && (
+            <>
+              <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
+              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', textAlign: 'center', marginBottom: 10 }}>
+                第三方账号登录
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+                {availableOAuth.map((item) => (
+                  <Button
+                    key={item.key}
+                    size="small"
+                    loading={oauthBusy === item.key}
+                    onClick={() => void handleOAuthLogin(item.key)}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
+
+        <WechatQrModal open={Boolean(wechatQr)} title="微信扫码登录" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
 
         <div
           style={{

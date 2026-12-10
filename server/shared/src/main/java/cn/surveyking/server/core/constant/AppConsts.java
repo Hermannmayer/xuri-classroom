@@ -126,7 +126,7 @@ public class AppConsts {
 
 	public enum AUTH_TYPE {
 
-		PWD, GOOGLE, WECHAT
+		PWD, WECHAT, WECOM, DINGTALK, QQ, FEISHU
 
 	}
 

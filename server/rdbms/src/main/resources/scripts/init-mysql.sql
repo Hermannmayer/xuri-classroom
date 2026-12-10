@@ -15,7 +15,7 @@ CREATE TABLE `t_account` (
   `secret_salt` varchar(32) DEFAULT NULL COMMENT '加密盐',
   `status` int NOT NULL DEFAULT '1' COMMENT '用户状态',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否删除',
-  `oauth_identity_key` varchar(220) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when ((`is_deleted` = 0) and (`auth_type` in (_utf8mb3'GOOGLE',_utf8mb3'WECHAT'))) then concat(`auth_type`,_utf8mb3':',`auth_account`) else NULL end)) STORED,
+  `oauth_identity_key` varchar(220) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when ((`is_deleted` = 0) and (`auth_type` <> _utf8mb3'PWD')) then concat(`auth_type`,_utf8mb3':',`auth_account`) else NULL end)) STORED,
   `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `create_by` varchar(256) DEFAULT NULL,
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',

@@ -1,10 +1,18 @@
 import BackButton from '../../components/BackButton';
+import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag } from 'antd';
 import { LinkOutlined, SaveOutlined } from '@ant-design/icons';
 import { get, getCurrentUser, post } from '../../api';
-import { listOAuthBindings, startOAuthBind, unbindOAuth, type OAuthBindingView } from '../../api/oauth';
+import {
+  formatOAuthError,
+  listOAuthBindings,
+  startOAuthBind,
+  unbindOAuth,
+  type OAuthBindingView,
+  type OAuthStartResponse,
+} from '../../api/oauth';
 import type { SystemInfo, UserInfo } from '../../api/types';
 
 
@@ -25,6 +33,7 @@ export default function AccountSettings() {
   const [bindings, setBindings] = useState<OAuthBindingView[]>([]);
   const [oauthProviders, setOauthProviders] = useState<Record<string, boolean>>({});
   const [bindingBusy, setBindingBusy] = useState<string | null>(null);
+  const [wechatQr, setWechatQr] = useState<OAuthStartResponse['qr']>();
 
   const [profile, setProfile] = useState<UserInfo>();
 
@@ -58,18 +67,19 @@ export default function AccountSettings() {
   }, []);
 
   useEffect(() => {
-    const status = searchParams.get('oauth');
+    const status = searchParams.get('oauthBind');
     const err = searchParams.get('oauthError');
     if (!status && !err) return;
-    if (status === 'bound') {
+    if (status === 'success') {
       message.success('第三方账号绑定成功');
       void loadBindings();
-    } else if (err) {
-      message.error(err === 'conflict' ? '该第三方账号已绑定其他用户' : '第三方账号绑定失败，请重试');
+    } else if (err || status === 'error') {
+      message.error(formatOAuthError(err));
     }
     const next = new URLSearchParams(searchParams);
-    next.delete('oauth');
+    next.delete('oauthBind');
     next.delete('oauthError');
+    next.delete('tab');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, loadBindings]);
 
@@ -129,11 +139,15 @@ export default function AccountSettings() {
     setBindingBusy(provider);
     try {
       const res = await startOAuthBind(provider, '/account/settings');
+      if (res?.mode === 'wechat_qr' && res.qr) {
+        setWechatQr(res.qr);
+        return;
+      }
       if (res?.authorizationUrl) {
         window.location.href = res.authorizationUrl;
         return;
       }
-      message.info('当前绑定通道需在微信客户端或扫码组件中完成');
+      message.error('未能获取第三方绑定链接');
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -253,16 +267,28 @@ export default function AccountSettings() {
               desc: '用于微信扫码登录或公众号内一键登录',
             },
             {
-              key: 'google',
-              label: 'Google',
-              enabled: Boolean(oauthProviders.google),
-              desc: '用于 Google 账号快捷登录',
+              key: 'wecom',
+              label: '企业微信',
+              enabled: Boolean(oauthProviders.wecom),
+              desc: '用于企业微信扫码登录或工作台免登',
             },
             {
               key: 'dingtalk',
               label: '钉钉',
               enabled: Boolean(oauthProviders.dingtalk),
-              desc: '用于企业钉钉扫码或工作台免登（待后端配置接入）',
+              desc: '用于钉钉扫码或工作台免登',
+            },
+            {
+              key: 'qq',
+              label: 'QQ',
+              enabled: Boolean(oauthProviders.qq),
+              desc: '用于 QQ 账号快捷登录',
+            },
+            {
+              key: 'feishu',
+              label: '飞书',
+              enabled: Boolean(oauthProviders.feishu),
+              desc: '用于飞书扫码或客户端内快捷登录',
             },
           ].map((item) => {
             const bound = bindings.find((b) => b.provider?.toLowerCase() === item.key);
@@ -328,6 +354,7 @@ export default function AccountSettings() {
           })}
         </div>
       </Card>
+      <WechatQrModal open={Boolean(wechatQr)} title="微信扫码绑定" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
     </div>
   );
 }

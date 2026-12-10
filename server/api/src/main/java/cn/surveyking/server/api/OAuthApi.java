@@ -105,12 +105,16 @@ public class OAuthApi {
 	public ResponseEntity<OAuthRegistrationResult> completeRegistration(@PathVariable String ticket,
 			@RequestBody @Valid RegisterRequest request, HttpServletRequest httpRequest) {
 		OAuthCallbackResult result = oauthService.completeRegistration(ticket, request);
-		String token = authenticationCookieService.createToken(result.getUserId());
 		OAuthRegistrationResult response = new OAuthRegistrationResult();
 		response.setRedirectUrl(result.getRedirectUrl());
-		return ResponseEntity.ok()
-				.header(HttpHeaders.SET_COOKIE, authenticationCookieService.createCookie(token, httpRequest).toString())
-				.header(HttpHeaders.AUTHORIZATION, token).body(response);
+		if (result.isLogin()) {
+			String token = authenticationCookieService.createToken(result.getUserId());
+			return ResponseEntity.ok()
+					.header(HttpHeaders.SET_COOKIE,
+							authenticationCookieService.createCookie(token, httpRequest).toString())
+					.header(HttpHeaders.AUTHORIZATION, token).body(response);
+		}
+		return ResponseEntity.ok(response);
 	}
 
 	@GetMapping("/oauth/bindings")
