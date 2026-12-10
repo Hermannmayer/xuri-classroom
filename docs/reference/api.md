@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 328 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 337 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -201,6 +201,15 @@
 | POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
 | GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
+| GET | `${api.prefix}/schedule/class-schedules` | `ScheduleApi#listClassSchedules` | `hasAuthority('schedule:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/class-schedule/save` | `ScheduleApi#saveClassSchedule` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/class-schedule/publish` | `ScheduleApi#publishClassSchedule` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
+| GET | `${api.prefix}/schedule/items` | `ScheduleApi#listItems` | `hasAuthority('schedule:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/item/save` | `ScheduleApi#saveItem` | `hasAnyAuthority('schedule:manage','schedule:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/item/batch` | `ScheduleApi#batchCreateItems` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/item/status` | `ScheduleApi#updateItemStatus` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/item/delete` | `ScheduleApi#deleteItem` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/schedule/item/check-conflict` | `ScheduleApi#checkConflicts` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
 | GET | `${api.prefix}/public/setup/status` | `SetupApi#status` | — | — |
 | POST | `${api.prefix}/public/setup/init` | `SetupApi#init` | — | — |
 | POST | `${api.prefix}/public/loadProject` | `SurveyApi#loadProject` | — | — |

@@ -30,6 +30,7 @@ interface CrumbItem {
 function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
   if (pathname === '/' || pathname === '/home') return [{ title: '首页' }];
   if (pathname === '/teaching/exam') return [{ title: '教学' }, { title: '试卷' }];
+  if (pathname === '/teaching/schedule') return [{ title: '教学' }, { title: '课程表' }];
   if (pathname === '/teaching/classes') return [{ title: '教学' }, { title: '班级' }];
   if (pathname.startsWith('/teaching/classes/')) {
     return [{ title: '教学' }, { title: '班级', path: '/teaching/classes' }, { title: '班级详情' }];
@@ -69,6 +70,7 @@ function buildBreadcrumbs(pathname: string, search: string): CrumbItem[] {
 function resolveSelectedKey(pathname: string, search: string): string {
   if (pathname === '/system/setting' && search.includes('tab=oauth')) return '/system/setting?tab=oauth';
   if (pathname.startsWith('/teaching/classes')) return '/teaching/classes';
+  if (pathname === '/teaching/schedule') return '/teaching/schedule';
   if (pathname.startsWith('/teaching/')) return '/teaching/exam';
   if (pathname.startsWith('/survey/')) return '/survey/list';
   if (pathname.startsWith('/repo/book')) return '/repo/book';
@@ -179,6 +181,9 @@ export default function BasicLayout() {
       const teachingChildren: NonNullable<MenuProps['items']> = [];
       if (allow(PERMISSION_CODES.projectList)) {
         teachingChildren.push({ key: '/teaching/exam', label: '试卷' });
+      }
+      if (allow(PERMISSION_CODES.scheduleList)) {
+        teachingChildren.push({ key: '/teaching/schedule', label: '课程表' });
       }
       if (allow(PERMISSION_CODES.classList)) {
         teachingChildren.push({ key: '/teaching/classes', label: '班级' });

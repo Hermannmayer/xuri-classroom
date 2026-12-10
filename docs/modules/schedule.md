@@ -15,11 +15,17 @@ keywords:
   - t_schedule_item
   - t_schedule_exam_binding
 source_globs:
+  - client/src/api/schedule.ts
+  - client/src/pages/teaching/schedule/**
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseService.java
   - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
+  - server/shared/src/main/java/cn/surveyking/server/service/ScheduleService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/SchedulePermissionEvaluator.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/Course.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/SchedulePeriod.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/ClassSchedule.java
@@ -33,9 +39,12 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/Course*.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/Schedule*.java
 entrypoints:
+  - client/src/pages/teaching/schedule/ScheduleWorkspace.tsx
   - server/api/src/main/java/cn/surveyking/server/api/CourseApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/ScheduleApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/CourseFileServiceImpl.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/ScheduleServiceImpl.java
 apis:
   - GET /api/course/list
   - GET /api/course/{id}
@@ -44,6 +53,15 @@ apis:
   - POST /api/course/delete
   - GET /api/course/periods
   - POST /api/course/periods/save
+  - GET /api/schedule/class-schedules
+  - POST /api/schedule/class-schedule/save
+  - POST /api/schedule/class-schedule/publish
+  - GET /api/schedule/items
+  - POST /api/schedule/item/save
+  - POST /api/schedule/item/batch
+  - POST /api/schedule/item/status
+  - POST /api/schedule/item/delete
+  - POST /api/schedule/item/check-conflict
 tables:
   - t_course
   - t_schedule_period
