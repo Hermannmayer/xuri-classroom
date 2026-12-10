@@ -162,6 +162,16 @@ public enum PermissionEnum {
 
 	AI_USE("ai:use", "使用 AI 助手", Group.AI, "AI 出卷 / 改题 / 批改建议 / 学情总结；默认给 admin 与 teacher，学员不给", false),
 
+	/** ------ 课程与课表 */
+
+	COURSE_LIST("course:list", "查看课程目录", Group.SCHEDULE, "浏览可用课程与课程配置"),
+	COURSE_MANAGE("course:manage", "管理课程目录", Group.SCHEDULE, "新建/编辑/归档课程与关联题库/资料"),
+	SCHEDULE_LIST("schedule:list", "查看班级课表", Group.SCHEDULE, "教师/教务查看可见班级或本人授课课表"),
+	SCHEDULE_MANAGE("schedule:manage", "管理班级课表", Group.SCHEDULE, "创建/编辑/发布/调课/停课班级课表"),
+	SCHEDULE_ASSIGN_TEACHER("schedule:assignTeacher", "分配课表授课老师", Group.SCHEDULE, "在课次中指派或更换授课老师"),
+	SCHEDULE_EXAM_DISPATCH("schedule:exam:dispatch", "课表安排试卷", Group.SCHEDULE, "在课次中立即或定时向班级下发试卷"),
+	SCHEDULE_STUDENT_VIEW("schedule:student:view", "学员查看我的课表", Group.SCHEDULE, "学员工作台「我的课表」入口与学习资料/考试", false, true),
+
 	CONTENT_PROTECT("content:protect", "水印与防复制策略", Group.CONTENT, "全站水印与防复制开关；文档里标注可与修改系统设置二选一", true);
 
 
@@ -211,7 +221,7 @@ public enum PermissionEnum {
 	@Getter
 	public enum Group {
 
-		PORTAL("视角"), EXAM("考试"), ANSWER("答卷"), REPO("题库"), TEMPLATE("题目"), EXERCISE("练习"), CLASS("班级"), FILE("文件"), USER("用户"),
+		PORTAL("视角"), EXAM("考试"), ANSWER("答卷"), REPO("题库"), TEMPLATE("题目"), EXERCISE("练习"), CLASS("班级"), SCHEDULE("课程与课表"), FILE("文件"), USER("用户"),
 		SYSTEM("系统"), NOTICE("公告"), AI("AI"), CONTENT("内容保护"), OTHER("其它");
 
 		private final String label;

@@ -51,6 +51,11 @@
 | `t_ai_usage` | id:varchar(64)<br>user_id:varchar(64)<br>scene:varchar(32)<br>model:varchar(120)<br>prompt_tokens:int<br>completion_tokens:int<br>total_tokens:int<br>cost_ms:bigint<br>status:varchar(16)<br>error:varchar(500)<br>create_at:timestamp |
 | `t_audit_log` | id:varchar(64)<br>action:varchar(64)<br>target_id:varchar(64)<br>target_name:varchar(256)<br>detail:varchar(512)<br>before_json:text<br>after_json:text<br>source:varchar(16)<br>request_id:varchar(64)<br>ip:varchar(64)<br>is_deleted:tinyint(1)<br>create_at:timestamp |
 | `t_dept_role` | id:varchar(64)<br>dept_id:varchar(64)<br>role_id:varchar(64)<br>is_deleted:tinyint(1)<br>create_at:timestamp<br>create_by:varchar(256)<br>update_at:timestamp<br>update_by:varchar(256) |
+| `t_course` | id:varchar(64)<br>name:varchar(128)<br>code:varchar(64)<br>category:varchar(64)<br>description:varchar(1024)<br>total_hours:int<br>org_dept_id:varchar(64)<br>shared:tinyint(1)<br>default_repo_id:varchar(64)<br>folder_id:varchar(64)<br>status:tinyint<br>is_deleted:tinyint(1) |
+| `t_schedule_period` | id:varchar(64)<br>period_no:int<br>name:varchar(64)<br>start_time:varchar(8)<br>end_time:varchar(8)<br>sort_code:int<br>is_deleted:tinyint(1)<br>create_at:timestamp<br>create_by:varchar(256)<br>update_at:timestamp<br>update_by:varchar(256) |
+| `t_class_schedule` | id:varchar(64)<br>class_id:varchar(64)<br>name:varchar(128)<br>term:varchar(64)<br>start_date:date<br>end_date:date<br>status:varchar(16)<br>published_at:datetime<br>published_by:varchar(64)<br>is_deleted:tinyint(1)<br>create_at:timestamp<br>create_by:varchar(256) |
+| `t_schedule_item` | id:varchar(64)<br>schedule_id:varchar(64)<br>class_id:varchar(64)<br>course_id:varchar(64)<br>teacher_id:varchar(64)<br>lesson_title:varchar(256)<br>lesson_date:date<br>day_of_week:tinyint<br>period_no:int<br>start_at:datetime<br>end_at:datetime<br>location:varchar(128) |
+| `t_schedule_exam_binding` | id:varchar(64)<br>schedule_item_id:varchar(64)<br>class_id:varchar(64)<br>course_id:varchar(64)<br>project_id:varchar(64)<br>session_name:varchar(128)<br>session_id:varchar(64)<br>class_resource_id:varchar(64)<br>dispatch_mode:varchar(24)<br>relative_anchor:varchar(24)<br>offset_minutes:int<br>trigger_at:datetime |
 
 ## 迁移脚本（随 jar 自动执行）
 
@@ -78,6 +83,8 @@
 - `server/rdbms/src/main/resources/db/migration/V2.7.0__repo_tag_dict.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.8.1__file_anonymous_subject.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.8.2__answer_query_index.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.9.0__course_schedule.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.9.1__schedule_permissions.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

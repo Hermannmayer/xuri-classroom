@@ -2,7 +2,7 @@
 
 # 权限目录（生成）
 
-> 共 91 个权限点。`学员专属` 不会自动注入管理员；其余权限管理员运行时自动拥有。
+> 共 98 个权限点。`学员专属` 不会自动注入管理员；其余权限管理员运行时自动拥有。
 
 | 权限码 | 名称 | 分组 | 说明 | 学员专属 |
 |---|---|---|---|---|
@@ -96,4 +96,11 @@
 | `notice:manage:system` | 管理全站公告 | NOTICE | 受众可选 all / admin / teacher / student；只给管理员 |  |
 | `notice:manage:class` | 管理班级公告 | NOTICE | 只能发给「自己可见的班」；老师用这个，发不了全站 |  |
 | `ai:use` | 使用 AI 助手 | AI | AI 出卷 / 改题 / 批改建议 / 学情总结；默认给 admin 与 teacher，学员不给 |  |
+| `course:list` | 查看课程目录 | SCHEDULE | 浏览可用课程与课程配置 |  |
+| `course:manage` | 管理课程目录 | SCHEDULE | 新建/编辑/归档课程与关联题库/资料 |  |
+| `schedule:list` | 查看班级课表 | SCHEDULE | 教师/教务查看可见班级或本人授课课表 |  |
+| `schedule:manage` | 管理班级课表 | SCHEDULE | 创建/编辑/发布/调课/停课班级课表 |  |
+| `schedule:assignTeacher` | 分配课表授课老师 | SCHEDULE | 在课次中指派或更换授课老师 |  |
+| `schedule:exam:dispatch` | 课表安排试卷 | SCHEDULE | 在课次中立即或定时向班级下发试卷 |  |
+| `schedule:student:view` | 学员查看我的课表 | SCHEDULE | 学员工作台「我的课表」入口与学习资料/考试 | 是 |
 | `content:protect` | 水印与防复制策略 | CONTENT | 全站水印与防复制开关；文档里标注可与修改系统设置二选一 |  |

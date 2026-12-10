@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 321 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 328 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -57,6 +57,13 @@
 | POST | `${api.prefix}/compose/plan` | `ComposeApi#plan` | `hasAuthority('project:create') or hasRole('admin')` | — |
 | POST | `${api.prefix}/compose/create` | `ComposeApi#create` | `hasAuthority('project:create') or hasRole('admin')` | — |
 | POST | `${api.prefix}/compose/pick` | `ComposeApi#pick` | `hasAnyAuthority('project:create','project:update') or hasRole('admin')` | — |
+| GET | `${api.prefix}/course/list` | `CourseApi#list` | `hasAuthority('course:list') or hasRole('admin')` | — |
+| GET | `${api.prefix}/course/{id}` | `CourseApi#getById` | `hasAuthority('course:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/course/create` | `CourseApi#create` | `hasAuthority('course:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/course/update` | `CourseApi#update` | `hasAuthority('course:manage') or hasRole('admin')` | — |
+| POST | `${api.prefix}/course/delete` | `CourseApi#delete` | `hasAuthority('course:manage') or hasRole('admin')` | — |
+| GET | `${api.prefix}/course/periods` | `CourseApi#listPeriods` | `isAuthenticated()` | — |
+| POST | `${api.prefix}/course/periods/save` | `CourseApi#savePeriods` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/list` | `DashboardApi#listDashboard` | `hasAuthority('project:detail')` | — |
 | GET | `${api.prefix}/dashboard/overview` | `DashboardApi#overview` | `hasAuthority('project:detail') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/trend` | `DashboardApi#trend` | `hasAuthority('project:detail') or hasRole('admin')` | — |

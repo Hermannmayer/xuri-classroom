@@ -8,6 +8,8 @@ public class CourseMaterialQuery {
 
 	private String courseId;
 
+	private String scheduleItemId;
+
 	private String folderId;
 
 	private String keyword;

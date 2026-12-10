@@ -26,7 +26,7 @@ export const KIND_HINT: Record<PermissionKind, string> = {
 };
 
 
-const READ_ACTIONS = new Set(['list', 'detail', 'book', 'report', 'export', 'read']);
+const READ_ACTIONS = new Set(['list', 'detail', 'book', 'report', 'export', 'read', 'view']);
 
 const WRITE_ACTIONS = new Set([
   'create',
@@ -42,6 +42,8 @@ const WRITE_ACTIONS = new Set([
   'register',
   'approve',
   'assign',
+  'manage',
+  'dispatch',
 ]);
 
 
@@ -73,6 +75,7 @@ export const GROUP_DESCRIPTIONS: Record<string, string> = {
   题库: '题库与题库内题目的维护',
   题目: '题目内容的增删改',
   班级: '班级成员、任课老师与班级归属',
+  课程与课表: '课程目录、作息节次与班级课表排课、定时发卷',
   练习: '练习记录与学员练习入口',
   文件: '附件上传、预览与删除，以及文件夹、分享链接、全站管理与回收站',
   用户: '本人资料，以及用户数据的导入导出',
@@ -103,6 +106,13 @@ export const PERMISSION_MENU: Record<string, string> = {
   [PERMISSION_CODES.fileManage]: '文件管理 / 全站文件',
   [PERMISSION_CODES.fileRestore]: '文件管理 / 回收站',
   [PERMISSION_CODES.courseResourceRead]: '文件管理 / 课程资料',
+  [PERMISSION_CODES.courseList]: '教学管理 / 课程目录',
+  [PERMISSION_CODES.courseManage]: '教学管理 / 课程目录',
+  [PERMISSION_CODES.scheduleList]: '教学管理 / 班级课表',
+  [PERMISSION_CODES.scheduleManage]: '教学管理 / 班级课表',
+  [PERMISSION_CODES.scheduleAssignTeacher]: '教学管理 / 班级课表 / 指派授课老师',
+  [PERMISSION_CODES.scheduleExamDispatch]: '教学管理 / 班级课表 / 定时发卷',
+  [PERMISSION_CODES.scheduleStudentView]: '我的任务 / 我的课表',
   [PERMISSION_CODES.systemUserList]: '系统管理 / 用户管理',
   [PERMISSION_CODES.systemDeptList]: '系统管理 / 用户组（有班级管理时合并）',
   [PERMISSION_CODES.systemRoleList]: '系统管理 / 系统设置、权限配置',

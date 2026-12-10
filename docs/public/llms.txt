@@ -38,6 +38,7 @@
 - [权限、角色与用户组](https://hermannmayer.github.io/xuri-classroom/modules/permissions)
 - [考试与问卷（项目）](https://hermannmayer.github.io/xuri-classroom/modules/project)
 - [题库与题目](https://hermannmayer.github.io/xuri-classroom/modules/repo)
+- [课程与课表](https://hermannmayer.github.io/xuri-classroom/modules/schedule)
 - [考试编辑器与题型](https://hermannmayer.github.io/xuri-classroom/modules/survey)
 - [班级与教学工作台](https://hermannmayer.github.io/xuri-classroom/modules/teaching)
 - [接口表（生成）](https://hermannmayer.github.io/xuri-classroom/reference/api)

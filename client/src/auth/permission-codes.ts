@@ -100,6 +100,13 @@ export const PERMISSIONS: PermissionDef[] = [
   { code: "notice:manage:system", name: "管理全站公告", group: "NOTICE", studentOnly: false },
   { code: "notice:manage:class", name: "管理班级公告", group: "NOTICE", studentOnly: false },
   { code: "ai:use", name: "使用 AI 助手", group: "AI", studentOnly: false },
+  { code: "course:list", name: "查看课程目录", group: "SCHEDULE", studentOnly: false },
+  { code: "course:manage", name: "管理课程目录", group: "SCHEDULE", studentOnly: false },
+  { code: "schedule:list", name: "查看班级课表", group: "SCHEDULE", studentOnly: false },
+  { code: "schedule:manage", name: "管理班级课表", group: "SCHEDULE", studentOnly: false },
+  { code: "schedule:assignTeacher", name: "分配课表授课老师", group: "SCHEDULE", studentOnly: false },
+  { code: "schedule:exam:dispatch", name: "课表安排试卷", group: "SCHEDULE", studentOnly: false },
+  { code: "schedule:student:view", name: "学员查看我的课表", group: "SCHEDULE", studentOnly: true },
   { code: "content:protect", name: "水印与防复制策略", group: "CONTENT", studentOnly: false },
 ];
 
@@ -111,6 +118,7 @@ export const STUDENT_ONLY_PERMISSIONS: string[] = [
   "repo:practice",
   "exercise:list",
   "portal:student",
+  "schedule:student:view",
 ];
 
 /**
@@ -208,5 +216,12 @@ export const PERMISSION_CODES = {
   noticeManageSystem: 'notice:manage:system',
   noticeManageClass: 'notice:manage:class',
   aiUse: 'ai:use',
+  courseList: 'course:list',
+  courseManage: 'course:manage',
+  scheduleList: 'schedule:list',
+  scheduleManage: 'schedule:manage',
+  scheduleAssignTeacher: 'schedule:assignTeacher',
+  scheduleExamDispatch: 'schedule:exam:dispatch',
+  scheduleStudentView: 'schedule:student:view',
   contentProtect: 'content:protect',
 } as const;

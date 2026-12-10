@@ -38,10 +38,10 @@ class PermissionEnumTest {
 	}
 
 	@Test
-	@DisplayName("学员专属恰好是这 6 个（新增/删除都要先改 ADR 与前端）")
+	@DisplayName("学员专属恰好是这 7 个（新增/删除都要先改 ADR 与前端）")
 	void studentOnlySet() {
 		Set<String> expected = new HashSet<String>(Arrays.asList("project:answer", "repo:practice", "repo:book",
-				"repo:questions:read", "exercise:list", "portal:student"));
+				"repo:questions:read", "exercise:list", "portal:student", "schedule:student:view"));
 		Set<String> actual = Arrays.stream(PermissionEnum.values()).filter(PermissionEnum::isStudentOnly)
 				.map(PermissionEnum::getCode).collect(Collectors.toSet());
 		assertEquals(expected, actual, "学员专属集合变了：请同步 ADR-0002、前端 STUDENT_ONLY_PERMISSIONS 与迁移");
@@ -55,7 +55,7 @@ class PermissionEnumTest {
 		assertTrue(!studentOnly.isEmpty(), "学员专属集合不应该为空");
 		for (String code : studentOnly) {
 			assertTrue(code.startsWith("project:") || code.startsWith("repo:") || code.startsWith("exercise:")
-					|| code.startsWith("portal:"), "学员专属应落在学员域：" + code);
+					|| code.startsWith("portal:") || code.startsWith("schedule:"), "学员专属应落在学员域：" + code);
 		}
 	}
 

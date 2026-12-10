@@ -315,6 +315,25 @@
       "requires": [
         "index:t_answer.idx_t_answer_proj_class_time"
       ]
+    },
+    {
+      "_comment": "2.9.0 课程目录、作息节次、班级课表、课次明细与定时发卷绑定",
+      "version": "2.9.0",
+      "requires": [
+        "table:t_course",
+        "table:t_schedule_period",
+        "table:t_class_schedule",
+        "table:t_schedule_item",
+        "table:t_schedule_exam_binding",
+        "index:t_schedule_item.idx_schedule_item_class_time",
+        "index:t_schedule_item.idx_schedule_item_teacher_time",
+        "index:t_schedule_exam_binding.idx_binding_dispatch_scan"
+      ]
+    },
+    {
+      "_comment": "2.9.1 补齐课程与课表内置角色权限（纯数据 UPDATE，无结构变更）",
+      "version": "2.9.1",
+      "requires": []
     }
   ]
 }

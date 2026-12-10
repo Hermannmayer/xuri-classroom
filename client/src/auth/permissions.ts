@@ -69,6 +69,7 @@ export const STUDENT_ONLY_PERMISSIONS = new Set<string>([
   PERMISSION_CODES.repoQuestionsRead,
   PERMISSION_CODES.exerciseList,
   PERMISSION_CODES.portalStudent,
+  PERMISSION_CODES.scheduleStudentView,
 ]);
 
 export function can(authorities: string[], permission: string): boolean {

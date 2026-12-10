@@ -2,23 +2,33 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.StorageTypeEnum;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
+import cn.surveyking.server.domain.dto.ScheduleItemConfig;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.ClassResource;
+import cn.surveyking.server.domain.model.Course;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileAcl;
+import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
+import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.FileAclMapper;
+import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.UserDeptScopeService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 文件可见性的唯一求值入口：所有读路径都走 canRead，避免判定散落成多份各说各话 */
 @Component
@@ -46,6 +56,15 @@ public class FilePermissionEvaluator {
 	private final AnswerAccessGuard answerAccessGuard;
 
 	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
+
+	@Autowired(required = false)
+	private CourseMapper courseMapper;
+
+	@Autowired(required = false)
+	private ScheduleItemMapper scheduleItemMapper;
+
+	@Autowired(required = false)
+	private ObjectMapper objectMapper;
 
 	/** 读权限求值：匿名走匿名分支，登录用户走归属 / 权限 / 答卷附件 / 可见性 / 班级资料逐级判定 */
 	public boolean canRead(File file) {
@@ -107,7 +126,7 @@ public class FilePermissionEvaluator {
 		if (Objects.equals(visibility, 2) && matchesAcl(file, userId)) {
 			return true;
 		}
-		return isClassResourceFile(file, userId);
+		return isClassResourceFile(file, userId) || isScheduleMaterialFile(file, userId);
 	}
 
 	private boolean isAnswerAttachment(File file) {
@@ -157,6 +176,56 @@ public class FilePermissionEvaluator {
 			.eq(ClassResource::getResourceId, file.getId())
 			.eq(ClassResource::getStatus, 1)
 			.apply(CLASS_SCOPE_SQL, userId)) > 0;
+	}
+
+	private boolean isScheduleMaterialFile(File file, String userId) {
+		if (StringUtils.isBlank(file.getId()) || scheduleItemMapper == null
+				|| !SecurityContextUtils.hasAuthority("course:resource:read")) {
+			return false;
+		}
+		if (matchesScheduleCourseFolder(file, userId)) {
+			return true;
+		}
+		if (objectMapper == null) {
+			return false;
+		}
+		List<ScheduleItem> candidates = scheduleItemMapper.selectList(Wrappers.<ScheduleItem>lambdaQuery()
+			.like(ScheduleItem::getConfigJson, file.getId())
+			.and(w -> w.eq(ScheduleItem::getTeacherId, userId).or().apply(CLASS_SCOPE_SQL, userId)));
+		for (ScheduleItem item : candidates) {
+			if (containsFileId(item.getConfigJson(), file.getId())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean matchesScheduleCourseFolder(File file, String userId) {
+		if (StringUtils.isBlank(file.getFolderId()) || courseMapper == null) {
+			return false;
+		}
+		List<Course> courses = courseMapper
+			.selectList(Wrappers.<Course>lambdaQuery().eq(Course::getFolderId, file.getFolderId()));
+		if (courses.isEmpty()) {
+			return false;
+		}
+		Set<String> courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
+		return scheduleItemMapper.selectCount(Wrappers.<ScheduleItem>lambdaQuery()
+			.in(ScheduleItem::getCourseId, courseIds)
+			.and(w -> w.eq(ScheduleItem::getTeacherId, userId).or().apply(CLASS_SCOPE_SQL, userId))) > 0;
+	}
+
+	private boolean containsFileId(String configJson, String fileId) {
+		if (StringUtils.isBlank(configJson)) {
+			return false;
+		}
+		try {
+			ScheduleItemConfig config = objectMapper.readValue(configJson, ScheduleItemConfig.class);
+			return config != null && config.getFileIds() != null && config.getFileIds().contains(fileId);
+		}
+		catch (Exception ignored) {
+			return false;
+		}
 	}
 
 }

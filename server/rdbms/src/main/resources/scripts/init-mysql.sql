@@ -641,15 +641,15 @@ CREATE TABLE `t_role` (
 
 
 BEGIN;
-INSERT INTO `t_role` (`id`, `name`, `code`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
+INSERT INTO `t_role` (`id`, `name`, `code`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore,course:resource:read,course:list,course:manage,schedule:list,schedule:manage,schedule:assignTeacher,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
 
 
 
 
 
 INSERT INTO `t_role` (`id`, `name`, `code`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES
-('teacher', '老师', 'teacher', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
-('student', '学员', 'student', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
+('teacher', '老师', 'teacher', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share,course:resource:read,course:list,schedule:list,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
+('student', '学员', 'student', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail,course:resource:read,schedule:student:view', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
 COMMIT;
 
 
@@ -1023,3 +1023,120 @@ CREATE TABLE IF NOT EXISTS `t_dept_role` (
   UNIQUE KEY `uk_dept_role` (`dept_id`,`role_id`),
   KEY `idx_dept` (`dept_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户组-角色绑定';
+
+
+CREATE TABLE IF NOT EXISTS `t_course` (
+  `id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '主键ID',
+  `name` varchar(128) COLLATE utf8mb4_bin NOT NULL COMMENT '课程名称',
+  `code` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '课程编码',
+  `category` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '课程分类（如：电工实操/理论基础）',
+  `description` varchar(1024) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '课程简介',
+  `total_hours` int DEFAULT NULL COMMENT '总学时',
+  `org_dept_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '归属教研组/部门ID（t_dept.dept_type=org）',
+  `shared` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否全校共享：1=共享 / 0=仅本组及创建人可用',
+  `default_repo_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '默认关联题库ID（t_repo.id）',
+  `folder_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '课程资料根目录ID（t_file_folder.id）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1=启用 / 0=归档停用',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
+  `create_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `create_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `update_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_course_org` (`org_dept_id`,`status`,`is_deleted`),
+  KEY `idx_course_shared` (`shared`,`status`,`is_deleted`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='课程目录';
+
+
+CREATE TABLE IF NOT EXISTS `t_schedule_period` (
+  `id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '主键ID',
+  `period_no` int NOT NULL COMMENT '节次序号（1,2,3...）',
+  `name` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '节次名称（如：第1节）',
+  `start_time` varchar(8) COLLATE utf8mb4_bin NOT NULL COMMENT '开始时间 HH:mm（如 08:30）',
+  `end_time` varchar(8) COLLATE utf8mb4_bin NOT NULL COMMENT '结束时间 HH:mm（如 09:15）',
+  `sort_code` int NOT NULL DEFAULT '0',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
+  `create_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `create_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `update_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_period_sort` (`sort_code`,`period_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='作息节次模板';
+
+
+CREATE TABLE IF NOT EXISTS `t_class_schedule` (
+  `id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '主键ID',
+  `class_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '班级ID（t_dept.id, dept_type=class）',
+  `name` varchar(128) COLLATE utf8mb4_bin NOT NULL COMMENT '课表名称（如：2026秋·电工1班课表）',
+  `term` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '学期/期次标识',
+  `start_date` date NOT NULL COMMENT '课表生效开始日期',
+  `end_date` date NOT NULL COMMENT '课表生效结束日期',
+  `status` varchar(16) COLLATE utf8mb4_bin NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT=草稿 / PUBLISHED=已发布 / ARCHIVED=已归档',
+  `published_at` datetime DEFAULT NULL COMMENT '发布时间',
+  `published_by` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '发布人',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
+  `create_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `create_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `update_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_class_schedule_cls` (`class_id`,`status`,`is_deleted`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='班级课表';
+
+
+CREATE TABLE IF NOT EXISTS `t_schedule_item` (
+  `id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '主键ID',
+  `schedule_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '所属课表ID（t_class_schedule.id）',
+  `class_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '冗余班级ID，加速按班/冲突查询',
+  `course_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '课程ID（t_course.id）',
+  `teacher_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '授课老师ID（t_user.id, user_type=staff）',
+  `lesson_title` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '本节主题/章节名称',
+  `lesson_date` date NOT NULL COMMENT '上课日期 YYYY-MM-DD',
+  `day_of_week` tinyint NOT NULL COMMENT '星期几 1=周一..7=周日',
+  `period_no` int DEFAULT NULL COMMENT '节次序号（可选）',
+  `start_at` datetime NOT NULL COMMENT '上课开始时间',
+  `end_at` datetime NOT NULL COMMENT '下课结束时间',
+  `location` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '教室/实训室/线上会议链接',
+  `status` varchar(16) COLLATE utf8mb4_bin NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL=正常 / CANCELLED=停课 / RESCHEDULED=已调课',
+  `config_json` text COLLATE utf8mb4_bin COMMENT 'JSON：{fileIds:[], repoIds:[], summary:"", allowTeacherOverlap:false}',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
+  `create_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `create_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `update_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_schedule_item_sched` (`schedule_id`,`lesson_date`),
+  KEY `idx_schedule_item_class_time` (`class_id`,`start_at`,`end_at`),
+  KEY `idx_schedule_item_teacher_time` (`teacher_id`,`start_at`,`end_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='课表课次明细';
+
+
+CREATE TABLE IF NOT EXISTS `t_schedule_exam_binding` (
+  `id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '主键ID',
+  `schedule_item_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '课次ID（t_schedule_item.id）',
+  `class_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '班级ID',
+  `course_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '课程ID',
+  `project_id` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '试卷/考试ID（当前为t_project.id，未来可对接新考试模块ID）',
+  `session_name` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '发放场次名称',
+  `session_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '派发后回填的 t_project_session.id',
+  `class_resource_id` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '派发后回填的 t_class_resource.id',
+  `dispatch_mode` varchar(24) COLLATE utf8mb4_bin NOT NULL COMMENT 'IMMEDIATE=立即 / FIXED_TIME=定时 / RELATIVE_TO_LESSON=相对本节课',
+  `relative_anchor` varchar(24) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'BEFORE_START / BEFORE_END / AFTER_END',
+  `offset_minutes` int DEFAULT '0' COMMENT '相对偏移分钟数（>=0）',
+  `trigger_at` datetime NOT NULL COMMENT '调度器扫描触发时间',
+  `exam_start_at` datetime DEFAULT NULL COMMENT '试卷开放开始时间（写入t_class_resource.start_at）',
+  `exam_end_at` datetime DEFAULT NULL COMMENT '试卷截止时间（写入t_class_resource.end_at）',
+  `dispatch_status` varchar(16) COLLATE utf8mb4_bin NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / PROCESSING / DISPATCHED / CANCELLED / FAILED',
+  `auto_notify` tinyint(1) NOT NULL DEFAULT '1' COMMENT '派发成功是否自动发班级公告',
+  `error_msg` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '失败原因',
+  `dispatched_at` datetime DEFAULT NULL COMMENT '实际派发时间',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT '0',
+  `create_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `create_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `update_by` varchar(256) COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_binding_item` (`schedule_item_id`,`is_deleted`),
+  KEY `idx_binding_dispatch_scan` (`dispatch_status`,`trigger_at`,`is_deleted`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='课表定时发卷绑定表';
