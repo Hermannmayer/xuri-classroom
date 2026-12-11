@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,13 +30,25 @@ function detectVersion(): string {
 
 
 
+function detectGitSha(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: here, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
 /** 把版本与本次构建标识写进 index.html，后端 /api/system/version 读同一份 meta 做前后端比对 */
 function appBuildMeta(): Plugin {
   return {
     name: 'app-build-meta',
     transformIndexHtml(html) {
       const version = detectVersion();
-      const buildId = version + '.' + Date.now().toString(36);
+      const envBuildId = process.env.APP_BUILD_ID?.trim();
+      const gitSha = envBuildId ? '' : detectGitSha();
+      const buildId = envBuildId || (gitSha ? `${version}.${gitSha}` : version);
       return html.replace(
         '</head>',
         '  <meta name="app-version" content="' +

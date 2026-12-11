@@ -158,3 +158,6 @@ NUL
 
 # 临时构建产物（部署脚本验证用，不入库）
 client/buildcheck/
+
+# MCP 临时回收站目录，不入库
+.mcp-trash/

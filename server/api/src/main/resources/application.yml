@@ -8,6 +8,8 @@ update:
   github-api-base: ${UPDATE_GITHUB_API_BASE:https://api.github.com}
 
   check-interval-hours: ${UPDATE_CHECK_INTERVAL_HOURS:24}
+
+  web-sync-dir: ${SK_WEB_SYNC_DIR:}
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:surveyking}?rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}

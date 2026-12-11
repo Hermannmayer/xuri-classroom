@@ -43,6 +43,18 @@ function metaContent(name: string): string | null {
   return document.querySelector<HTMLMetaElement>('meta[name="' + name + '"]')?.content || null;
 }
 
+function hardReload() {
+  const url = new URL(window.location.href);
+  url.searchParams.set('_v', String(Date.now()));
+  window.location.replace(url.toString());
+}
+
+const initialUrl = new URL(window.location.href);
+if (initialUrl.searchParams.has('_v')) {
+  initialUrl.searchParams.delete('_v');
+  window.history.replaceState(null, '', initialUrl.toString());
+}
+
 function showStaleBuildBanner() {
   if (document.getElementById('sk-stale-build')) return;
   const bar = document.createElement('div');
@@ -54,7 +66,7 @@ function showStaleBuildBanner() {
   button.type = 'button';
   button.textContent = '重新加载';
   button.style.cssText = 'border:1px solid rgba(255,255,255,.7);background:transparent;color:#fff;padding:2px 10px;cursor:pointer;';
-  button.onclick = () => window.location.reload();
+  button.onclick = () => hardReload();
   bar.appendChild(button);
   document.body.appendChild(bar);
 }
@@ -64,7 +76,10 @@ async function ensureFreshBuild() {
   const local = metaContent('app-build');
   if (!local) return;
   try {
-    const res = await fetch('/api/system/version', { headers: { Accept: 'application/json' } });
+    const res = await fetch('/api/system/version', {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
     if (!res.ok) return;
     const body = (await res.json()) as { data?: { version?: string; webBuild?: string }; version?: string; webBuild?: string };
     const data = body?.data ?? body;
@@ -77,10 +92,12 @@ async function ensureFreshBuild() {
     }
     if (!sessionStorage.getItem(BUILD_RELOAD_KEY)) {
       sessionStorage.setItem(BUILD_RELOAD_KEY, '1');
-      window.location.reload();
+      hardReload();
       return;
     }
-    showStaleBuildBanner();
+    if (versionDiffers) {
+      showStaleBuildBanner();
+    }
   } catch {
     // 版本检查失败不影响正常使用
   }
