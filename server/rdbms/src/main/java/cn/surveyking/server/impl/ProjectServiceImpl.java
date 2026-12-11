@@ -459,8 +459,11 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 					project.setStatus((Integer) request.getSettingValue());
 				}
 			}
-			else if (project.getSetting() != null && project.getSetting().getStatus() != null) {
-				project.setStatus(project.getSetting().getStatus());
+			else if (project.getSetting() != null) {
+				keepAnswerPassword(project.getSetting(), request.getId());
+				if (project.getSetting().getStatus() != null) {
+					project.setStatus(project.getSetting().getStatus());
+				}
 			}
 			updateById(project);
 			if (request.getName() != null && !request.getName().isBlank()) {
@@ -473,6 +476,31 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				getBaseMapper().update(null, Wrappers.<Project>lambdaUpdate().eq(Project::getId, request.getId())
 						.set(Project::getCategory, null));
 			}
+		}
+	}
+
+	/**
+	 * 整体回写设置时保护访问密码：空密码默认沿用库内旧值，仅 clearPassword=true 才清空。
+	 * @param setting 请求携带的设置，会被就地修正
+	 * @param projectId 项目ID
+	 */
+	private void keepAnswerPassword(ProjectSetting setting, String projectId) {
+		ProjectSetting.AnswerSetting answer = setting.getAnswerSetting();
+		if (answer == null) {
+			return;
+		}
+		boolean clear = Boolean.TRUE.equals(answer.getClearPassword());
+		answer.setClearPassword(null);
+		if (clear) {
+			answer.setPassword(null);
+			return;
+		}
+		if (answer.getPassword() != null && !answer.getPassword().isEmpty()) {
+			return;
+		}
+		Project existing = getById(projectId);
+		if (existing != null && existing.getSetting() != null && existing.getSetting().getAnswerSetting() != null) {
+			answer.setPassword(existing.getSetting().getAnswerSetting().getPassword());
 		}
 	}
 

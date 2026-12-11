@@ -17,6 +17,9 @@ public class RoleOptionView {
 
 	private String code;
 
+	private String roleCategory;
+
+	private String dataScope;
 
 	private Integer status;
 

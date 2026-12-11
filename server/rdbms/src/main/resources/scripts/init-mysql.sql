@@ -626,6 +626,8 @@ CREATE TABLE `t_role` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `name` varchar(50) NOT NULL COMMENT '名称',
   `code` varchar(50) NOT NULL COMMENT '编码',
+  `role_category` varchar(16) NOT NULL DEFAULT 'staff' COMMENT '角色类别: staff / student',
+  `data_scope` varchar(16) NOT NULL DEFAULT 'assigned' COMMENT '数据范围: all / assigned / self',
   `remark` varchar(100) DEFAULT NULL COMMENT '备注',
   `authority` varchar(3000) DEFAULT NULL COMMENT '权限列表',
   `status` tinyint(1) DEFAULT '1' COMMENT '1激活 0失活',
@@ -634,22 +636,23 @@ CREATE TABLE `t_role` (
   `create_by` varchar(256) DEFAULT NULL,
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_t_role_category` (`role_category`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='角色';
 
 
 
 
 BEGIN;
-INSERT INTO `t_role` (`id`, `name`, `code`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore,course:resource:read,course:list,course:manage,schedule:list,schedule:manage,schedule:assignTeacher,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
+INSERT INTO `t_role` (`id`, `name`, `code`, `role_category`, `data_scope`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', 'staff', 'all', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore,course:resource:read,course:list,course:manage,schedule:list,schedule:manage,schedule:assignTeacher,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
 
 
 
 
 
-INSERT INTO `t_role` (`id`, `name`, `code`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES
-('teacher', '老师', 'teacher', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share,course:resource:read,course:list,schedule:list,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
-('student', '学员', 'student', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail,course:resource:read,schedule:student:view', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
+INSERT INTO `t_role` (`id`, `name`, `code`, `role_category`, `data_scope`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES
+('teacher', '老师', 'teacher', 'staff', 'assigned', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share,course:resource:read,course:list,schedule:list,schedule:exam:dispatch', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
+('student', '学员', 'student', 'student', 'self', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail,course:resource:read,schedule:student:view', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
 COMMIT;
 
 
@@ -990,6 +993,7 @@ CREATE TABLE IF NOT EXISTS `t_audit_log` (
   `target_id` varchar(64) DEFAULT NULL COMMENT '目标 id',
   `target_name` varchar(256) DEFAULT NULL COMMENT '目标名称',
   `detail` varchar(512) DEFAULT NULL COMMENT '附加说明',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '执行结果: 1=成功 0=失败',
   `before_json` text NULL COMMENT '操作前快照（仅高危动作）',
   `after_json` text NULL COMMENT '操作后快照（仅高危动作）',
   `source` varchar(16) DEFAULT 'web' COMMENT '来源：web / mcp / api',
@@ -1004,7 +1008,8 @@ CREATE TABLE IF NOT EXISTS `t_audit_log` (
   KEY `idx_audit_action_time` (`action`, `create_at`),
   KEY `idx_audit_create_by` (`create_by`),
   KEY `idx_audit_target` (`target_id`, `create_at`),
-  KEY `idx_audit_create_at` (`create_at`)
+  KEY `idx_audit_create_at` (`create_at`),
+  KEY `idx_audit_time_action_status` (`create_at`, `action`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='操作审计日志';
 
 
@@ -1140,3 +1145,44 @@ CREATE TABLE IF NOT EXISTS `t_schedule_exam_binding` (
   KEY `idx_binding_item` (`schedule_item_id`,`is_deleted`),
   KEY `idx_binding_dispatch_scan` (`dispatch_status`,`trigger_at`,`is_deleted`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='课表定时发卷绑定表';
+
+CREATE TABLE IF NOT EXISTS `t_ai_job` (
+  `id`              varchar(64)  NOT NULL COMMENT '任务ID',
+  `scene`           varchar(32)  NOT NULL COMMENT 'repo_audit / grade_batch / paper_pick / paper_check / practice_recommend',
+  `biz_id`          varchar(64)  DEFAULT NULL COMMENT '关联业务ID（repoId / projectId）',
+  `owner_id`        varchar(64)  NOT NULL COMMENT '发起人ID',
+  `status`          varchar(16)  NOT NULL DEFAULT 'queued' COMMENT 'queued / running / partial / done / failed / canceled',
+  `progress`        int          NOT NULL DEFAULT 0 COMMENT '0-100',
+  `total_items`     int          NOT NULL DEFAULT 0 COMMENT '总子项数',
+  `done_items`      int          NOT NULL DEFAULT 0 COMMENT '已完成数',
+  `failed_items`    int          NOT NULL DEFAULT 0 COMMENT '失败数',
+  `cancel_flag`     tinyint(1)   NOT NULL DEFAULT 0 COMMENT '软取消标记',
+  `params_json`     mediumtext   DEFAULT NULL COMMENT '任务入参快照',
+  `result_json`     longtext     DEFAULT NULL COMMENT '汇总结果快照',
+  `error_code`      varchar(32)  DEFAULT NULL COMMENT '主错误码',
+  `error_message`   varchar(500) DEFAULT NULL COMMENT '主错误信息',
+  `create_at`       timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_at`       timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `finished_at`     timestamp    NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_job_owner_scene` (`owner_id`, `scene`, `create_at`),
+  KEY `idx_ai_job_biz_status` (`biz_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI异步长任务主表';
+
+CREATE TABLE IF NOT EXISTS `t_ai_job_item` (
+  `id`              varchar(64)  NOT NULL COMMENT '子项ID',
+  `job_id`          varchar(64)  NOT NULL COMMENT '所属任务ID',
+  `batch_no`        int          NOT NULL DEFAULT 0 COMMENT '批次序号',
+  `target_id`       varchar(64)  NOT NULL COMMENT '目标ID（templateId / answerId）',
+  `target_title`    varchar(120) DEFAULT NULL COMMENT '目标标题摘要',
+  `status`          varchar(16)  NOT NULL DEFAULT 'pending' COMMENT 'pending / done / failed / skipped',
+  `retry_count`     int          NOT NULL DEFAULT 0 COMMENT '已重试次数',
+  `payload_json`    mediumtext   DEFAULT NULL COMMENT '该项产出的patch或评分结果',
+  `error_code`      varchar(32)  DEFAULT NULL,
+  `error_message`   varchar(500) DEFAULT NULL,
+  `create_at`       timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_at`       timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_job_item_job_status` (`job_id`, `status`),
+  KEY `idx_ai_job_item_target` (`job_id`, `target_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI异步任务子项表（支持增量结果与断点重试）';

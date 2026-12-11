@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -17,12 +17,12 @@ import { CopyOutlined, RobotOutlined } from '@ant-design/icons';
 import { getWithPagination } from '../../../api';
 import {
   applyAiPaper,
-  getAiJob,
   recommendAiPractice,
   type AiJobView,
   type AiPracticeFocus,
   type AiPracticeRecommendResult,
 } from '../../../api/ai';
+import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
 import type { SurveySchema } from '../../../schema/types';
 
 
@@ -119,7 +119,6 @@ export default function AiPracticeRecommendDrawer({
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState<{ added?: number; total?: number }>();
 
-  const busyRef = useRef(false);
 
 
   useEffect(() => {
@@ -163,42 +162,19 @@ export default function AiPracticeRecommendDrawer({
   }, [open]);
 
 
-  useEffect(() => {
-    if (!open || phase !== 'job' || !jobId) return;
-    let alive = true;
-    const tick = async () => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      try {
-        const view = await getAiJob<AiPracticeRecommendResult>(jobId);
-        if (!alive) return;
-        setJob(view);
-        if (view.status === 'done') {
-          setResult(view.result);
-          setPhase('preview');
-        } else if (view.status === 'failed' || view.status === 'canceled') {
-
-          setError(view.error || (view.status === 'canceled' ? '推荐已取消' : '推荐失败，请稍后重试'));
-          setPhase('form');
-        }
-      } catch (e) {
-        if (alive) {
-          setError((e as Error).message);
-          setPhase('form');
-        }
-      } finally {
-        busyRef.current = false;
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => {
-      void tick();
-    }, 2000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [open, phase, jobId]);
+  useAiJobPoller<AiPracticeRecommendResult>({
+    jobId,
+    enabled: Boolean(open && phase === 'job' && jobId),
+    onProgress: (_pct, view) => setJob(view),
+    onDone: (res) => {
+      setResult(res);
+      setPhase('preview');
+    },
+    onFailed: (msg) => {
+      setError(msg);
+      setPhase('form');
+    },
+  });
 
   const submit = async () => {
     if (!repoId) {

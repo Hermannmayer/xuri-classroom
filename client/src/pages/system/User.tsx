@@ -140,28 +140,15 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      if (deptFilter === NO_DEPT) {
-
-        const res = await getWithPagination<SysUser>('/api/system/user/list', {
-          current: 1,
-          pageSize: 1000,
-          name: keyword,
-          userType: 'staff',
-        });
-        const ungrouped = res.data.filter((user) => !user.deptId);
-        setRows(ungrouped.slice((page - 1) * pageSize, page * pageSize));
-        setTotal(ungrouped.length);
-      } else {
-        const res = await getWithPagination<SysUser>('/api/system/user/list', {
-          current: page,
-          pageSize,
-          name: keyword,
-          deptId: deptFilter,
-          userType: 'staff',
-        });
-        setRows(res.data);
-        setTotal(res.total);
-      }
+      const res = await getWithPagination<SysUser>('/api/system/user/list', {
+        current: page,
+        pageSize,
+        name: keyword,
+        deptId: deptFilter === NO_DEPT ? 'none' : deptFilter,
+        userType: 'staff',
+      });
+      setRows(res.data);
+      setTotal(res.total);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -391,11 +378,6 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
         {canManageGroups && (
           <Button icon={<TeamOutlined />} onClick={() => navigate('/system/access?tab=group')}>
             用户组管理
-          </Button>
-        )}
-        {canManageGroups && (
-          <Button icon={<PlusOutlined />} onClick={() => navigate('/system/access?tab=group')}>
-            新建用户组
           </Button>
         )}
         {canCreate && (

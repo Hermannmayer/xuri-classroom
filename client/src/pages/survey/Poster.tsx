@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import BackButton from '../../components/BackButton';
 import { get } from '../../api';
 import type { ProjectView, SystemInfo } from '../../api/types';
+import { DEFAULT_BRAND_NAME } from '../../config/brand';
 
 type PosterTheme = 'blueprint' | 'navy' | 'light' | 'warm';
 
@@ -77,7 +78,7 @@ export default function SurveyPoster() {
   const [theme, setTheme] = useState<PosterTheme>('blueprint');
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('微信扫一扫或长按识别二维码参与作答');
-  const [footer, setFooter] = useState('旭日云课堂');
+  const [footer, setFooter] = useState(DEFAULT_BRAND_NAME);
   const [qrUrl, setQrUrl] = useState('');
 
   const shareUrl = id ? `${window.location.origin}/s/${id}` : '';
@@ -174,7 +175,7 @@ export default function SurveyPoster() {
 
       ctx.fillStyle = palette.subColor;
       ctx.font = '500 22px system-ui, -apple-system, sans-serif';
-      ctx.fillText(footer || '旭日云课堂', w / 2, h - 72);
+      ctx.fillText(footer || DEFAULT_BRAND_NAME, w / 2, h - 72);
       ctx.textAlign = 'left';
     };
     img.src = qrUrl;

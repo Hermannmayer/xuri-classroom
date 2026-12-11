@@ -282,6 +282,8 @@ public class SystemInfo {
 
 		private String defaultModel;
 
+		private Map<String, String> sceneModels;
+
 		private String apiKey;
 
 

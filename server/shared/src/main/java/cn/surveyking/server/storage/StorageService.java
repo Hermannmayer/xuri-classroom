@@ -25,6 +25,58 @@ public interface StorageService {
 		return downloadAsStream(defaultPlatform(), filePath);
 	}
 
+	/** 返回短期预签名直连下载 URL（支持时返回，否则返回 null） */
+	default String presignedDownloadUrl(String platform, String filePath, int expireSeconds) {
+		return null;
+	}
+
+	/** 按字节范围读取输入流（本地磁盘使用 FileChannel 随机定位；OSS/S3 支持时走 Range 直连） */
+	default InputStream downloadRangeAsStream(String platform, String filePath, long start, long length)
+			throws IOException {
+		InputStream raw = downloadAsStream(platform, filePath);
+		long remaining = start;
+		byte[] skipBuf = new byte[8192];
+		while (remaining > 0) {
+			long skipped = raw.skip(remaining);
+			if (skipped > 0) {
+				remaining -= skipped;
+				continue;
+			}
+			int read = raw.read(skipBuf, 0, (int) Math.min(skipBuf.length, remaining));
+			if (read < 0) {
+				break;
+			}
+			remaining -= read;
+		}
+		return new java.io.FilterInputStream(raw) {
+			private long left = length;
+
+			@Override
+			public int read() throws IOException {
+				if (left <= 0) {
+					return -1;
+				}
+				int b = super.read();
+				if (b >= 0) {
+					left--;
+				}
+				return b;
+			}
+
+			@Override
+			public int read(byte[] b, int off, int len) throws IOException {
+				if (left <= 0) {
+					return -1;
+				}
+				int n = super.read(b, off, (int) Math.min(len, left));
+				if (n > 0) {
+					left -= n;
+				}
+				return n;
+			}
+		};
+	}
+
 	void deleteFile(String platform, String filePath);
 
 	default void deleteFile(String filePath) {

@@ -6,6 +6,7 @@ import 'dayjs/locale/zh-cn';
 import { RouterProvider } from 'react-router-dom';
 import { router } from './router';
 import { ThemeProvider } from './theme/ThemeProvider';
+import { FeatureFlagProvider } from './contexts/FeatureFlagContext';
 import Watermark from './components/Watermark';
 import CopyGuard from './components/CopyGuard';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -112,16 +113,18 @@ void fetch('/api/system')
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <ConfigProvider locale={zhCN}>
-    <ThemeProvider>
-      <AntApp>
+    <FeatureFlagProvider>
+      <ThemeProvider>
+        <AntApp>
 
-        <ErrorBoundary>
-          <RouterProvider router={router} />
-        </ErrorBoundary>
+          <ErrorBoundary>
+            <RouterProvider router={router} />
+          </ErrorBoundary>
 
-        <Watermark />
-        <CopyGuard />
-      </AntApp>
-    </ThemeProvider>
+          <Watermark />
+          <CopyGuard />
+        </AntApp>
+      </ThemeProvider>
+    </FeatureFlagProvider>
   </ConfigProvider>,
 );

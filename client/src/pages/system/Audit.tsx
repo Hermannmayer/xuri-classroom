@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Card, DatePicker, Empty, Input, Modal, Pagination, Radio, Select, Space, Table, Tag, Tooltip } from 'antd';
 import { DeleteOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { get, getWithPagination, post } from '../../api';
+import { loadAuthorities } from '../../auth/permissions';
 import { useIsMobile } from '../../hooks/useIsMobile';
 
 interface AuditLog {
@@ -12,6 +13,7 @@ interface AuditLog {
   targetId?: string;
   targetName?: string;
   detail?: string;
+  status?: number;
   ip?: string;
   createBy?: string;
   operatorName?: string;
@@ -40,7 +42,8 @@ const FALLBACK_LABEL: Record<string, string> = {
   AUTH_LOGIN_FAILED: '登录失败',
 };
 
-const isFailed = (row: AuditLog) => (row.detail || '').includes('失败');
+const isFailed = (row: AuditLog) =>
+  typeof row.status === 'number' ? row.status === 0 : (row.detail || '').includes('失败');
 
 const RANGE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
   { label: '今天', value: [dayjs().startOf('day'), dayjs().endOf('day')] },
@@ -77,7 +80,8 @@ export default function SystemAudit() {
   const [pageSize, setPageSize] = useState(20);
   const [action, setAction] = useState<string>();
   const [actions, setActions] = useState<ActionOption[]>([]);
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => RANGE_PRESETS[1].value);
+  const abortRef = useRef<AbortController | null>(null);
   const [operator, setOperator] = useState('');
   const [keyword, setKeyword] = useState('');
   const [debouncedOperator, setDebouncedOperator] = useState('');
@@ -87,29 +91,44 @@ export default function SystemAudit() {
   const [retention, setRetention] = useState<AuditRetention>();
   const [cleanOpen, setCleanOpen] = useState(false);
   const [cleanMode, setCleanMode] = useState<'30' | '90' | '180' | 'all'>('90');
+  const [clearConfirm, setClearConfirm] = useState('');
   const [cleaning, setCleaning] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     try {
-      const res = await getWithPagination<AuditLog>('/api/system/audit/list', {
-        current: page,
-        pageSize,
-        action,
-        startTime: range?.[0]?.format('YYYY-MM-DDTHH:mm:ss'),
-        endTime: range?.[1]?.format('YYYY-MM-DDTHH:mm:ss'),
-        operator: debouncedOperator.trim() || undefined,
-        keyword: debouncedKeyword.trim() || undefined,
-        result: resultStatus,
-      });
+      const res = await getWithPagination<AuditLog>(
+        '/api/system/audit/list',
+        {
+          current: page,
+          pageSize,
+          action,
+          startTime: range?.[0]?.format('YYYY-MM-DDTHH:mm:ss'),
+          endTime: range?.[1]?.format('YYYY-MM-DDTHH:mm:ss'),
+          operator: debouncedOperator.trim() || undefined,
+          keyword: debouncedKeyword.trim() || undefined,
+          result: resultStatus,
+        },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
       setRows(res.data);
       setTotal(res.total);
     } catch (e) {
+      if (controller.signal.aborted || (e as { name?: string })?.name === 'AbortError') return;
       message.error((e as Error).message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [page, pageSize, action, range, debouncedOperator, debouncedKeyword, resultStatus, message]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -131,6 +150,10 @@ export default function SystemAudit() {
     get<AuditRetention>('/api/system/audit/retention')
       .then((data) => setRetention(data))
       .catch(() => setRetention(undefined));
+
+    void loadAuthorities()
+      .then((list) => setIsAdmin(list.includes('ROLE_admin')))
+      .catch(() => setIsAdmin(false));
   }, []);
 
   const actionOptions = useMemo(() => {
@@ -163,8 +186,13 @@ export default function SystemAudit() {
         all,
         beforeDays: all ? undefined : Number(cleanMode),
       });
-      message.success(all ? '已清空全部日志' : '已清理 ' + String(removed ?? 0) + ' 条日志');
+      message.success(
+        all
+          ? '已清理 ' + String(removed ?? 0) + ' 条日志（已保留最近 7 天）'
+          : '已清理 ' + String(removed ?? 0) + ' 条日志',
+      );
       setCleanOpen(false);
+      setClearConfirm('');
       setPage(1);
       await load();
     } catch (e) {
@@ -198,9 +226,18 @@ export default function SystemAudit() {
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
-        <Button danger icon={<DeleteOutlined />} onClick={() => setCleanOpen(true)}>
-          清理日志
-        </Button>
+        {isAdmin && (
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => {
+              setClearConfirm('');
+              setCleanOpen(true);
+            }}
+          >
+            清理日志
+          </Button>
+        )}
       </div>
 
       <Card
@@ -426,7 +463,7 @@ export default function SystemAudit() {
         confirmLoading={cleaning}
         okText="确认清理"
         cancelText="取消"
-        okButtonProps={{ danger: true }}
+        okButtonProps={{ danger: true, disabled: cleanMode === 'all' && clearConfirm.trim() !== 'CLEAR' }}
       >
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
           清理后不可恢复；建议先保留最近 90/180 天用于追溯。
@@ -436,9 +473,17 @@ export default function SystemAudit() {
             <Radio value="30">只保留最近 30 天，清理更早日志</Radio>
             <Radio value="90">只保留最近 90 天，清理更早日志</Radio>
             <Radio value="180">只保留最近 180 天，清理更早日志</Radio>
-            <Radio value="all">清空全部日志</Radio>
+            <Radio value="all">清理 7 天前全部日志（保留最近 7 天安全线）</Radio>
           </Space>
         </Radio.Group>
+        {cleanMode === 'all' && (
+          <Input
+            style={{ marginTop: 12 }}
+            placeholder="请输入 CLEAR 确认清理"
+            value={clearConfirm}
+            onChange={(e) => setClearConfirm(e.target.value)}
+          />
+        )}
       </Modal>
     </div>
   );

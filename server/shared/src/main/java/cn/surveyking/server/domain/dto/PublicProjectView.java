@@ -63,4 +63,8 @@ public class PublicProjectView {
 
 	private String sessionEndAt;
 
+	private Long serverTime;
+
+	private Long examStartedAt;
+
 }

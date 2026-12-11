@@ -36,6 +36,31 @@ public final class QuestionImageUploader {
 	private QuestionImageUploader() {
 	}
 
+	/**
+	 * 上传一张题面图片并返回可公开预览的地址
+	 * @param fileService 文件服务
+	 * @param data 图片字节
+	 * @return 预览地址；格式不识别或上传失败返回 null
+	 */
+	public static String uploadPreviewUrl(FileService fileService, byte[] data) {
+		String extension = guessImageExtension(data);
+		if (fileService == null || extension == null) {
+			return null;
+		}
+		try {
+			UploadFileRequest upload = new UploadFileRequest();
+			upload.setFile(new InMemoryMultipartFile("file", "import-image." + extension, mimeOf(extension), data));
+			upload.setFileType(AppConsts.FileType.QUESTION_IMAGE);
+			upload.setPublicRead(true);
+			FileView view = fileService.upload(upload);
+			return view == null || !StringUtils.hasText(view.getId()) ? null : "/api/public/preview/" + view.getId();
+		}
+		catch (Exception e) {
+			log.warn("导入图片上传失败，已跳过该图片：{}", e.getMessage());
+			return null;
+		}
+	}
+
 	/** 逐张上传并把 {@code } 追加到题干末尾；返回成功挂上的张数 */
 	public static int attach(FileService fileService, SurveySchema schema, List<byte[]> images) {
 		if (fileService == null || schema == null || images == null || images.isEmpty()) {

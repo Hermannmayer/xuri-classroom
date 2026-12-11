@@ -71,6 +71,47 @@ public class XFileStorageAdapter extends AbstractStorageService {
 	}
 
 	@Override
+	public String presignedDownloadUrl(String platform, String filePath, int expireSeconds) {
+		String resolvedPlatform = resolvePlatform(platform);
+		if (!fileStorageService.isSupportPresignedUrl(resolvedPlatform)) {
+			return null;
+		}
+		FileInfo fileInfo = toFileInfo(resolvedPlatform, filePath);
+		java.util.Date expiration = new java.util.Date(System.currentTimeMillis() + Math.max(30, expireSeconds) * 1000L);
+		return fileStorageService.generatePresignedUrl(fileInfo, expiration);
+	}
+
+	@Override
+	public InputStream downloadRangeAsStream(String platform, String filePath, long start, long length)
+			throws IOException {
+		String url = presignedDownloadUrl(platform, filePath, 300);
+		if (url != null) {
+			java.net.HttpURLConnection conn = (java.net.HttpURLConnection) java.net.URI.create(url).toURL()
+					.openConnection();
+			conn.setConnectTimeout(5000);
+			conn.setReadTimeout(15000);
+			long end = start + Math.max(0, length - 1);
+			conn.setRequestProperty("Range", "bytes=" + start + "-" + end);
+			int status = conn.getResponseCode();
+			if (status == 206 || status == 200) {
+				return new FilterInputStream(conn.getInputStream()) {
+					@Override
+					public void close() throws IOException {
+						try {
+							super.close();
+						}
+						finally {
+							conn.disconnect();
+						}
+					}
+				};
+			}
+			conn.disconnect();
+		}
+		return super.downloadRangeAsStream(platform, filePath, start, length);
+	}
+
+	@Override
 	public void deleteFile(String platform, String filePath) {
 		if (filePath == null) {
 			return;

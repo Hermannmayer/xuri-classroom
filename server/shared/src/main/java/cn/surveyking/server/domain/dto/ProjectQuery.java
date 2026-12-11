@@ -30,6 +30,8 @@ public class ProjectQuery extends PageQuery {
 
 	private Boolean preview;
 
+	private Boolean freshAttempt;
+
 	private String repoId;
 
 	private String password;

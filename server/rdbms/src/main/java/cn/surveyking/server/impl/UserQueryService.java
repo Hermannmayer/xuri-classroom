@@ -74,7 +74,8 @@ public class UserQueryService {
 	private final UserAuthService userAuthService;
 
 	public PaginationResponse<UserView> getUsers(UserQuery query) {
-		List<String> orgIds = deptService.getChildOrgIds(query.getDeptId());
+		boolean ungrouped = "none".equalsIgnoreCase(query.getDeptId());
+		List<String> orgIds = ungrouped ? Collections.emptyList() : deptService.getChildOrgIds(query.getDeptId());
 		LambdaQueryWrapper<User> userQuery = Wrappers.<User>lambdaQuery()
 				.like(isNotBlank(query.getName()), User::getName, query.getName())
 
@@ -90,7 +91,11 @@ public class UserQueryService {
 				.in(query.getIds() != null, User::getId,
 						Arrays.asList(query.getIds() != null ? query.getIds() : new String[0]));
 
-		deptService.applyUserDeptScope(userQuery, orgIds);
+		if (ungrouped) {
+			userQuery.and(w -> w.isNull(User::getDeptId).or().eq(User::getDeptId, ""));
+		} else {
+			deptService.applyUserDeptScope(userQuery, orgIds);
+		}
 
 		deptService.applyCurrentUserDataScope(userQuery);
 		Page<User> userPage = pageByQuery(query, userQuery);

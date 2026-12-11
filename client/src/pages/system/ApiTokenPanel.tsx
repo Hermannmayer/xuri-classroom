@@ -73,6 +73,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
   const [expirePreset, setExpirePreset] = useState<string>(DEFAULT_EXPIRE);
 
   const [created, setCreated] = useState<CreateApiTokenResult>();
+  const [copied, setCopied] = useState(false);
   const [revokingId, setRevokingId] = useState<string>();
 
   const load = useCallback(async () => {
@@ -124,6 +125,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
     try {
 
       const res = await createApiToken({ name, expiresAt });
+      setCopied(false);
       setCreated(res);
       setCreateOpen(false);
       form.resetFields();
@@ -141,6 +143,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
+        setCopied(true);
         message.success('已复制到剪贴板');
         return;
       }
@@ -148,6 +151,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
       // 落到下面的人工复制
     }
     window.prompt('浏览器不允许自动复制，请手动复制令牌', text);
+    setCopied(true);
   };
 
   const doRevoke = async (row: ApiTokenView) => {
@@ -335,12 +339,21 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
             <Select value={expirePreset} onChange={setExpirePreset} options={EXPIRE_OPTIONS} />
           </Form.Item>
           {expirePreset === 'custom' && (
-            <Form.Item name="customExpiresAt" label="到期时间" extra="精确到分钟，不能早于今天">
+            <Form.Item name="customExpiresAt" label="到期时间" extra="精确到分钟，不能早于当前时间">
               <DatePicker
                 showTime={{ format: 'HH:mm' }}
                 format="YYYY-MM-DD HH:mm"
                 style={{ width: '100%' }}
                 disabledDate={(current) => current.isBefore(dayjs().startOf('day'))}
+                disabledTime={(current) => {
+                  if (!current || !current.isSame(dayjs(), 'day')) return {};
+                  const now = dayjs();
+                  return {
+                    disabledHours: () => Array.from({ length: now.hour() }, (_, i) => i),
+                    disabledMinutes: (hour) =>
+                      hour === now.hour() ? Array.from({ length: now.minute() + 1 }, (_, i) => i) : [],
+                  };
+                }}
               />
             </Form.Item>
           )}
@@ -350,9 +363,24 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
       <Modal
         open={Boolean(created)}
         title="令牌已签发（明文只显示这一次）"
-        okText="我已保存，关闭"
-        onOk={() => setCreated(undefined)}
-        onCancel={() => setCreated(undefined)}
+        okText={copied ? '我已保存，关闭' : '未复制，仍要关闭'}
+        onOk={() => {
+          if (plain && !copied) {
+            Modal.confirm({
+              title: '尚未复制令牌明文',
+              content: '关闭后将无法再次查看明文，确定已妥善保存并关闭吗？',
+              okText: '确认关闭',
+              cancelText: '回去复制',
+              onOk: () => setCreated(undefined),
+            });
+            return;
+          }
+          setCreated(undefined);
+        }}
+        onCancel={() => {
+          if (plain && !copied) return;
+          setCreated(undefined);
+        }}
 
         closable={false}
         mask={{ closable: false }}

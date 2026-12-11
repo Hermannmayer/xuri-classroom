@@ -211,7 +211,13 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		return aiJobService.submit(AiUsageService.SCENE_REPO_AUDIT, userId, context -> {
+		String paramsJson = null;
+		try {
+			paramsJson = support.json().writeValueAsString(options);
+		}
+		catch (Exception ignored) {
+		}
+		return aiJobService.submit(AiUsageService.SCENE_REPO_AUDIT, repoId, userId, paramsJson, context -> {
 			SecurityContextHolder.getContext().setAuthentication(authentication);
 			try {
 				run(context, options);
@@ -219,6 +225,14 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			finally {
 				SecurityContextHolder.clearContext();
 			}
+		});
+	}
+
+	@jakarta.annotation.PostConstruct
+	public void registerRetryHandler() {
+		aiJobService.registerRetryHandler(AiUsageService.SCENE_REPO_AUDIT, (context, paramsJson, ownerId) -> {
+			Options options = support.json().readValue(paramsJson, Options.class);
+			run(context, options);
 		});
 	}
 
@@ -245,12 +259,12 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		int failedBatches = 0;
 		if (options.includeAnalysis()) {
 			List<AiRepoAuditView.Patch> patches = new ArrayList<>();
-			failedBatches = collectPatches(context, options, candidates, patches);
+			failedBatches = collectPatches(context, options, candidates, patches, view.getBatchErrors());
 			view.setPatches(patches);
 		}
 		context.progress(85);
 		if (options.includeDuplicates()) {
-			view.setDuplicates(detectDuplicates(candidates, options.userId()));
+			view.setDuplicates(detectDuplicates(candidates, options.userId(), view.getBatchErrors()));
 		}
 		context.progress(95);
 		view.setSummary(summarize(options, view, stats, failedBatches, scan.truncated()));
@@ -453,7 +467,7 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	/** 逐批调模型补全建议；返回「模型没给出结果的批数」 */
 	private int collectPatches(AiJobService.JobContext context, Options options, List<Candidate> candidates,
-			List<AiRepoAuditView.Patch> patches) {
+			List<AiRepoAuditView.Patch> patches, List<AiRepoAuditView.BatchError> batchErrors) {
 		Map<String, Candidate> byId = new LinkedHashMap<>();
 		for (Candidate candidate : candidates) {
 			byId.put(candidate.id(), candidate);
@@ -466,54 +480,57 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		if (batches == 0) {
 			return 0;
 		}
+		context.setTotalItems(candidates.size());
 
-		// 并行跑批：以前串行，1000 题 50 批 × 70 秒要将近一小时。
-		// 只并行「等模型」这一段，结果收集仍在当前线程做，避免并发写 patches。
-		// 并发度压在 3：模型服务本身有限流，开太大只会一起被拒。
-		int parallelism = Math.min(AUDIT_PARALLEL, batches);
-		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(parallelism,
-				runnable -> {
-					Thread thread = new Thread(runnable, "repo-audit-batch");
-					thread.setDaemon(true);
-					return thread;
-				});
+		java.util.concurrent.ExecutorService pool = aiJobService.getBatchExecutor();
 		java.util.List<java.util.concurrent.Future<List<AiRepoAuditView.Patch>>> futures = new ArrayList<>();
-		try {
-			for (int index = 0; index < batches; index++) {
-				int from = index * BATCH_SIZE;
-				List<Candidate> batch = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
-				futures.add(pool.submit(
-						() -> askPatches(batch, byId, chapters, tags, options.repoId(), options.userId())));
+		for (int index = 0; index < batches; index++) {
+			int from = index * BATCH_SIZE;
+			List<Candidate> batch = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
+			futures.add(pool.submit(
+					() -> askPatches(batch, byId, chapters, tags, options.repoId(), options.userId())));
+		}
+		int failed = 0;
+		for (int index = 0; index < futures.size(); index++) {
+			if (context.isCanceled()) {
+				futures.forEach(future -> future.cancel(true));
+				return failed;
 			}
-			int failed = 0;
-			// 并行后各批完成顺序不定，必须按批号收回，前端才是「按题目顺序」展示
-			for (int index = 0; index < futures.size(); index++) {
-				try {
-					patches.addAll(futures.get(index).get());
-				}
-				catch (java.util.concurrent.ExecutionException e) {
-					Throwable cause = e.getCause() == null ? e : e.getCause();
-					// 配额超了要立刻停，不能把剩下的批继续烧
-					if (cause instanceof ErrorCodeException code && isQuotaExceeded(code)) {
-						futures.forEach(future -> future.cancel(true));
-						throw code;
-					}
-					failed++;
-					log.warn("题库体检：第 {} 批题目模型没给出结果：{}", index + 1,
-							AiAssistSupport.messageOf(cause instanceof RuntimeException re ? re : e));
-				}
-				catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
+			int from = index * BATCH_SIZE;
+			int batchSize = Math.min(from + BATCH_SIZE, candidates.size()) - from;
+			try {
+				patches.addAll(futures.get(index).get());
+				context.incrementDone(batchSize);
+			}
+			catch (java.util.concurrent.ExecutionException e) {
+				Throwable cause = e.getCause() == null ? e : e.getCause();
+				if (cause instanceof ErrorCodeException code && isQuotaExceeded(code)) {
 					futures.forEach(future -> future.cancel(true));
-					throw new ErrorCodeException(ErrorCode.ValidationError, "体检被中断，请重试");
+					throw code;
 				}
-				context.progress(30 + 55 * (index + 1) / Math.max(1, batches));
+				failed++;
+				context.incrementFailed(batchSize);
+				String errMsg = AiAssistSupport.messageOf(cause instanceof RuntimeException re ? re : e);
+				AiRepoAuditView.BatchError batchError = new AiRepoAuditView.BatchError();
+				batchError.setBatchIndex(index + 1);
+				List<Candidate> failedSlice = candidates.subList(from, Math.min(from + BATCH_SIZE, candidates.size()));
+				batchError.setTemplateIds(failedSlice.stream().map(Candidate::id).toList());
+				if (cause instanceof cn.surveyking.server.ai.core.AiCallException aiEx
+						&& aiEx.getAiErrorCode() != null) {
+					batchError.setCode(aiEx.getAiErrorCode().name());
+				}
+				batchError.setMessage(errMsg);
+				batchErrors.add(batchError);
+				log.warn("题库体检：第 {} 批题目模型没给出结果：{}", index + 1, errMsg);
 			}
-			return failed;
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				futures.forEach(future -> future.cancel(true));
+				throw new ErrorCodeException(ErrorCode.ValidationError, "体检被中断，请重试");
+			}
+			context.progress(30 + 55 * (index + 1) / Math.max(1, batches));
 		}
-		finally {
-			pool.shutdownNow();
-		}
+		return failed;
 	}
 
 	private List<AiRepoAuditView.Patch> askPatches(List<Candidate> batch, Map<String, Candidate> byId, String chapters,
@@ -522,9 +539,10 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		vars.put("questions", buildQuestions(batch));
 		vars.put("chapters", chapters);
 		vars.put("tags", tags);
-		AiRequest request = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_AUDIT, vars))
+		AiRequest request = AiRequest.builder().scene(AiUsageService.SCENE_REPO_AUDIT)
+				.systemPrompt(support.prompts().render(PROMPT_AUDIT, vars))
 				.userPrompt("请按上面的要求给出这批题目的补全建议，只输出 JSON。").temperature(Double.valueOf(0.3D))
-
+				.jsonMode(true).maxTokens(Integer.valueOf(3500))
 				.background(true).build();
 		AiCompletion completion = support.call(AiUsageService.SCENE_REPO_AUDIT, userId, request, true);
 		return parsePatches(completion == null ? null : completion.getText(), byId, batch, repoId, userId);
@@ -537,7 +555,7 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		for (Candidate candidate : batch) {
 			index++;
 			SurveySchema schema = candidate.schema();
-			text.append('[').append(index).append("] id=").append(candidate.id()).append('\n');
+			text.append("[idx=").append(index).append("]\n");
 			text.append("题型：").append(typeLabel(schema.getType())).append('\n');
 			text.append("题干：").append(AiAssistSupport.plainTitle(candidate.title(), MAX_TITLE_CHARS)).append('\n');
 			String options = optionsText(schema);
@@ -571,12 +589,20 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			allowed.add(candidate.id());
 		}
 		for (JsonNode node : array) {
-			String id = text(node, "id");
-
-			if (id == null || !allowed.contains(id)) {
-				continue;
+			Candidate candidate = null;
+			JsonNode idxNode = node.path("idx");
+			if (idxNode.isInt() || idxNode.isLong()) {
+				int idx = idxNode.asInt(0);
+				if (idx >= 1 && idx <= batch.size()) {
+					candidate = batch.get(idx - 1);
+				}
 			}
-			Candidate candidate = byId.get(id);
+			if (candidate == null) {
+				String id = text(node, "id");
+				if (id != null && allowed.contains(id)) {
+					candidate = byId.get(id);
+				}
+			}
 			if (candidate == null) {
 				continue;
 			}
@@ -605,7 +631,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	/** ====== 模型检查②：重复题 ====== */
 
-	private List<AiRepoAuditView.Duplicate> detectDuplicates(List<Candidate> candidates, String userId) {
+	private List<AiRepoAuditView.Duplicate> detectDuplicates(List<Candidate> candidates, String userId,
+			List<AiRepoAuditView.BatchError> batchErrors) {
 		Map<String, Candidate> byId = new LinkedHashMap<>();
 		for (Candidate candidate : candidates) {
 			byId.put(candidate.id(), candidate);
@@ -623,8 +650,15 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			return duplicates;
 		}
 		catch (RuntimeException e) {
-
-			log.warn("题库体检：AI 查重失败，退化为字面完全相同：{}", AiAssistSupport.messageOf(e));
+			String msg = AiAssistSupport.messageOf(e);
+			AiRepoAuditView.BatchError err = new AiRepoAuditView.BatchError();
+			err.setBatchIndex(-1);
+			if (e instanceof cn.surveyking.server.ai.core.AiCallException aiEx && aiEx.getAiErrorCode() != null) {
+				err.setCode(aiEx.getAiErrorCode().name());
+			}
+			err.setMessage("AI 查重失败（已回退字面完全相同匹配）：" + msg);
+			batchErrors.add(err);
+			log.warn("题库体检：AI 查重失败，退化为字面完全相同：{}", msg);
 			return literalDuplicates(groups);
 		}
 	}
@@ -789,62 +823,83 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	@Override
 	public int apply(AiRepoAuditApplyRequest request) {
+		Map<String, Object> res = applyWithResult(request);
+		return ((Number) res.getOrDefault("succeeded", 0)).intValue();
+	}
+
+	@Override
+	public Map<String, Object> applyWithResult(AiRepoAuditApplyRequest request) {
 		if (request == null || !StringUtils.hasText(request.getRepoId())) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "请先选择要写回的题库");
 		}
 		String repoId = request.getRepoId().trim();
-
 		repoService.getRpo(repoId);
+		Map<String, Object> summary = new LinkedHashMap<>();
 		if (CollectionUtils.isEmpty(request.getPatches())) {
-			return 0;
+			summary.put("updated", 0);
+			summary.put("succeeded", 0);
+			summary.put("skipped", 0);
+			summary.put("failed", 0);
+			summary.put("failures", List.of());
+			return summary;
 		}
-		int updated = 0;
+		int succeeded = 0;
+		int skipped = 0;
 		int failed = 0;
+		List<Map<String, String>> failures = new ArrayList<>();
 		RuntimeException firstFailure = null;
 		Set<String> handled = new HashSet<>();
 		for (AiRepoAuditView.Patch patch : request.getPatches()) {
 			if (patch == null || !StringUtils.hasText(patch.getId())) {
+				skipped++;
 				continue;
 			}
 			String templateId = patch.getId().trim();
-
 			if (!handled.add(templateId)) {
+				skipped++;
 				continue;
 			}
 			try {
 				if (applyOne(repoId, templateId, patch)) {
-					updated++;
+					succeeded++;
+				}
+				else {
+					skipped++;
 				}
 			}
 			catch (RuntimeException e) {
-
 				failed++;
 				if (firstFailure == null) {
 					firstFailure = e;
 				}
-				log.warn("题库体检：写回失败 templateId={}, {}", templateId, AiAssistSupport.messageOf(e));
+				String msg = AiAssistSupport.messageOf(e);
+				failures.add(Map.of("id", templateId, "message", msg));
+				log.warn("题库体检：写回失败 templateId={}, {}", templateId, msg);
 			}
 		}
-		if (updated == 0 && firstFailure != null) {
-
+		if (succeeded == 0 && firstFailure != null) {
 			if (firstFailure instanceof ErrorCodeException || firstFailure instanceof AccessDeniedException) {
 				throw firstFailure;
 			}
 			throw new ErrorCodeException(ErrorCode.ValidationError,
 					"没有更新任何题目：" + AiAssistSupport.messageOf(firstFailure));
 		}
-		log.info("题库体检写回完成: repoId={}, patches={}, updated={}, failed={}", repoId,
-				Integer.valueOf(request.getPatches().size()), Integer.valueOf(updated), Integer.valueOf(failed));
-		return updated;
+		log.info("题库体检写回完成: repoId={}, patches={}, succeeded={}, skipped={}, failed={}", repoId,
+				request.getPatches().size(), succeeded, skipped, failed);
+		summary.put("updated", succeeded);
+		summary.put("succeeded", succeeded);
+		summary.put("skipped", skipped);
+		summary.put("failed", failed);
+		summary.put("failures", failures);
+		return summary;
 	}
 
-	/** 写一道题：只动老师勾中的字段，且每个字段都先和库里现状比一遍，没变化就不写 */
+	/** 写一道题：单次 updateTemplate 完成列字段与 schema 同步，避免双写非事务 */
 	private boolean applyOne(String repoId, String templateId, AiRepoAuditView.Patch patch) {
 		TemplateView current = readView(templateId);
 		if (current == null) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "题目不存在、已被删除，或题面为空");
 		}
-
 		if (!Objects.equals(repoId, current.getRepoId())) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "这道题不属于该题库，已跳过");
 		}
@@ -856,7 +911,6 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		String chapter = truncate(patch.getChapter(), MAX_CHAPTER_CHARS);
 		List<String> tags = cleanTags(patch.getTags());
 		String analysis = truncate(patch.getAnalysis(), MAX_ANALYSIS_CHARS);
-
 
 		boolean columnDifficultyChanged = StringUtils.hasText(difficulty)
 				&& !difficulty.equals(trimToNull(current.getDifficulty()));
@@ -872,53 +926,38 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 				&& !analysis.equals(currentAnalysis(schema));
 		if (!columnDifficultyChanged && !schemaDifficultyChanged && !columnChapterChanged && !schemaChapterChanged
 				&& !columnTagsChanged && !schemaTagsChanged && !analysisChanged) {
-
 			return false;
 		}
 
-
-		if (columnDifficultyChanged || columnTagsChanged) {
-			TemplateBatchRequest batch = new TemplateBatchRequest();
-			batch.setIds(List.of(templateId));
-			if (columnDifficultyChanged) {
-				batch.setDifficulty(difficulty);
-			}
-			if (columnTagsChanged) {
-				batch.setTag(tags.toArray(new String[0]));
-				batch.setAppendTag(Boolean.FALSE);
-			}
-			templateService.batchPatchTemplate(batch);
+		SurveySchema next = schema;
+		if (schemaDifficultyChanged) {
+			next.setDifficulty(difficulty);
 		}
-
-
-
-
-		if (schemaDifficultyChanged || schemaChapterChanged || schemaTagsChanged || analysisChanged
-				|| columnChapterChanged) {
-			SurveySchema next = schema;
-			if (schemaDifficultyChanged) {
-				next.setDifficulty(difficulty);
-			}
-			if (schemaChapterChanged) {
-				next.setChapter(chapter);
-			}
-			if (schemaTagsChanged) {
-				next.setTags(new ArrayList<>(tags));
-			}
-			if (analysisChanged) {
-				SurveySchema.Attribute attribute = next.getAttribute() == null ? new SurveySchema.Attribute()
-						: next.getAttribute();
-				attribute.setExamAnalysis(analysis);
-				next.setAttribute(attribute);
-			}
-			TemplateRequest update = new TemplateRequest();
-			update.setId(templateId);
-			if (columnChapterChanged) {
-				update.setChapter(chapter);
-			}
-			update.setTemplate(next);
-			templateService.updateTemplate(update);
+		if (schemaChapterChanged) {
+			next.setChapter(chapter);
 		}
+		if (schemaTagsChanged) {
+			next.setTags(new ArrayList<>(tags));
+		}
+		if (analysisChanged) {
+			SurveySchema.Attribute attribute = next.getAttribute() == null ? new SurveySchema.Attribute()
+					: next.getAttribute();
+			attribute.setExamAnalysis(analysis);
+			next.setAttribute(attribute);
+		}
+		TemplateRequest update = new TemplateRequest();
+		update.setId(templateId);
+		if (columnDifficultyChanged) {
+			update.setDifficulty(difficulty);
+		}
+		if (columnChapterChanged) {
+			update.setChapter(chapter);
+		}
+		if (columnTagsChanged) {
+			update.setTag(tags.toArray(new String[0]));
+		}
+		update.setTemplate(next);
+		templateService.updateTemplate(update);
 		return true;
 	}
 

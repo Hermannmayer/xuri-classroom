@@ -96,6 +96,8 @@ public class PublicProjectLoader {
 
 	private final MessageSource messageSource;
 
+	private final ExamControlService examControlService;
+
 	/** answerService 如果需要验证密码，则只有密码输入正确之后才开始加载 schema */
 	public PublicProjectView loadProject(ProjectQuery query) {
 		ProjectView project = projectService.getProject(query.getId());
@@ -292,11 +294,41 @@ public class PublicProjectLoader {
 
 	/** 首屏只返回必要的大纲元数据，不返回任何题干、选项或题目属性 */
 	public PublicProjectView loadProjectOutline(ProjectQuery query) {
-		return toOutlineView(loadProject(query));
+		PublicProjectView outline = toOutlineView(loadProject(query));
+		attachExamTiming(outline, query);
+		return outline;
 	}
 
 	public PublicProjectView validateProjectOutline(ProjectQuery query) {
-		return toOutlineView(validateProject(query));
+		PublicProjectView outline = toOutlineView(validateProject(query));
+		attachExamTiming(outline, query);
+		return outline;
+	}
+
+	private void attachExamTiming(PublicProjectView view, ProjectQuery query) {
+		if (view == null) {
+			return;
+		}
+		view.setServerTime(System.currentTimeMillis());
+		if (view.getSurvey() == null || Boolean.TRUE.equals(view.getLoginRequired())
+				|| (query != null && Boolean.TRUE.equals(query.getPreview()))) {
+			return;
+		}
+		boolean isExam = ProjectModeEnum.exam.equals(view.getMode())
+				|| (view.getSetting() != null && view.getSetting().getExamSetting() != null
+						&& (view.getSetting().getExamSetting().getMaxSubmitMinutes() != null
+								|| view.getSetting().getExamSetting().getMinSubmitMinutes() != null));
+		if (!isExam) {
+			return;
+		}
+		Long existingStart = view.getMetaInfo() != null && view.getMetaInfo().getAnswerInfo() != null
+				? view.getMetaInfo().getAnswerInfo().getStartTime() : null;
+		if (existingStart != null && existingStart > 0 && !(query != null && Boolean.TRUE.equals(query.getFreshAttempt()))) {
+			view.setExamStartedAt(existingStart);
+			return;
+		}
+		view.setExamStartedAt(examControlService.recordOrGetExamStartTime(view.getId(),
+				query != null && Boolean.TRUE.equals(query.getFreshAttempt())));
 	}
 
 	/** 公开答题要下发的节点：数据题 + 结构题（File 属于 voidType，flatSurveySchema 取不到它） */
@@ -371,6 +403,54 @@ public class PublicProjectLoader {
 		shell.setChildren(new ArrayList<SurveySchema>());
 		view.setSurvey(shell);
 		return view;
+	}
+
+	/** 批量加载指定题目（单次校验后返回最多 50 题，消除大试卷 N+1 请求） */
+	public List<SurveySchema> loadPublicQuestionsBatch(PublicQuestionRequest request) {
+		if (request == null || StringUtils.isBlank(request.getId()) || request.getQuestionIds() == null
+				|| request.getQuestionIds().isEmpty()) {
+			return Collections.emptyList();
+		}
+		ProjectQuery query = new ProjectQuery();
+		query.setId(request.getId());
+		query.setAnswerId(request.getAnswerId());
+		query.setPreview(request.getPreview());
+		PublicProjectView view = loadProject(query);
+		if (view.getSurvey() == null) {
+			throw new AccessDeniedException("当前问卷尚未完成访问验证");
+		}
+		java.util.Set<String> allowedIds = flatPublicQuestions(view.getSurvey()).stream().map(SurveySchema::getId)
+				.filter(StringUtils::isNotBlank).collect(Collectors.toSet());
+		boolean exerciseMode = view.getSetting() != null && view.getSetting().getExamSetting() != null
+				&& Boolean.TRUE.equals(view.getSetting().getExamSetting().getExerciseMode());
+		boolean passMode = view.getSetting() != null && view.getSetting().getExamSetting() != null
+				&& Boolean.TRUE.equals(view.getSetting().getExamSetting().getPassMode());
+		Integer passSeconds = passMode ? view.getSetting().getExamSetting().getPassModePerSeconds() : null;
+		List<SurveySchema> result = new ArrayList<>();
+		int limit = Math.min(request.getQuestionIds().size(), 50);
+		for (int i = 0; i < limit; i++) {
+			String qid = request.getQuestionIds().get(i);
+			if (!allowedIds.contains(qid)) {
+				continue;
+			}
+			SurveySchema match = findSchemaNode(view.getSurvey(), qid);
+			if (match == null) {
+				continue;
+			}
+			SurveySchema question = match.deepCopy();
+			if (exerciseMode) {
+				SchemaHelper.ignoreAttributes(question, "examScore", "examMatchRule");
+			}
+			else {
+				SchemaHelper.ignoreAttributes(question, "examCorrectAnswer", "examScore", "examMatchRule",
+						"examAnalysis");
+			}
+			if (passMode) {
+				question.setTimeLimitSeconds(passSeconds);
+			}
+			result.add(question);
+		}
+		return result;
 	}
 
 	/** 按题目 id 下发单题 */

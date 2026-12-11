@@ -21,7 +21,7 @@ import { usePageContext, type AiPageContextInfo } from './usePageContext';
 
 export interface AiChatBubble {
   id: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'divider';
   content: string;
 
   error?: string;
@@ -47,8 +47,30 @@ export interface AiAssistantValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   send: (text: string) => Promise<void>;
+  stopGenerating: () => void;
   clear: () => void;
   refreshStatus: () => void;
+}
+
+const SESSION_HISTORY_KEY = 'sk-ai-chat-history';
+
+function loadSessionHistory(): AiChatBubble[] {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-40) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSessionHistory(list: AiChatBubble[]) {
+  try {
+    window.sessionStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(list.slice(-40)));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const AiAssistantContext = createContext<AiAssistantValue | null>(null);
@@ -62,13 +84,33 @@ function newBubbleId(): string {
 
 export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const context = usePageContext();
-  const [messages, setMessages] = useState<AiChatBubble[]>([]);
-  const messagesRef = useRef<AiChatBubble[]>([]);
+  const [messages, setMessages] = useState<AiChatBubble[]>(() => loadSessionHistory());
+  const messagesRef = useRef<AiChatBubble[]>(messages);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const lastContextLabelRef = useRef<string | undefined>(context.label);
   const [status, setStatus] = useState<AiStatus>();
   const [statusLoading, setStatusLoading] = useState(false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    saveSessionHistory(messages);
+  }, [messages]);
+
+  useEffect(() => {
+    const prevLabel = lastContextLabelRef.current;
+    lastContextLabelRef.current = context.label;
+    if (prevLabel && context.label && prevLabel !== context.label && messagesRef.current.length > 0) {
+      const divider: AiChatBubble = {
+        id: newBubbleId(),
+        role: 'divider',
+        content: `已切换到「${context.label}」`,
+      };
+      messagesRef.current = [...messagesRef.current, divider];
+      setMessages(messagesRef.current);
+    }
+  }, [context.label]);
 
   const refreshStatus = useCallback(() => {
     setStatusLoading(true);
@@ -92,14 +134,20 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       const userBubble: AiChatBubble = { id: newBubbleId(), role: 'user', content };
 
       const history = [...messagesRef.current, userBubble]
-        .filter((item) => !item.error && item.content.trim().length > 0)
-        .map((item) => ({ role: item.role, content: item.content }));
+        .filter((item) => item.role !== 'divider' && !item.error && item.content.trim().length > 0)
+        .map((item) => ({ role: item.role as 'user' | 'assistant', content: item.content }));
       messagesRef.current = [...messagesRef.current, userBubble];
       setMessages(messagesRef.current);
       sendingRef.current = true;
       setSending(true);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const timeoutTimer = window.setTimeout(() => controller.abort(), 120_000);
       try {
-        const reply = await chatWithAi({ messages: history, context: context.payload });
+        const reply = await chatWithAi(
+          { messages: history, context: context.payload },
+          { signal: controller.signal },
+        );
         const bubble: AiChatBubble = {
           id: newBubbleId(),
           role: 'assistant',
@@ -112,13 +160,18 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
         messagesRef.current = [...messagesRef.current, bubble];
         setMessages(messagesRef.current);
       } catch (error) {
-        const message = (error as Error)?.message || 'AI 暂时不可用，请稍后再试';
-        const bubble: AiChatBubble = { id: newBubbleId(), role: 'assistant', content: '', error: message };
+        const msg = (error as Error)?.message || 'AI 暂时不可用，请稍后再试';
+        const bubble: AiChatBubble = { id: newBubbleId(), role: 'assistant', content: '', error: msg };
         messagesRef.current = [...messagesRef.current, bubble];
         setMessages(messagesRef.current);
-
-        refreshStatus();
+        if (!controller.signal.aborted) {
+          refreshStatus();
+        }
       } finally {
+        window.clearTimeout(timeoutTimer);
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
         sendingRef.current = false;
         setSending(false);
       }
@@ -126,9 +179,15 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
     [context.payload, refreshStatus],
   );
 
+  const stopGenerating = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
   const clear = useCallback(() => {
+    abortRef.current?.abort();
     messagesRef.current = [];
     setMessages([]);
+    saveSessionHistory([]);
   }, []);
 
   const value = useMemo<AiAssistantValue>(
@@ -141,10 +200,11 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       open,
       setOpen,
       send,
+      stopGenerating,
       clear,
       refreshStatus,
     }),
-    [clear, context, messages, open, refreshStatus, send, sending, status, statusLoading],
+    [clear, context, messages, open, refreshStatus, send, sending, status, statusLoading, stopGenerating],
   );
 
   return <AiAssistantContext.Provider value={value}>{children}</AiAssistantContext.Provider>;

@@ -32,7 +32,8 @@ const EXAMPLES = [
 ];
 
 export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
-  const { messages, sending, status, statusLoading, context, send, clear, refreshStatus } = useAiAssistant();
+  const { messages, sending, status, statusLoading, context, send, stopGenerating, clear, refreshStatus } =
+    useAiAssistant();
   const [draft, setDraft] = useState('');
   const [usage, setUsage] = useState<AiUsageToday>();
   const listRef = useRef<HTMLDivElement>(null);
@@ -224,9 +225,25 @@ export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         )}
-        {messages.map((bubble) => (
-          <Bubble key={bubble.id} bubble={bubble} />
-        ))}
+        {messages.map((bubble) =>
+          bubble.role === 'divider' ? (
+            <div
+              key={bubble.id}
+              style={{
+                textAlign: 'center',
+                fontSize: 11,
+                color: 'var(--bp-hint)',
+                margin: '4px 0',
+                borderBottom: '1px dashed var(--bp-line-soft)',
+                lineHeight: '20px',
+              }}
+            >
+              {bubble.content}
+            </div>
+          ) : (
+            <Bubble key={bubble.id} bubble={bubble} />
+          ),
+        )}
         {sending && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--bp-text-soft)' }}>
             <Spin size="small" />
@@ -270,6 +287,11 @@ export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
           {!ready && status && (
             <Button size="small" loading={statusLoading} onClick={refreshStatus}>
               重新检查
+            </Button>
+          )}
+          {sending && (
+            <Button size="small" danger onClick={stopGenerating}>
+              停止生成
             </Button>
           )}
           <Button

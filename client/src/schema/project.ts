@@ -25,6 +25,7 @@ export interface PublicQuery {
 
 export interface AnswerSetting {
   password?: string;
+  clearPassword?: boolean;
   progressBar?: boolean;
   loginRequired?: boolean;
 

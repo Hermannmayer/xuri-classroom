@@ -16,14 +16,14 @@ import {
   message,
 } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
-import { getWithPagination } from '../../../api';
+import { post } from '../../../api';
 import {
   applyAiRepoAudit,
   auditAiRepo,
-  getAiJob,
   type AiRepoAuditResult,
   type AiRepoPatch,
 } from '../../../api/ai';
+import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
 
 
 
@@ -213,21 +213,18 @@ function toApplyPatch(patch: AiRepoPatch): AiRepoPatch {
   };
 }
 
-/** 取建议题目的原始字段 */
-async function loadOriginals(repoId: string, ids: string[]): Promise<Map<string, TemplateRow>> {
-  const PAGE_SIZE = 50;
-  const wanted = new Set(ids);
+/** 按 ID 批量取建议题目的原始字段（消除最多 6 页硬上限） */
+async function loadOriginals(_repoId: string, ids: string[]): Promise<Map<string, TemplateRow>> {
   const found = new Map<string, TemplateRow>();
-  for (let current = 1; current <= 6 && wanted.size > 0; current += 1) {
-    const page = await getWithPagination<TemplateRow>('/api/template/list', {
-      repoId,
-      current,
-      pageSize: PAGE_SIZE,
-    });
-    page.data.forEach((row) => {
-      if (wanted.delete(row.id)) found.set(row.id, row);
-    });
-    if (page.data.length < PAGE_SIZE || current * PAGE_SIZE >= page.total) break;
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const list = await post<TemplateRow[]>('/api/template/batchGet', { ids: chunk });
+    if (Array.isArray(list)) {
+      list.forEach((row) => {
+        if (row?.id) found.set(row.id, row);
+      });
+    }
   }
   return found;
 }
@@ -271,7 +268,7 @@ export default function AiRepoAuditDrawer({
   const jobRepoRef = useRef<string | undefined>(undefined);
 
   const start = useCallback(
-    async (next: AuditOptions) => {
+    async (next: AuditOptions, retryTemplateIds?: string[]) => {
       if (!repoId) return;
       // 没勾任何检查项就别调用模型，白烧 token
       if (!next.duplicates && !next.analysis) {
@@ -302,7 +299,8 @@ export default function AiRepoAuditDrawer({
               : next.count;
         const created = await auditAiRepo({
           repoId,
-          limit,
+          limit: retryTemplateIds?.length ? retryTemplateIds.length : limit,
+          templateIds: retryTemplateIds?.length ? retryTemplateIds : undefined,
           includeDuplicates: next.duplicates,
           includeAnalysis: next.analysis,
           skipFilled: next.skipFilled,
@@ -351,69 +349,35 @@ export default function AiRepoAuditDrawer({
   }, [open, repoId]);
 
 
-  useEffect(() => {
-
-    if (!open || !jobId || jobRepoRef.current !== repoId) return;
-    let alive = true;
-    let timer = 0;
-    const stop = () => {
-      if (timer) {
-        window.clearInterval(timer);
-        timer = 0;
-      }
-    };
-    const tick = async () => {
-      try {
-        const view = await getAiJob<AiRepoAuditResult>(jobId);
-        if (!alive) return;
-        setProgress(Math.max(0, Math.min(100, Math.round(view.progress ?? 0))));
-        if (view.status === 'done') {
-          stop();
-          runningJobRef.current = undefined;
-          window.localStorage.setItem(AUDIT_JOB_KEY + repoId, jobId + '|done');
-          const data: AiRepoAuditResult = view.result ?? {};
-          const patches = (data.patches ?? []).filter((patch) => Boolean(patch?.id) && patchFields(patch).length > 0);
-          // 原值读失败不该挡住建言展示：对应行默认不勾就行
-          const found = patches.length
-            ? await loadOriginals(
-                repoId,
-                patches.map((patch) => patch.id as string),
-              ).catch(() => new Map<string, TemplateRow>())
-            : new Map<string, TemplateRow>();
-          if (!alive) return;
-          setOriginals(found);
-          setResult({ ...data, patches });
-
-          setChecked(
-            canApply
-              ? new Set(patches.filter((patch) => isSafeToPreselect(patch, found)).map((patch) => patch.id as string))
-              : new Set(),
-          );
-          setPhase('done');
-        } else if (view.status === 'failed' || view.status === 'canceled') {
-          stop();
-          runningJobRef.current = undefined;
-          setError(view.error || (view.status === 'canceled' ? '体检已取消' : '体检失败，请稍后重试'));
-          setPhase('failed');
-        }
-      } catch (e) {
-        if (!alive) return;
-        stop();
-        runningJobRef.current = undefined;
-
-        setError((e as Error).message);
-        setPhase('failed');
-      }
-    };
-    void tick();
-    timer = window.setInterval(() => {
-      void tick();
-    }, 2000);
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [open, jobId, repoId, canApply]);
+  useAiJobPoller<AiRepoAuditResult>({
+    jobId,
+    enabled: Boolean(open && jobId && jobRepoRef.current === repoId),
+    onProgress: (pct) => setProgress(pct),
+    onDone: async (data) => {
+      runningJobRef.current = undefined;
+      window.localStorage.setItem(AUDIT_JOB_KEY + repoId, jobId + '|done');
+      const patches = (data.patches ?? []).filter((patch) => Boolean(patch?.id) && patchFields(patch).length > 0);
+      const found = patches.length
+        ? await loadOriginals(
+            repoId,
+            patches.map((patch) => patch.id as string),
+          ).catch(() => new Map<string, TemplateRow>())
+        : new Map<string, TemplateRow>();
+      setOriginals(found);
+      setResult({ ...data, patches });
+      setChecked(
+        canApply
+          ? new Set(patches.filter((patch) => isSafeToPreselect(patch, found)).map((patch) => patch.id as string))
+          : new Set(),
+      );
+      setPhase('done');
+    },
+    onFailed: (msg) => {
+      runningJobRef.current = undefined;
+      setError(msg);
+      setPhase('failed');
+    },
+  });
 
   /** 改开关/题数就重跑：结果只对这一组设置有效，混着看会让人以为少了问题 */
   // 改设置只记下来，绝不自动开跑：体检要调模型，什么时候消耗 token 由用户点「开始体检」决定。
@@ -447,14 +411,22 @@ export default function AiRepoAuditDrawer({
     setApplying(true);
     try {
       const res = await applyAiRepoAudit({ repoId, patches: picked.map(toApplyPatch) });
-      const updated = res?.updated ?? picked.length;
-      message.success('已更新 ' + updated + ' 道题');
-      // 写回去的建议留在列表里会被再点一次；直接从结果里摘掉，摘要仍保持「体检当时」的口径
-      const appliedIds = new Set(picked.map((patch) => patch.id as string));
+      const updated = res?.succeeded ?? res?.updated ?? picked.length;
+      const failedCount = res?.failed ?? 0;
+      if (failedCount > 0) {
+        const firstErr = res?.failures?.[0]?.message;
+        message.warning(`已更新 ${updated} 道题，${failedCount} 道失败${firstErr ? '：' + firstErr : ''}`);
+      } else {
+        message.success('已更新 ' + updated + ' 道题');
+      }
+      const failedIds = new Set((res?.failures ?? []).map((f) => f.id));
+      const appliedIds = new Set(
+        picked.map((patch) => patch.id as string).filter((pid) => !failedIds.has(pid)),
+      );
       setResult((prev) =>
         prev ? { ...prev, patches: (prev.patches ?? []).filter((patch) => !appliedIds.has(patch.id as string)) } : prev,
       );
-      setChecked(new Set());
+      setChecked(failedIds);
       setUpdatedCount((count) => count + updated);
       onApplied();
     } catch (e) {
@@ -621,6 +593,35 @@ export default function AiRepoAuditDrawer({
               </span>
             }
           />
+
+          {(result?.batchErrors?.length ?? 0) > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 14 }}
+              title={`有 ${result!.batchErrors!.length} 个批次处理异常`}
+              description={
+                <div style={{ fontSize: 12 }}>
+                  {result!.batchErrors!.slice(0, 3).map((err, i) => (
+                    <div key={i}>
+                      {err.batchIndex > 0 ? `第 ${err.batchIndex} 批` : '查重阶段'}
+                      {err.code ? ` [${err.code}]` : ''}：{err.message}
+                    </div>
+                  ))}
+                </div>
+              }
+              action={(() => {
+                const retryIds = Array.from(
+                  new Set((result?.batchErrors ?? []).flatMap((e) => e.templateIds ?? [])),
+                );
+                return retryIds.length > 0 ? (
+                  <Button size="small" onClick={() => void start(options, retryIds)}>
+                    重试失败批次 ({retryIds.length} 题)
+                  </Button>
+                ) : undefined;
+              })()}
+            />
+          )}
 
           {updatedCount > 0 && (
             <Alert

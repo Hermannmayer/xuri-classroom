@@ -292,7 +292,8 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 		vars.put("reference", item.getCorrectAnswer());
 		vars.put("answer", StringUtils.hasText(stringify(item.getAnswer()))
 				? AiAssistSupport.oneLine(stringify(item.getAnswer()), MAX_ANSWER_CHARS) : "（学员未作答）");
-		AiRequest request = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_GRADE, vars))
+		AiRequest request = AiRequest.builder().scene(AiUsageService.SCENE_GRADE_BATCH)
+				.systemPrompt(support.prompts().render(PROMPT_GRADE, vars))
 				.userPrompt("请给出建议分、置信度、采分点命中情况与理由，只输出 JSON。")
 
 				.temperature(Double.valueOf(0.2D)).background(true).build();

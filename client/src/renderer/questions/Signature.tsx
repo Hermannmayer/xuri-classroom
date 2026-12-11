@@ -14,6 +14,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { post } from '../../api';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useThemeMode } from '../../theme/ThemeProvider';
 import type { AnswerValue, QuestionComponentProps } from '../types';
 import { blankId } from './answers';
 import { QuestionFrame, useAnswerState } from './shared';
@@ -216,6 +217,7 @@ export default function Signature(props: QuestionComponentProps) {
 
   const params = useParams<{ id?: string }>();
   const projectId = params.id ?? '';
+  const { mode: themeMode } = useThemeMode();
   const isMobile = useIsMobile();
   const isCoarsePointer =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -319,7 +321,7 @@ export default function Signature(props: QuestionComponentProps) {
     const observer = new ResizeObserver(() => repaint(canvas, strokesRef.current, draftRef.current));
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [showPad, expanded]);
+  }, [showPad, expanded, themeMode]);
 
   useEffect(() => {
     if (!showPad || !expanded) return undefined;
@@ -336,7 +338,7 @@ export default function Signature(props: QuestionComponentProps) {
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [showPad, expanded, useFullscreenOverlay, isPortrait, viewport.w, viewport.h]);
+  }, [showPad, expanded, useFullscreenOverlay, isPortrait, viewport.w, viewport.h, themeMode]);
 
   /** 速度 → 线宽：运笔越快越细；压感只认手写笔（鼠标恒为 0.5、触摸恒为 1，用了反而失真） */
   const widthUnit = (canvas: HTMLCanvasElement, speed: number, pressure: number) => {

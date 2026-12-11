@@ -144,6 +144,7 @@ public class AuditRecorder {
 			entry.setTargetId(truncate(targetId, 64));
 			entry.setTargetName(truncate(targetName, 256));
 			entry.setDetail(truncate(success ? detail : detail + " · 失败：" + error, 500));
+			entry.setStatus(Integer.valueOf(success ? 1 : 0));
 			entry.setBeforeJson(snapshotJson(before));
 			entry.setAfterJson(snapshotJson(after));
 			entry.setSource(sourceOf());

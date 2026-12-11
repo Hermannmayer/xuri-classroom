@@ -49,10 +49,12 @@ export default function AiRewriteDrawer({
 
   const latestRef = useRef<{ title?: string; type?: string }>({ title, type });
   latestRef.current = { title, type };
+  const reqSeqRef = useRef(0);
 
   const load = useCallback(
     async (nextStyle: AiRewriteStyle) => {
       if (!projectId || !questionId) return;
+      const seq = ++reqSeqRef.current;
       setLoading(true);
       setError(undefined);
       try {
@@ -63,15 +65,18 @@ export default function AiRewriteDrawer({
           title: latestRef.current.title,
           type: latestRef.current.type,
         });
+        if (reqSeqRef.current !== seq) return;
         const list = Array.isArray(res?.suggestions) ? res.suggestions.filter((item) => item && item.text) : [];
         setSuggestions(list);
         if (!list.length) setError('AI 没有给出可用建议，请稍后重试');
       } catch (e) {
-
+        if (reqSeqRef.current !== seq) return;
         setError((e as Error).message);
         setSuggestions([]);
       } finally {
-        setLoading(false);
+        if (reqSeqRef.current === seq) {
+          setLoading(false);
+        }
       }
     },
     [projectId, questionId],
@@ -104,7 +109,7 @@ export default function AiRewriteDrawer({
       title="AI 优化题干"
       open={open}
       onClose={onClose}
-      size={420}
+      width="min(420px, 100vw)"
       destroyOnHidden
       extra={
         <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={() => void load(style)}>

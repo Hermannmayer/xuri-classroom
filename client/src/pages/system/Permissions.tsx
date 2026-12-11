@@ -1,72 +1,68 @@
+/**
+ * 权限与角色管理页面：三栏式能力卡配置、实时侧边栏菜单预览与专家模式底层权限树。
+ */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
+  Alert,
   App,
+  Badge,
   Button,
+  Drawer,
   Empty,
   Form,
   Input,
   Modal,
   Popconfirm,
+  Radio,
+  Segmented,
   Select,
   Spin,
   Switch,
+  Tabs,
   Tag,
+  Tooltip,
   Tree,
 } from 'antd';
 import type { TreeDataNode, TreeProps } from 'antd';
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import {
+  EyeOutlined,
+  LockOutlined,
+  PlusOutlined,
+  SearchOutlined,
+  SettingOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
-import { loadAuthorities } from '../../auth/permissions';
+import { PERMISSION_CODES } from '../../auth/permission-codes';
+import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import {
   get,
   getWithPagination,
   post,
+  type EffectivePermissionView,
   type PermissionGroup,
   type PermissionItem,
   type RoleView,
 } from '../../api';
 import {
-  FRONTEND_ONLY_CODES,
-  GROUP_DESCRIPTIONS,
-  KIND_HINT,
-  KIND_META,
-  PERMISSION_MENU,
-  permissionKind,
-  type PermissionKind,
-} from './permissionPresets';
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  capabilityStateToCodes,
+  codesToCapabilityState,
+  EXPERT_ONLY_CODES,
+  getStaffCardCodesAtLevel,
+  IMPLICIT_BASE_CODES,
+  previewSidebarMenus,
+  STAFF_CAPABILITY_CARDS,
+  STANDARD_ROLE_TEMPLATES,
+  STUDENT_CAPABILITY_SWITCHES,
+  type CapabilityState,
+  type DataScope,
+  type RoleCategory,
+} from './permissionCapabilities';
 
 const BUILTIN_CODES = new Set(['admin', 'teacher', 'student', 'xueyuan']);
 const isBuiltin = (role: RoleView) => BUILTIN_CODES.has(role.code ?? '');
 
-/** t_role.authority 用逗号拆分，空串权限会拆出 ['']；这里统一清洗 */
 const authoritiesOf = (role: RoleView | undefined) =>
   (role?.authorities ?? []).map((code) => code.trim()).filter(Boolean);
 
@@ -78,10 +74,16 @@ const sameMembers = (a: Set<string>, b: Set<string>) => {
   return true;
 };
 
-const ROLE_CARD_BUTTON: CSSProperties = {
+const DATA_SCOPE_OPTIONS: { value: DataScope; label: string; desc: string }[] = [
+  { value: 'all', label: '全部数据', desc: '可查看与管理全校/全站所有教学与业务数据' },
+  { value: 'assigned', label: '负责班级与授权资源', desc: '仅限本人创建、担任教师或被协作者授权的资源' },
+  { value: 'self', label: '仅本人', desc: '仅限个人学习记录、个人答卷与本人创建的数据' },
+];
+
+const ROLE_ITEM_BTN: CSSProperties = {
   display: 'block',
   width: '100%',
-  padding: '10px 12px',
+  padding: '8px 10px',
   background: 'transparent',
   border: 'none',
   textAlign: 'left',
@@ -90,115 +92,19 @@ const ROLE_CARD_BUTTON: CSSProperties = {
   cursor: 'pointer',
 };
 
-const KIND_TAG_STYLE: CSSProperties = {
-  marginInlineEnd: 0,
-  fontSize: 11,
-  lineHeight: '16px',
-  padding: '0 5px',
-};
-
-
-const PANEL_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  minWidth: 0,
-  height: 'clamp(320px, calc(100vh - 500px), 760px)',
-  overflow: 'hidden',
-};
-
-const PANEL_HEAD_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  flexWrap: 'wrap',
-  padding: '9px 12px',
-  borderBottom: '1px dashed var(--bp-line)',
-};
-
-const PANEL_TOOLBAR_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  flexWrap: 'wrap',
-  padding: '8px 12px',
-  borderBottom: '1px dashed var(--bp-line-soft)',
-};
-
-const PANEL_BODY_STYLE: CSSProperties = {
-  flex: 1,
-  minHeight: 0,
-  overflow: 'auto',
-  padding: '6px 10px 12px',
-};
-
-const GROUP_TITLE_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  flexWrap: 'wrap',
-  width: '100%',
-  padding: '2px 0',
-};
-
-const LEAF_TITLE_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  flexWrap: 'wrap',
-  width: '100%',
-  padding: '2px 0',
-};
-
-const MUTED_STYLE: CSSProperties = {
-  fontSize: 11,
-  color: 'var(--bp-text-soft)',
-};
-
-const HINT_STYLE: CSSProperties = {
-  fontSize: 11,
-  color: 'var(--bp-hint)',
-};
-
-/** 「看 / 改 / 基础」标签：颜色与 tooltip 都来自 permissionPresets 的静态规则 */
-function KindTag({ kind }: { kind: PermissionKind }) {
-  const meta = KIND_META[kind];
-  return (
-    <Tag color={meta.color} title={KIND_HINT[kind]} style={KIND_TAG_STYLE}>
-      {meta.label}
-    </Tag>
-  );
-}
-
-/** 悬停提示：保留原页面里的权限说明与菜单入口，只是不再占版面 */
-function permissionTip(item: PermissionItem): string | undefined {
-  const menu = PERMISSION_MENU[item.code];
-  const parts = [item.description, menu ? `入口：${menu}` : ''].filter(Boolean);
-  return parts.length ? parts.join(' · ') : undefined;
-}
-
-/** 搜索按「中文名 / 权限串」匹配，大小写不敏感（中文不受影响） */
-function matchesKeyword(item: PermissionItem, keyword: string) {
-  if (!keyword) return true;
-  return item.name.toLowerCase().includes(keyword) || item.code.toLowerCase().includes(keyword);
-}
-
 type RoleFormValues = {
   name: string;
   code: string;
   remark?: string;
-
+  templateId?: string;
+  category?: RoleCategory;
   presetRoleId?: string;
 };
-
 
 type DraftState = {
   roleId?: string;
   codes: Set<string>;
-};
-
-type VisibleGroup = {
-  group: PermissionGroup;
-  items: PermissionItem[];
+  dataScope?: DataScope;
 };
 
 export default function SystemPermissions({ embedded = false }: { embedded?: boolean } = {}) {
@@ -209,23 +115,28 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
   const [saving, setSaving] = useState(false);
   const [activeRoleId, setActiveRoleId] = useState<string>();
   const [draftState, setDraftState] = useState<DraftState>({ codes: new Set<string>() });
+  const [diagInput, setDiagInput] = useState('');
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagError, setDiagError] = useState<string | null>(null);
+  const [diagResult, setDiagResult] = useState<EffectivePermissionView | null>(null);
 
-  const [keyword, setKeyword] = useState('');
-
-  const [onlyChecked, setOnlyChecked] = useState(false);
-  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
-
-
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [myAuthorities, setMyAuthorities] = useState<string[]>([]);
   useEffect(() => {
-    void loadAuthorities().then((list) => setIsAdmin(list.includes('ROLE_admin')));
+    void loadAuthorities().then(setMyAuthorities);
   }, []);
+
+  const canCreateRole = can(myAuthorities, PERMISSION_CODES.systemRoleCreate);
+  const canUpdateRole = can(myAuthorities, PERMISSION_CODES.systemRoleUpdate);
+  const canDeleteRole = can(myAuthorities, PERMISSION_CODES.systemRoleDelete);
+
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleView | null>(null);
   const [savingRole, setSavingRole] = useState(false);
   const [roleForm] = Form.useForm<RoleFormValues>();
 
-  const [copyRoleId, setCopyRoleId] = useState<string>();
+  const [expertOpen, setExpertOpen] = useState(false);
+  const [expertKeyword, setExpertKeyword] = useState('');
+  const [expertExpanded, setExpertExpanded] = useState<string[]>([]);
 
   const load = useCallback(
     async (silent = false): Promise<RoleView[]> => {
@@ -257,163 +168,114 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
 
   const activeRole = useMemo(() => roles.find((role) => role.id === activeRoleId), [roles, activeRoleId]);
   const activeAuthorities = useMemo(() => authoritiesOf(activeRole), [activeRole]);
-
-  const editorLocked = activeRole?.code === 'admin';
+  const editorLocked = activeRole?.code === 'admin' || !canUpdateRole;
 
   const draft = useMemo(() => {
     if (activeRoleId && draftState.roleId === activeRoleId) return draftState.codes;
     return new Set(activeAuthorities);
   }, [activeRoleId, draftState, activeAuthorities]);
 
-  const commitDraft = (updater: (prev: Set<string>) => Set<string>) => {
-    setDraftState((prev) => {
-      const base = activeRoleId && prev.roleId === activeRoleId ? prev.codes : new Set(activeAuthorities);
-      return { roleId: activeRoleId, codes: updater(base) };
-    });
-  };
+  const commitDraft = useCallback(
+    (updater: (prev: Set<string>) => Set<string>) => {
+      setDraftState((prev) => {
+        const base = activeRoleId && prev.roleId === activeRoleId ? prev.codes : new Set(activeAuthorities);
+        const keepScope = prev.roleId === activeRoleId ? prev.dataScope : undefined;
+        return { roleId: activeRoleId, codes: updater(base), dataScope: keepScope };
+      });
+    },
+    [activeRoleId, activeAuthorities],
+  );
 
   const allItems = useMemo(() => groups.flatMap((group) => group.permissions ?? []), [groups]);
-  const catalogCodes = useMemo(() => new Set(allItems.map((item) => item.code)), [allItems]);
+  const itemByCode = useMemo(() => {
+    const map = new Map<string, PermissionItem>();
+    for (const item of allItems) map.set(item.code, item);
+    return map;
+  }, [allItems]);
 
-  const checkedCount = useMemo(() => {
-    if (editorLocked) return allItems.length;
-    return allItems.filter((item) => draft.has(item.code)).length;
-  }, [allItems, draft, editorLocked]);
+  const activeDataScope: DataScope = useMemo(() => {
+    if (activeRole?.dataScope === 'all' || activeRole?.dataScope === 'assigned' || activeRole?.dataScope === 'self') {
+      return activeRole.dataScope;
+    }
+    if (activeRole?.code === 'admin') return 'all';
+    if (activeRole?.roleCategory === 'student' || activeRole?.code === 'student' || activeRole?.code === 'xueyuan') {
+      return 'self';
+    }
+    return 'assigned';
+  }, [activeRole]);
 
+  const draftDataScope: DataScope = useMemo(() => {
+    if (activeRoleId && draftState.roleId === activeRoleId && draftState.dataScope) {
+      return draftState.dataScope;
+    }
+    return activeDataScope;
+  }, [activeRoleId, draftState, activeDataScope]);
 
   const dirty = useMemo(() => {
     if (editorLocked) return false;
-    return !sameMembers(draft, new Set(activeAuthorities));
-  }, [draft, activeAuthorities, editorLocked]);
+    return !sameMembers(draft, new Set(activeAuthorities)) || draftDataScope !== activeDataScope;
+  }, [draft, activeAuthorities, editorLocked, draftDataScope, activeDataScope]);
 
-  const keywordNorm = keyword.trim().toLowerCase();
+  const changeCount = useMemo(() => {
+    if (!dirty) return 0;
+    const base = new Set(activeAuthorities);
+    let diff = 0;
+    for (const c of draft) if (!base.has(c)) diff += 1;
+    for (const c of base) if (!draft.has(c)) diff += 1;
+    return diff;
+  }, [dirty, draft, activeAuthorities]);
 
-  /** 左树数据源：按目录分组顺序，过滤掉不命中的权限点 */
-  const visibleGroups = useMemo<VisibleGroup[]>(() => {
-    const result: VisibleGroup[] = [];
-    for (const group of groups) {
-      const items = (group.permissions ?? []).filter((item) => {
-        if (onlyChecked && !(editorLocked || draft.has(item.code))) return false;
-        return matchesKeyword(item, keywordNorm);
-      });
-      if (items.length > 0) result.push({ group, items });
+  const capabilityState = useMemo<CapabilityState>(() => {
+    const base = codesToCapabilityState([...draft], {
+      roleCode: activeRole?.code,
+    });
+    const category = activeRole?.roleCategory ?? base.category;
+    return { ...base, category, dataScope: draftDataScope };
+  }, [draft, activeRole?.code, activeRole?.roleCategory, draftDataScope]);
+
+  const groupedRoles = useMemo(() => {
+    const staff: RoleView[] = [];
+    const student: RoleView[] = [];
+    for (const role of roles) {
+      const cat = role.roleCategory ?? codesToCapabilityState(authoritiesOf(role), { roleCode: role.code }).category;
+      if (cat === 'student') student.push(role);
+      else staff.push(role);
     }
-    return result;
-  }, [groups, onlyChecked, editorLocked, draft, keywordNorm]);
+    return { staff, student };
+  }, [roles]);
 
-  /** 右栏数据源：只按目录分组顺序列已勾选的权限，和左树的分组顺序天然一致 */
-  const selectedGroups = useMemo<VisibleGroup[]>(
-    () =>
-      groups
-        .map((group) => ({
-          group,
-          items: (group.permissions ?? []).filter((item) => editorLocked || draft.has(item.code)),
-        }))
-        .filter((entry) => entry.items.length > 0),
-    [groups, editorLocked, draft],
+  const previewMenus = useMemo(
+    () => previewSidebarMenus([...draft], activeRole?.code),
+    [draft, activeRole?.code],
   );
 
-  /** 左树勾选态：只传叶子权限串，父节点的全选 / 半选交给 antd 的级联推导 */
-  const treeCheckedKeys = useMemo(
-    () =>
-      editorLocked
-        ? allItems.map((item) => item.code)
-        : allItems.filter((item) => draft.has(item.code)).map((item) => item.code),
-    [allItems, draft, editorLocked],
+  const implicitCodesInDraft = useMemo(
+    () => [...draft].filter((c) => IMPLICIT_BASE_CODES.has(c)),
+    [draft],
   );
 
-  /** 左树的两级结构：分组 → 权限点 */
-  const treeData = useMemo<TreeDataNode[]>(
-    () =>
-      visibleGroups.map(({ group, items }) => {
-        const total = (group.permissions ?? []).length;
-        const picked = editorLocked
-          ? total
-          : (group.permissions ?? []).filter((item) => draft.has(item.code)).length;
-        return {
-          key: group.group,
+  const updateCapabilityState = (nextState: CapabilityState) => {
+    if (editorLocked) return;
+    const nextCodes = capabilityStateToCodes(nextState);
+    setDraftState({ roleId: activeRoleId, codes: new Set(nextCodes), dataScope: nextState.dataScope });
+  };
 
-          title: (
-            <div
-              style={{ ...GROUP_TITLE_STYLE, cursor: 'pointer' }}
-              title={GROUP_DESCRIPTIONS[group.group]}
-              onClick={(event) => {
-                event.stopPropagation();
-                setExpandedKeys((prev) =>
-                  prev.includes(group.group)
-                    ? prev.filter((key) => key !== group.group)
-                    : [...prev, group.group],
-                );
-              }}
-            >
-              <span className="bp-title" style={{ fontSize: 13 }}>
-                {group.group}
-              </span>
-              <span style={MUTED_STYLE}>
-                已选 {picked} / {total}
-              </span>
-            </div>
-          ),
-          children: items.map((item) => ({
-            key: item.code,
-            title: (
-              <div style={LEAF_TITLE_STYLE} title={permissionTip(item)}>
-                <span style={{ fontSize: 13 }}>{item.name}</span>
-                <span style={MUTED_STYLE}>{item.code}</span>
-                <KindTag kind={permissionKind(item.code)} />
-                {item.studentOnly && (
-                  <span style={{ fontSize: 10, color: 'var(--bp-orange)' }}>学员专属</span>
-                )}
-                {FRONTEND_ONLY_CODES.has(item.code) && (
-                  <span
-                    style={{ fontSize: 10, color: 'var(--bp-text-soft)' }}
-                    title="后端没有接口校验这个权限点，它只控制前端入口"
-                  >
-                    仅前端
-                  </span>
-                )}
-              </div>
-            ),
-          })),
-        };
-      }),
-    [visibleGroups, draft, editorLocked],
-  );
+  const handleStaffLevelChange = (cardId: string, level: number) => {
+    updateCapabilityState({
+      ...capabilityState,
+      staffLevels: { ...capabilityState.staffLevels, [cardId]: level },
+    });
+  };
 
+  const handleStudentSwitchChange = (switchId: string, enabled: boolean) => {
+    updateCapabilityState({
+      ...capabilityState,
+      studentSwitches: { ...capabilityState.studentSwitches, [switchId]: enabled },
+    });
+  };
 
-
-
-
-  useEffect(() => {
-    if (groups.length === 0) return;
-    const role = roles.find((item) => item.id === activeRoleId);
-    const codes = new Set(authoritiesOf(role));
-    const withSelection = groups.filter((group) =>
-      (group.permissions ?? []).some((item) => codes.has(item.code)),
-    );
-    const initial = withSelection.length > 0 ? withSelection : groups.slice(0, 1);
-    setExpandedKeys(initial.map((group) => group.group));
-  }, [groups, roles, activeRoleId]);
-
-
-
-
-
-
-  useEffect(() => {
-    if (!keywordNorm && !onlyChecked) {
-      setExpandedKeys(
-        groups
-          .filter((group) => (group.permissions ?? []).some((item) => editorLocked || draft.has(item.code)))
-          .map((group) => group.group),
-      );
-      return;
-    }
-    setExpandedKeys(visibleGroups.map((entry) => entry.group.group));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在筛选条件变化时重置展开态
-  }, [keywordNorm, onlyChecked]);
-
-  const togglePermission = (code: string, checked: boolean) => {
+  const toggleExpertCode = (code: string, checked: boolean) => {
+    if (editorLocked) return;
     commitDraft((prev) => {
       const next = new Set(prev);
       if (checked) next.add(code);
@@ -422,78 +284,63 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     });
   };
 
-  const toggleGroup = (group: PermissionGroup, checked: boolean) => {
-    commitDraft((prev) => {
-      const next = new Set(prev);
-      for (const item of group.permissions ?? []) {
-        if (checked) next.add(item.code);
-        else next.delete(item.code);
-      }
-      return next;
-    });
-  };
+  const expertKeywordNorm = expertKeyword.trim().toLowerCase();
+  const expertTreeData = useMemo<TreeDataNode[]>(() => {
+    const result: TreeDataNode[] = [];
+    for (const group of groups) {
+      const items = (group.permissions ?? []).filter(
+        (item) =>
+          !expertKeywordNorm ||
+          item.name.toLowerCase().includes(expertKeywordNorm) ||
+          item.code.toLowerCase().includes(expertKeywordNorm),
+      );
+      if (!items.length) continue;
+      result.push({
+        key: group.group,
+        title: (
+          <span style={{ fontWeight: 600, fontSize: 13 }}>
+            {group.group}（{items.length}）
+          </span>
+        ),
+        children: items.map((item) => ({
+          key: item.code,
+          title: (
+            <span style={{ fontSize: 12 }}>
+              <span>{item.name}</span>
+              <span style={{ marginLeft: 6, color: 'var(--bp-hint)', fontSize: 11 }}>{item.code}</span>
+              {EXPERT_ONLY_CODES.includes(item.code) && (
+                <Tag color="purple" style={{ marginLeft: 6, fontSize: 10, lineHeight: '16px' }}>
+                  字典专家码
+                </Tag>
+              )}
+            </span>
+          ),
+        })),
+      });
+    }
+    return result;
+  }, [groups, expertKeywordNorm]);
 
-  /** 勾选框的委托：勾选分组 = 整组加入 / 整组移除（搜索过滤时也按整组算，语义不随视图变化）； 勾选权限点 = 单项切换 */
-  const handleTreeCheck: TreeProps['onCheck'] = (_checkedKeys, info) => {
+  const handleExpertTreeCheck: TreeProps['onCheck'] = (_checkedKeys, info) => {
     if (editorLocked) return;
     const key = String(info.node.key);
-    const target = groups.find((group) => group.group === key);
-    if (target) {
-      toggleGroup(target, info.checked);
+    const group = groups.find((g) => g.group === key);
+    if (group) {
+      commitDraft((prev) => {
+        const next = new Set(prev);
+        for (const item of group.permissions ?? []) {
+          if (info.checked) next.add(item.code);
+          else next.delete(item.code);
+        }
+        return next;
+      });
     } else {
-      togglePermission(key, info.checked);
+      toggleExpertCode(key, info.checked);
     }
-  };
-
-  const expandAll = () => setExpandedKeys(visibleGroups.map((entry) => entry.group.group));
-  const collapseAll = () => setExpandedKeys([]);
-
-  /** 不再按固定 key（teacher/student）查找：直接按角色 id 取当前 authorities */
-  const presetCodesOf = (roleId?: string): string[] => {
-    const role = roles.find((r) => r.id === roleId);
-    return (role?.authorities ?? []).filter((code) => catalogCodes.has(code));
-  };
-
-  const applyPreset = (roleId: string) => {
-    const source = roles.find((r) => r.id === roleId);
-    const codes = presetCodesOf(roleId);
-    if (!source || !codes.length) {
-      message.warning('这个角色没有可复制的权限');
-      return;
-    }
-
-    const next = new Set([...draft].filter((code) => !catalogCodes.has(code)));
-    codes.forEach((code) => next.add(code));
-    if (sameMembers(next, draft)) {
-      message.info(`当前权限与「${source.name || source.code}」一致`);
-      return;
-    }
-    setDraftState({ roleId: activeRoleId, codes: next });
-
-    setExpandedKeys(
-      groups
-        .filter((group) => (group.permissions ?? []).some((item) => next.has(item.code)))
-        .map((group) => group.group),
-    );
-    message.info(`已复制「${source.name || source.code}」的权限，保存后才生效`);
-  };
-
-  const clearDraft = () => {
-    const kept = [...draft].filter((code) => !catalogCodes.has(code));
-    if (kept.length === draft.size) {
-      message.info('当前没有勾选任何权限');
-      return;
-    }
-    setDraftState({ roleId: activeRoleId, codes: new Set(kept) });
   };
 
   const resetDraft = () => {
     setDraftState({ roleId: activeRoleId, codes: new Set(activeAuthorities) });
-    setExpandedKeys(
-      groups
-        .filter((group) => (group.permissions ?? []).some((item) => activeAuthorities.includes(item.code)))
-        .map((group) => group.group),
-    );
   };
 
   const save = async () => {
@@ -502,10 +349,14 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     try {
       await post('/api/system/role/update', {
         id: activeRole.id,
+        roleCategory: capabilityState.category,
+        dataScope: draftDataScope,
         authorities: [...draft].filter(Boolean),
       });
+      notifyAuthChanged();
+      void loadAuthorities(true).then(setMyAuthorities);
       await load(true);
-      message.success('权限已保存，相关用户需重新登录才生效');
+      message.success('权限已实时生效，相关用户刷新页面即可更新菜单');
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -518,7 +369,7 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     if (dirty) {
       modal.confirm({
         title: '切换角色？',
-        content: '当前角色的勾选还没有保存，切换后会丢弃。',
+        content: '当前角色的权限修改还没有保存，切换后会丢弃。',
         okText: '丢弃并切换',
         cancelText: '继续编辑',
         onOk: () => setActiveRoleId(role.id),
@@ -531,6 +382,7 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
   const openCreateRole = () => {
     setEditingRole(null);
     roleForm.resetFields();
+    roleForm.setFieldsValue({ category: 'staff', templateId: 'teacher' });
     setRoleModalOpen(true);
   };
 
@@ -538,6 +390,20 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     setEditingRole(role);
     roleForm.setFieldsValue({ name: role.name ?? '', code: role.code ?? '', remark: role.remark });
     setRoleModalOpen(true);
+  };
+
+  const handleTemplateSelect = (templateId?: string) => {
+    if (!templateId) return;
+    const tpl = STANDARD_ROLE_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const currentName = roleForm.getFieldValue('name');
+    const currentCode = roleForm.getFieldValue('code');
+    roleForm.setFieldsValue({
+      category: tpl.state.category,
+      presetRoleId: undefined,
+      name: currentName || tpl.name,
+      code: currentCode || tpl.suggestedCode,
+    });
   };
 
   const submitRole = async () => {
@@ -550,7 +416,6 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     setSavingRole(true);
     try {
       if (editingRole) {
-
         await post('/api/system/role/update', {
           id: editingRole.id,
           name: values.name,
@@ -559,16 +424,25 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         });
         message.success('角色信息已更新');
       } else {
-        const source = values.presetRoleId ? roles.find((r) => r.id === values.presetRoleId) : undefined;
+        let initialAuthorities: string[] = [];
+        if (values.presetRoleId) {
+          const source = roles.find((r) => r.id === values.presetRoleId);
+          initialAuthorities = authoritiesOf(source);
+        } else if (values.templateId) {
+          const tpl = STANDARD_ROLE_TEMPLATES.find((t) => t.id === values.templateId);
+          if (tpl) initialAuthorities = capabilityStateToCodes(tpl.state);
+        } else if (values.category === 'student') {
+          initialAuthorities = [PERMISSION_CODES.portalStudent];
+        } else {
+          initialAuthorities = [PERMISSION_CODES.portalTeacher];
+        }
         await post('/api/system/role/create', {
           name: values.name,
           code: values.code,
           remark: values.remark,
-          authorities: values.presetRoleId ? presetCodesOf(values.presetRoleId) : [],
+          authorities: initialAuthorities,
         });
-        message.success(
-          source ? `角色已创建，已复制「${source.name || source.code}」的权限` : '角色已创建，接下来勾选权限',
-        );
+        message.success('角色已创建，可在右侧继续微调能力卡');
       }
       setRoleModalOpen(false);
       const nextRoles = await load(true);
@@ -593,6 +467,84 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     }
   };
 
+  const renderRoleListGroup = (title: string, list: RoleView[], emptyText: string) => (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--bp-hint)', padding: '0 6px 6px' }}>
+        {title}（{list.length}）
+      </div>
+      {list.length === 0 ? (
+        <div style={{ fontSize: 12, color: 'var(--bp-hint)', padding: '8px 6px' }}>{emptyText}</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {list.map((role) => {
+            const selected = role.id === activeRoleId;
+            const builtin = isBuiltin(role);
+            return (
+              <div
+                key={role.id}
+                style={{
+                  border: `1px solid ${selected ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
+                  background: selected ? 'var(--bp-orange-tint)' : 'var(--bp-panel)',
+                  borderRadius: 6,
+                }}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => selectRole(role)}
+                  style={ROLE_ITEM_BTN}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="bp-title" style={{ fontSize: 13 }}>
+                      {role.name || role.code || role.id}
+                    </span>
+                    {builtin && (
+                      <Tag icon={<LockOutlined />} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
+                        预设
+                      </Tag>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>{role.code || '—'}</div>
+                </button>
+                {(canUpdateRole || (canDeleteRole && !builtin)) && (
+                  <div style={{ display: 'flex', gap: 10, padding: '0 10px 6px' }}>
+                    {canUpdateRole && (
+                      <LinkAction
+                        style={{ fontSize: 11 }}
+                        aria-label={`编辑角色 ${role.name || role.code || role.id}`}
+                        onClick={() => openEditRole(role)}
+                      >
+                        编辑
+                      </LinkAction>
+                    )}
+                    {canDeleteRole && !builtin && (
+                      <Popconfirm
+                        title={`删除角色「${role.name || role.code || role.id}」？`}
+                        description="已绑定该角色的用户会失去对应权限，请先确认。"
+                        okText="删除"
+                        okButtonProps={{ danger: true }}
+                        cancelText="取消"
+                        onConfirm={() => void removeRole(role)}
+                      >
+                        <LinkAction
+                          style={{ fontSize: 11, color: 'var(--bp-orange)' }}
+                          aria-label={`删除角色 ${role.name || role.code || role.id}`}
+                        >
+                          删除
+                        </LinkAction>
+                      </Popconfirm>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   if (loading) {
     return (
       <div style={{ padding: 60, textAlign: 'center' }}>
@@ -601,390 +553,554 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     );
   }
 
-  const treeEmptyText =
-    allItems.length === 0
-      ? '权限目录为空，请检查后端接口'
-      : keywordNorm
-        ? `没有匹配「${keyword.trim()}」的权限`
-        : onlyChecked
-          ? '当前角色还没有勾选任何权限'
-          : '没有可显示的权限';
-
   return (
-    <div>
-
-      {!embedded && (
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>
-            SYSTEM / 权限配置
-          </div>
-          <div className="bp-title" style={{ fontSize: 16, marginTop: 4 }}>
-            角色与权限
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-            共 {allItems.length} 个权限点、{roles.length} 个角色。左边勾选、右边核对；新角色可以从老师或学员预设起步。
-          </div>
-        </div>
-      )}
-
-
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 11, letterSpacing: '0.18em', color: 'var(--bp-text-soft)' }}>角色</span>
-        <span style={HINT_STYLE}>内置角色带「预设」标签，选中后在下方左右两栏里调整</span>
-      </div>
-
+    <div style={{ padding: embedded ? 0 : '0 4px' }}>
       <div
-        role="radiogroup"
-        aria-label="选择角色"
-        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'stretch' }}
+        style={{
+          display: 'flex',
+          gap: 14,
+          alignItems: 'stretch',
+          height: embedded ? 'calc(100vh - 200px)' : 'calc(100vh - 148px)',
+          minHeight: 560,
+          flexWrap: 'wrap',
+        }}
       >
-        {roles.map((role) => {
-          const selected = role.id === activeRoleId;
-          const builtin = isBuiltin(role);
-          const count = authoritiesOf(role).length;
-          return (
-            <div
-              key={role.id}
-              className="bp-card"
-              style={{
-                flex: '0 1 210px',
-                minWidth: 168,
-                display: 'flex',
-                flexDirection: 'column',
-                border: `1px solid ${selected ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
-                background: selected ? 'var(--bp-orange-tint)' : 'var(--bp-panel)',
-              }}
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => selectRole(role)}
-                style={ROLE_CARD_BUTTON}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className="bp-title" style={{ fontSize: 13 }}>
-                    {role.name || role.code || role.id}
-                  </span>
-                  {builtin && (
-                    <Tag style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', padding: '0 5px' }}>预设</Tag>
-                  )}
-                </span>
-                <span style={{ display: 'block', fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>
-                  {role.code || '—'}
-                </span>
-                <span style={{ display: 'block', fontSize: 11, color: 'var(--bp-hint)', marginTop: 2 }}>
-                  {count} 项权限
-                </span>
-              </button>
-              <div style={{ display: 'flex', gap: 12, padding: '0 12px 8px' }}>
-                <LinkAction
-                  style={{ fontSize: 11 }}
-                  aria-label={`编辑角色 ${role.name || role.code || role.id}`}
-                  onClick={() => openEditRole(role)}
-                >
-                  编辑
-                </LinkAction>
-                {!builtin && (
-                  <Popconfirm
-                    title={`删除角色「${role.name || role.code || role.id}」？`}
-                    description="已绑定该角色的用户会失去对应权限，请先确认。"
-                    okText="删除"
-                    okButtonProps={{ danger: true }}
-                    cancelText="取消"
-                    onConfirm={() => void removeRole(role)}
-                  >
-                    <LinkAction
-                      style={{ fontSize: 11, color: 'var(--bp-orange)' }}
-                      aria-label={`删除角色 ${role.name || role.code || role.id}`}
-                    >
-                      删除
-                    </LinkAction>
-                  </Popconfirm>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
-          {isAdmin && (
-            <Button icon={<PlusOutlined />} onClick={openCreateRole}>
-              新建角色
-            </Button>
-          )}
-        </div>
-      </div>
-
-
-      {!activeRole ? (
-        <div className="bp-card" style={{ marginTop: 18, padding: 40 }}>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先在上方选一个角色，或者新建一个" />
-        </div>
-      ) : (
-        <div style={{ marginTop: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className="bp-title" style={{ fontSize: 15 }}>
-                  {activeRole.name || activeRole.code || activeRole.id}
-                </span>
-                <Tag style={{ marginInlineEnd: 0 }}>{activeRole.code || '—'}</Tag>
-                {editorLocked && (
-                  <Tag color="orange" style={{ marginInlineEnd: 0 }}>
-                    只读
-                  </Tag>
-                )}
-                {dirty && (
-                  <Tag color="orange" style={{ marginInlineEnd: 0 }}>
-                    未保存
-                  </Tag>
-                )}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
-                {editorLocked
-                  ? `共 ${allItems.length} 个权限点；管理员拥有全部管理权限，学员专属能力除外`
-                  : `已勾选 ${checkedCount} / ${allItems.length} 项 · 左树勾选即加入，右栏可逐条移除`}
-              </div>
-            </div>
-            {!editorLocked && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Select
-                  size="small"
-                  allowClear
-                  placeholder="从现有角色复制权限"
-                  style={{ width: 230 }}
-                  value={copyRoleId}
-                  onChange={(id) => setCopyRoleId(id)}
-                  options={roles
-                    .filter((role) => role.id !== activeRoleId)
-                    .map((role) => ({
-                      value: role.id,
-                      label: `${role.name || role.code || role.id}（${role.code || role.id}）`,
-                    }))}
-                />
-                <Button size="small" disabled={!copyRoleId} onClick={() => copyRoleId && applyPreset(copyRoleId)}>
-                  复制权限
-                </Button>
-              </div>
+        {/* 左栏：角色与岗位模板列表 */}
+        <aside
+          className="bp-card"
+          style={{
+            width: 240,
+            flex: '0 0 240px',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 12,
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <span className="bp-title" style={{ fontSize: 14 }}>
+              角色列表
+            </span>
+            {canCreateRole && (
+              <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreateRole}>
+                新建角色
+              </Button>
             )}
           </div>
-
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
-              marginBottom: 8,
-              fontSize: 11,
-              color: 'var(--bp-hint)',
-            }}
-          >
-            <span>标签：</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <KindTag kind="read" />
-              只读，不改数据
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <KindTag kind="write" />
-              会新增、修改或删除数据
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <KindTag kind="basic" />
-              默认页等基础能力
-            </span>
+          <div style={{ flex: 1, overflowY: 'auto', paddingRight: 2 }}>
+            {renderRoleListGroup('教职工角色（Staff）', groupedRoles.staff, '暂无教职工角色')}
+            {renderRoleListGroup('学员角色（Student）', groupedRoles.student, '暂无学员角色')}
           </div>
+        </aside>
 
+        {/* 中栏：能力卡配置主工作区 */}
+        <main
+          className="bp-card"
+          style={{
+            flex: '1 1 520px',
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 16,
+            overflow: 'hidden',
+          }}
+        >
+          {!activeRole ? (
+            <div style={{ margin: 'auto' }}>
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先在左侧选择一个角色，或者新建角色" />
+            </div>
+          ) : (
+            <>
+              {/* 顶部角色头信息 */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  paddingBottom: 12,
+                  borderBottom: '1px solid var(--bp-line)',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="bp-title" style={{ fontSize: 16 }}>
+                      {activeRole.name || activeRole.code || activeRole.id}
+                    </span>
+                    <Tag style={{ marginInlineEnd: 0 }}>{activeRole.code || '—'}</Tag>
+                    <Tag color={capabilityState.category === 'student' ? 'cyan' : 'blue'} style={{ marginInlineEnd: 0 }}>
+                      {capabilityState.category === 'student' ? '学员角色' : '教职工角色'}
+                    </Tag>
+                    {activeRole.code === 'admin' && (
+                      <Tag color="orange" style={{ marginInlineEnd: 0 }}>
+                        内置超管只读
+                      </Tag>
+                    )}
+                    {!canUpdateRole && activeRole.code !== 'admin' && (
+                      <Tag color="default" style={{ marginInlineEnd: 0 }}>
+                        只读权限
+                      </Tag>
+                    )}
+                  </div>
+                  {activeRole.remark && (
+                    <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>{activeRole.remark}</div>
+                  )}
+                </div>
 
-          <div className="sk-perm-panels" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
-
-            <div className="bp-card" style={{ ...PANEL_STYLE, flex: '2 1 calc(40% - 8px)', minWidth: 260 }}>
-              <div style={PANEL_HEAD_STYLE}>
-                <span className="bp-title" style={{ fontSize: 13 }}>
-                  全部权限
-                </span>
-                <span style={MUTED_STYLE}>{allItems.length} 个权限点</span>
-                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <LinkAction style={{ fontSize: 11 }} onClick={expandAll}>
-                    展开全部
-                  </LinkAction>
-                  <LinkAction style={{ fontSize: 11 }} onClick={collapseAll}>
-                    收起全部
-                  </LinkAction>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="small"
+                    icon={<SettingOutlined />}
+                    onClick={() => {
+                      setExpertExpanded(
+                        groups
+                          .filter((g) => (g.permissions ?? []).some((item) => draft.has(item.code)))
+                          .map((g) => g.group),
+                      );
+                      setExpertOpen(true);
+                    }}
+                  >
+                    专家模式（{draft.size}）
+                  </Button>
+                  {dirty && (
+                    <Button size="small" onClick={resetDraft}>
+                      放弃修改
+                    </Button>
+                  )}
+                  {canUpdateRole && activeRole.code !== 'admin' && (
+                    <Badge count={changeCount} size="small" offset={[-4, 4]}>
+                      <Button type="primary" size="small" loading={saving} disabled={!dirty} onClick={() => void save()}>
+                        保存更改
+                      </Button>
+                    </Badge>
+                  )}
                 </div>
               </div>
-              <div style={PANEL_TOOLBAR_STYLE}>
-                <Input
-                  allowClear
-                  size="small"
-                  aria-label="搜索权限"
-                  placeholder="搜索中文名或权限串"
-                  prefix={<SearchOutlined style={{ color: 'var(--bp-text-soft)' }} />}
-                  value={keyword}
-                  onChange={(event) => setKeyword(event.target.value)}
-                  style={{ flex: '1 1 160px', minWidth: 140 }}
-                />
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                  <Switch
-                    size="small"
-                    checked={onlyChecked}
-                    onChange={setOnlyChecked}
-                    disabled={allItems.length === 0}
-                  />
-                  <span style={HINT_STYLE}>只看已选</span>
-                </span>
-              </div>
-              <div style={PANEL_BODY_STYLE}>
-                {visibleGroups.length === 0 ? (
-                  <div style={{ padding: '32px 8px' }}>
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description={<span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>{treeEmptyText}</span>}
-                    />
-                  </div>
-                ) : (
-                  <Tree
-                    blockNode
-                    checkable
-                    selectable={false}
-                    disabled={editorLocked}
-                    style={{ background: 'transparent', fontSize: 13 }}
-                    treeData={treeData}
-                    checkedKeys={treeCheckedKeys}
-                    expandedKeys={expandedKeys}
-                    onExpand={(keys) => setExpandedKeys(keys.map(String))}
-                    onCheck={handleTreeCheck}
+
+              <div style={{ flex: 1, overflowY: 'auto', paddingTop: 14, paddingRight: 4 }}>
+                {capabilityState.extraCodes.length > 0 && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 14 }}
+                    message={`包含 ${capabilityState.extraCodes.length} 项专家模式或自定义原子权限，调整能力卡保存时将原样保留`}
                   />
                 )}
-              </div>
-            </div>
 
-
-
-            <div className="bp-card" style={{ ...PANEL_STYLE, flex: '3 1 calc(60% - 8px)', minWidth: 'min(340px, 100%)' }}>
-              <div style={PANEL_HEAD_STYLE}>
-                <span className="bp-title" style={{ fontSize: 13 }}>
-                  当前角色权限
-                </span>
-                <span style={MUTED_STYLE}>
-                  已勾选 {checkedCount} / 全部 {allItems.length}
-                </span>
-                <div style={{ marginLeft: 'auto' }}>
-                  <Button size="small" onClick={clearDraft} disabled={editorLocked || checkedCount === 0}>
-                    清空
-                  </Button>
-                </div>
-              </div>
-              <div style={PANEL_BODY_STYLE}>
-                {selectedGroups.length === 0 ? (
-                  <div style={{ padding: '36px 12px' }}>
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description={
-                        <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                          {allItems.length === 0
-                            ? '权限目录为空，请检查后端接口'
-                            : '这个角色还没有任何权限，从左边勾选，或套用预设'}
-                        </span>
-                      }
-                    />
+                {/* 区块 A：数据可见范围 */}
+                <div style={{ marginBottom: 16 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'var(--bp-text-soft)' }}>
+                    数据可见范围（Data Scope）
                   </div>
-                ) : (
-                  selectedGroups.map(({ group, items }) => (
-                    <div key={group.group} style={{ marginBottom: 10 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '5px 4px',
-                          borderBottom: '1px solid var(--bp-line-soft)',
-                        }}
-                        title={GROUP_DESCRIPTIONS[group.group]}
-                      >
-                        <span className="bp-title" style={{ fontSize: 12 }}>
-                          {group.group}
-                        </span>
-                        <span style={HINT_STYLE}>{items.length} 项</span>
-                      </div>
-                      {items.map((item) => (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                    {DATA_SCOPE_OPTIONS.map((opt) => {
+                      const active = draftDataScope === opt.value;
+                      return (
                         <div
-                          key={item.code}
+                          key={opt.value}
+                          role="button"
+                          tabIndex={editorLocked ? -1 : 0}
+                          onClick={() => {
+                            if (editorLocked) return;
+                            setDraftState((prev) => ({
+                              roleId: activeRoleId,
+                              codes: prev.roleId === activeRoleId ? prev.codes : new Set(activeAuthorities),
+                              dataScope: opt.value,
+                            }));
+                          }}
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: '7px 4px',
-                            borderBottom: '1px dashed var(--bp-line-soft)',
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            cursor: editorLocked ? 'not-allowed' : 'pointer',
+                            border: `1px solid ${active ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
+                            background: active ? 'var(--bp-orange-tint)' : 'var(--bp-panel)',
                           }}
                         >
-                          <div
-                            title={permissionTip(item)}
-                            style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-                          >
-                            <span style={{ fontSize: 13 }}>{item.name}</span>
-                            <span style={MUTED_STYLE}>{item.code}</span>
-                            <KindTag kind={permissionKind(item.code)} />
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span style={{ fontSize: 13, fontWeight: 600 }}>{opt.label}</span>
+                            {active && (
+                              <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10 }}>
+                                当前选择
+                              </Tag>
+                            )}
                           </div>
-                          {!editorLocked && (
-                            <LinkAction
-                              style={{ fontSize: 11, flexShrink: 0, color: 'var(--bp-orange)' }}
-                              aria-label={`移除权限 ${item.name}`}
-                              onClick={() => togglePermission(item.code, false)}
-                            >
-                              移除
-                            </LinkAction>
+                          <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 4 }}>{opt.desc}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 区块 B：业务能力卡网格 / 学员开关 */}
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'var(--bp-text-soft)' }}>
+                  {capabilityState.category === 'student' ? '学员学习能力开关（5 项）' : '教职工业务能力卡（9 项）'}
+                </div>
+
+                {capabilityState.category === 'staff' ? (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                      gap: 12,
+                    }}
+                  >
+                    {STAFF_CAPABILITY_CARDS.map((card) => {
+                      const currentLevel = activeRole.code === 'admin'
+                        ? card.tiers[card.tiers.length - 1].level
+                        : capabilityState.staffLevels[card.id] ?? 0;
+                      const currentTier = card.tiers.find((t) => t.level === currentLevel) ?? card.tiers[0];
+                      const activeCodes = getStaffCardCodesAtLevel(card, currentLevel);
+                      return (
+                        <div
+                          key={card.id}
+                          style={{
+                            border: '1px solid var(--bp-line)',
+                            borderRadius: 8,
+                            padding: 12,
+                            background: 'var(--bp-panel)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                            <div>
+                              <div className="bp-title" style={{ fontSize: 14 }}>
+                                {card.title}
+                              </div>
+                              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 2 }}>{card.summary}</div>
+                            </div>
+                            {activeCodes.length > 0 && (
+                              <Tooltip
+                                title={
+                                  <div style={{ fontSize: 11 }}>
+                                    {activeCodes.map((c) => (
+                                      <div key={c}>
+                                        {itemByCode.get(c)?.name ?? c} ({c})
+                                      </div>
+                                    ))}
+                                  </div>
+                                }
+                              >
+                                <Tag style={{ marginInlineEnd: 0, cursor: 'help' }}>{activeCodes.length} 码</Tag>
+                              </Tooltip>
+                            )}
+                          </div>
+
+                          <Segmented
+                            block
+                            size="small"
+                            disabled={editorLocked}
+                            value={currentLevel}
+                            onChange={(val) => handleStaffLevelChange(card.id, Number(val))}
+                            options={card.tiers.map((tier) => ({
+                              label: tier.label,
+                              value: tier.level,
+                            }))}
+                          />
+
+                          <div style={{ fontSize: 11, color: 'var(--bp-hint)' }}>{currentTier.description}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {STUDENT_CAPABILITY_SWITCHES.map((sw) => {
+                      const enabled = Boolean(capabilityState.studentSwitches[sw.id]);
+                      return (
+                        <div
+                          key={sw.id}
+                          style={{
+                            border: '1px solid var(--bp-line)',
+                            borderRadius: 8,
+                            padding: '12px 14px',
+                            background: 'var(--bp-panel)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                          }}
+                        >
+                          <div>
+                            <div className="bp-title" style={{ fontSize: 14 }}>
+                              {sw.title}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 2 }}>{sw.summary}</div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                              {sw.codes.map((c) => (
+                                <Tag key={c} style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                                  {itemByCode.get(c)?.name ?? c}
+                                </Tag>
+                              ))}
+                            </div>
+                          </div>
+                          <Switch
+                            disabled={editorLocked}
+                            checked={enabled}
+                            onChange={(checked) => handleStudentSwitchChange(sw.id, checked)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+
+        {/* 右栏：侧边栏实时预览与底层说明 */}
+        <aside
+          className="bp-card"
+          style={{
+            width: 280,
+            flex: '0 0 280px',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 12,
+            overflow: 'hidden',
+          }}
+        >
+          <Tabs
+            size="small"
+            style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            items={[
+              {
+                key: 'preview',
+                label: (
+                  <span>
+                    <EyeOutlined /> 菜单预览
+                  </span>
+                ),
+                children: !activeRole ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未选择角色" />
+                ) : (
+                  <div style={{ maxHeight: 'calc(100vh - 260px)', overflowY: 'auto', paddingRight: 4 }}>
+                    <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginBottom: 8 }}>
+                      该角色登录后可见的侧边栏菜单：
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {previewMenus.map((item) => (
+                        <div
+                          key={item.key}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 6,
+                            border: '1px solid var(--bp-line)',
+                            background: 'var(--bp-panel)',
+                          }}
+                        >
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{item.label}</div>
+                          {item.children && item.children.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                              {item.children.map((child) => (
+                                <Tag key={child.key} color="blue" style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                                  {child.label}
+                                </Tag>
+                              ))}
+                            </div>
                           )}
                         </div>
                       ))}
                     </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'meta',
+                label: (
+                  <span>
+                    <TeamOutlined /> 底层推导
+                  </span>
+                ),
+                children: !activeRole ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未选择角色" />
+                ) : (
+                  <div style={{ maxHeight: 'calc(100vh - 260px)', overflowY: 'auto', fontSize: 12 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 6 }}>自动推导基础码（{implicitCodesInDraft.length}）</div>
+                    <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginBottom: 8 }}>
+                      根据能力卡档位自动维护，无需手动勾选：
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 14 }}>
+                      {implicitCodesInDraft.length === 0 ? (
+                        <span style={{ color: 'var(--bp-hint)', fontSize: 11 }}>无</span>
+                      ) : (
+                        implicitCodesInDraft.map((c) => (
+                          <Tag key={c} style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                            {c}
+                          </Tag>
+                        ))
+                      )}
+                    </div>
+                    <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                      专家/自定义保留码（{capabilityState.extraCodes.length}）
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {capabilityState.extraCodes.length === 0 ? (
+                        <span style={{ color: 'var(--bp-hint)', fontSize: 11 }}>无</span>
+                      ) : (
+                        capabilityState.extraCodes.map((c) => (
+                          <Tag key={c} color="purple" style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                            {itemByCode.get(c)?.name ?? c}
+                          </Tag>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'diagnostic',
+                label: (
+                  <span>
+                    <SearchOutlined /> 生效诊断
+                  </span>
+                ),
+                children: (
+                  <div style={{ maxHeight: 'calc(100vh - 260px)', overflowY: 'auto', fontSize: 12 }}>
+                    <Input.Search
+                      placeholder="输入用户名或用户 ID"
+                      value={diagInput}
+                      onChange={(e) => setDiagInput(e.target.value)}
+                      loading={diagLoading}
+                      enterButton="诊断"
+                      size="small"
+                      style={{ marginBottom: 10 }}
+                      onSearch={async (val) => {
+                        const key = val.trim();
+                        if (!key) return;
+                        setDiagLoading(true);
+                        setDiagError(null);
+                        try {
+                          const res = await get<EffectivePermissionView>(
+                            `/api/system/user/${encodeURIComponent(key)}/effective-permissions`,
+                          );
+                          setDiagResult(res);
+                        } catch (e) {
+                          setDiagResult(null);
+                          setDiagError((e as Error).message || '查询失败');
+                        } finally {
+                          setDiagLoading(false);
+                        }
+                      }}
+                    />
+                    {diagError && <Alert type="error" showIcon message={diagError} style={{ marginBottom: 8 }} />}
+                    {!diagResult ? (
+                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="输入任意用户名或 ID 查看最终生效权限与来源" />
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ padding: '6px 8px', borderRadius: 6, background: 'var(--bp-panel)', border: '1px solid var(--bp-line)' }}>
+                          <div style={{ fontWeight: 600 }}>
+                            {diagResult.name || diagResult.username} ({diagResult.username})
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 2 }}>
+                            生效数据范围：<Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10 }}>{diagResult.effectiveDataScope}</Tag>
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>直授角色（{diagResult.directRoles.length}）</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {diagResult.directRoles.length === 0 ? (
+                              <span style={{ color: 'var(--bp-hint)', fontSize: 11 }}>无</span>
+                            ) : (
+                              diagResult.directRoles.map((r) => (
+                                <Tag key={r.id} color="blue" style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                                  {r.name} ({r.dataScope || 'assigned'})
+                                </Tag>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>部门继承角色（{diagResult.inheritedRoles.length}）</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {diagResult.inheritedRoles.length === 0 ? (
+                              <span style={{ color: 'var(--bp-hint)', fontSize: 11 }}>无</span>
+                            ) : (
+                              diagResult.inheritedRoles.map((r, idx) => (
+                                <Tag key={`${r.id}-${idx}`} color="cyan" style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                                  {r.name} ← {r.deptName}
+                                </Tag>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                            最终生效权限（{diagResult.effectiveAuthorities.length}）
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            {diagResult.effectiveAuthorities.map((code) => (
+                              <div
+                                key={code}
+                                style={{
+                                  padding: '4px 6px',
+                                  borderRadius: 4,
+                                  border: '1px solid var(--bp-line)',
+                                  background: 'var(--bp-panel)',
+                                }}
+                              >
+                                <div style={{ fontWeight: 500, fontSize: 11 }}>
+                                  {itemByCode.get(code)?.name ? `${itemByCode.get(code)?.name} (${code})` : code}
+                                </div>
+                                <div style={{ fontSize: 10, color: 'var(--bp-hint)' }}>
+                                  来源：{(diagResult.authoritySources?.[code] ?? []).join('、') || '未知'}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </aside>
+      </div>
 
+      {/* 专家模式：底层原子权限树抽屉 */}
+      <Drawer
+        title={`专家模式 · 底层原子权限（${activeRole?.name || activeRole?.code || ''}）`}
+        open={expertOpen}
+        onClose={() => setExpertOpen(false)}
+        width={Math.min(560, typeof window !== 'undefined' ? window.innerWidth - 32 : 560)}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="字典维护码等底层原子权限在此调整；常规能力请优先使用中栏能力卡。"
+        />
+        <Input
+          allowClear
+          size="small"
+          prefix={<SearchOutlined />}
+          placeholder="搜索权限名称或权限码（如 system:dict）"
+          value={expertKeyword}
+          onChange={(e) => setExpertKeyword(e.target.value)}
+          style={{ marginBottom: 10 }}
+        />
+        <Tree
+          checkable
+          selectable={false}
+          disabled={editorLocked}
+          treeData={expertTreeData}
+          expandedKeys={expertExpanded}
+          onExpand={(keys) => setExpertExpanded(keys.map(String))}
+          checkedKeys={
+            activeRole?.code === 'admin'
+              ? allItems.map((i) => i.code)
+              : allItems.filter((i) => draft.has(i.code)).map((i) => i.code)
+          }
+          onCheck={handleExpertTreeCheck}
+        />
+      </Drawer>
 
-          {!editorLocked && (
-            <div
-              className="sk-perm-savebar"
-              style={{
-                position: 'sticky',
-                bottom: 0,
-                zIndex: 3,
-                marginTop: 14,
-                padding: '10px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                flexWrap: 'wrap',
-                background: 'var(--bp-toolbar)',
-                border: '1px solid var(--bp-line)',
-              }}
-            >
-              <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                已勾选 {checkedCount} / {allItems.length} 项 · 保存后需重新登录生效
-              </span>
-              {dirty && (
-                <Tag color="orange" style={{ marginInlineEnd: 0 }}>
-                  未保存
-                </Tag>
-              )}
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-                <Button size="small" onClick={resetDraft} disabled={!dirty}>
-                  放弃修改
-                </Button>
-                <Button size="small" type="primary" loading={saving} disabled={!dirty} onClick={() => void save()}>
-                  保存
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
+      {/* 新建 / 编辑角色弹窗 */}
       <Modal
         title={editingRole ? `编辑角色：${editingRole.name || editingRole.code || editingRole.id}` : '新建角色'}
         open={roleModalOpen}
@@ -993,15 +1109,30 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         confirmLoading={savingRole}
         okText={editingRole ? '保存' : '创建'}
         cancelText="取消"
-        forceRender
+        width="min(520px, 96vw)"
       >
-        <Form
-          form={roleForm}
-          layout="vertical"
-          size="small"
-          requiredMark={false}
-          initialValues={{ presetRoleId: undefined }}
-        >
+        <Form form={roleForm} layout="vertical" size="small" requiredMark={false}>
+          {!editingRole && (
+            <>
+              <Form.Item name="templateId" label="从岗位模板快速创建（推荐）">
+                <Select
+                  allowClear
+                  placeholder="选择标准岗位模板（可选）"
+                  onChange={handleTemplateSelect}
+                  options={STANDARD_ROLE_TEMPLATES.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} — ${t.description}`,
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item name="category" label="角色类别" rules={[{ required: true }]}>
+                <Radio.Group>
+                  <Radio.Button value="staff">教职工角色</Radio.Button>
+                  <Radio.Button value="student">学员角色</Radio.Button>
+                </Radio.Group>
+              </Form.Item>
+            </>
+          )}
           <Form.Item
             name="name"
             label="角色名称"
@@ -1023,12 +1154,12 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
           {!editingRole && (
             <Form.Item
               name="presetRoleId"
-              label="复制哪个角色的权限"
-              extra="不选则从空白开始；老师、学员或后续新增的任何角色都可以作为复制源"
+              label="或直接复制已有角色权限"
+              extra="若选择了已有角色，将忽略上方岗位模板，完整复制其当前权限"
             >
               <Select
                 allowClear
-                placeholder="空白角色"
+                placeholder="不复制"
                 options={roles.map((role) => ({
                   value: role.id,
                   label: `${role.name || role.code || role.id}（${role.code || role.id}）`,

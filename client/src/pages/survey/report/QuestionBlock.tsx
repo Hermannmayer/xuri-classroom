@@ -45,6 +45,33 @@ interface OptionRow {
 
 const fmtPercent = (p: number) => `${p.toFixed(2)}%`;
 
+/** 从后端聚合统计生成选项/文本分布（不依赖前端全量 answers 数组） */
+function buildRowsFromSummary(
+  q: FlatQuestion,
+  reportStats?: Record<string, { total?: number }>,
+  textBuckets?: Array<{ label: string; count: number }>,
+  questionStat?: { answered: number },
+) {
+  const isChoice = CHOICE.has(q.type);
+  const declared = q.schema.dataSource ?? [];
+  const entries =
+    isChoice && declared.length
+      ? declared.map((o) => ({
+          key: o.value,
+          label: o.label,
+          count: Number(reportStats?.[o.value]?.total ?? 0),
+        }))
+      : (textBuckets ?? []).slice(0, 50).map((b) => ({ key: b.label, label: b.label, count: b.count }));
+
+  const answered = questionStat?.answered ?? Number(reportStats?.[q.id]?.total ?? 0);
+  const rows: OptionRow[] = entries.map((r, i) => ({
+    ...r,
+    color: PALETTE[i % PALETTE.length],
+    percent: answered > 0 ? (r.count / answered) * 100 : 0,
+  }));
+  return { rows, answered };
+}
+
 /** 一道题一屏数据：选项题按 dataSource 列（含 0 票选项），其余题按答案文本去重计数 */
 function buildRows(q: FlatQuestion, answers: Answer[]) {
   const counts = new Map<string, number>();
@@ -264,26 +291,39 @@ function Pie({ rows, mobile }: { rows: OptionRow[]; mobile: boolean }) {
 
 export default function QuestionBlock({
   q,
-  answers,
+  answers = [],
+  reportStats,
+  textBuckets,
+  questionStat,
   bare = false,
   defaultOpen = false,
 }: {
   q: FlatQuestion;
-  answers: Answer[];
-
+  answers?: Answer[];
+  reportStats?: Record<string, { total?: number }>;
+  textBuckets?: Array<{ label: string; count: number }>;
+  questionStat?: { answered: number; scored: number; rate?: number | null };
   bare?: boolean;
   defaultOpen?: boolean;
 }) {
   const [kind, setKind] = useState<ChartKind>('bar');
   const isMobile = useIsMobile();
 
-
-
-
   const [open, setOpen] = useState(defaultOpen);
-  const { rows, answered } = useMemo(() => buildRows(q, answers), [q, answers]);
+  const { rows, answered } = useMemo(
+    () =>
+      answers.length > 0
+        ? buildRows(q, answers)
+        : buildRowsFromSummary(q, reportStats, textBuckets, questionStat),
+    [q, answers, reportStats, textBuckets, questionStat],
+  );
   const isChoice = CHOICE.has(q.type);
   const score = useMemo(() => {
+    if (answers.length === 0 && questionStat) {
+      const rate = questionStat.rate ?? undefined;
+      const correct = rate !== undefined ? Math.round((rate / 100) * questionStat.scored) : 0;
+      return { scored: questionStat.scored, correct, rate };
+    }
     const max = Number((q.schema as { attribute?: { examScore?: number } }).attribute?.examScore ?? 0);
     let scored = 0;
     let correct = 0;
@@ -298,7 +338,7 @@ export default function QuestionBlock({
       }
     }
     return { scored, correct, rate: scored > 0 ? (correct / scored) * 100 : undefined };
-  }, [q, answers]);
+  }, [q, answers, questionStat]);
 
   /** 正确选项 id：存在选项子节点的 examCorrectAnswer 上（多选可能多个） */
   const correctKeys = useMemo(() => {

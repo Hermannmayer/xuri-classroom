@@ -40,7 +40,9 @@ public class AuditApi {
 			@RequestParam(required = false) String operator,
 			@RequestParam(required = false) String keyword,
 			@RequestParam(required = false) String result) {
-		return auditLogService.list(current, pageSize, action, startTime, endTime, operator, keyword, result);
+		long safeCurrent = Math.max(1, current);
+		long safePageSize = Math.min(100, Math.max(1, pageSize));
+		return auditLogService.list(safeCurrent, safePageSize, action, startTime, endTime, operator, keyword, result);
 	}
 
 

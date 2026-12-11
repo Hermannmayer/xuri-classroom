@@ -115,7 +115,6 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		Template template = templateViewMapper.fromRequest(request);
 		save(template);
 		syncTemplateRefs(template.getRepoId(), template.getTemplate());
-		gcRepoRefs(template.getRepoId());
 		return template.getId();
 	}
 
@@ -130,7 +129,6 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		List<Template> templates = templateViewMapper.fromRequest(templateRequests);
 		saveBatch(templates);
 		templates.forEach(template -> syncTemplateRefs(template.getRepoId(), template.getTemplate()));
-		templates.stream().map(Template::getRepoId).filter(Objects::nonNull).distinct().forEach(this::gcRepoRefs);
 	}
 
 	/** 章节/难度以题目 schema 为准回填到实体列（列表筛选/组卷要用） */
@@ -203,8 +201,12 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		RichTextSanitizer.sanitizeSchema(request.getTemplate());
 		updateById(templateViewMapper.fromRequest(request));
 		String repoId = request.getRepoId() != null ? request.getRepoId() : existing == null ? null : existing.getRepoId();
+		Set<String> oldRefs = existing == null ? Collections.emptySet() : extractFileRefIds(existing.getTemplate());
+		Set<String> newRefs = extractFileRefIds(request.getTemplate());
 		syncTemplateRefs(repoId, request.getTemplate());
-		gcRepoRefs(repoId);
+		if (oldRefs.stream().anyMatch(id -> !newRefs.contains(id))) {
+			gcRepoRefs(repoId);
+		}
 	}
 
 	private void syncTemplateRefs(String repoId, SurveySchema schema) {
@@ -213,10 +215,32 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		}
 		try {
 			fileRefService.syncHtml("repo", repoId, objectMapper.writeValueAsString(schema));
+			fileService.syncFileQuestionRefs("repo", repoId, schema);
 		}
 		catch (Exception ignored) {
 
 		}
+	}
+
+	private Set<String> extractFileRefIds(SurveySchema schema) {
+		if (schema == null) {
+			return Collections.emptySet();
+		}
+		Set<String> ids = new LinkedHashSet<>();
+		try {
+			String json = objectMapper.writeValueAsString(schema);
+			java.util.regex.Matcher matcher = java.util.regex.Pattern
+					.compile("/api/public/preview/([A-Za-z0-9_-]{1,64})").matcher(json);
+			while (matcher.find()) {
+				ids.add(matcher.group(1));
+			}
+		}
+		catch (Exception ignored) {
+		}
+		if (schema.getAttribute() != null && schema.getAttribute().getFileIds() != null) {
+			ids.addAll(schema.getAttribute().getFileIds());
+		}
+		return ids;
 	}
 
 	@Override
@@ -228,8 +252,9 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 			throw new AccessDeniedException("模板不存在或无权删除");
 		}
 		templates.forEach(this::assertManageTemplate);
-		Set<String> repoIds = templates.stream().map(Template::getRepoId).filter(Objects::nonNull)
-				.collect(Collectors.toSet());
+		Set<String> repoIds = templates.stream()
+				.filter(t -> t.getRepoId() != null && !extractFileRefIds(t.getTemplate()).isEmpty())
+				.map(Template::getRepoId).collect(Collectors.toSet());
 		if (!templateIds.isEmpty()) {
 			removeBatchByIds(templateIds);
 		}
@@ -330,6 +355,22 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		return templateView;
 	}
 
+	@Override
+	public List<TemplateView> batchGetTemplates(List<String> ids) {
+		if (ids == null || ids.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<String> normalized = ids.stream().filter(TemplateServiceImpl::hasTextId).map(String::trim)
+				.distinct().limit(200).collect(Collectors.toList());
+		if (normalized.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<Template> templates = listByIds(normalized);
+		templates.stream().map(Template::getRepoId).filter(Objects::nonNull).distinct()
+				.forEach(this::assertReadableRepo);
+		return templateViewMapper.toView(templates);
+	}
+
 	private void assertReadableTemplate(Template template) {
 		if (template == null) {
 			throw new ValidationException("模板不存在");
@@ -387,11 +428,20 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 
 	private void assertManageRepo(String repoId) {
 		Repo repo = repoMapper.selectById(repoId);
-
-		if (repo == null || (!SecurityContextUtils.isAdmin()
-				&& !Objects.equals(repo.getCreateBy(), SecurityContextUtils.getUserId()))) {
-			throw new AccessDeniedException("无权管理该题库的模板");
+		if (repo != null && (SecurityContextUtils.isAdmin()
+				|| Objects.equals(repo.getCreateBy(), SecurityContextUtils.getUserId()) || isEditPartner(repoId))) {
+			return;
 		}
+		throw new AccessDeniedException("无权管理该题库的模板");
+	}
+
+	private boolean isEditPartner(String repoId) {
+		String userId = SecurityContextUtils.getUserId();
+		return repoPartnerMapper.selectCount(Wrappers.<RepoPartner>lambdaQuery().eq(RepoPartner::getRepoId, repoId)
+				.and(w -> w.isNull(RepoPartner::getAccessLevel).or().ge(RepoPartner::getAccessLevel, 2))
+				.and(w -> w.eq(RepoPartner::getUserId, userId).or().apply(
+						"dept_id IS NOT NULL AND dept_id IN (" + UserDeptScopeService.DEPT_SCOPE_SQL + ")",
+						userId))) > 0;
 	}
 
 	private void assertReadableRepo(String repoId) {

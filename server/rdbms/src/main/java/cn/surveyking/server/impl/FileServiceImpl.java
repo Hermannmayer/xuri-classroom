@@ -200,6 +200,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@Lazy
 	private SurveyService surveyService;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private cn.surveyking.server.mapper.ClassResourceMapper classResourceMapper;
+
 	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void deleteFile(String id) {
@@ -549,6 +552,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		assertTrashAccess(trashed);
+		assertNoActiveRefs(trashed);
 		purgeRow(trashed);
 	}
 
@@ -801,6 +805,31 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			.set(File::getDeleted, true)
 			.set(File::getDeletedAt, new Date())
 			.set(File::getDeletedBy, SecurityContextUtils.getUserId()));
+	}
+
+	/**
+	 * 彻底删除前校验活跃引用（考试/题库/答卷/班级资料），有引用则拦截并列出引用来源
+	 * @param file 待彻底删除的文件
+	 * @throws ValidationException 存在活跃引用时
+	 */
+	private void assertNoActiveRefs(File file) {
+		List<String> sources = new ArrayList<>();
+		for (var ref : fileRefService.listRefs(file.getId())) {
+			if (ref.isExists()) {
+				sources.add(ref.getOwnerType() + ":" + StringUtils.defaultIfBlank(ref.getName(), ref.getOwnerId()));
+			}
+		}
+		long classRefs = classResourceMapper == null ? 0
+				: classResourceMapper.selectCount(Wrappers.<cn.surveyking.server.domain.model.ClassResource>lambdaQuery()
+				.eq(cn.surveyking.server.domain.model.ClassResource::getResourceType,
+						cn.surveyking.server.domain.model.ClassResource.TYPE_FILE)
+				.eq(cn.surveyking.server.domain.model.ClassResource::getResourceId, file.getId()));
+		if (classRefs > 0) {
+			sources.add("class:" + classRefs + " 个班级资料");
+		}
+		if (!sources.isEmpty()) {
+			throw new ValidationException("文件仍被引用，无法彻底删除：" + String.join("；", sources));
+		}
 	}
 
 	private void purgeRow(File file) {
@@ -2362,6 +2391,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
 		}
 		if (fileSize > 0 && StringUtils.isNotBlank(rangeHeader)) {
+			String presigned = storageService.presignedDownloadUrl(platformOf(file), filePath, 300);
+			if (StringUtils.isNotBlank(presigned)) {
+				return ResponseEntity.status(HttpStatus.FOUND)
+					.location(java.net.URI.create(presigned))
+					.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+					.build();
+			}
 			List<HttpRange> ranges;
 			try {
 				ranges = HttpRange.parseRanges(rangeHeader);
@@ -2411,57 +2447,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	private InputStream openRangeStream(String platform, String filePath, long start, long length) {
-		InputStream raw = storageService.downloadAsStream(platform, filePath);
 		try {
-			long remaining = start;
-			byte[] skipBuf = new byte[8192];
-			while (remaining > 0) {
-				long skipped = raw.skip(remaining);
-				if (skipped > 0) {
-					remaining -= skipped;
-					continue;
-				}
-				int read = raw.read(skipBuf, 0, (int) Math.min(skipBuf.length, remaining));
-				if (read < 0) {
-					break;
-				}
-				remaining -= read;
-			}
-			return new java.io.FilterInputStream(raw) {
-				private long left = length;
-
-				@Override
-				public int read() throws IOException {
-					if (left <= 0) {
-						return -1;
-					}
-					int b = super.read();
-					if (b >= 0) {
-						left--;
-					}
-					return b;
-				}
-
-				@Override
-				public int read(byte[] b, int off, int len) throws IOException {
-					if (left <= 0) {
-						return -1;
-					}
-					int toRead = (int) Math.min(len, left);
-					int n = super.read(b, off, toRead);
-					if (n > 0) {
-						left -= n;
-					}
-					return n;
-				}
-			};
+			return storageService.downloadRangeAsStream(platform, filePath, start, length);
 		}
 		catch (IOException e) {
-			try {
-				raw.close();
-			}
-			catch (IOException ignored) {
-			}
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 	}

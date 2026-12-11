@@ -140,7 +140,8 @@ public class AiNoticeDraftServiceImpl implements AiNoticeDraftService {
 		vars.put("tone", toneInstruction(request.getTone()));
 		vars.put("subject", StringUtils.hasText(subject) ? subject : "（没有指定，请自己拟一个）");
 		vars.put("points", points);
-		AiRequest aiRequest = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_NOTICE, vars))
+		AiRequest aiRequest = AiRequest.builder().scene(AiUsageService.SCENE_NOTICE_DRAFT)
+				.systemPrompt(support.prompts().render(PROMPT_NOTICE, vars))
 				.userPrompt("请把上面的要点补成一条通知草稿，只输出 JSON。")
 
 				.temperature(Double.valueOf(0.6D)).build();

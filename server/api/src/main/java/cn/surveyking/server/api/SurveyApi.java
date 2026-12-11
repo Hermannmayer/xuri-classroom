@@ -61,20 +61,32 @@ public class SurveyApi {
 
 	/** 首屏只返回项目设置与不含题干/选项的题目大纲 */
 	@PostMapping("/projectOutline")
-	public PublicProjectView projectOutline(@RequestBody ProjectQuery query) {
-		return surveyService.loadProjectOutline(query);
+	public PublicProjectView projectOutline(@RequestBody ProjectQuery query, HttpServletRequest request,
+			HttpServletResponse response) {
+		PublicProjectView projectView = surveyService.loadProjectOutline(query);
+		ensureAnonymousSubject(projectView, request, response);
+		return projectView;
 	}
 
 	/** 密码/登录校验成功后仍然只返回大纲 */
 	@PostMapping("/validateProjectOutline")
-	public PublicProjectView validateProjectOutline(@RequestBody ProjectQuery query) {
-		return surveyService.validateProjectOutline(query);
+	public PublicProjectView validateProjectOutline(@RequestBody ProjectQuery query, HttpServletRequest request,
+			HttpServletResponse response) {
+		PublicProjectView projectView = surveyService.validateProjectOutline(query);
+		ensureAnonymousSubject(projectView, request, response);
+		return projectView;
 	}
 
 	/** 按题目 id 取单题；后端会重新校验项目访问权限，并验证题目属于当前问卷 */
 	@PostMapping("/question")
 	public SurveySchema question(@RequestBody PublicQuestionRequest request) {
 		return surveyService.loadPublicQuestion(request);
+	}
+
+	/** 批量加载题目，消除大试卷 N+1 请求风暴 */
+	@PostMapping("/questions/batch")
+	public List<SurveySchema> questionsBatch(@RequestBody PublicQuestionRequest request) {
+		return surveyService.loadPublicQuestionsBatch(request);
 	}
 
 	/** 问卷校验 */

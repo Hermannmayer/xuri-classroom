@@ -3,12 +3,12 @@ import { Alert, Button, InputNumber, Modal, Popconfirm, Progress, Table, Tag, me
 import { RobotOutlined } from '@ant-design/icons';
 import {
   batchGradeAi,
-  getAiJob,
   undoAiGrade,
   type AiGradeBatchLow,
   type AiGradeBatchResult,
   type AiJobView,
 } from '../../../api/ai';
+import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
 import { formatScore } from '../../../utils/scoring';
 
 
@@ -69,7 +69,6 @@ export default function AiGradeBatchModal({
   const [undoing, setUndoing] = useState(false);
   const [undone, setUndone] = useState(false);
 
-  const busyRef = useRef(false);
 
   const onChangedRef = useRef(onChanged);
   useEffect(() => {
@@ -93,44 +92,20 @@ export default function AiGradeBatchModal({
   }, [open]);
 
 
-  useEffect(() => {
-    if (!open || phase !== 'job' || !jobId) return;
-    let alive = true;
-    const tick = async () => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      try {
-        const view = await getAiJob<AiGradeBatchResult>(jobId);
-        if (!alive) return;
-        setJob(view);
-        if (view.status === 'done') {
-          setResult(view.result);
-          setPhase('done');
-
-          onChangedRef.current?.();
-        } else if (view.status === 'failed' || view.status === 'canceled') {
-
-          setError(view.error || (view.status === 'canceled' ? '批改已取消' : '批改失败，请稍后重试'));
-          setPhase('failed');
-        }
-      } catch (e) {
-        if (alive) {
-          setError((e as Error).message);
-          setPhase('failed');
-        }
-      } finally {
-        busyRef.current = false;
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => {
-      void tick();
-    }, 2000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [open, phase, jobId]);
+  useAiJobPoller<AiGradeBatchResult>({
+    jobId,
+    enabled: Boolean(open && phase === 'job' && jobId),
+    onProgress: (_pct, view) => setJob(view),
+    onDone: (res) => {
+      setResult(res);
+      setPhase('done');
+      onChangedRef.current?.();
+    },
+    onFailed: (msg) => {
+      setError(msg);
+      setPhase('failed');
+    },
+  });
 
   const start = async () => {
     setSubmitting(true);
@@ -409,9 +384,6 @@ export default function AiGradeBatchModal({
       onCancel={onClose}
       mask={{ closable: false }}
       footer={footer()}
-
-
-      zIndex={900}
     >
       {phase === 'confirm' ? confirmBody : phase === 'job' ? jobBody : phase === 'done' ? doneBody : failedBody}
     </Modal>

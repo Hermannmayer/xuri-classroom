@@ -64,9 +64,25 @@ public class PublicAnswerSubmitter {
 
 	private final AuthenticationCookieService authenticationCookieService;
 
+	private final com.github.benmanes.caffeine.cache.Cache<String, PublicAnswerView> idempotencyCache = com.github.benmanes.caffeine.cache.Caffeine
+		.newBuilder()
+		.maximumSize(20_000L)
+		.expireAfterWrite(Duration.ofMinutes(10))
+		.build();
+
 	@Transactional(rollbackFor = Exception.class)
 	public PublicAnswerView saveAnswer(AnswerRequest request) {
 		String projectId = request.getProjectId();
+		boolean isTempSave = Integer.valueOf(0).equals(request.getTempSave());
+		String idemCacheKey = !isTempSave && isNotBlank(request.getIdempotencyKey())
+				? projectId + ":" + SecurityContextUtils.getUserId() + ":" + request.getIdempotencyKey().trim()
+				: null;
+		if (idemCacheKey != null) {
+			PublicAnswerView cached = idempotencyCache.getIfPresent(idemCacheKey);
+			if (cached != null) {
+				return cached;
+			}
+		}
 		PublicAnswerView result = new PublicAnswerView();
 		ProjectView project = projectService.getProject(projectId);
 
@@ -128,6 +144,20 @@ public class PublicAnswerSubmitter {
 			}
 		}
 
+		if (!isTempSave) {
+			Long serverStart = examControlService.getExamStartTime(projectId);
+			if (serverStart != null) {
+				cn.surveyking.server.domain.dto.AnswerMetaInfo meta = request.getMetaInfo() != null
+						? request.getMetaInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo();
+				cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo info = meta.getAnswerInfo() != null
+						? meta.getAnswerInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo();
+				if (info.getStartTime() <= 0 || info.getStartTime() > serverStart) {
+					info.setStartTime(serverStart);
+				}
+				meta.setAnswerInfo(info);
+				request.setMetaInfo(meta);
+			}
+		}
 		request.setId(answerId);
 		AnswerView answerView = answerService.saveAnswer(request);
 		result.setAnswerId(answerView.getId());
@@ -154,6 +184,12 @@ public class PublicAnswerSubmitter {
 
 		if (isNotBlank(answerIdFromCookie)) {
 			expireCookie(randomSurveyCookieName);
+		}
+		if (!isTempSave) {
+			examControlService.evictExamStartTime(projectId);
+		}
+		if (idemCacheKey != null) {
+			idempotencyCache.put(idemCacheKey, result);
 		}
 
 		if (Boolean.TRUE.equals(answerView.getIsAnonymous())

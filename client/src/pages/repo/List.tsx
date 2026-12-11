@@ -376,7 +376,7 @@ export default function RepoList() {
   );
 
   const openCreate = () => {
-    createForm.setFieldsValue({ name: '', category: '', mode: 'exam', description: '', window: undefined });
+    createForm.setFieldsValue({ name: '', category: categoryFilter || '', mode: 'exam', description: '', window: undefined });
     setCreateOpen(true);
   };
 
@@ -439,7 +439,7 @@ export default function RepoList() {
         name: name.trim(),
         description: description ?? renaming.description,
         category: category ?? renaming.category,
-        tag: tag ? tag.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : (renaming.tag ?? []),
+        tag: tag === undefined ? (renaming.tag ?? []) : tag.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         mode: renaming.mode,
         shared: renaming.shared,
         isPractice: renaming.isPractice,
@@ -1103,7 +1103,8 @@ export default function RepoList() {
             ? { selectedRowKeys: selectedIds, onChange: (keys) => setSelectedIds(keys as string[]) }
             : undefined
         }
-        onChange={(_pagination, _filters, sorter) => {
+        onChange={(_pagination, _filters, sorter, extra) => {
+          if (extra?.action !== 'sort') return;
           const single = Array.isArray(sorter) ? sorter[0] : sorter;
           const key = single && (single.field || single.columnKey) ? String(single.field ?? single.columnKey) : '';
           if (!single || !single.order || !key) {

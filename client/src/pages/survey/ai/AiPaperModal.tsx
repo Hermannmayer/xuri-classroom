@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -16,13 +16,13 @@ import {
 import { RobotOutlined } from '@ant-design/icons';
 import { getWithPagination } from '../../../api';
 import {
-  getAiJob,
   pickAiPaper,
   type AiDifficulty,
   type AiJobStatus,
   type AiPaperPickResult,
   type AiTypeRatio,
 } from '../../../api/ai';
+import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
 import { getComposeStats } from '../../../api/compose';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
@@ -155,7 +155,6 @@ export default function AiPaperModal({ open, projectId, onAdopt, onClose }: AiPa
   const [result, setResult] = useState<AiPaperPickResult>();
   const [error, setError] = useState<string>();
 
-  const busyRef = useRef(false);
 
 
 
@@ -228,58 +227,25 @@ export default function AiPaperModal({ open, projectId, onAdopt, onClose }: AiPa
   }, [open, repoKey]);
 
 
-  useEffect(() => {
-    if (!open || phase !== 'job' || !jobId) return;
-    let alive = true;
-    let timer = 0;
-    const stop = () => {
-      if (timer) {
-        window.clearInterval(timer);
-        timer = 0;
+  useAiJobPoller<AiPaperPickResult>({
+    jobId,
+    enabled: Boolean(open && phase === 'job' && jobId),
+    onProgress: (pct, view) => setJob({ status: view.status, progress: pct }),
+    onDone: (res) => {
+      const questions = res?.questions ?? [];
+      if (!questions.length) {
+        setError('题库里没有符合条件的题目：放宽章节 / 难度，或换一个题库再试');
+        setPhase('form');
+        return;
       }
-    };
-    const tick = async () => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      try {
-        const view = await getAiJob<AiPaperPickResult>(jobId);
-        if (!alive) return;
-        setJob({ status: view.status, progress: view.progress });
-        if (view.status === 'done') {
-          stop();
-          const questions = view.result?.questions ?? [];
-          if (!questions.length) {
-            setError('题库里没有符合条件的题目：放宽章节 / 难度，或换一个题库再试');
-            setPhase('form');
-            return;
-          }
-          setResult(view.result);
-          setPhase('result');
-        } else if (view.status === 'failed' || view.status === 'canceled') {
-          stop();
-
-          setError(view.error || (view.status === 'canceled' ? '抽题已取消' : '抽题失败，请稍后重试'));
-          setPhase('form');
-        }
-      } catch (e) {
-        if (alive) {
-          stop();
-          setError((e as Error).message);
-          setPhase('form');
-        }
-      } finally {
-        busyRef.current = false;
-      }
-    };
-    void tick();
-    timer = window.setInterval(() => {
-      void tick();
-    }, 2000);
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [open, phase, jobId]);
+      setResult(res);
+      setPhase('result');
+    },
+    onFailed: (msg) => {
+      setError(msg);
+      setPhase('form');
+    },
+  });
 
   const submit = async () => {
     if (!repoIds.length) {
@@ -571,7 +537,7 @@ export default function AiPaperModal({ open, projectId, onAdopt, onClose }: AiPa
     <Modal
       open={open}
       title="AI 组卷（从题库抽题）"
-      width={920}
+      width="min(920px, 96vw)"
       onCancel={onClose}
       mask={{ closable: false }}
       destroyOnHidden

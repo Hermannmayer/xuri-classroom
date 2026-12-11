@@ -32,10 +32,7 @@ public class AuditLogView {
 
 	private String detail;
 
-
-
-
-
+	private Integer status;
 
 	private String beforeJson;
 

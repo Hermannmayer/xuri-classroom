@@ -92,7 +92,7 @@ export default function SystemGroup({ embedded = false }: { embedded?: boolean }
     name: string;
     parentId?: string;
     roleIds?: string[];
-    validity?: [Dayjs, Dayjs] | undefined;
+    validity?: [Dayjs | null, Dayjs | null] | undefined;
   }>();
 
 
@@ -180,7 +180,7 @@ export default function SystemGroup({ embedded = false }: { embedded?: boolean }
       roleIds: row.roleIds ?? [],
       validity:
         row.validFrom || row.validTo
-          ? [row.validFrom ? dayjs(row.validFrom) : dayjs(0), row.validTo ? dayjs(row.validTo) : dayjs('2099-12-31')]
+          ? [row.validFrom ? dayjs(row.validFrom) : null, row.validTo ? dayjs(row.validTo) : null]
           : undefined,
     });
     setOpen(true);

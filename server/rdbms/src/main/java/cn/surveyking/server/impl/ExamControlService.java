@@ -48,6 +48,59 @@ public class ExamControlService {
 		.expireAfterAccess(Duration.ofHours(4))
 		.build();
 
+	private final Cache<String, Long> examStartTimes = Caffeine.newBuilder()
+		.maximumSize(50_000L)
+		.expireAfterAccess(Duration.ofHours(12))
+		.build();
+
+	/**
+	 * 记录或读取当前作答者的服务端首次开考时间（毫秒时间戳）
+	 * @param projectId 项目ID
+	 * @param reset true 时重置为当前时间（重考）
+	 * @return 开考时间
+	 */
+	public Long recordOrGetExamStartTime(String projectId, boolean reset) {
+		String key = examStartKey(projectId);
+		if (key == null) {
+			return System.currentTimeMillis();
+		}
+		if (reset) {
+			long now = System.currentTimeMillis();
+			examStartTimes.put(key, now);
+			return now;
+		}
+		return examStartTimes.get(key, k -> System.currentTimeMillis());
+	}
+
+	/** 读取已记录的服务端开考时间，未记录返回 null */
+	public Long getExamStartTime(String projectId) {
+		String key = examStartKey(projectId);
+		return key == null ? null : examStartTimes.getIfPresent(key);
+	}
+
+	/** 交卷后清理服务端开考时间记录，便于重考重新计时 */
+	public void evictExamStartTime(String projectId) {
+		String key = examStartKey(projectId);
+		if (key != null) {
+			examStartTimes.invalidate(key);
+		}
+	}
+
+	private String examStartKey(String projectId) {
+		if (isBlank(projectId)) {
+			return null;
+		}
+		String userId = SecurityContextUtils.getUserId();
+		if (isNotBlank(userId)) {
+			return projectId + ":u:" + userId;
+		}
+		String anon = ContextHelper.getCookie(AnonymousIdentityServiceImpl.COOKIE_NAME);
+		if (isNotBlank(anon)) {
+			return projectId + ":a:" + anon;
+		}
+		return null;
+	}
+
 	/** 切屏计数落库：累加到答卷 metaInfo.switchScreenTimes */
 	public Integer recordSwitchScreen(PublicSwitchScreenRequest request) {
 		if (request == null || isBlank(request.getProjectId())) {

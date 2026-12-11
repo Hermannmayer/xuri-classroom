@@ -36,6 +36,7 @@ public class AuditLog extends BaseModel {
 
 	private String detail;
 
+	private Integer status;
 
 	private String beforeJson;
 

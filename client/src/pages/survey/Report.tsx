@@ -5,12 +5,10 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import BackButton from '../../components/BackButton';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { get, getWithPagination, post } from '../../api';
+import { get, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
-import type { Answer } from '../../schema/project';
 import type { SurveySchema } from '../../schema/types';
-import type { FlatQuestion } from '../../schema/flatten';
 import { flattenSchema } from '../../schema/flatten';
 import { isDataQuestion } from './data/format';
 import QuestionBlock, { Bar } from './report/QuestionBlock';
@@ -121,30 +119,48 @@ const TYPE_LABEL: Record<string, string> = {
   RichText: '富文本',
 };
 
-interface QuestionScoreStat {
-  answered: number;
-  scored: number;
-  correct: number;
-  rate?: number;
-}
-
-function scoreStat(q: FlatQuestion, answers: Answer[]): QuestionScoreStat {
-  let answered = 0;
-  let scored = 0;
-  let correct = 0;
-  const max = Number((q.schema as { attribute?: { examScore?: number } }).attribute?.examScore ?? 0);
-  for (const answer of answers) {
-    const value = (answer.answer ?? {})[q.id];
-    if (value === undefined || value === null || value === '') continue;
-    answered += 1;
-    const info = answer.examInfo as { questionScore?: Record<string, number> } | undefined;
-    const score = info?.questionScore?.[q.id];
-    if (typeof score === 'number' && max > 0) {
-      scored += 1;
-      if (score >= max - 0.0001) correct += 1;
-    }
-  }
-  return { answered, scored, correct, rate: scored > 0 ? (correct / scored) * 100 : undefined };
+interface ReportAnalyticsView {
+  overview: {
+    started: number;
+    submitted: number;
+    anonymous: number;
+    completion: number;
+    averageDuration?: number;
+  };
+  scoreStats?: {
+    totalScore: number;
+    scored: number;
+    mean: number;
+    median: number;
+    std: number;
+    min: number;
+    max: number;
+    pass: number;
+    excellent: number;
+    passLine: number;
+    excellentLine: number;
+    buckets: Array<{ label: string; min: number; max: number; count: number }>;
+  };
+  typeSummary: Array<{
+    type: string;
+    questionCount: number;
+    answered: number;
+    scored: number;
+    correct: number;
+  }>;
+  itemStats: Array<{
+    id: string;
+    max: number;
+    total: number;
+    answered: number;
+    scored: number;
+    wrong: number;
+    blank: number;
+    rate: number | null;
+    avg: number | null;
+    discrimination: number | null;
+  }>;
+  questionTexts: Record<string, Array<{ label: string; count: number }>>;
 }
 
 function rateText(rate: number | null): string {
@@ -192,7 +208,7 @@ export default function SurveyReport() {
   const hasFilter = Boolean(classId || hasTimeFilter);
 
   const [report, setReport] = useState<ReportData>();
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [analytics, setAnalytics] = useState<ReportAnalyticsView>();
 
 
 
@@ -262,29 +278,24 @@ export default function SurveyReport() {
     let listFailure: string | undefined;
     const scope = { classId, startTime, endTime, includeAnonymous: true };
     try {
-      const [nextReport, page] = await Promise.all([
+      const [nextReport, nextAnalytics] = await Promise.all([
         (classId ? get<ReportData>(`/api/report/class/${id}`, scope) : get<ReportData>(`/api/report/${id}`, scope)).catch(
           (e: Error) => {
             reportFailure = e.message || '读取报表失败';
             return undefined;
           },
         ),
-        getWithPagination<Answer>('/api/answer/list', {
-          projectId: id,
-          classId,
-          startTime,
-          endTime,
-          includeAnonymous: true,
-          current: 1,
-          pageSize: -1,
-        }).catch((e: Error) => {
-          listFailure = e.message || '读取答卷列表失败';
-          return { current: 1, pageSize: 0, total: 0, data: [] as Answer[] };
+        (classId
+          ? get<ReportAnalyticsView>(`/api/report/class/${id}/analytics`, scope)
+          : get<ReportAnalyticsView>(`/api/report/${id}/analytics`, scope)
+        ).catch((e: Error) => {
+          listFailure = e.message || '读取聚合统计失败';
+          return undefined;
         }),
       ]);
       if (seq !== reqSeq.current) return;
       setReport(nextReport);
-      setAnswers(page.data);
+      setAnalytics(nextAnalytics);
 
       setListError(listFailure);
       setLoadedKey(key);
@@ -441,7 +452,7 @@ export default function SurveyReport() {
   }, [id, classId]);
 
 
-  const survey = projectSurvey ?? (answers[0]?.survey as SurveySchema | undefined);
+  const survey = projectSurvey;
   const questions = useMemo(
     () => (survey ? flattenSchema(survey).filter(isDataQuestion) : []),
     [survey],
@@ -453,29 +464,17 @@ export default function SurveyReport() {
     return keyword ? questions.filter((q) => (q.title ?? '').toLowerCase().includes(keyword)) : questions;
   }, [questions, search]);
 
-  const overview = useMemo(() => {
-    const started = answers.length;
-    const submitted = answers.filter((answer) => answer.tempSave === 1).length;
-    const anonymous = answers.filter((answer) => answer.isAnonymous).length;
-    const durations = answers
-      .map((answer) => {
-        const info = answer.metaInfo as { answerInfo?: { startTime?: number; endTime?: number } } | undefined;
-        const start = info?.answerInfo?.startTime;
-        const end = info?.answerInfo?.endTime;
-        return typeof start === 'number' && typeof end === 'number' && end > start ? end - start : undefined;
-      })
-      .filter((value): value is number => typeof value === 'number');
-    const averageDuration = durations.length
-      ? durations.reduce((sum, value) => sum + value, 0) / durations.length
-      : undefined;
-    return {
-      started,
-      submitted,
-      anonymous,
-      completion: started > 0 ? (submitted / started) * 100 : 0,
-      averageDuration,
-    };
-  }, [answers]);
+  const overview = useMemo(
+    () =>
+      analytics?.overview ?? {
+        started: report?.total ?? 0,
+        submitted: 0,
+        anonymous: 0,
+        completion: 0,
+        averageDuration: undefined,
+      },
+    [analytics, report],
+  );
 
   const daily = useMemo(() => {
     const entries = Object.entries(report?.dailyCountStat ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -483,80 +482,37 @@ export default function SurveyReport() {
     return { entries, max };
   }, [report]);
 
-  const typeSummary = useMemo(() => {
-    const groups = new Map<string, { type: string; label: string; questionCount: number; answered: number; scored: number; correct: number }>();
-    for (const q of questions) {
-      const stat = scoreStat(q, answers);
-      const row = groups.get(q.type) ?? { type: q.type, label: TYPE_LABEL[q.type] || q.type, questionCount: 0, answered: 0, scored: 0, correct: 0 };
-      row.questionCount += 1;
-      row.answered += stat.answered;
-      row.scored += stat.scored;
-      row.correct += stat.correct;
-      groups.set(q.type, row);
-    }
-    return [...groups.values()];
-  }, [questions, answers]);
+  const typeSummary = useMemo(
+    () =>
+      (analytics?.typeSummary ?? []).map((row) => ({
+        ...row,
+        label: TYPE_LABEL[row.type] || row.type,
+      })),
+    [analytics],
+  );
 
   /** 逐题指标：全部题一行一条，供「表格 + 抽屉」展示 */
   const itemRows = useMemo(() => {
-    const scoredAnswers = answers.filter((a) => typeof a.examScore === 'number');
-    const ranked = [...scoredAnswers].sort((a, b) => (b.examScore as number) - (a.examScore as number));
-    const groupSize = Math.max(1, Math.round(ranked.length * 0.27));
-    const highGroup = ranked.slice(0, groupSize);
-    const lowGroup = ranked.slice(Math.max(0, ranked.length - groupSize));
-    const rateOf = (group: typeof answers, questionId: string, max: number) => {
-      let n = 0;
-      let c = 0;
-      for (const a of group) {
-        const info = a.examInfo as { questionScore?: Record<string, number> } | undefined;
-        const got = info?.questionScore?.[questionId];
-        if (typeof got !== 'number' || max <= 0) continue;
-        n += 1;
-        if (got >= max - 0.0001) c += 1;
-      }
-      return n > 0 ? c / n : null;
-    };
-
+    const statMap = new Map((analytics?.itemStats ?? []).map((s) => [s.id, s]));
     return blocks.map((q) => {
-      const max = Number((q.schema as { attribute?: { examScore?: number } }).attribute?.examScore ?? 0);
-      let answered = 0;
-      let scoredCount = 0;
-      let correct = 0;
-      let sum = 0;
-      for (const answer of answers) {
-        const value = (answer.answer ?? {})[q.id];
-        const empty =
-          value === undefined ||
-          value === null ||
-          value === '' ||
-          (typeof value === 'object' && Object.keys(value as Record<string, unknown>).length === 0);
-        if (empty) continue;
-        answered += 1;
-        const info = answer.examInfo as { questionScore?: Record<string, number> } | undefined;
-        const got = info?.questionScore?.[q.id];
-        if (typeof got !== 'number' || max <= 0) continue;
-        scoredCount += 1;
-        sum += got;
-        if (got >= max - 0.0001) correct += 1;
-      }
-      const high = rateOf(highGroup, q.id, max);
-      const low = rateOf(lowGroup, q.id, max);
+      const s = statMap.get(q.id);
+      const max = s?.max ?? Number((q.schema as { attribute?: { examScore?: number } }).attribute?.examScore ?? 0);
       return {
         id: q.id,
         number: q.number ?? q.index + 1,
         title: q.title || q.type,
         max,
-        total: answers.length,
-        answered,
-        scored: scoredCount,
-        wrong: scoredCount - correct,
-        blank: answers.length - answered,
-        rate: scoredCount > 0 ? (correct / scoredCount) * 100 : null,
-        avg: scoredCount > 0 ? sum / scoredCount : null,
-        discrimination: high !== null && low !== null ? high - low : null,
+        total: s?.total ?? 0,
+        answered: s?.answered ?? 0,
+        scored: s?.scored ?? 0,
+        wrong: s?.wrong ?? 0,
+        blank: s?.blank ?? 0,
+        rate: s?.rate ?? null,
+        avg: s?.avg ?? null,
+        discrimination: s?.discrimination ?? null,
       };
     });
-  }, [blocks, answers]);
+  }, [blocks, analytics]);
 
   /** 错题排行：正确率最低 10 题（从 itemRows 里取，口径完全一致） */
   const weakQuestions = useMemo(
@@ -574,53 +530,8 @@ export default function SurveyReport() {
   /** 手机端逐题卡片一次先展示 20 题，避免长问卷一屏刷不完 */
   const [visibleItems, setVisibleItems] = useState(20);
 
-  /** 分值统计：绝对分数段（按满分自动选桶宽）+ 均分/中位数/标准差/极值/及格率/优秀率 */
-  const scoreStats = useMemo(() => {
-    const totalScore = questions.reduce(
-      (sum, q) => sum + Number((q.schema as { attribute?: { examScore?: number } }).attribute?.examScore ?? 0),
-      0,
-    );
-    const scores = answers.map((a) => a.examScore).filter((v): v is number => typeof v === 'number');
-    if (totalScore <= 0 || scores.length === 0) return undefined;
-
-    const sorted = [...scores].sort((a, b) => a - b);
-    const sum = scores.reduce((s, v) => s + v, 0);
-    const mean = sum / scores.length;
-    const variance = scores.reduce((s, v) => s + (v - mean) ** 2, 0) / scores.length;
-    const median =
-      sorted.length % 2 === 1
-        ? sorted[(sorted.length - 1) / 2]
-        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
-    const passLine = totalScore * 0.6;
-    const excellentLine = totalScore * 0.85;
-
-    const bucketSize = totalScore <= 20 ? 5 : totalScore <= 60 ? 10 : 20;
-    const bucketCount = Math.max(1, Math.ceil(totalScore / bucketSize));
-    const buckets = Array.from({ length: bucketCount }, (_, i) => {
-      const min = i * bucketSize;
-      const max = Math.min(totalScore, (i + 1) * bucketSize);
-      return { label: `${min}-${Math.round(max)}`, min, max, count: 0 };
-    });
-    for (const value of scores) {
-      const index = Math.min(bucketCount - 1, Math.max(0, Math.floor(value / bucketSize)));
-      buckets[index].count += 1;
-    }
-
-    return {
-      totalScore,
-      scored: scores.length,
-      mean,
-      median,
-      std: Math.sqrt(variance),
-      min: sorted[0],
-      max: sorted[sorted.length - 1],
-      pass: scores.filter((v) => v >= passLine).length,
-      excellent: scores.filter((v) => v >= excellentLine).length,
-      passLine,
-      excellentLine,
-      buckets,
-    };
-  }, [questions, answers]);
+  /** 分值统计：由后端聚合计算后直接下发 */
+  const scoreStats = analytics?.scoreStats;
 
   const numeric = useMemo(() => {
     const stats = report?.statistics ?? {};
@@ -633,7 +544,7 @@ export default function SurveyReport() {
   }, [report, questions]);
 
 
-  const totalAnswers = report?.total ?? answers.length;
+  const totalAnswers = report?.total ?? overview.started;
   const timeText =
     startTime && endTime
       ? `${formatTimeText(startTime)} ~ ${formatTimeText(endTime)}`
@@ -682,8 +593,8 @@ export default function SurveyReport() {
             <Button
               icon={<RobotOutlined />}
               loading={aiLoading}
-              disabled={answers.length === 0}
-              title={answers.length === 0 ? '当前筛选下没有答卷，生成学情总结没有意义' : undefined}
+              disabled={totalAnswers === 0}
+              title={totalAnswers === 0 ? '当前筛选下没有答卷，生成学情总结没有意义' : undefined}
               onClick={() => void generateSummary()}
               style={isMobile ? { width: '100%', height: 36 } : undefined}
             >
@@ -694,8 +605,8 @@ export default function SurveyReport() {
           {canUseAi ? (
             <Button
               icon={<ReadOutlined />}
-              disabled={answers.length === 0}
-              title={answers.length === 0 ? '当前筛选下没有答卷，算不出哪些考点最弱' : undefined}
+              disabled={totalAnswers === 0}
+              title={totalAnswers === 0 ? '当前筛选下没有答卷，算不出哪些考点最弱' : undefined}
               onClick={() => setRecommendOpen(true)}
               style={isMobile ? { width: '100%', height: 36 } : undefined}
             >
@@ -784,7 +695,7 @@ export default function SurveyReport() {
         </div>
       ) : (
         <Spin spinning={loading} style={{ display: 'block' }}>
-          {answers.length === 0 ? (
+          {totalAnswers === 0 ? (
             listError ? (
               <Card className="bp-corners bp-card">
 
@@ -1342,7 +1253,14 @@ export default function SurveyReport() {
         }
       >
         {detailQid && blocks.some((item) => item.id === detailQid) ? (
-          <QuestionBlock q={blocks.find((item) => item.id === detailQid)!} answers={answers} bare defaultOpen />
+          <QuestionBlock
+            q={blocks.find((item) => item.id === detailQid)!}
+            reportStats={report?.statistics}
+            textBuckets={analytics?.questionTexts?.[detailQid]}
+            questionStat={itemRows.find((r) => r.id === detailQid)}
+            bare
+            defaultOpen
+          />
         ) : null}
       </Drawer>
 

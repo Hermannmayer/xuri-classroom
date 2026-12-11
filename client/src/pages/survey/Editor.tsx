@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, message, Modal, Popconfirm, Radio, Segmented, Select, Space, Spin, Switch, Tabs, Tooltip, Upload, type UploadProps } from 'antd';
+import { Button, Card, Checkbox, Dropdown, Input, InputNumber, message, Modal, Radio, Segmented, Space, Spin, Switch, Tabs, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
   AuditOutlined,
@@ -10,13 +10,11 @@ import {
   DownOutlined,
   EditOutlined,
   EyeOutlined,
-  FolderOpenOutlined,
   ImportOutlined,
   MoreOutlined,
   PrinterOutlined,
   RedoOutlined,
   RobotOutlined,
-  UploadOutlined,
   SaveOutlined,
   ThunderboltOutlined,
   UndoOutlined,
@@ -25,27 +23,18 @@ import {
 } from '@ant-design/icons';
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import { get, post, updateProject } from '../../api';
-import { uploadQuestionFile } from '../../api/file';
 import type { Project, ProjectSetting } from '../../schema/project';
-import { DATA_TYPES, type DataSource, type QuestionType, type SurveySchema } from '../../schema/types';
+import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import { evaluateVisible } from '../../schema/rules/engine';
-import { parseRule } from '../../schema/rules/buildExpression';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
-import { loadFileMeta, rememberFileMeta } from '../../renderer/questions/File';
 import type { AnswerValue } from '../../renderer/types';
-import AttributePanel from '../../designer/AttributePanel';
 import PhonePreview, { DEVICE_H, DEVICE_W } from '../../designer/PhonePreview';
 import { GROUP_LABEL, QUESTION_META, createQuestion, createSurvey, newId, normalizeSchema } from '../../designer/defaults';
-import { cloneNode, findNode, findParent, flattenOutline, insertNode, moveBefore, moveNode, removeNode, reorderChildren, updateNode, type OutlineItem } from '../../designer/tree';
+import { cloneNode, findNode, findParent, insertNode, moveBefore, moveNode, removeNode, reorderChildren, updateNode } from '../../designer/tree';
 import { useHistoryState } from '../../designer/useHistory';
 import ImportWizard, { type ImportSubmitPayload } from '../import/ImportWizard';
-import RichTextEditor from '../../components/RichTextEditor';
-import FilePickerModal from '../../components/FilePickerModal';
 import BankPickModal from './BankPickModal';
 import AiPaperCheckDrawer from './ai/AiPaperCheckDrawer';
 import AiPaperModal from './ai/AiPaperModal';
@@ -54,194 +43,11 @@ import AiRewriteDrawer from './ai/AiRewriteDrawer';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import type { ImportFormat } from '../../api/import';
+import { collectScoreGroups, OutlineList, PALETTE_TYPES } from './editor/OutlinePanel';
+import QuestionPropsPanel from './editor/QuestionPropsPanel';
+import EditorThemeDrawer from './editor/EditorThemeDrawer';
 
 const CONTAINER: Set<QuestionType> = new Set(['Survey', 'QuestionSet', 'Pagination']);
-
-const SCORE_TYPE_LABEL: Record<string, string> = {
-  Radio: '单选',
-  Checkbox: '多选',
-  Judge: '判断',
-  FillBlank: '填空',
-  MultipleBlank: '多填空',
-  Textarea: '简答',
-  Select: '下拉',
-  HorzBlank: '横向填空',
-  Nps: 'NPS',
-  MatrixRadio: '矩阵单选',
-  MatrixCheckbox: '矩阵多选',
-};
-
-interface ScoreGroup {
-  type: string;
-  label: string;
-  count: number;
-  scores: Set<number>;
-}
-
-function collectScoreGroups(root?: SurveySchema): ScoreGroup[] {
-  const groups = new Map<string, ScoreGroup>();
-  const walk = (nodes?: SurveySchema[]) => {
-    for (const node of nodes ?? []) {
-      const label = SCORE_TYPE_LABEL[node.type];
-      if (label) {
-        const group = groups.get(node.type) ?? { type: node.type, label, count: 0, scores: new Set<number>() };
-        group.count += 1;
-        if (typeof node.attribute?.examScore === 'number') group.scores.add(node.attribute.examScore);
-        groups.set(node.type, group);
-      }
-      walk(node.children);
-    }
-  };
-  walk(root?.children);
-  return Array.from(groups.values());
-}
-
-/** 左侧 ADD 面板可拖拽的题型集合 */
-const PALETTE_TYPES = new Set<QuestionType>(QUESTION_META.map((m) => m.type));
-
-
-const TYPE_LABEL: Partial<Record<QuestionType, string>> = {
-  SplitLine: '分割线',
-  QuestionSet: '题组',
-  Pagination: '分页',
-  Survey: '问卷',
-  Remark: '说明',
-  File: '文件资料',
-};
-
-function OutlineRow({
-  item,
-  selectedId,
-  collapsed,
-  hasChildren,
-  onToggle,
-  onSelect,
-  onRemove,
-  onMove,
-}: {
-  item: OutlineItem;
-  selectedId?: string;
-  collapsed: boolean;
-  hasChildren: boolean;
-  onToggle: () => void;
-  onSelect: (id: string) => void;
-  onRemove: (id: string) => void;
-  onMove: (id: string, direction: -1 | 1) => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
-  const label = item.node.title || TYPE_LABEL[item.node.type] || item.node.type;
-  const selected = selectedId === item.id;
-
-  return (
-    <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      onClick={() => onSelect(item.id)}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.4 : 1,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '4px 8px',
-        paddingLeft: 8 + item.depth * 14,
-        cursor: 'grab',
-        fontSize: 12,
-        borderLeft: selected ? '2px solid var(--bp-orange)' : '2px solid transparent',
-        background: selected ? 'var(--bp-selected-bg)' : 'transparent',
-        color: 'var(--bp-selected-text)',
-      }}
-    >
-      <span
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (hasChildren) onToggle();
-        }}
-        style={{ width: 16, fontSize: 11, cursor: hasChildren ? 'pointer' : 'default', color: 'var(--bp-text-soft)' }}
-      >
-        {hasChildren ? (collapsed ? '▸' : '▾') : ''}
-      </span>
-      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-      <span
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        style={{ display: 'inline-flex', gap: 2, cursor: 'pointer', alignItems: 'center' }}
-      >
-        <UpOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, -1)} />
-        <DownOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, 1)} />
-        <Popconfirm title="确认删除该节点？" okText="删除" cancelText="取消" onConfirm={() => onRemove(item.id)}>
-          <DeleteOutlined style={{ fontSize: 11, padding: '4px 5px' }} />
-        </Popconfirm>
-      </span>
-    </div>
-  );
-}
-
-/** 大纲：扁平列表 + dnd-kit 同级排序（跨父级拖拽直接忽略，天然避免把节点拖进自己的子树） */
-function OutlineList({
-  root,
-  selectedId,
-  onSelect,
-  onRemove,
-  onMove,
-  onReorder,
-}: {
-  root: SurveySchema;
-  selectedId?: string;
-  onSelect: (id: string) => void;
-  onRemove: (id: string) => void;
-  onMove: (id: string, direction: -1 | 1) => void;
-  onReorder: (parentId: string | undefined, from: number, to: number) => void;
-}) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // 渲染用折叠后的列表；排序索引用完整列表，避免折叠状态影响落点
-  const allItems = useMemo(() => flattenOutline(root), [root]);
-  const items = useMemo(() => flattenOutline(root, collapsed), [root, collapsed]);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-
-  const toggle = (nodeId: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(nodeId)) next.delete(nodeId);
-      else next.add(nodeId);
-      return next;
-    });
-
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    const from = allItems.find((i) => i.id === active.id);
-    const to = allItems.find((i) => i.id === over.id);
-    if (!from || !to || from.parentId !== to.parentId) return;
-    const siblings = allItems.filter((i) => i.parentId === from.parentId);
-    const fromIndex = siblings.findIndex((i) => i.id === active.id);
-    const toIndex = siblings.findIndex((i) => i.id === over.id);
-    if (fromIndex < 0 || toIndex < 0) return;
-    onReorder(from.parentId, fromIndex, toIndex);
-  };
-
-  return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        {items.map((item) => (
-          <OutlineRow
-            key={item.id}
-            item={item}
-            selectedId={selectedId}
-            collapsed={collapsed.has(item.id)}
-            hasChildren={Boolean(item.node.children?.length)}
-            onToggle={() => toggle(item.id)}
-            onSelect={onSelect}
-            onRemove={onRemove}
-            onMove={onMove}
-          />
-        ))}
-      </SortableContext>
-    </DndContext>
-  );
-}
 
 export default function SurveyEditor() {
   const { id = '' } = useParams();
@@ -1672,123 +1478,22 @@ export default function SurveyEditor() {
               {
                 key: 'question',
                 label: '题目',
-                children: selected ? (
-                  <>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        marginBottom: 8,
-                      }}
-                    >
-                      <div style={{ fontSize: 10, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>
-                        PROPERTIES / 属性 · {selected.type}
-                      </div>
-                      {canAi && DATA_TYPES.has(selected.type) && (
-                        <Button
-                          size="small"
-                          type="text"
-                          icon={<ThunderboltOutlined />}
-                          onClick={() => openAiRewrite(selected.id)}
-                        >
-                          AI 优化
-                        </Button>
-                      )}
-                    </div>
-                    {aiBefore[selected.id] && (
-                      <Alert
-                        type="info"
-                        showIcon
-                        style={{ marginBottom: 10, alignItems: 'flex-start' }}
-                        title={
-                          <span style={{ fontSize: 12 }}>这道题的题干被 AI 改过，改之前的样子已留快照</span>
-                        }
-                        action={
-                          <Button size="small" onClick={() => restoreAiBefore(selected.id)}>
-                            恢复原题干
-                          </Button>
-                        }
-                      />
-                    )}
-                    {selected.type === 'Remark' ? (
-                      <>
-                        <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>
-                          说明内容（页面上显示的文字）
-                        </div>
-                        <RichTextEditor
-                          value={String(selected.attribute?.content ?? '')}
-                          onChange={(html) => patchAttribute({ content: html })}
-                          placeholder="输入这段说明文字，可插入图片"
-                          ownerType="project"
-                          ownerId={id}
-                          questionId={selected.id}
-                        />
-                        <div style={{ fontSize: 11, color: 'var(--bp-hint)', lineHeight: 1.7, margin: '4px 0 12px' }}>
-                          说明题不显示标题，只显示这段内容；图片会跟随本试卷清理。
-                        </div>
-                      </>
-                    ) : selected.type === 'SplitLine' ? (
-                      <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-                        分割线没有文字内容，可拖动调整位置。
-                      </div>
-                    ) : (
-                      <>
-                        <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>标题</div>
-                        {selected.attribute?.richTitle ? (
-                          <RichTextEditor
-                            value={selected.title}
-                            onChange={(html) => patchNode({ title: html })}
-                            placeholder="输入题干，可插入图片"
-                            minHeight={80}
-                            ownerType="project"
-                            ownerId={id}
-                            questionId={selected.id}
-                          />
-                        ) : (
-                          <Input
-                            value={selected.title}
-                            onChange={(e) => patchNode({ title: e.target.value })}
-                            style={{ marginBottom: 10 }}
-                          />
-                        )}
-                        <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '10px 0 4px' }}>描述</div>
-                        <RichTextEditor
-                          value={selected.description ?? ''}
-                          onChange={(html) => patchNode({ description: html })}
-                          placeholder="输入题目描述，可插入图片"
-                          ownerType="project"
-                          ownerId={id}
-                          questionId={selected.id}
-                        />
-                        {selected.type === 'File' && (
-                          <FileQuestionEditor
-                            schema={selected}
-                            projectId={id}
-                            onAttributeChange={patchAttribute}
-                            onNodeChange={patchNode}
-                            onFileIdsChange={patchFileIds}
-                          />
-                        )}
-                      </>
-                    )}
-                    <AttributePanel
-                      schema={selected}
-                      onChange={patchAttribute}
-                      questions={candidateQuestions}
-                      questionsAfter={followingQuestions}
-                      questionsAll={flatQuestions}
-                      onPatchNode={patchNode}
-                      ownerType="project"
-                      ownerId={id}
-                      scoring={scoringEnabled}
-                    />
-                  </>
-                ) : (
-                  <div style={{ padding: 24, textAlign: 'center', color: 'var(--bp-text-soft)', fontSize: 12 }}>
-                    选中一道题查看属性
-                  </div>
+                children: (
+                  <QuestionPropsPanel
+                    projectId={id}
+                    selected={selected}
+                    canAi={canAi}
+                    aiBeforeSnapshot={Boolean(selected && aiBefore[selected.id])}
+                    scoringEnabled={scoringEnabled}
+                    candidateQuestions={candidateQuestions}
+                    followingQuestions={followingQuestions}
+                    flatQuestions={flatQuestions}
+                    onPatchNode={patchNode}
+                    onPatchAttribute={patchAttribute}
+                    onPatchFileIds={patchFileIds}
+                    onOpenAiRewrite={openAiRewrite}
+                    onRestoreAiBefore={restoreAiBefore}
+                  />
                 ),
               },
             ]}
@@ -2014,173 +1719,17 @@ export default function SurveyEditor() {
       <ProjectExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
 
 
-      <Drawer
-        title="主题 / 逻辑"
+      <EditorThemeDrawer
         open={themeOpen}
         onClose={() => setThemeOpen(false)}
-        size={400}
-        extra={
-          <Button
-            type="primary"
-            onClick={() => {
-              setSurvey({
-                ...survey,
-                attribute: {
-                  ...survey.attribute,
-                  backgroundImage: themeText.backgroundImage || undefined,
-                  headerImage: themeText.headerImage || undefined,
-                },
-              });
-              setThemeOpen(false);
-              message.success('主题已应用，记得保存');
-            }}
-          >
-            应用
-          </Button>
-        }
-      >
-        <Tabs
-          items={[
-            {
-              key: 'theme',
-              label: '主题',
-              children: (
-                <>
-                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-                    背景图用于答题页整页铺底；页眉图显示在答题页/打印页顶部。可上传，也可直接填 URL。
-                  </div>
-                  {([
-                    { key: 'backgroundImage', label: '背景图', hint: '建议 1920×1080，铺满整页' },
-                    { key: 'headerImage', label: '页眉图', hint: '建议 1200×300，显示在顶部' },
-                  ] as const).map((item) => (
-                    <div key={item.key} style={{ marginBottom: 18 }}>
-                      <div style={{ fontSize: 11, marginBottom: 6 }}>{item.label}</div>
-                      {themeText[item.key] ? (
-                        <img
-                          src={themeText[item.key]}
-                          alt={item.label}
-                          style={{
-                            width: '100%',
-                            maxHeight: 120,
-                            objectFit: 'cover',
-                            border: '1px solid var(--bp-line)',
-                            marginBottom: 8,
-                            display: 'block',
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            height: 64,
-                            border: '1px dashed var(--bp-line)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 11,
-                            color: 'var(--bp-text-soft)',
-                            marginBottom: 8,
-                          }}
-                        >
-                          未设置
-                        </div>
-                      )}
-                      <Space>
-                        <Upload
-                          accept="image/*"
-                          showUploadList={false}
-                          beforeUpload={(file) => uploadThemeImage(file as File, item.key)}
-                        >
-                          <Button size="small" icon={<UploadOutlined />}>
-                            {themeText[item.key] ? '替换' : '上传'}
-                          </Button>
-                        </Upload>
-                        <Button
-                          size="small"
-                          danger
-                          disabled={!themeText[item.key]}
-                          onClick={() => setThemeText((value) => ({ ...value, [item.key]: '' }))}
-                        >
-                          清除
-                        </Button>
-                      </Space>
-                      <Input
-                        value={themeText[item.key]}
-                        onChange={(e) => setThemeText((value) => ({ ...value, [item.key]: e.target.value }))}
-                        placeholder="或直接填图片 URL"
-                        style={{ marginTop: 8 }}
-                      />
-                      <div style={{ fontSize: 10, color: 'var(--bp-text-soft)', marginTop: 4 }}>{item.hint}</div>
-                    </div>
-                  ))}
-                </>
-              ),
-            },
-            {
-              key: 'logic',
-              label: '逻辑总览',
-              children: (
-                <div>
-                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
-                    这里是所有配了规则的题目，点一条可以跳到对应题继续编辑。
-                  </div>
-                  {flatQuestions
-                    .filter((q) => {
-                      const a = q.schema.attribute;
-                      return a?.visibleRule || a?.requiredRule || a?.jumpRule || a?.calculate;
-                    })
-                    .map((q) => {
-                      const a = q.schema.attribute;
-                      const label = (qid?: string) => {
-                        const hit = flatQuestions.find((x) => x.id === qid);
-                        return hit ? `第${hit.number}题` : '?';
-                      };
-                      const describe = (raw?: string) => {
-                        const rule = parseRule(raw);
-                        if (!rule || !rule.conditionItem.length) return '未设置';
-                        const parts = rule.conditionItem.map(
-                          (it) =>
-                            `${label(it.qId)} ${it.condition === 'CHECKED' ? '选中' : it.condition === 'UNCHECKED' ? '未选中' : it.condition === 'ANSWERED' ? '已作答' : it.condition === 'NOT_ANSWERED' ? '未作答' : it.condition === 'SHOW' ? '已显示' : it.condition === 'HIDE' ? '未显示' : it.condition === '>' ? '大于' : it.condition === '<' ? '小于' : '等于'} ${it.compare ?? ''}`,
-                        );
-                        return parts.join(rule.conditionLogic === 'AND' ? ' 且 ' : ' 或 ');
-                      };
-                      return (
-                        <div
-                          key={q.id}
-                          onClick={() => {
-                            setSelectedId(q.id);
-                            setThemeOpen(false);
-                          }}
-                          style={{
-                            border: '1px dashed var(--bp-line)',
-                            padding: 8,
-                            marginBottom: 8,
-                            cursor: 'pointer',
-                            fontSize: 11,
-                            lineHeight: 1.8,
-                          }}
-                        >
-                          <div style={{ fontSize: 12, marginBottom: 2 }}>
-                            {q.number}. {q.title || q.type}
-                          </div>
-                          {a?.visibleRule && <div>显隐：{describe(a.visibleRule)}</div>}
-                          {a?.requiredRule && <div>必填：{describe(a.requiredRule)}</div>}
-                          {a?.jumpRule && <div style={{ color: 'var(--bp-text-soft)' }}>跳转：{a.jumpRule}</div>}
-                          {a?.calculate && <div style={{ color: 'var(--bp-text-soft)' }}>计算：{a.calculate}</div>}
-                        </div>
-                      );
-                    })}
-                  {flatQuestions.every((q) => {
-                    const a = q.schema.attribute;
-                    return !a?.visibleRule && !a?.requiredRule && !a?.jumpRule && !a?.calculate;
-                  }) && (
-                    <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>还没有任何规则</div>
-                  )}
-                </div>
-              ),
-            },
-          ]}
-        />
-      </Drawer>
+        survey={survey}
+        setSurvey={setSurvey}
+        themeText={themeText}
+        setThemeText={setThemeText}
+        uploadThemeImage={uploadThemeImage}
+        flatQuestions={flatQuestions}
+        onSelectQuestion={setSelectedId}
+      />
 
       <Modal
         title="答题页预览"
@@ -2231,282 +1780,6 @@ export default function SurveyEditor() {
           }}
         />
       </Dropdown>
-    </div>
-  );
-}
-
-const ANSWER_MODE_HINTS: Record<string, string> = {
-  none: '学员端只读，不会有作答框；资料随本试卷一起清理。',
-  upload: '学员在上传区传文件作答，附件随答卷一起提交；资料随本试卷一起清理。',
-  text: '学员在资料下方填写文本作答；资料随本试卷一起清理。',
-  choice: '学员在这一题的选项里选择作答；资料随本试卷一起清理。',
-};
-
-function dataSourceFromText(text: string, previous: DataSource[]): DataSource[] {
-  const taken = new Set(previous.map((item) => item.value));
-  const used = new Set<string>();
-  const result: DataSource[] = [];
-  for (const raw of text.split('\n')) {
-    const label = raw.trim();
-    if (!label) continue;
-    const known = previous.find((item) => item.label === label && !used.has(item.value));
-    let value = known?.value ?? '';
-    if (!value) {
-      let seq = result.length + 1;
-      while (taken.has('o' + seq) || used.has('o' + seq)) seq += 1;
-      value = 'o' + seq;
-    }
-    used.add(value);
-    result.push(known ? { ...known, label } : { label, value });
-  }
-  return result;
-}
-
-function FileQuestionEditor({
-  schema,
-  projectId,
-  onAttributeChange,
-  onNodeChange,
-  onFileIdsChange,
-}: {
-  schema: SurveySchema;
-  projectId: string;
-  onAttributeChange: (patch: Record<string, unknown>) => void;
-  onNodeChange: (patch: Partial<SurveySchema>) => void;
-  onFileIdsChange: (update: (ids: string[]) => string[]) => void;
-}) {
-  const attribute = schema.attribute ?? {};
-  const fileIds = Array.isArray(attribute.fileIds) ? attribute.fileIds : [];
-  const idKey = fileIds.join('|');
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [uploading, setUploading] = useState(0);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const answerMode = attribute.answerMode ?? 'none';
-  const optionsText = (schema.dataSource ?? []).map((item) => item.label ?? '').join('\n');
-  const [optionText, setOptionText] = useState(optionsText);
-  const optionsTextRef = useRef(optionsText);
-
-  useEffect(() => {
-    if (optionsText === optionsTextRef.current) return;
-    optionsTextRef.current = optionsText;
-    setOptionText(optionsText);
-  }, [optionsText]);
-
-  const changeAnswerMode = (value: string) => {
-    const patch: Record<string, unknown> = { answerMode: value };
-    if (value === 'upload') {
-      patch.maxFileCount = attribute.maxFileCount ?? 1;
-      patch.maxFileSize = attribute.maxFileSize ?? 10;
-    }
-    if (value === 'text') patch.rows = attribute.rows ?? 4;
-    if (value === 'choice') patch.multiple = attribute.multiple ?? false;
-    onAttributeChange(patch);
-  };
-
-  const changeOptions = (text: string) => {
-    setOptionText(text);
-    const dataSource = dataSourceFromText(text, schema.dataSource ?? []);
-    optionsTextRef.current = dataSource.map((item) => item.label).join('\n');
-    onNodeChange({ dataSource });
-  };
-
-  useEffect(() => {
-    let alive = true;
-    const ids = idKey ? idKey.split('|') : [];
-    if (!ids.length) return undefined;
-    void Promise.all(ids.map(async (fileId) => [fileId, await loadFileMeta(fileId)] as const)).then((entries) => {
-      if (!alive) return;
-      setNames((previous) => {
-        const next = { ...previous };
-        for (const [fileId, meta] of entries) {
-          if (meta.name) next[fileId] = meta.name;
-        }
-        return next;
-      });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [idKey]);
-
-  const uploadProps: UploadProps = {
-    multiple: true,
-    showUploadList: false,
-    customRequest: (options) => {
-      setUploading((count) => count + 1);
-      void (async () => {
-        const file = options.file as File;
-        try {
-          const uploaded = await uploadQuestionFile(file, {
-            ownerType: 'project',
-            ownerId: projectId,
-            questionId: schema.id,
-          });
-          if (!uploaded?.id) throw new Error('上传失败：接口没有返回文件 id');
-          const name = uploaded.originalName || file.name;
-          rememberFileMeta(uploaded.id, { kind: 'other', name });
-          setNames((previous) => ({ ...previous, [uploaded.id]: name }));
-          onFileIdsChange((ids) => [...ids, uploaded.id]);
-          options.onSuccess?.(uploaded);
-          message.success(`${name} 已上传，记得保存`);
-        } catch (error) {
-          options.onError?.(error as Error);
-          message.error((error as Error).message || '上传失败，请重试');
-        } finally {
-          setUploading((count) => Math.max(0, count - 1));
-        }
-      })();
-    },
-  };
-
-  return (
-    <div style={{ border: '1px solid var(--bp-line)', padding: 10, margin: '12px 0' }}>
-      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>文件资料</div>
-      <Space size={8} wrap>
-        <Upload {...uploadProps}>
-          <Button size="small" icon={<UploadOutlined />} loading={uploading > 0}>
-            上传资料
-          </Button>
-        </Upload>
-        <Button size="small" icon={<FolderOpenOutlined />} onClick={() => setPickerOpen(true)}>
-          从文件库选择
-        </Button>
-      </Space>
-      {fileIds.length ? (
-        <ul
-          style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}
-        >
-          {fileIds.map((fileId) => {
-            const name = names[fileId] || `文件 ${fileId.slice(0, 8)}`;
-            return (
-              <li key={fileId} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, minWidth: 0 }}>
-                <span
-                  title={name}
-                  style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                >
-                  {name}
-                </span>
-                <Button
-                  size="small"
-                  type="text"
-                  danger
-                  icon={<DeleteOutlined />}
-                  aria-label={`移除 ${name}`}
-                  onClick={() => onFileIdsChange((ids) => ids.filter((id) => id !== fileId))}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 8 }}>还没有上传资料</div>
-      )}
-      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '12px 0 4px' }}>资料标题（显示在列表上方）</div>
-      <Input
-        value={attribute.fileTitle ?? ''}
-        placeholder="例如：请先阅读下面的课程资料"
-        onChange={(event) => onAttributeChange({ fileTitle: event.target.value })}
-        style={{ marginBottom: 10 }}
-      />
-      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>展示方式</div>
-      <Select
-        value={attribute.fileDisplay ?? 'auto'}
-        style={{ width: '100%' }}
-        onChange={(value) => onAttributeChange({ fileDisplay: value })}
-        options={[
-          { value: 'auto', label: '自动预览' },
-          { value: 'download', label: '仅下载' },
-        ]}
-      />
-      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '12px 0 4px' }}>作答方式</div>
-      <Select
-        value={answerMode}
-        style={{ width: '100%' }}
-        onChange={(value) => changeAnswerMode(value)}
-        options={[
-          { value: 'none', label: '不需要作答（只展示资料）' },
-          { value: 'upload', label: '上传文件' },
-          { value: 'text', label: '文本作答' },
-          { value: 'choice', label: '选择项' },
-        ]}
-      />
-      {answerMode === 'upload' ? (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>最多上传几个</div>
-            <InputNumber
-              min={1}
-              max={50}
-              precision={0}
-              style={{ width: '100%' }}
-              value={attribute.maxFileCount ?? 1}
-              onChange={(value) => onAttributeChange({ maxFileCount: value ?? 1 })}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>单文件上限 MB</div>
-            <InputNumber
-              min={1}
-              max={2048}
-              style={{ width: '100%' }}
-              value={attribute.maxFileSize ?? 10}
-              onChange={(value) => onAttributeChange({ maxFileSize: value ?? 10 })}
-            />
-          </div>
-        </div>
-      ) : null}
-      {answerMode === 'text' ? (
-        <>
-          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '8px 0 4px' }}>输入框行数</div>
-          <InputNumber
-            min={1}
-            max={50}
-            precision={0}
-            style={{ width: '100%' }}
-            value={attribute.rows ?? 4}
-            onChange={(value) => onAttributeChange({ rows: value ?? 4 })}
-          />
-        </>
-      ) : null}
-      {answerMode === 'choice' ? (
-        <>
-          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', margin: '8px 0 4px' }}>选项（一行一个）</div>
-          <Input.TextArea
-            value={optionText}
-            autoSize={{ minRows: 3, maxRows: 10 }}
-            placeholder={'第一个选项\n第二个选项'}
-            onChange={(event) => changeOptions(event.target.value)}
-          />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-            <Switch
-              size="small"
-              checked={Boolean(attribute.multiple)}
-              onChange={(checked) => onAttributeChange({ multiple: checked })}
-            />
-            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>允许多选</span>
-          </div>
-        </>
-      ) : null}
-      <div style={{ fontSize: 10, color: 'var(--bp-hint)', marginTop: 6, lineHeight: 1.7 }}>
-        {ANSWER_MODE_HINTS[answerMode]}
-      </div>
-      <FilePickerModal
-        open={pickerOpen}
-        onCancel={() => setPickerOpen(false)}
-        onOk={(ids, files) => {
-          onFileIdsChange((current) => {
-            const merged = [...current];
-            for (const id of ids) if (!merged.includes(id)) merged.push(id);
-            return merged;
-          });
-          setNames((previous) => {
-            const next = { ...previous };
-            for (const file of files) if (file.originalName) next[file.id] = file.originalName;
-            return next;
-          });
-          setPickerOpen(false);
-        }}
-      />
     </div>
   );
 }

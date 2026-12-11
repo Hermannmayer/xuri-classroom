@@ -317,7 +317,7 @@
       ]
     },
     {
-      "_comment": "2.9.0 课程目录、作息节次、班级课表、课次明细与定时发卷绑定",
+      "_comment": "2.9.0 课程目录、作息节次、班级课表、课次明细与定时发卷绑定；AI 异步长任务持久化",
       "version": "2.9.0",
       "requires": [
         "table:t_course",
@@ -327,7 +327,30 @@
         "table:t_schedule_exam_binding",
         "index:t_schedule_item.idx_schedule_item_class_time",
         "index:t_schedule_item.idx_schedule_item_teacher_time",
-        "index:t_schedule_exam_binding.idx_binding_dispatch_scan"
+        "index:t_schedule_exam_binding.idx_binding_dispatch_scan",
+        "table:t_ai_job",
+        "table:t_ai_job_item",
+        "index:t_ai_job.idx_ai_job_owner_scene",
+        "index:t_ai_job.idx_ai_job_biz_status",
+        "index:t_ai_job_item.idx_ai_job_item_job_status",
+        "index:t_ai_job_item.idx_ai_job_item_target"
+      ]
+    },
+    {
+      "_comment": "2.9.1 t_role 新增 role_category 与 data_scope 字段，支持角色类别隔离与数据范围控制",
+      "version": "2.9.1",
+      "requires": [
+        "column:t_role.role_category",
+        "column:t_role.data_scope",
+        "index:t_role.idx_t_role_category"
+      ]
+    },
+    {
+      "_comment": "2.9.2 t_audit_log 新增 status 列与 (create_at, action, status) 联合索引",
+      "version": "2.9.2",
+      "requires": [
+        "column:t_audit_log.status",
+        "index:t_audit_log.idx_audit_time_action_status"
       ]
     }
   ]

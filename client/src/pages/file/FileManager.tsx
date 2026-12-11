@@ -1,6 +1,5 @@
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import {
   Breadcrumb,
   Button,
@@ -24,26 +23,15 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { Dayjs } from 'dayjs';
 import {
-  AudioOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
   FilterOutlined,
-  FileExcelOutlined,
-  FileImageOutlined,
-  FileOutlined,
-  FilePdfOutlined,
-  FilePptOutlined,
-  FileTextOutlined,
-  FileWordOutlined,
-  FileZipOutlined,
   FolderAddOutlined,
   FolderOutlined,
   ReloadOutlined,
   UploadOutlined,
-  VideoCameraOutlined,
 } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import LeftRail, { RailSection } from '../../components/LeftRail';
@@ -70,7 +58,6 @@ import {
   fileUrl,
   listFilePage,
   listFolders,
-  inlineFileUrl,
   moveFiles,
   thumbUrl,
   updateFolder,
@@ -84,233 +71,26 @@ import FilePreview from './FilePreview';
 import RefDrawer from './RefDrawer';
 import ShareModal from './ShareModal';
 import TrashPanel from './TrashPanel';
-
-function formatSize(bytes?: number): string {
-  if (bytes === undefined || bytes === null || !Number.isFinite(Number(bytes))) return '—';
-  const size = Number(bytes);
-  if (size < 1024) return size + ' B';
-  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
-  if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB';
-  return (size / 1024 / 1024 / 1024).toFixed(1) + ' GB';
-}
-
-function formatAnswerAt(value?: string): string {
-  if (!value) return '';
-  const matched = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value);
-  if (matched) return matched[2] + '-' + matched[3] + ' ' + matched[4] + ':' + matched[5];
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return (
-    pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
-  );
-}
-
-/** 图片扩展名：MIME 识别不到时按扩展名兜底，tif / tiff 也走缩略图 */
-const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'svg', 'tif', 'tiff']);
-
-type FileKind = 'image' | 'pdf' | 'word' | 'excel' | 'ppt' | 'archive' | 'audio' | 'video' | 'text' | 'other';
-
-/** 各类型的标签文字与配色：表格类型列、网格类型文字与类型图标共用 */
-const FILE_KIND_INFO: Record<FileKind, { label: string; color?: string }> = {
-  image: { label: '图片', color: 'blue' },
-  pdf: { label: 'PDF', color: 'orange' },
-  word: { label: '文档', color: 'geekblue' },
-  excel: { label: '表格', color: 'green' },
-  ppt: { label: '演示', color: 'volcano' },
-  archive: { label: '压缩包', color: 'purple' },
-  audio: { label: '音频', color: 'cyan' },
-  video: { label: '视频', color: 'magenta' },
-  text: { label: '文本', color: 'gold' },
-  other: { label: '文件' },
-};
-
-const FILE_KIND_ICONS: Record<FileKind, ReactNode> = {
-  image: <FileImageOutlined />,
-  pdf: <FilePdfOutlined />,
-  word: <FileWordOutlined />,
-  excel: <FileExcelOutlined />,
-  ppt: <FilePptOutlined />,
-  archive: <FileZipOutlined />,
-  audio: <AudioOutlined />,
-  video: <VideoCameraOutlined />,
-  text: <FileTextOutlined />,
-  other: <FileOutlined />,
-};
-
-/** 筛选区给出的类型分组：透传给后端 /api/file/page 做跨页过滤 */
-type FilterKindGroup = 'image' | 'doc' | 'sheet' | 'slide' | 'archive' | 'media' | 'text';
-
-const FILTER_KIND_OPTIONS: { value: FilterKindGroup; label: string; kinds: FileKind[] }[] = [
-  { value: 'image', label: '图片', kinds: ['image'] },
-  { value: 'doc', label: '文档', kinds: ['word', 'pdf'] },
-  { value: 'sheet', label: '表格', kinds: ['excel'] },
-  { value: 'slide', label: '演示', kinds: ['ppt'] },
-  { value: 'archive', label: '压缩包', kinds: ['archive'] },
-  { value: 'media', label: '音视频', kinds: ['audio', 'video'] },
-  { value: 'text', label: '文本', kinds: ['text'] },
-];
-
-type FilterTimeRange = [Dayjs | null, Dayjs | null] | null;
-
-/** 取扩展名：只认最后一个点之后的部分，没有扩展名时返回空串 */
-function fileExtension(file: FileItem): string {
-  const name = file.originalName || '';
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
-/** 是否图片：MIME 以 image/ 开头，或扩展名在图片白名单里 */
-function isImageFile(file: FileItem): boolean {
-  const mime = (file.mimeType || '').toLowerCase();
-  return mime.startsWith('image/') || IMAGE_EXTENSIONS.has(fileExtension(file));
-}
-
-/** 文件类型：MIME 优先、扩展名兜底，决定卡片与表格里显示哪种图标 */
-function kindOf(file: FileItem): FileKind {
-  const mime = (file.mimeType || '').toLowerCase();
-  const ext = fileExtension(file);
-  const has = (...names: string[]) => names.includes(ext);
-  if (isImageFile(file)) return 'image';
-  if (mime === 'application/pdf' || has('pdf')) return 'pdf';
-  if (mime.includes('word') || mime.includes('opendocument.text') || has('doc', 'docx', 'wps')) return 'word';
-  if (mime.includes('excel') || mime.includes('spreadsheet') || has('xls', 'xlsx', 'csv')) return 'excel';
-  if (mime.includes('presentation') || mime.includes('powerpoint') || has('ppt', 'pptx')) return 'ppt';
-  if (mime.includes('zip') || mime.includes('compressed') || mime.includes('gzip') || has('zip', 'rar', '7z', 'tar', 'gz')) {
-    return 'archive';
-  }
-  if (mime.startsWith('audio/') || has('mp3', 'wav', 'm4a', 'flac')) return 'audio';
-  if (mime.startsWith('video/') || has('mp4', 'mov', 'avi', 'mkv', 'webm')) return 'video';
-  if (mime.startsWith('text/') || has('txt', 'md', 'json', 'xml', 'log', 'html')) return 'text';
-  return 'other';
-}
-
-/** 文件类型对应的标签文字与配色：表格类型列与网格标签沿用原签名 */
-function fileKind(file: FileItem): { label: string; color?: string } {
-  return FILE_KIND_INFO[kindOf(file)];
-}
-
-/** 类型图标：antd 图标按 1em 缩放，包一层 span 让 size 生效 */
-function FileKindIcon({ kind, size }: { kind: FileKind; size: number }) {
-  return (
-    <span style={{ display: 'inline-flex', fontSize: size, lineHeight: 1, color: 'var(--bp-text-soft)' }}>
-      {FILE_KIND_ICONS[kind]}
-    </span>
-  );
-}
-
-/** 名称区最小高度：固定占一行标题的位置，文件名只有一行时网格也不会参差 */
-const TITLE_MIN_HEIGHT = 22;
-
-/** 网格卡片顶部媒体区高度：压到 72 才能在同样宽度下多放两列，又仍能一眼认出图片 */
-const CARD_MEDIA_HEIGHT = 72;
-
-/** 网格卡片顶部的视觉区：图片铺缩略图，其它类型给类型图标与类型文字；高度固定，缩略图缺失时先回退原图再回退图标 */
-function FileCardMedia({ file }: { file: FileItem }) {
-  const [fallback, setFallback] = useState(0);
-  const kind = kindOf(file);
-  return (
-    <div
-      style={{
-        height: CARD_MEDIA_HEIGHT,
-        margin: '-10px -10px 0',
-        borderBottom: '1px solid var(--bp-line-soft)',
-        background: 'var(--bp-panel-soft)',
-        overflow: 'hidden',
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {isImageFile(file) && fallback < 2 ? (
-        <>
-          <div
-            aria-hidden
-            style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}
-          >
-            <FileKindIcon kind={kind} size={24} />
-          </div>
-          <img
-            src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
-            alt={file.originalName || ''}
-            decoding="async"
-            onError={() => setFallback((prev) => prev + 1)}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              display: 'block',
-              position: 'relative',
-            }}
-          />
-        </>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <FileKindIcon kind={kind} size={24} />
-          <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{FILE_KIND_INFO[kind].label}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 表格首列的图标位：图片给 32×32 缩略图，其它类型给 16px 类型图标；缩略图缺失时先回退原图再回退图标 */
-function FileRowIcon({ file }: { file: FileItem }) {
-  const [fallback, setFallback] = useState(0);
-  if (isImageFile(file) && fallback < 2) {
-    return (
-      <img
-        src={fallback === 0 ? thumbUrl(file.id) : inlineFileUrl(file.id)}
-        alt={file.originalName || ''}
-        decoding="async"
-        onError={() => setFallback((prev) => prev + 1)}
-        style={{
-          width: 32,
-          height: 32,
-          objectFit: 'cover',
-          display: 'block',
-          border: '1px solid var(--bp-line-soft)',
-        }}
-      />
-    );
-  }
-  return <FileKindIcon kind={kindOf(file)} size={16} />;
-}
-
-type FolderNode = FileFolderItem & { ownerType?: string };
-
-/** 列表/网格里的一行：下级文件夹排在文件之前，只有文件行参与勾选 */
-type ListRow = { kind: 'folder'; key: string; folder: FileFolderItem } | { kind: 'file'; key: string; file: FileItem };
-
-/** 目录树的根 parentId，与后端 FileFolderServiceImpl 的 ROOT_PARENT_ID 一致 */
-const ROOT_PARENT_ID = '0';
-
-const UNNAMED_FOLDER = '(未命名目录)';
-
-/** 行内「—」占位：文件夹行没有大小 / 出处 / 答卷 / 引用 */
-const DASH = <span style={{ color: 'var(--bp-text-soft)' }}>—</span>;
-
-const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
-  answer: { text: '答卷附件', color: 'blue' },
-  question: { text: '题目图片', color: 'cyan' },
-  project: { text: '试卷与题库', color: 'geekblue' },
-  course: { text: '课程资料', color: 'purple' },
-  logo: { text: '站点图片', color: 'gold' },
-  theme: { text: '主题图片', color: 'magenta' },
-  managed: { text: '文件柜', color: 'green' },
-  imported: { text: '导入或纳管', color: 'orange' },
-  legacy: { text: '历史遗留', color: 'default' },
-};
-
-/** 文件范围：mine 只看本人，admin 看全站（需要 file:manage，与后端 FileServiceImpl#listPage 同口径） */
-const FILE_SCOPES = ['mine', 'admin'] as const;
-// 顶部不再给「我的文件 / 全站」切换：范围由权限决定（有 file:manage 看全站，否则只看自己的），
-// 「我的文件」入口只保留在左侧目录树里。
-
-type FileScope = (typeof FILE_SCOPES)[number];
-
-const DEFAULT_FILE_SCOPE: FileScope = 'mine';
+import {
+  CARD_MEDIA_HEIGHT,
+  DASH,
+  DEFAULT_FILE_SCOPE,
+  FileCardMedia,
+  fileKind,
+  FileRowIcon,
+  FILTER_KIND_OPTIONS,
+  formatAnswerAt,
+  formatSize,
+  ORIGIN_TAGS,
+  ROOT_PARENT_ID,
+  TITLE_MIN_HEIGHT,
+  UNNAMED_FOLDER,
+  type FileScope,
+  type FilterKindGroup,
+  type FilterTimeRange,
+  type FolderNode,
+  type ListRow,
+} from './fileManagerHelpers';
 
 export default function FileManager() {
   const [authorities, setAuthorities] = useState<string[]>([]);

@@ -49,14 +49,14 @@ public class DashboardApi {
 
 	/** 首页总览：人 / 班 / 卷 / 答卷 / 题库 / 分数 / AI 七个块一次返回 */
 	@GetMapping("/overview")
-	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('portal:admin') or hasRole('admin')")
 	public DashboardOverviewView overview(@RequestParam(required = false, defaultValue = "14") int days) {
 		return dashboardStatsService.overview(days);
 	}
 
 	/** 首页趋势图：近 days 个自然日（默认 14，上限 90），缺的日期补 0 / 当天没有分数补 null */
 	@GetMapping("/trend")
-	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('portal:admin') or hasRole('admin')")
 	public DashboardTrendView trend(@RequestParam(required = false, defaultValue = "14") int days) {
 		return dashboardStatsService.trend(days);
 	}

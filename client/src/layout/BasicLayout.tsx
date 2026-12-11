@@ -3,9 +3,9 @@ import { Avatar, Breadcrumb, Button, Drawer, Dropdown, Input, Layout, Menu, Moda
 import type { MenuProps } from 'antd';
 import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { get, getCurrentUser, getSystem, logout } from '../api';
+import { getCurrentUser, getSystem, logout } from '../api';
 import type { SystemInfo, UserInfo } from '../api';
-import { can, notifyAuthChanged } from '../auth/permissions';
+import { AUTH_CHANGED_KEY, can, notifyAuthChanged } from '../auth/permissions';
 import ZoomControl from '../components/ZoomControl';
 import { applyZoom, readZoom, snapZoom } from '../utils/uiZoom';
 import { post } from '../api';
@@ -19,6 +19,8 @@ import HelpCenter from '../components/HelpCenter';
 import { resolveHelpRoles } from '../help/roles';
 import { isStudentRole, isTeacherRole } from '../auth/roles';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { getBrandName } from '../config/brand';
+import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 
 const { Header, Sider, Content } = Layout;
 
@@ -95,6 +97,9 @@ export default function BasicLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+  const scheduleEnabled = useFeatureFlag('schedule');
+  const aiEnabled = useFeatureFlag('ai');
+  const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
   const { mode, setMode, toggle } = useThemeMode();
@@ -128,7 +133,7 @@ export default function BasicLayout() {
         if (u?.uiTheme === 'light' || u?.uiTheme === 'dark') {
           setMode(u.uiTheme);
         }
-        document.title = s?.name || '旭日云课堂';
+        document.title = getBrandName(s);
       })
       .catch(() => {
         const redirect = encodeURIComponent(location.pathname + location.search);
@@ -142,16 +147,21 @@ export default function BasicLayout() {
 
 
   useEffect(() => {
-    const syncAiFlag = () => {
-      void get<{ aiEnabled?: boolean }>('/api/system', { _: Date.now() })
-        .then((next) => setSystem((prev) => (prev ? { ...prev, aiEnabled: next?.aiEnabled } : prev)))
+    const refreshSystem = () => {
+      void getSystem()
+        .then((next) => setSystem((prev) => (next ? { ...prev, ...next } : prev)))
         .catch(() => undefined);
     };
-    const timer = window.setInterval(syncAiFlag, 120000);
-    window.addEventListener('focus', syncAiFlag);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === AUTH_CHANGED_KEY) {
+        refreshSystem();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('sk-system-updated', refreshSystem);
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', syncAiFlag);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('sk-system-updated', refreshSystem);
     };
   }, []);
 
@@ -181,13 +191,15 @@ export default function BasicLayout() {
       if (allow(PERMISSION_CODES.projectList)) {
         teachingChildren.push({ key: '/teaching/exam', label: '试卷' });
       }
-      if (allow(PERMISSION_CODES.scheduleList)) {
+      if (scheduleEnabled && allow(PERMISSION_CODES.scheduleList)) {
         teachingChildren.push({ key: '/teaching/schedule', label: '课程表' });
       }
       if (allow(PERMISSION_CODES.classList)) {
         teachingChildren.push({ key: '/teaching/classes', label: '班级' });
       }
-      menu.push({ key: '/teaching', icon: <ProjectOutlined />, label: '教学', children: teachingChildren });
+      if (teachingChildren.length > 0) {
+        menu.push({ key: '/teaching', icon: <ProjectOutlined />, label: '教学', children: teachingChildren });
+      }
     }
 
     if (allow(PERMISSION_CODES.projectList)) {
@@ -224,7 +236,7 @@ export default function BasicLayout() {
     ) {
       systemChildren.push({ key: '/system/access', label: '用户与权限' });
     }
-    if (allow(PERMISSION_CODES.systemRoleList)) {
+    if (allow(PERMISSION_CODES.systemSettingUpdate)) {
       systemChildren.push({ key: '/system/setting', label: t('menu.system.setting', '系统设置') });
     }
 
@@ -240,7 +252,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user]);
+  }, [user, scheduleEnabled]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];
@@ -357,7 +369,7 @@ export default function BasicLayout() {
                 className="bp-title"
                 style={{ fontSize: 12, letterSpacing: '0.08em', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
-                {system?.name || '旭日云课堂'}
+                {brandName}
               </span>
             )}
           </div>
@@ -375,7 +387,7 @@ export default function BasicLayout() {
 
       {isMobile && (
         <Drawer
-          title={system?.name || '旭日云课堂'}
+          title={brandName}
           placement="left"
           size={240}
           open={mobileNavOpen}
@@ -404,7 +416,7 @@ export default function BasicLayout() {
 
       {canUseAi && (
         <AiAssistantProvider>
-          <AiAssistantFloat isMobile={isMobile} />
+          {aiEnabled && <AiAssistantFloat isMobile={isMobile} />}
         </AiAssistantProvider>
       )}
 
@@ -440,7 +452,7 @@ export default function BasicLayout() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                {system?.name || '旭日云课堂'}
+                {brandName}
               </span>
             </div>
           ) : (

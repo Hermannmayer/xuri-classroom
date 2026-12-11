@@ -1,8 +1,10 @@
 package cn.surveyking.server.api;
 
+import cn.surveyking.server.core.annotation.EnableDataPerm;
 import cn.surveyking.server.core.export.PaperDocxExporter;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.ProjectView;
+import cn.surveyking.server.service.ExportGuardService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -30,11 +32,22 @@ public class PaperExportApi {
 
 	private final FileService fileService;
 
+	private final ExportGuardService exportGuardService;
+
 	@GetMapping("${api.prefix}/paper/{id}/docx")
 	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@EnableDataPerm(key = "#id")
 	public void docx(@PathVariable("id") String id, @RequestParam(value = "answers", defaultValue = "false") boolean answers,
-			@RequestParam(value = "card", defaultValue = "false") boolean card, HttpServletResponse response)
+			@RequestParam(value = "card", defaultValue = "false") boolean card,
+			@RequestParam(value = "exportToken", required = false) String exportToken,
+			@RequestParam(value = "exportPassword", required = false) String exportPassword, HttpServletResponse response)
 			throws IOException {
+		if (exportToken != null && !exportToken.isEmpty()) {
+			exportGuardService.assertTokenAllowed(exportToken);
+		}
+		else {
+			exportGuardService.assertExportAllowed(exportPassword);
+		}
 		ProjectView project = projectService.getProject(id);
 		byte[] bytes = PaperDocxExporter.export(project, answers, card, this::loadImage);
 		response.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");

@@ -31,6 +31,21 @@ public class AiRepoAuditView {
 
 	private Integer checked;
 
+	private List<BatchError> batchErrors = new ArrayList<>();
+
+	@Data
+	public static class BatchError {
+
+		private int batchIndex;
+
+		private List<String> templateIds = new ArrayList<>();
+
+		private String code;
+
+		private String message;
+
+	}
+
 	@Data
 	public static class Duplicate {
 

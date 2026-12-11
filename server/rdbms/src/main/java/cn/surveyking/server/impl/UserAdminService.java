@@ -11,11 +11,13 @@ import cn.surveyking.server.domain.mapper.UserPositionDtoMapper;
 import cn.surveyking.server.domain.mapper.UserViewMapper;
 import cn.surveyking.server.domain.model.Account;
 import cn.surveyking.server.domain.model.Dept;
+import cn.surveyking.server.domain.model.Role;
 import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.domain.model.UserPosition;
 import cn.surveyking.server.domain.model.UserRole;
 import cn.surveyking.server.mapper.AccountMapper;
 import cn.surveyking.server.mapper.DeptMapper;
+import cn.surveyking.server.mapper.RoleMapper;
 import cn.surveyking.server.mapper.UserDeptMapper;
 import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.mapper.UserPositionMapper;
@@ -81,6 +83,8 @@ public class UserAdminService {
 	private final UserPermissionGuard permissionGuard;
 
 	private final UserAuthService userAuthService;
+
+	private final RoleMapper roleMapper;
 
 	public void createUser(UserRequest request) {
 		createUser(request, true);
@@ -203,6 +207,7 @@ public class UserAdminService {
 
 		permissionGuard.assertDeptAssignmentAllowed(request.getDeptId() != null ? request.getDeptId() : current == null ? null : current.getDeptId(),
 				request.getDeptIds() != null ? request.getDeptIds() : deptService.listExtraDeptIds(request.getId()));
+		assertNotLastActiveAdmin(request.getId(), request.getStatus(), request.getRoles(), false);
 		if (isNotBlank(request.getPassword())) {
 			validateStrongPassword(request.getPassword(), null);
 		}
@@ -329,6 +334,7 @@ public class UserAdminService {
 
 	public void deleteUser(String id) {
 		permissionGuard.assertManageableUser(id);
+		assertNotLastActiveAdmin(id, null, null, true);
 		userMapper.deleteById(id);
 		accountMapper.physicallyDeleteExternalByUserId(id);
 		accountMapper.delete(Wrappers.<Account>lambdaQuery().eq(Account::getUserId, id));
@@ -347,6 +353,40 @@ public class UserAdminService {
 				position.setUserId(request.getId());
 				userPositionMapper.insert(position);
 			});
+		}
+	}
+
+	/** 禁止删除、停用或剥夺最后一名有效超级管理员的 admin 角色 */
+	private void assertNotLastActiveAdmin(String userId, Integer nextStatus, List<String> nextRoleIds,
+			boolean deleting) {
+		if (!StringUtils.hasText(userId)) {
+			return;
+		}
+		Role adminRole = roleMapper
+				.selectOne(Wrappers.<Role>lambdaQuery().eq(Role::getCode, "admin").last("limit 1"));
+		if (adminRole == null) {
+			return;
+		}
+		boolean isAdminUser = userRoleMapper.selectCount(Wrappers.<UserRole>lambdaQuery()
+				.eq(UserRole::getUserId, userId).eq(UserRole::getRoleId, adminRole.getId())) > 0;
+		if (!isAdminUser) {
+			return;
+		}
+		boolean losingAdmin = deleting
+				|| (nextStatus != null && !Objects.equals(nextStatus, AppConsts.USER_STATUS.VALID))
+				|| (nextRoleIds != null && !nextRoleIds.contains(adminRole.getId()));
+		if (!losingAdmin) {
+			return;
+		}
+		List<String> otherAdminUserIds = userRoleMapper
+				.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getRoleId, adminRole.getId())
+						.ne(UserRole::getUserId, userId))
+				.stream().map(UserRole::getUserId).filter(StringUtils::hasText).distinct().toList();
+		long otherActiveAdmins = otherAdminUserIds.isEmpty() ? 0
+				: userMapper.selectCount(Wrappers.<User>lambdaQuery().in(User::getId, otherAdminUserIds)
+						.eq(User::getStatus, AppConsts.USER_STATUS.VALID));
+		if (otherActiveAdmins < 1) {
+			throw new AccessDeniedException("系统至少需要保留一名有效超级管理员");
 		}
 	}
 

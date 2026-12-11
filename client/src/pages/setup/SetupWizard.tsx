@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Card, Descriptions, Form, Input, message, Result, Space, Spin, Steps, Switch } from 'antd';
 import { get, post } from '../../api';
 import { encryptPassword } from '../../utils/crypto';
+import { DEFAULT_BRAND_NAME } from '../../config/brand';
 
 interface SetupStatusView {
   initialized: boolean;
@@ -42,7 +43,7 @@ export default function SetupWizard() {
   useEffect(() => {
     if (loading || !status || status.initialized) return;
     form.setFieldsValue({
-      siteName: status.siteName || '旭日云课堂',
+      siteName: status.siteName || DEFAULT_BRAND_NAME,
       description: status.description || '',
       registerEnabled: true,
       captchaEnabled: false,
@@ -185,7 +186,7 @@ export default function SetupWizard() {
         <Result
           status="success"
           title="系统已完成初始化"
-          subTitle={`当前站点：${status.siteName || '旭日云课堂'}${status.version ? `（v${status.version}）` : ''}`}
+          subTitle={`当前站点：${status.siteName || DEFAULT_BRAND_NAME}${status.version ? `（v${status.version}）` : ''}`}
           extra={
             <Button type="primary" onClick={() => navigate('/user/login', { replace: true })}>
               前往登录
@@ -216,7 +217,7 @@ export default function SetupWizard() {
         <Form form={form} layout="vertical" requiredMark={false}>
           <div style={{ display: step === 0 ? 'block' : 'none' }}>
             <Form.Item name="siteName" label="站点名称" rules={[{ required: true, message: '请输入站点名称' }]}>
-              <Input placeholder="例如：旭日云课堂" maxLength={40} />
+              <Input placeholder={`例如：${DEFAULT_BRAND_NAME}`} maxLength={40} />
             </Form.Item>
             <Form.Item name="description" label="站点简介">
               <Input.TextArea rows={3} placeholder="选填：用于登录页与分享海报展示" maxLength={120} />
@@ -274,7 +275,7 @@ export default function SetupWizard() {
 
           <div style={{ display: step === 2 ? 'block' : 'none' }}>
             <Descriptions size="small" column={1} bordered style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="站点名称">{watchedSiteName || '旭日云课堂'}</Descriptions.Item>
+              <Descriptions.Item label="站点名称">{watchedSiteName || DEFAULT_BRAND_NAME}</Descriptions.Item>
               <Descriptions.Item label="站点简介">{watchedDesc || '未填写'}</Descriptions.Item>
               <Descriptions.Item label="开放用户注册">{watchedRegister === false ? '关闭' : '开启'}</Descriptions.Item>
               <Descriptions.Item label="登录滑块验证">{watchedCaptcha ? '开启' : '关闭'}</Descriptions.Item>

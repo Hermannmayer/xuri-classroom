@@ -47,6 +47,12 @@ public class TemplateApi {
 		return templateService.getTemplate(query);
 	}
 
+	@PostMapping("/batchGet")
+	@PreAuthorize("hasAuthority('template:list')")
+	public java.util.List<TemplateView> batchGetTemplates(@RequestBody TemplateRequest request) {
+		return templateService.batchGetTemplates(request == null ? java.util.List.of() : request.getIds());
+	}
+
 	@PostMapping("/create")
 	@PreAuthorize("hasAuthority('template:create')")
 	public String addTemplate(@RequestBody TemplateRequest template) {

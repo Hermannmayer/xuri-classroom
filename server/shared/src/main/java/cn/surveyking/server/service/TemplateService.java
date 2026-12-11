@@ -36,4 +36,7 @@ public interface TemplateService {
 
 	TemplateView getTemplate(TemplateQuery query);
 
+	/** 按 id 批量查询模板（单次最多 200 条） */
+	List<TemplateView> batchGetTemplates(List<String> ids);
+
 }

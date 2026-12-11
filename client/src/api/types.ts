@@ -128,9 +128,38 @@ export interface RoleView {
   name?: string;
 
   code?: string;
+  roleCategory?: 'staff' | 'student';
+  dataScope?: 'all' | 'assigned' | 'self';
   remark?: string;
 
   authorities?: string[];
   status?: number;
   createAt?: string;
+}
+
+export interface EffectivePermissionView {
+  userId: string;
+  username?: string;
+  name?: string;
+  effectiveDataScope: 'all' | 'assigned' | 'self';
+  directRoles: Array<{
+    id: string;
+    code?: string;
+    name?: string;
+    roleCategory?: string;
+    dataScope?: string;
+    authorities?: string[];
+  }>;
+  inheritedRoles: Array<{
+    id: string;
+    code?: string;
+    name?: string;
+    roleCategory?: string;
+    dataScope?: string;
+    deptId?: string;
+    deptName?: string;
+    authorities?: string[];
+  }>;
+  effectiveAuthorities: string[];
+  authoritySources: Record<string, string[]>;
 }

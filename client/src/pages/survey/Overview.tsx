@@ -5,6 +5,7 @@ import {
   AutoComplete,
   Button,
   Card,
+  Checkbox,
   Col,
   DatePicker,
   Form,
@@ -290,6 +291,7 @@ export default function SurveyOverview() {
         status: value.status === 1,
         scoringEnabled: value.examSetting?.scoringEnabled ?? value.mode === 'exam',
         password: value.answerSetting?.password,
+        clearPassword: false,
         loginRequired: value.answerSetting?.loginRequired,
         progressBar: value.answerSetting?.progressBar,
         autoSave: value.answerSetting?.autoSave ?? true,
@@ -436,6 +438,7 @@ export default function SurveyOverview() {
     const answerSetting: AnswerSetting = {
       ...(current.answerSetting ?? {}),
       password: (v.password as string) || undefined,
+      clearPassword: Boolean(v.clearPassword) && !v.password ? true : undefined,
       loginRequired: Boolean(v.loginRequired),
       progressBar: Boolean(v.progressBar),
       autoSave: Boolean(v.autoSave),
@@ -889,8 +892,11 @@ export default function SurveyOverview() {
               <Row gutter={[12, 0]}>
                 {switchItem('loginRequired', '需要登录')}
                 <Col xs={24} md={12}>
-                  <Form.Item name="password" label="凭密码">
-                    <Input placeholder="留空表示不需要密码" allowClear />
+                  <Form.Item name="password" label="凭密码" style={{ marginBottom: 4 }}>
+                    <Input placeholder="留空表示不修改已有密码" allowClear />
+                  </Form.Item>
+                  <Form.Item name="clearPassword" valuePropName="checked">
+                    <Checkbox>清除访问密码</Checkbox>
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>

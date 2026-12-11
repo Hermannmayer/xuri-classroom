@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Button, Checkbox, Drawer, Input, Segmented, Select, Spin, Typography, message } from 'antd';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { download, getProject, updateProject } from '../../api';
+import { download, getProject, post, updateProject } from '../../api';
 import RichTextContent from '../../components/RichTextContent';
 import type { SurveySchema } from '../../schema/types';
 
@@ -445,7 +445,19 @@ export default function SurveyPrintPage() {
         <Button onClick={() => navigate('/survey/' + id + '/edit')}>返回编辑</Button>
         <Button onClick={openHeader}>卷头设置</Button>
         <Button type="primary" onClick={() => window.print()}>打印 / 另存 PDF</Button>
-        <Button onClick={() => void download('/api/paper/' + id + '/docx', { answers: showAnswers, card: showCard }, title + '.docx').catch((e: Error) => message.error(e.message))}>
+        <Button
+          onClick={() =>
+            void post<{ exportToken?: string }>('/api/project/export/token', {})
+              .then((res) =>
+                download(
+                  '/api/paper/' + id + '/docx',
+                  { answers: showAnswers, card: showCard, exportToken: res?.exportToken },
+                  title + '.docx',
+                ),
+              )
+              .catch((e: Error) => message.error(e.message))
+          }
+        >
           下载 Word
         </Button>
         <Segmented value={size} onChange={(value) => setSize(value as 'A4' | 'A3')} options={['A4', 'A3']} />

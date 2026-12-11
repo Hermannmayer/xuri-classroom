@@ -207,6 +207,7 @@ public class ProjectApi {
 	/** 调整项目成员的授权级别（1 只读 / 2 可编辑 / 3 可授权） */
 	@PostMapping("/partner/update")
 	@PreAuthorize("hasAuthority('project:partner') or hasRole('admin')")
+	@EnableDataPerm(key = "#request.projectId")
 	public void updateProjectPartner(@RequestBody ProjectPartnerRequest request) {
 		projectPartnerService.updateProjectPartner(request);
 	}

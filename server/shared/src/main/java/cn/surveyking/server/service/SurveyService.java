@@ -20,6 +20,9 @@ public interface SurveyService {
 	/** 在完成 loadProject 同等访问校验后，返回指定题目并剥离标准答案与解析 */
 	SurveySchema loadPublicQuestion(PublicQuestionRequest request);
 
+	/** 批量加载指定题目（单次校验后返回多题，避免大试卷 N+1 请求） */
+	List<SurveySchema> loadPublicQuestionsBatch(PublicQuestionRequest request);
+
 	PublicStatisticsView statProject(ProjectQuery query);
 
 	PublicAnswerView saveAnswer(AnswerRequest request);

@@ -3,7 +3,7 @@ import { Alert, App, Button, Drawer, Input, message, Spin } from 'antd';
 import { ArrowLeftOutlined, FileTextOutlined, FlagFilled, FlagOutlined, FullscreenExitOutlined, FullscreenOutlined, MenuOutlined, MoonOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
-import dayjs from 'dayjs';
+import ExamCountdown from './ExamCountdown';
 import { ApiError, get, post } from '../../api';
 import { startSurveyWechatOAuth } from '../../api/oauth';
 import type { PublicSessionFields } from '../../api/project';
@@ -30,9 +30,8 @@ import {
   parseCalculateRule,
   type CalculateRuleConfig,
 } from '../../schema/rules/calculate';
-import { blankId } from '../../renderer/questions/answers';
-import type { PublicQuestionOutline, PublicAnswerView, PublicProjectView } from '../../schema/project';
-import { DATA_TYPES, type DataSource, type SurveySchema } from '../../schema/types';
+import type { PublicAnswerView, PublicProjectView } from '../../schema/project';
+import { DATA_TYPES, type SurveySchema } from '../../schema/types';
 import {
   installAnswerStorageCleanup,
   readAnswerId,
@@ -49,44 +48,22 @@ import AnonymousAnswersDrawer from './AnonymousAnswersDrawer';
 import '../../styles/answer.css';
 
 
-const ERROR_ANSWER_CHANGE_DISABLED = 4020;
-/** 把一道题的答案摊成纯文本（填空题是 { 空位id: 文本 }，兜底把对象里的字符串拼起来） */
-function answerPlainText(value: AnswerValue): string {
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map((item) => answerPlainText(item as AnswerValue)).filter(Boolean).join(' ');
-  if (typeof value !== 'object') return String(value);
-  return Object.values(value as Record<string, unknown>)
-    .map((item) => (typeof item === 'string' ? item : ''))
-    .filter(Boolean)
-    .join(' ');
-}
-
-function formFieldIds(p?: PublicProjectView): string[] {
-  return (p?.survey?.children ?? []).map((c) => c.id);
-}
-
-async function mapWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
-  let cursor = 0;
-  const run = async () => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      await worker(items[index]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
-}
-
-
-/** 计算结果换成答案形状：填空写第一个空位，其余题型写字符串 */
-function calculatedAnswer(schema: SurveySchema, result: number): AnswerValue {
-  const text = String(result);
-  const id = blankId(schema);
-  return schema.type === 'FillBlank' && id ? { [id]: text } : text;
-}
-
-const ANSWERER_NAME_KEY = 'sk-answerer-name';
+import {
+  ANSWERER_NAME_KEY,
+  answerPlainText,
+  calculatedAnswer,
+  ERROR_ANSWER_CHANGE_DISABLED,
+  fetchLoggedIn,
+  fileAnswerable,
+  formFieldIds,
+  mapWithConcurrency,
+  materialSchemaFromOutline,
+  PracticeFeedback,
+  structureNodeForCanvas,
+  structureSchemaFromOutline,
+  type AnswerFlowNode,
+  type AnswerOutlineItem,
+} from './answerHelpers';
 
 /** 从整棵树里摘出单道题（一页一题时用） */
 export function pickQuestionNode(root: SurveySchema, id: string): SurveySchema | undefined {
@@ -96,182 +73,6 @@ export function pickQuestionNode(root: SurveySchema, id: string): SurveySchema |
     if (hit) return hit;
   }
   return undefined;
-}
-
-type AnswerOutlineItem = PublicQuestionOutline & {
-  fileIds?: string[];
-  fileTitle?: string;
-  fileDisplay?: 'auto' | 'download';
-  answerMode?: 'none' | 'upload' | 'text' | 'choice';
-  multiple?: boolean;
-  dataSource?: DataSource[];
-  maxFileCount?: number;
-  maxFileSize?: number;
-  rows?: number;
-};
-
-type AnswerFlowNode =
-  | { kind: 'question'; question: FlatQuestion }
-  | { kind: 'material'; schema: SurveySchema }
-  | { kind: 'structure'; schema: SurveySchema };
-
-/** 文件题只有 upload / text / choice 三种作答方式要进答题流，none 与空值仍然只展示资料 */
-function fileAnswerable(answerMode?: string): boolean {
-  return answerMode === 'upload' || answerMode === 'text' || answerMode === 'choice';
-}
-
-/** 题组只作为大标题占位：子题已经被拍平成各自的节点，留着 children 会把整棵子树再渲染一遍 */
-function structureNodeForCanvas(node: SurveySchema): SurveySchema {
-  if (node.type !== 'QuestionSet') return node;
-  return { ...node, children: [] };
-}
-
-/** 结构题（说明/分割线/题组）原地渲染用的 schema；正文与标题随 outline 一起下发，不再单独请求 */
-function structureSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
-  return {
-    id: item.id,
-    title: item.title ?? '',
-    type: item.type,
-    attribute: item.type === 'Remark' ? { content: item.content ?? '' } : {},
-  };
-}
-
-function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema {
-  return {
-    id: item.id,
-    title: '文件资料',
-    type: 'File',
-    attribute: {
-      fileIds: Array.isArray(item.fileIds) ? item.fileIds : [],
-      fileTitle: item.fileTitle,
-      fileDisplay: item.fileDisplay,
-      answerMode: item.answerMode,
-      multiple: item.multiple,
-      maxFileCount: item.maxFileCount,
-      maxFileSize: item.maxFileSize,
-      rows: item.rows,
-    },
-    dataSource: item.dataSource,
-  };
-}
-
-
-/** 探测登录态（决定要不要显示「返回上一级」） */
-async function fetchLoggedIn(): Promise<boolean> {
-  try {
-    const res = await fetch('/api/currentUser', {
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    });
-    if (res.status === 401) return false;
-    const json = (await res.json()) as { code?: number; data?: { authorityList?: string[] } };
-    return json.code === 200 && (json.data?.authorityList?.length ?? 0) > 0;
-  } catch {
-    return false;
-  }
-}
-
-
-const PRACTICE_CHOICE_TYPES: ReadonlySet<string> = new Set(['Radio', 'Checkbox', 'Select', 'Judge']);
-
-/** 练习模式：已选中的选项 id（值形如 { 选项id: true }） */
-function pickedOptionIds(value: AnswerValue): string[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
-  return Object.entries(value as Record<string, unknown>)
-    .filter(([, picked]) => picked === true || picked === 1 || (typeof picked === 'string' && picked !== ''))
-    .map(([optionId]) => optionId);
-}
-
-/** 练习模式：标准答案文本 */
-function practiceCorrectText(schema: SurveySchema): string {
-  if (PRACTICE_CHOICE_TYPES.has(schema.type)) {
-    return (schema.children ?? [])
-      .filter((child) => Boolean((child.attribute?.examCorrectAnswer ?? '').trim()))
-      .map(
-        (child) =>
-          schema.dataSource?.find((option) => option.value === child.id)?.label ?? child.title ?? child.id,
-      )
-      .join('、');
-  }
-  return (schema.attribute?.examCorrectAnswer ?? schema.children?.[0]?.attribute?.examCorrectAnswer ?? '').trim();
-}
-
-/** 练习模式即时判题：true=对 / false=错 / null=没作答或没有标准答案 */
-function practiceVerdict(schema: SurveySchema, value: AnswerValue): boolean | null {
-  if (isEmptyAnswer(value)) return null;
-  if (PRACTICE_CHOICE_TYPES.has(schema.type)) {
-    const correct = (schema.children ?? [])
-      .filter((child) => Boolean((child.attribute?.examCorrectAnswer ?? '').trim()))
-      .map((child) => child.id);
-    if (!correct.length) return null;
-    const picked = pickedOptionIds(value);
-    if (!picked.length) return null;
-    const expected = new Set(correct);
-    return picked.length === correct.length && picked.every((id) => expected.has(id));
-  }
-  if (schema.type === 'FillBlank' || schema.type === 'Textarea') {
-    const expected = practiceCorrectText(schema);
-    if (!expected) return null;
-    let actual = '';
-    if (typeof value === 'string') {
-      actual = value.trim();
-    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const first = Object.values(value as Record<string, unknown>).find(
-        (v) => typeof v === 'string' && v.trim(),
-      );
-      if (typeof first === 'string') actual = first.trim();
-    }
-    if (!actual) return null;
-    const candidates = expected
-      .split('\n')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    return schema.attribute?.examMatchRule === 'contain'
-      ? candidates.some((item) => item.includes(actual))
-      : candidates.some((item) => item === actual);
-  }
-  return null;
-}
-
-/** 练习模式：题下即时判题反馈（✓/✕ + 正确答案 + 解析），只读，不写 answer */
-function PracticeFeedback({
-  schema,
-  value,
-  touched,
-  timedOut = false,
-}: {
-  schema: SurveySchema;
-  value: AnswerValue;
-  touched: boolean;
-  timedOut?: boolean;
-}) {
-
-  if (!timedOut && !PRACTICE_CHOICE_TYPES.has(schema.type) && !touched) return null;
-  const verdict = practiceVerdict(schema, value);
-  if (verdict === null && !timedOut) return null;
-  const correctText = practiceCorrectText(schema);
-  const analysis = (schema.attribute?.examAnalysis ?? '').trim();
-  const ok = verdict === true;
-  const header = timedOut ? '✕ 本题超时（按 0 分计）' : ok ? '✓ 回答正确' : '✕ 回答错误';
-  return (
-    <div
-      style={{
-        marginTop: 10,
-        marginBottom: 4,
-        padding: '8px 12px',
-        border: '1px solid var(--bp-line-soft)',
-        borderLeft: `3px solid ${ok ? 'var(--bp-blue)' : 'var(--bp-orange)'}`,
-        background: ok ? 'var(--bp-blue-weak)' : 'var(--bp-orange-tint)',
-        borderRadius: 0,
-        fontSize: 13,
-        lineHeight: 1.8,
-      }}
-    >
-      <div style={{ color: ok ? 'var(--bp-blue)' : 'var(--bp-orange)', letterSpacing: '0.04em' }}>{header}</div>
-      {!ok && correctText && <div style={{ marginTop: 2 }}>正确答案：{correctText}</div>}
-      {analysis && <div style={{ marginTop: 2, fontSize: 12, color: 'var(--bp-text-soft)' }}>解析：{analysis}</div>}
-    </div>
-  );
 }
 
 export default function PublicAnswer() {
@@ -352,17 +153,12 @@ export default function PublicAnswer() {
 
   const [answersOpen, setAnswersOpen] = useState(false);
   const [nearBottom, setNearBottom] = useState(false);
-  const [remainMs, setRemainMs] = useState<number>();
-  const [sessionLeftMs, setSessionLeftMs] = useState<number>();
   const [switchCount, setSwitchCount] = useState(0);
 
   const [startedAt, setStartedAt] = useState<number>();
-  /** 每秒滴答：驱动「最早交卷」倒计时显示 */
-  const [clock, setClock] = useState(() => Date.now());
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
 
   const [examLocked, setExamLocked] = useState(false);
-
-  const [passRemainMs, setPassRemainMs] = useState(0);
 
   const [passLockedQuestion, setPassLockedQuestion] = useState<string | null>(null);
 
@@ -373,6 +169,8 @@ export default function PublicAnswer() {
   const passTimeoutsRef = useRef<string[]>([]);
 
   const passDeadlineRef = useRef(0);
+  const confirmModalRef = useRef<{ destroy: () => void } | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const passSettledRef = useRef<string | null>(null);
 
@@ -409,9 +207,16 @@ export default function PublicAnswer() {
     setNeedPassword(false);
     setNeedLogin(false);
 
+    const timingData = data as PublicProjectView & { serverTime?: number; examStartedAt?: number };
+    const nextOffset = typeof timingData.serverTime === 'number' ? timingData.serverTime - Date.now() : 0;
+    setServerOffsetMs(nextOffset);
+
     const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
-    let restoredStartedAt: number | null = null;
-    if (!freshAttempt) {
+    let restoredStartedAt: number | null =
+      typeof timingData.examStartedAt === 'number' && timingData.examStartedAt > 0
+        ? timingData.examStartedAt
+        : null;
+    if (!restoredStartedAt && !freshAttempt) {
       try {
         const raw = sessionStorage.getItem(timerKey);
         if (raw) {
@@ -424,7 +229,8 @@ export default function PublicAnswer() {
         // ignore storage errors
       }
     }
-    const nextStartedAt = restoredStartedAt ?? Date.now();
+    const nextStartedAt = restoredStartedAt ?? Date.now() + nextOffset;
+    idempotencyKeyRef.current = null;
     try {
       sessionStorage.setItem(timerKey, JSON.stringify({ startedAt: nextStartedAt }));
     } catch {
@@ -995,10 +801,44 @@ export default function PublicAnswer() {
         )
       : visibleQuestions.map((question) => question.id))
       .filter((questionId) => !questionCacheRef.current[questionId] && !questionErrors[questionId]);
-    void mapWithConcurrency(targets, onePage ? 2 : 6, async (questionId) => {
-      await loadQuestion(questionId);
+    if (!targets.length) return;
+    if (targets.length === 1) {
+      void loadQuestion(targets[0]);
+      return;
+    }
+    let alive = true;
+    const chunks: string[][] = [];
+    for (let i = 0; i < targets.length; i += 25) {
+      chunks.push(targets.slice(i, i + 25));
+    }
+    void mapWithConcurrency(chunks, 2, async (batchIds) => {
+      try {
+        const schemas = await post<SurveySchema[]>('/api/public/questions/batch', {
+          id,
+          answerId,
+          questionIds: batchIds,
+          classToken,
+          preview: previewMode,
+        });
+        if (!alive || !Array.isArray(schemas)) return;
+        const nextCache = { ...questionCacheRef.current };
+        schemas.forEach((schema) => {
+          if (schema?.id) {
+            nextCache[schema.id] = schema;
+          }
+        });
+        questionCacheRef.current = nextCache;
+        setQuestionCache(nextCache);
+      } catch {
+        await mapWithConcurrency(batchIds, 3, async (qid) => {
+          await loadQuestion(qid);
+        });
+      }
     });
-  }, [project, result, onePage, currentIndex, visibleQuestions, questionErrors, loadQuestion]);
+    return () => {
+      alive = false;
+    };
+  }, [project, result, onePage, currentIndex, visibleQuestions, questionErrors, loadQuestion, id, answerId, classToken, previewMode]);
 
   useEffect(() => {
     if (!project || result) return;
@@ -1012,24 +852,23 @@ export default function PublicAnswer() {
       .map((item) => item.id);
     if (!ids.length) return;
     let alive = true;
-    void Promise.all(
-      ids.map(async (questionId) => {
-        try {
-          const schema = await post<SurveySchema>('/api/public/question', {
-            id,
-            answerId,
-            questionId,
-            classToken,
-            preview: previewMode,
-          });
-          if (!alive || !schema?.id) return;
-          questionCacheRef.current = { ...questionCacheRef.current, [schema.id]: schema };
-          setQuestionCache(questionCacheRef.current);
-        } catch {
-          return;
-        }
-      }),
-    );
+    void post<SurveySchema[]>('/api/public/questions/batch', {
+      id,
+      answerId,
+      questionIds: ids.slice(0, 50),
+      classToken,
+      preview: previewMode,
+    })
+      .then((schemas) => {
+        if (!alive || !Array.isArray(schemas)) return;
+        const nextCache = { ...questionCacheRef.current };
+        schemas.forEach((schema) => {
+          if (schema?.id) nextCache[schema.id] = schema;
+        });
+        questionCacheRef.current = nextCache;
+        setQuestionCache(nextCache);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -1163,6 +1002,14 @@ export default function PublicAnswer() {
   /** 提交答卷 */
   const doSubmit = async (mode: 'manual' | 'auto') => {
     if (!project || submittingRef.current) return;
+    confirmModalRef.current?.destroy();
+    confirmModalRef.current = null;
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
     if (mode === 'auto' && submittedRef.current) return;
 
 
@@ -1196,6 +1043,7 @@ export default function PublicAnswer() {
         classToken,
         session: sessionToken,
         id: answerId,
+        idempotencyKey: idempotencyKeyRef.current,
 
 
         answererName: (nameQuestion
@@ -1232,6 +1080,7 @@ export default function PublicAnswer() {
       message.success('已提交');
     } catch (e) {
       submittedRef.current = false;
+      idempotencyKeyRef.current = null;
       if (e instanceof ApiError && e.code === ERROR_ANSWER_CHANGE_DISABLED) {
 
         message.error({
@@ -1266,65 +1115,8 @@ export default function PublicAnswer() {
   const switchLimit = project?.setting?.examSetting?.maxSwitchScreenTimes;
   const minWaitLeft = () => {
     if (!minSubmitMinutes || !startedAt) return 0;
-    return Math.max(0, startedAt + minSubmitMinutes * 60_000 - Date.now());
+    return Math.max(0, startedAt + minSubmitMinutes * 60_000 - (Date.now() + serverOffsetMs));
   };
-
-  const minWaitMs =
-    minSubmitMinutes && startedAt ? Math.max(0, startedAt + minSubmitMinutes * 60_000 - clock) : 0;
-
-  useEffect(() => {
-    const minutes = project?.setting?.examSetting?.maxSubmitMinutes;
-    const end = sessionEndAt ? dayjs(sessionEndAt).valueOf() : NaN;
-    const hasSessionEnd = Boolean(sessionEndAt && Number.isFinite(end));
-    if (!hasSessionEnd) {
-      setSessionLeftMs(undefined);
-    }
-    if (!minutes && !minSubmitMinutes && !hasSessionEnd) return;
-
-    let deadline = 0;
-    if (minutes) {
-      const timerKey = `sk-exam-timer:${id}${classToken ? ':' + classToken : ''}`;
-      deadline = Date.now() + minutes * 60_000;
-      if (!freshAttempt) {
-        try {
-          const raw = sessionStorage.getItem(timerKey);
-          if (raw) {
-            const parsed = JSON.parse(raw) as { startedAt?: number; deadline?: number };
-            if (typeof parsed.deadline === 'number' && parsed.deadline > 0) {
-              deadline = parsed.deadline;
-            } else {
-              sessionStorage.setItem(timerKey, JSON.stringify({ ...parsed, deadline }));
-            }
-          } else {
-            sessionStorage.setItem(timerKey, JSON.stringify({ startedAt, deadline }));
-          }
-        } catch {
-          // ignore storage errors
-        }
-      }
-    }
-
-    const tick = () => {
-      const now = Date.now();
-      if (minSubmitMinutes) setClock(now);
-      if (hasSessionEnd) setSessionLeftMs(end - now);
-      if (deadline > 0) {
-        const left = deadline - now;
-        setRemainMs(left);
-        if (left <= 0) {
-          window.clearInterval(timer);
-          if (!submittedRef.current) {
-            message.warning('答题时间到，已自动交卷');
-            void doSubmitRef.current('auto');
-          }
-        }
-      }
-    };
-    const timer = window.setInterval(tick, 1000);
-    tick();
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.setting?.examSetting?.maxSubmitMinutes, minSubmitMinutes, sessionEndAt]);
 
 
 
@@ -1440,7 +1232,8 @@ export default function PublicAnswer() {
       goToQuestion(first.id);
       return;
     }
-    modal.confirm({
+    confirmModalRef.current?.destroy();
+    confirmModalRef.current = modal.confirm({
       title: '确认提交这份答卷？',
       content: '提交后不可再修改（除非问卷允许修改答案）。',
       okText: '确认提交',
@@ -1453,6 +1246,7 @@ export default function PublicAnswer() {
 
   const modifyAnswer = () => {
     submittedRef.current = false;
+    idempotencyKeyRef.current = null;
     setResultSurvey(undefined);
     setResult(undefined);
   };
@@ -1535,21 +1329,7 @@ export default function PublicAnswer() {
 
 
   useEffect(() => {
-    if (!passMode || !passModePerSeconds || !currentQuestion) return;
-    const limitMs = passModePerSeconds * 1000;
-    passDeadlineRef.current = Date.now() + limitMs;
     passSettledRef.current = null;
-    setPassRemainMs(limitMs);
-    const timer = window.setInterval(() => {
-      const left = passDeadlineRef.current - Date.now();
-      setPassRemainMs(Math.max(0, left));
-      if (left <= 0) {
-        window.clearInterval(timer);
-        finishPassQuestion(true);
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passMode, passModePerSeconds, currentQuestion?.id]);
 
   const advanceAfterAnswer = (qId: string) => {
@@ -1991,81 +1771,36 @@ export default function PublicAnswer() {
         >
           <span className="sk-answer-back-label">我的答卷</span>
         </Button>
-        {remainMs !== undefined && (
-          <span
-            title="剩余答题时间"
-            style={{
-              fontSize: 13,
-              fontVariantNumeric: 'tabular-nums',
-              color: remainMs < 60_000 ? 'var(--bp-orange)' : 'var(--bp-text-soft)',
-              letterSpacing: '0.05em',
-            }}
-          >
-            {(() => {
-              const total = Math.max(0, Math.floor(remainMs / 1000));
-              return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-            })()}
-          </span>
-        )}
-        {sessionLeftMs !== undefined && (
-          <span
-            title="本场次剩余时间"
-            style={{
-              fontSize: 13,
-              fontVariantNumeric: 'tabular-nums',
-              color: sessionLeftMs < 60_000 ? 'var(--bp-orange)' : 'var(--bp-text-soft)',
-              letterSpacing: '0.05em',
-            }}
-          >
-            场次{' '}
-            {sessionLeftMs <= 0
-              ? '已结束'
-              : (() => {
-                  const total = Math.max(0, Math.floor(sessionLeftMs / 1000));
-                  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-                })()}
-          </span>
-        )}
+        <ExamCountdown
+          projectId={id}
+          classToken={classToken}
+          freshAttempt={freshAttempt}
+          startedAt={startedAt}
+          serverOffsetMs={serverOffsetMs}
+          maxSubmitMinutes={project?.setting?.examSetting?.maxSubmitMinutes}
+          minSubmitMinutes={minSubmitMinutes}
+          sessionEndAt={sessionEndAt}
+          passMode={passMode}
+          passModePerSeconds={passModePerSeconds}
+          passQuestionId={currentQuestion?.id}
+          passDeadlineRef={passDeadlineRef}
+          submittedRef={submittedRef}
+          onExamTimeout={() => {
+            message.warning('答题时间到，已自动交卷');
+            void doSubmitRef.current('auto');
+          }}
+          onSessionTimeout={() => {
+            message.warning('本场次已结束，已自动交卷');
+            void doSubmitRef.current('auto');
+          }}
+          onPassTimeout={() => finishPassQuestion(true)}
+        />
         {switchCount > 0 && (
           <span style={{ fontSize: 11, color: 'var(--bp-orange)' }} title="已切屏次数">
             切屏 {switchCount}
             {switchLimit !== undefined && switchLimit !== null ? ` / ${switchLimit}` : ''}
           </span>
         )}
-        {minWaitMs > 0 && (
-          <span
-            title={`需答满 ${minSubmitMinutes} 分钟才能交卷`}
-            style={{
-              fontSize: 11,
-              color: 'var(--bp-text-soft)',
-              fontVariantNumeric: 'tabular-nums',
-              letterSpacing: '0.03em',
-            }}
-          >
-            最早交卷{' '}
-            {(() => {
-              const total = Math.ceil(minWaitMs / 1000);
-              return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-            })()}
-          </span>
-        )}
-        {passMode && passModePerSeconds ? (
-          <span
-            title="本题剩余作答时间（到点自动锁题并进入下一题）"
-            style={{
-              fontSize: 13,
-              fontVariantNumeric: 'tabular-nums',
-              color: passRemainMs <= 10_000 ? 'var(--bp-orange)' : 'var(--bp-text-soft)',
-              letterSpacing: '0.05em',
-            }}
-          >
-            本题{' '}
-            {(() => {
-              const total = Math.max(0, Math.ceil(passRemainMs / 1000));
-              return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-            })()}
-          </span>
-        ) : null}
         {project?.setting?.mode === 'exam' && canFullscreen && (
           <Button
             type="text"

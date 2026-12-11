@@ -127,6 +127,12 @@ public class UserPermissionGuard {
 
 
 		boolean assignsSystemRole = roleService.listByIds(normalizedIds).stream().filter(Objects::nonNull).anyMatch(role -> {
+			if ("staff".equalsIgnoreCase(role.getRoleCategory())) {
+				return !"student".equalsIgnoreCase(role.getCode()) && !"xueyuan".equalsIgnoreCase(role.getCode());
+			}
+			if ("student".equalsIgnoreCase(role.getRoleCategory())) {
+				return false;
+			}
 			if ("admin".equals(role.getCode()) || "teacher".equals(role.getCode())) {
 				return true;
 			}
@@ -159,6 +165,35 @@ public class UserPermissionGuard {
 	public Set<String> currentAuthorityNames() {
 		return SecurityContextUtils.getUser().getAuthorities().stream().map(GrantedAuthority::getAuthority)
 				.collect(Collectors.toSet());
+	}
+
+	/** 解析用户生效的数据可见范围：all > assigned > self */
+	public String resolveDataScope(String userId) {
+		if (SecurityContextUtils.isAdmin()) {
+			return "all";
+		}
+		if (!StringUtils.hasText(userId)) {
+			return "self";
+		}
+		List<Role> roles = userAuthService.listEffectiveRoles(userId);
+		if (CollectionUtils.isEmpty(roles)) {
+			return "self";
+		}
+		boolean hasAssigned = false;
+		for (Role role : roles) {
+			if (role == null) {
+				continue;
+			}
+			String scope = role.getDataScope();
+			if ("all".equalsIgnoreCase(scope) || "admin".equalsIgnoreCase(role.getCode())) {
+				return "all";
+			}
+			if ("assigned".equalsIgnoreCase(scope)
+					|| (!StringUtils.hasText(scope) && !"student".equalsIgnoreCase(role.getRoleCategory()))) {
+				hasAssigned = true;
+			}
+		}
+		return hasAssigned ? "assigned" : "self";
 	}
 
 }

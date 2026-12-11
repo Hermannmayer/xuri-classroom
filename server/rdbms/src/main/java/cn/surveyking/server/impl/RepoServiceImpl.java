@@ -592,9 +592,13 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		}
 
 
-		getBaseMapper().update(null, Wrappers.<Repo>lambdaUpdate().eq(Repo::getId, request.getId())
-				.set(Repo::getOpenStartAt, request.getOpenStartAt()).set(Repo::getOpenEndAt, request.getOpenEndAt()));
-		tagService.batchAddTag(request.getId(), TagCategoryEnum.repo, request.getTag());
+		if (request.getName() != null) {
+			getBaseMapper().update(null, Wrappers.<Repo>lambdaUpdate().eq(Repo::getId, request.getId())
+					.set(Repo::getOpenStartAt, request.getOpenStartAt()).set(Repo::getOpenEndAt, request.getOpenEndAt()));
+		}
+		if (request.getTag() != null) {
+			tagService.batchAddTag(request.getId(), TagCategoryEnum.repo, request.getTag());
+		}
 	}
 
 	@Override
@@ -739,13 +743,13 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		assertManageRepo(request.getRepoId());
 		ImportKind kind = ImportKind.from(request.getKind());
 		if (ImportKind.text == kind || (request.getFile() == null && StringUtils.hasText(request.getText()))) {
-			request.setTemplates(parseTextToTemplate(request.getText()));
+			request.setTemplates(parseTextToTemplate(request.getText(), request.getRepoId()));
 		}
 		else if (ImportKind.word == kind) {
 			if (request.getFile() == null) {
 				throw new ErrorCodeException(ErrorCode.FileParseError, "请上传 Word 文件");
 			}
-			request.setTemplates(parseWordToTemplate(request.getFile()));
+			request.setTemplates(parseWordToTemplate(request.getFile(), request.getRepoId()));
 		}
 		else {
 			if (request.getFile() == null) {
@@ -772,7 +776,7 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		}
 		Set<String> existing = existingQuestionKeys(request.getRepoId());
 		List<TemplateRequest> templates = new ArrayList<>();
-		int serial = 0;
+		int serial = maxSerialNo(request.getRepoId());
 		int skipped = 0;
 		for (SurveySchema schema : questions) {
 			if (schema == null) {
@@ -834,15 +838,27 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		return builder.toString();
 	}
 
-	/** Word 导入：题库只存题目本体，图片占位符去掉（题库题目不支持富题干） */
-	private List<TemplateRequest> parseWordToTemplate(MultipartFile file) {
+	/**
+	 * Word 导入：上传文档内图片并把 [[IMG:N]] 占位符替换为图片 HTML，序号接在库内最大序号之后
+	 * @param file Word 文件
+	 * @param repoId 目标题库ID
+	 * @return 待入库的题目模板
+	 */
+	private List<TemplateRequest> parseWordToTemplate(MultipartFile file, String repoId) {
 		ImportPreview preview = new WordQuestionParser(file).parse();
+		Map<String, String> urls = new HashMap<>();
+		if (preview.getAttachments() != null) {
+			preview.getAttachments().forEach((token, data) -> {
+				String url = QuestionImageUploader.uploadPreviewUrl(fileService, data);
+				if (url != null) {
+					urls.put(token, url);
+				}
+			});
+		}
 		List<TemplateRequest> templates = new ArrayList<>();
-		int serial = 0;
+		int serial = maxSerialNo(repoId);
 		for (SurveySchema schema : preview.getFlat()) {
-			if (schema.getTitle() != null) {
-				schema.setTitle(schema.getTitle().replaceAll("\\s*\\[\\[IMG:\\d+\\]\\]", "").trim());
-			}
+			resolveImageTokens(schema, urls);
 			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
 					.mode(ProjectModeEnum.exam).name(schema.getTitle()).chapter(schema.getChapter())
 					.difficulty(schema.getDifficulty()).template(schema).build());
@@ -853,14 +869,61 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		return templates;
 	}
 
-	/** 文本导入：把解析结果转成题库模板条目（序号从 1 递增，供增量更新） */
-	private List<TemplateRequest> parseTextToTemplate(String text) {
+	private void resolveImageTokens(SurveySchema node, Map<String, String> urls) {
+		if (node == null) {
+			return;
+		}
+		String title = node.getTitle();
+		if (title != null && title.contains("[[IMG:")) {
+			for (Map.Entry<String, String> entry : urls.entrySet()) {
+				title = title.replace(entry.getKey(), QuestionImageUploader.imgHtml(entry.getValue()));
+			}
+			boolean hasImage = title.contains("<img");
+			title = title.replaceAll("\\s*\\[\\[IMG:\\d+\\]\\]", "").trim();
+			node.setTitle(title);
+			if (hasImage) {
+				if (node.getAttribute() == null) {
+					node.setAttribute(new SurveySchema.Attribute());
+				}
+				node.getAttribute().setRichTitle(true);
+			}
+		}
+		if (node.getChildren() != null) {
+			node.getChildren().forEach(child -> resolveImageTokens(child, urls));
+		}
+		if (node.getDataSource() != null && node.getChildren() != null) {
+			for (SurveySchema.DataSource dataSource : node.getDataSource()) {
+				node.getChildren().stream()
+						.filter(child -> dataSource != null && dataSource.getValue() != null
+								&& dataSource.getValue().equals(child.getId()))
+						.findFirst().ifPresent(child -> dataSource.setLabel(child.getTitle()));
+			}
+		}
+	}
+
+	/**
+	 * 题库内现有题目的最大数字序号，导入新题从其后追加，避免按序号匹配覆写旧题
+	 * @param repoId 题库ID
+	 * @return 最大序号，没有题目时为 0
+	 */
+	private int maxSerialNo(String repoId) {
+		if (!StringUtils.hasText(repoId)) {
+			return 0;
+		}
+		return templateService
+				.list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId).select(Template::getSerialNo))
+				.stream().map(Template::getSerialNo).filter(s -> s != null && s.matches("\\d{1,9}"))
+				.mapToInt(Integer::parseInt).max().orElse(0);
+	}
+
+	/** 文本导入：把解析结果转成题库模板条目（序号接在库内最大序号之后，不覆写旧题） */
+	private List<TemplateRequest> parseTextToTemplate(String text, String repoId) {
 		if (!StringUtils.hasText(text)) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "请提供要导入的题目文本");
 		}
 		ImportPreview preview = new TextQuestionParser(text).parse();
 		List<TemplateRequest> templates = new ArrayList<>();
-		int serial = 0;
+		int serial = maxSerialNo(repoId);
 		for (SurveySchema schema : preview.getFlat()) {
 			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
 					.mode(ProjectModeEnum.exam).name(schema.getTitle()).chapter(schema.getChapter())

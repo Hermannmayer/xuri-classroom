@@ -18,6 +18,10 @@ public class RoleView {
 
 	private String code;
 
+	private String roleCategory;
+
+	private String dataScope;
+
 	private String remark;
 
 	private List<String> authorities;

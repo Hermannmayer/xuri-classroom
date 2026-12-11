@@ -118,7 +118,8 @@ public class AiGateway {
 		}
 		turns.add(AiChatTurn.user(request.getUserPrompt() == null ? "" : request.getUserPrompt(),
 				normalizeImages(request.getImageDataUrls())));
-		return dispatch(turns, request.getModel(), request.getTemperature(), request.isBackground());
+		return dispatch(turns, request.getModel(), request.getScene(), request.getTemperature(), request.isBackground(),
+				request.isJsonMode(), request.getMaxTokens(), request.getTimeout());
 	}
 
 	/** 多轮对话补全：消息顺序原样下发给模型（第一条通常是 system）；返回 正文与用量 */
@@ -131,12 +132,27 @@ public class AiGateway {
 
 			throw new ErrorCodeException(ErrorCode.ValidationError, "AI 对话里没有问题");
 		}
-		return dispatch(turns, conversation.getModel(), conversation.getTemperature(), conversation.isBackground());
+		return dispatch(turns, conversation.getModel(), "chat", conversation.getTemperature(), conversation.isBackground(),
+				false, null, null);
 	}
 
 	/** 要 JSON 的场景（出卷 / 改题 / 批改建议）：取回正文后把 json 围栏剥掉，只留最外层 JSON */
 	public AiCompletion completeJson(AiRequest request) {
-		AiCompletion completion = complete(request);
+		AiRequest effective = request != null && !request.isJsonMode()
+				? AiRequest.builder()
+					.systemPrompt(request.getSystemPrompt())
+					.userPrompt(request.getUserPrompt())
+					.model(request.getModel())
+					.scene(request.getScene())
+					.temperature(request.getTemperature())
+					.imageDataUrls(request.getImageDataUrls())
+					.background(request.isBackground())
+					.jsonMode(true)
+					.maxTokens(request.getMaxTokens())
+					.timeout(request.getTimeout())
+					.build()
+				: request;
+		AiCompletion completion = complete(effective);
 		return AiCompletion.builder().text(stripJsonFence(completion.getText())).model(completion.getModel())
 				.promptTokens(completion.getPromptTokens()).completionTokens(completion.getCompletionTokens())
 				.totalTokens(completion.getTotalTokens()).costMs(completion.getCostMs()).build();
@@ -203,20 +219,62 @@ public class AiGateway {
 
 
 	/** 两条入口的公共后半段：解析配置 → 组装 payload → 限流 → 带重试地调用 */
-	private AiCompletion dispatch(List<AiChatTurn> turns, String requestedModel, Double temperature, boolean background) {
+	private AiCompletion dispatch(List<AiChatTurn> turns, String requestedModel, String scene, Double temperature,
+			boolean background, boolean jsonMode, Integer maxTokens, Duration timeout) {
 		Resolution resolution = resolve();
 		if (resolution.reason() != null) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, resolution.reason());
 		}
 
-		String model = StringUtils.hasText(requestedModel) ? requestedModel.trim() : resolution.model();
+		boolean hasImages = turns.stream().anyMatch(turn -> turn != null && !CollectionUtils.isEmpty(turn.imageDataUrls()));
+		String model = resolveModelForScene(resolution.setting(), requestedModel, scene, hasImages, resolution.model());
 		if (!StringUtils.hasText(model)) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, MSG_NO_MODEL);
 		}
 		assertImageSupport(turns, model);
 		String url = chatCompletionsUrl(resolution.setting());
 		assertNotTooFrequent(background);
-		return callWithRetry(url, resolution.apiKey(), buildPayload(turns, model, temperature), model);
+		return callWithRetry(url, resolution.apiKey(),
+				buildPayload(turns, model, temperature, jsonMode, maxTokens), model, jsonMode,
+				timeout == null ? TIMEOUT : timeout);
+	}
+
+	/** 按显式指定 > 精确场景配置 > 能力槽位（vision/fast/reasoning） > 默认模型路由 */
+	private String resolveModelForScene(SystemInfo.AiSetting setting, String requestedModel, String scene,
+			boolean hasImages, String fallbackDefault) {
+		if (StringUtils.hasText(requestedModel)) {
+			return requestedModel.trim();
+		}
+		if (setting == null || setting.getSceneModels() == null || setting.getSceneModels().isEmpty()) {
+			return fallbackDefault;
+		}
+		Map<String, String> sceneModels = setting.getSceneModels();
+		if (StringUtils.hasText(scene)) {
+			String exact = sceneModels.get(scene.trim());
+			if (StringUtils.hasText(exact)) {
+				return exact.trim();
+			}
+		}
+		if (hasImages && StringUtils.hasText(sceneModels.get("vision"))) {
+			return sceneModels.get("vision").trim();
+		}
+		String slot = resolveSceneSlot(scene);
+		if (slot != null && StringUtils.hasText(sceneModels.get(slot))) {
+			return sceneModels.get(slot).trim();
+		}
+		return fallbackDefault;
+	}
+
+	private static String resolveSceneSlot(String scene) {
+		if (!StringUtils.hasText(scene)) {
+			return null;
+		}
+		return switch (scene.trim()) {
+			case "grade_batch", "paper_check", "grade_suggest" -> "reasoning";
+			case "repo_audit", "practice_recommend", "paper_pick", "notice_draft", "chat" -> "fast";
+			case "import_image", "vision" -> "vision";
+			default -> null;
+		};
 	}
 
 	/** 解析「现在能不能调模型」：不能调时把中文原因带出来（#readiness() 与 #dispatch 共用） */
@@ -251,7 +309,8 @@ public class AiGateway {
 		}
 	}
 
-	private Map<String, Object> buildPayload(List<AiChatTurn> turns, String model, Double temperature) {
+	private Map<String, Object> buildPayload(List<AiChatTurn> turns, String model, Double temperature,
+			boolean jsonMode, Integer maxTokens) {
 		Map<String, Object> payload = new LinkedHashMap<>();
 		payload.put("model", model);
 		payload.put("stream", Boolean.FALSE);
@@ -266,6 +325,12 @@ public class AiGateway {
 		payload.put("messages", messages);
 		if (temperature != null) {
 			payload.put("temperature", temperature);
+		}
+		if (maxTokens != null && maxTokens > 0) {
+			payload.put("max_tokens", maxTokens);
+		}
+		if (jsonMode) {
+			payload.put("response_format", Map.of("type", "json_object"));
 		}
 		return payload;
 	}
@@ -321,55 +386,107 @@ public class AiGateway {
 		log.info("AI 请求附带图片: model={}, images={}", model, images);
 	}
 
-	/** 带指数退避的调用：只对超时 / 网络 / 5xx / 429 重试，4xx 配置错误直接报中文 */
-	private AiCompletion callWithRetry(String url, String apiKey, Map<String, Object> payload, String model) {
-		Exception last = null;
+	/** 带指数退避的调用：按 AiErrorCode 分类错误，仅对可重试异常退避重试，保留真实根因 */
+	private AiCompletion callWithRetry(String url, String apiKey, Map<String, Object> payload, String model,
+			boolean jsonMode, Duration timeout) {
+		AiCallException last = null;
 		long start = System.currentTimeMillis();
 		for (int attempt = 0; attempt <= MAX_RETRY; attempt++) {
 			try {
-				return doCall(url, apiKey, payload, model, start);
+				return doCall(url, apiKey, payload, model, jsonMode, timeout, start);
 			}
-			catch (WebClientResponseException e) {
-
-				if (e.getStatusCode().value() >= 400 && e.getStatusCode().value() < 500
-						&& e.getStatusCode().value() != 429) {
-					throw new ErrorCodeException(ErrorCode.ValidationError,
-							"AI 调用失败：" + describe(e) + "（请检查系统设置里的模型与 API Key）");
+			catch (AiCallException e) {
+				if (!e.isRetryable()) {
+					throw e;
 				}
 				last = e;
+			}
+			catch (WebClientResponseException e) {
+				AiCallException classified = classifyHttpError(e);
+				if (!classified.isRetryable()) {
+					throw classified;
+				}
+				last = classified;
 			}
 			catch (ErrorCodeException e) {
 				throw e;
 			}
 			catch (Exception e) {
-				last = e;
+				last = classifyTransportError(e);
+				if (!last.isRetryable()) {
+					throw last;
+				}
 			}
 			if (attempt < MAX_RETRY) {
-				long wait = RETRY_BACKOFF_MILLIS << attempt;
-				log.warn("AI 调用失败，{} ms 后重试（第 {} 次）：{}", wait, attempt + 1, describe(last));
+				long wait = last.getAiErrorCode() == AiErrorCode.RATE_LIMITED
+						? (attempt == 0 ? 3000L : 8000L)
+						: (RETRY_BACKOFF_MILLIS << attempt);
+				log.warn("AI 调用失败 [{}]，{} ms 后重试（第 {} 次）：{}", last.getAiErrorCode(), wait, attempt + 1,
+						last.getMessage());
 				sleepQuietly(wait);
 			}
 		}
-		throw new ErrorCodeException(ErrorCode.ValidationError,
-				"AI 调用失败：" + describe(last) + "（已重试 " + MAX_RETRY + " 次）");
+		throw last != null ? last
+				: new AiCallException(AiErrorCode.NETWORK_ERROR, "AI 调用失败（已重试 " + MAX_RETRY + " 次）");
 	}
 
-	private AiCompletion doCall(String url, String apiKey, Map<String, Object> payload, String model, long start) {
+	private AiCallException classifyHttpError(WebClientResponseException e) {
+		int code = e.getStatusCode().value();
+		if (code == 401 || code == 403) {
+			return new AiCallException(AiErrorCode.AUTH_FAILED,
+					AiErrorCode.AUTH_FAILED.getUserMessage() + "（HTTP " + code + "）", e);
+		}
+		if (code == 402) {
+			return new AiCallException(AiErrorCode.QUOTA_EXCEEDED,
+					AiErrorCode.QUOTA_EXCEEDED.getUserMessage() + "（HTTP 402）", e);
+		}
+		if (code == 404) {
+			return new AiCallException(AiErrorCode.MODEL_UNAVAILABLE,
+					AiErrorCode.MODEL_UNAVAILABLE.getUserMessage() + "（HTTP 404）", e);
+		}
+		if (code == 429) {
+			return new AiCallException(AiErrorCode.RATE_LIMITED, AiErrorCode.RATE_LIMITED.getUserMessage(), e);
+		}
+		if (code >= 400 && code < 500) {
+			return new AiCallException(AiErrorCode.MODEL_UNAVAILABLE, "AI 调用失败：" + describe(e), e);
+		}
+		return new AiCallException(AiErrorCode.NETWORK_ERROR, "上游 AI 服务异常：" + describe(e), e);
+	}
+
+	private AiCallException classifyTransportError(Exception e) {
+		Throwable cur = e;
+		while (cur != null) {
+			if (cur instanceof java.util.concurrent.TimeoutException
+					|| cur instanceof io.netty.handler.timeout.ReadTimeoutException
+					|| cur instanceof java.net.SocketTimeoutException) {
+				return new AiCallException(AiErrorCode.TIMEOUT, AiErrorCode.TIMEOUT.getUserMessage(), e);
+			}
+			cur = cur.getCause();
+		}
+		return new AiCallException(AiErrorCode.NETWORK_ERROR, "AI 网络调用失败：" + describe(e), e);
+	}
+
+	private AiCompletion doCall(String url, String apiKey, Map<String, Object> payload, String model, boolean jsonMode,
+			Duration timeout, long start) {
 		String body = webClient.post().uri(url).header("Authorization", "Bearer " + apiKey)
 				.header("Content-Type", "application/json").bodyValue(payload).retrieve().bodyToMono(String.class)
-				.block(TIMEOUT);
+				.block(timeout);
 		long cost = System.currentTimeMillis() - start;
 		if (!StringUtils.hasText(body)) {
-			throw new IllegalStateException("模型返回了空响应");
+			throw new AiCallException(AiErrorCode.NETWORK_ERROR, "模型返回了空响应");
 		}
 		JsonNode root = objectMapper.readTree(body);
 		JsonNode choice = root.path("choices").path(0);
+		String finishReason = choice.path("finish_reason").asText("");
+		if (jsonMode && "length".equalsIgnoreCase(finishReason)) {
+			throw new AiCallException(AiErrorCode.JSON_TRUNCATED, AiErrorCode.JSON_TRUNCATED.getUserMessage());
+		}
 		String text = choice.path("message").path("content").asText(null);
 		if (!StringUtils.hasText(text)) {
 			text = choice.path("text").asText(null);
 		}
 		if (!StringUtils.hasText(text)) {
-			throw new IllegalStateException("模型没有返回内容");
+			throw new AiCallException(AiErrorCode.JSON_INVALID, "模型没有返回内容");
 		}
 		JsonNode usage = root.path("usage");
 		int promptTokens = usage.path("prompt_tokens").asInt(0);

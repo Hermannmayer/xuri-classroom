@@ -75,7 +75,7 @@ function statusError(status: number, url: string): ApiError {
 }
 
 /** 后端契约：**HTTP 状态码与 body.code 对齐**（S3-7 起） */
-export async function http<T>(method: string, url: string, data?: unknown): Promise<T> {
+export async function http<T>(method: string, url: string, data?: unknown, options?: { signal?: AbortSignal }): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Accept-Language': getLocale(),
@@ -94,8 +94,11 @@ export async function http<T>(method: string, url: string, data?: unknown): Prom
 
   let res: Response;
   try {
-    res = await fetch(full, { method, headers, body, credentials: 'include' });
-  } catch {
+    res = await fetch(full, { method, headers, body, credentials: 'include', signal: options?.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(-2, '已停止生成');
+    }
     throw new ApiError(-1, '无法连接后端服务，请确认后端已启动');
   }
 
@@ -128,8 +131,10 @@ export async function http<T>(method: string, url: string, data?: unknown): Prom
   }
 }
 
-export const get = <T>(url: string, params?: Record<string, unknown>) => http<T>('GET', url, params);
-export const post = <T>(url: string, data?: unknown) => http<T>('POST', url, data);
+export const get = <T>(url: string, params?: Record<string, unknown>, options?: { signal?: AbortSignal }) =>
+  http<T>('GET', url, params, options);
+export const post = <T>(url: string, data?: unknown, options?: { signal?: AbortSignal }) =>
+  http<T>('POST', url, data, options);
 
 export interface PaginationResponse<T> {
   total: number;
@@ -148,10 +153,11 @@ export interface PageResult<T> {
 export async function getWithPagination<T>(
   url: string,
   params: Record<string, unknown> = {},
+  options?: { signal?: AbortSignal },
 ): Promise<PageResult<T>> {
   const current = Number(params.current ?? 1);
   const pageSize = Number(params.pageSize ?? 10);
-  const res = await get<PaginationResponse<T>>(url, { ...params, current, pageSize });
+  const res = await get<PaginationResponse<T>>(url, { ...params, current, pageSize }, options);
   return { current, pageSize, total: res?.total ?? 0, data: res?.list ?? [] };
 }
 

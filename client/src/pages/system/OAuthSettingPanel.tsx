@@ -1,8 +1,8 @@
 /** 系统设置中的第三方登录配置面板：管理微信、企业微信、钉钉、QQ、飞书的接入凭证、配置教程与平台直达链接 */
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, Collapse, Form, Input, message, Space, Spin, Switch, Tag } from 'antd';
-import { BookOutlined, CopyOutlined, ExportOutlined, LinkOutlined, SaveOutlined } from '@ant-design/icons';
-import { getOAuthSetting, saveOAuthSetting, type OAuthSettingRequest, type OAuthSettingView } from '../../api/oauth';
+import { BookOutlined, CheckCircleOutlined, CopyOutlined, ExportOutlined, LinkOutlined, SaveOutlined } from '@ant-design/icons';
+import { getOAuthSetting, saveOAuthSetting, testOAuthSetting, type OAuthSettingRequest, type OAuthSettingView } from '../../api/oauth';
 import { OAUTH_CHANNEL_GUIDES, type OAuthChannelGuide } from './oauthGuides';
 
 interface OAuthSettingPanelProps {
@@ -14,7 +14,9 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
   const [form] = Form.useForm<OAuthSettingRequest>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
   const [view, setView] = useState<OAuthSettingView>();
   const publicBaseUrl = Form.useWatch('publicBaseUrl', form);
 
@@ -24,6 +26,8 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
       .then((res) => {
         if (!alive) return;
         setView(res);
+        setForbidden(false);
+        setLoadError(undefined);
         form.setFieldsValue({
           publicBaseUrl: res?.publicBaseUrl || '',
           wechatWeb: { enabled: Boolean(res?.wechatWeb?.enabled), appId: res?.wechatWeb?.appId || '' },
@@ -38,8 +42,14 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
           feishu: { enabled: Boolean(res?.feishu?.enabled), appId: res?.feishu?.appId || '' },
         });
       })
-      .catch(() => {
-        if (alive) setForbidden(true);
+      .catch((e: unknown) => {
+        if (!alive) return;
+        const err = e as { status?: number; message?: string };
+        if (err?.status === 403 || /403|无权限|禁止|Access is denied/i.test(err?.message || '')) {
+          setForbidden(true);
+        } else {
+          setLoadError(err?.message || '加载第三方登录配置失败');
+        }
       })
       .finally(() => alive && setLoading(false));
     return () => {
@@ -117,6 +127,26 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
       />
     );
   }
+
+  if (loadError) {
+    return <Alert type="error" showIcon title="加载第三方登录配置失败" description={loadError} />;
+  }
+
+  const handleTest = async () => {
+    setTesting(true);
+    try {
+      const res = await testOAuthSetting(form.getFieldsValue());
+      if (res.ok) {
+        message.success(res.message || '回调地址与已启用渠道凭证校验通过');
+      } else {
+        message.warning(res.message || '部分配置未通过校验');
+      }
+    } catch (e) {
+      message.error((e as Error).message || '校验失败');
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const renderGuideBox = (guide: OAuthChannelGuide) => {
     const callbackUrl = normalizedBase ? `${normalizedBase}/api/public/oauth/callback/${guide.callbackChannel}` : '';
@@ -297,9 +327,12 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
       />
 
       {canUpdate && (
-        <div style={{ marginTop: 16 }}>
+        <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
             保存第三方登录配置
+          </Button>
+          <Button icon={<CheckCircleOutlined />} loading={testing} onClick={() => void handleTest()}>
+            校验配置连通性
           </Button>
         </div>
       )}

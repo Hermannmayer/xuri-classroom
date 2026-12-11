@@ -32,12 +32,15 @@ export type AiJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled';
 
 export interface AiJobView<T> {
   jobId?: string;
-
   scene?: string;
+  bizId?: string;
   status: AiJobStatus;
-
   progress?: number;
-
+  totalItems?: number;
+  doneItems?: number;
+  failedItems?: number;
+  cancelFlag?: boolean;
+  errorCode?: string;
   error?: string;
   result?: T;
 }
@@ -89,7 +92,16 @@ export const pickAiPaper = (data: AiPaperPickRequest) =>
 
 /** 查任务：组卷 / 质检 / 题库体检 / 错题重练 / 批量批改共用 */
 export const getAiJob = <T>(jobId: string) =>
-  get<AiJobView<T>>('/api/ai/paper/job/' + encodeURIComponent(jobId));
+  get<AiJobView<T>>('/api/ai/jobs/' + encodeURIComponent(jobId));
+
+export const cancelAiJob = <T>(jobId: string) =>
+  post<AiJobView<T>>('/api/ai/jobs/' + encodeURIComponent(jobId) + '/cancel');
+
+export const retryFailedAiJob = <T>(jobId: string) =>
+  post<AiJobView<T>>('/api/ai/jobs/' + encodeURIComponent(jobId) + '/retry-failed');
+
+export const listMyAiJobs = (params?: { scene?: string; bizId?: string; limit?: number }) =>
+  get<AiJobView<unknown>[]>('/api/ai/jobs/mine', params);
 
 
 
@@ -146,12 +158,28 @@ export interface AiRepoPatch {
   reason?: string;
 }
 
+export interface AiRepoBatchError {
+  batchIndex: number;
+  templateIds?: string[];
+  code?: string;
+  message?: string;
+}
+
 export interface AiRepoAuditResult {
   summary?: string;
   issues?: AiPaperIssue[];
   duplicates?: AiRepoDuplicate[];
   patches?: AiRepoPatch[];
   checked?: number;
+  batchErrors?: AiRepoBatchError[];
+}
+
+export interface AiRepoAuditApplyResult {
+  updated: number;
+  succeeded?: number;
+  skipped?: number;
+  failed?: number;
+  failures?: Array<{ id: string; message: string }>;
 }
 
 export const auditAiRepo = (data: AiRepoAuditRequest) =>
@@ -159,7 +187,7 @@ export const auditAiRepo = (data: AiRepoAuditRequest) =>
 
 /** 应用体检建议：只写填了值的字段 */
 export const applyAiRepoAudit = (data: { repoId: string; patches: AiRepoPatch[] }) =>
-  post<{ updated: number }>('/api/ai/repo/audit/apply', data);
+  post<AiRepoAuditApplyResult>('/api/ai/repo/audit/apply', data);
 
 
 
@@ -353,5 +381,7 @@ export interface AiChatReply {
   action?: AiChatAction;
 }
 
-export const chatWithAi = (data: { messages: AiChatMessage[]; context?: AiChatContext; model?: string }) =>
-  post<AiChatReply>('/api/ai/chat', data);
+export const chatWithAi = (
+  data: { messages: AiChatMessage[]; context?: AiChatContext; model?: string },
+  options?: { signal?: AbortSignal },
+) => post<AiChatReply>('/api/ai/chat', data, options);

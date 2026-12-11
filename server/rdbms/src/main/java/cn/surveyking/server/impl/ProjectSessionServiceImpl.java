@@ -155,7 +155,9 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 			return null;
 		}
 		if (!StringUtils.hasText(token)) {
-			return toView(ensureDefaultEntity(projectId), null);
+			ProjectSession defaultSession = ensureDefaultEntity(projectId);
+			assertOpen(defaultSession);
+			return toView(defaultSession, null);
 		}
 		ProjectSession session = findByToken(projectId, token);
 		assertOpen(session);

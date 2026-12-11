@@ -8,13 +8,18 @@ import cn.surveyking.server.core.uitls.RSAUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.RoleViewMapper;
+import cn.surveyking.server.domain.model.Account;
 import cn.surveyking.server.domain.model.Dept;
+import cn.surveyking.server.domain.model.DeptRole;
 import cn.surveyking.server.domain.model.Role;
 import cn.surveyking.server.domain.model.SysInfo;
+import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.domain.model.UserRole;
+import cn.surveyking.server.mapper.AccountMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.DeptRoleMapper;
 import cn.surveyking.server.mapper.SysInfoMapper;
+import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.mapper.UserRoleMapper;
 import cn.surveyking.server.service.SystemService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -35,11 +40,15 @@ import org.springframework.util.CollectionUtils;
 import jakarta.validation.ValidationException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -68,6 +77,12 @@ public class SystemServiceImpl implements SystemService {
 	private final DeptMapper deptMapper;
 
 	private final DeptRoleMapper deptRoleMapper;
+
+	private final UserMapper userMapper;
+
+	private final AccountMapper accountMapper;
+
+	private final UserDeptMembershipService userDeptMembershipService;
 
 
 	@Value("${version:dev}")
@@ -219,6 +234,8 @@ public class SystemServiceImpl implements SystemService {
 			view.setId(role.getId());
 			view.setName(role.getName());
 			view.setCode(role.getCode());
+			view.setRoleCategory(resolveRoleCategory(role));
+			view.setDataScope(resolveRoleDataScope(role, view.getRoleCategory()));
 			view.setStatus(role.getStatus());
 			return view;
 		}).collect(Collectors.toList());
@@ -256,12 +273,27 @@ public class SystemServiceImpl implements SystemService {
 			evictUsers(request.getUserIds());
 		}
 		else if (!CollectionUtils.isEmpty(request.getEvictUserIds())) {
-
+			if (isBuiltinAdminRole(role)) {
+				String currentUserId = SecurityContextUtils.getUserId();
+				if (currentUserId != null && request.getEvictUserIds().contains(currentUserId)) {
+					throw new AccessDeniedException("不能将当前登录账号移出超级管理员角色");
+				}
+				long totalAdminUsers = userRoleMapper.selectCount(
+						Wrappers.<UserRole>lambdaQuery().eq(UserRole::getRoleId, request.getId()));
+				long evictCount = userRoleMapper.selectCount(
+						Wrappers.<UserRole>lambdaQuery().eq(UserRole::getRoleId, request.getId())
+								.in(UserRole::getUserId, request.getEvictUserIds()));
+				if (totalAdminUsers - evictCount < 1) {
+					throw new AccessDeniedException("系统至少需要保留一名超级管理员，无法全部移除");
+				}
+			}
+			assertNoSelfRoleLockoutOnEvict(role, request.getEvictUserIds());
 			userRoleMapper.delete(Wrappers.<UserRole>lambdaUpdate().eq(UserRole::getRoleId, request.getId())
 					.in(UserRole::getUserId, request.getEvictUserIds()));
 			evictUsers(request.getEvictUserIds());
 		}
 		else {
+			assertNoSelfRoleLockoutOnUpdate(role, request);
 			Role updates = roleViewMapper.fromRequest(request);
 
 
@@ -370,6 +402,23 @@ public class SystemServiceImpl implements SystemService {
 		if (authorities.stream().anyMatch(authority -> authority.startsWith("ROLE_"))) {
 			throw new AccessDeniedException("角色权限中不允许直接声明 ROLE_ 权限");
 		}
+		String resolvedCategory = normalizeRoleCategory(request.getRoleCategory(), existingRole, requestedCode);
+		String resolvedScope = normalizeDataScope(request.getDataScope(), existingRole, requestedCode, resolvedCategory);
+		request.setRoleCategory(resolvedCategory);
+		request.setDataScope(resolvedScope);
+		if ("student".equals(resolvedCategory)) {
+			Set<String> checkAuthorities = new HashSet<>(authorities);
+			if (existingRole != null && request.getAuthorities() == null && isNotBlank(existingRole.getAuthority())) {
+				checkAuthorities.addAll(toAuthoritySet(existingRole.getAuthority()));
+			}
+			for (String code : checkAuthorities) {
+				if (code.startsWith("system:") || "portal:teacher".equals(code) || "portal:admin".equals(code)) {
+					throw new cn.surveyking.server.core.exception.ErrorCodeException(
+							cn.surveyking.server.core.constant.ErrorCode.ValidationError,
+							"学员类角色禁止配置后台管理或教师端权限：" + code);
+				}
+			}
+		}
 		if (SecurityContextUtils.isAdmin()) {
 			return;
 		}
@@ -408,6 +457,238 @@ public class SystemServiceImpl implements SystemService {
 
 	private boolean isBuiltinAdminRole(Role role) {
 		return role != null && ("admin".equals(role.getCode()) || "超级管理员".equals(role.getName()));
+	}
+
+	private String resolveRoleCategory(Role role) {
+		if (role != null && isNotBlank(role.getRoleCategory())) {
+			return role.getRoleCategory().trim().toLowerCase();
+		}
+		if (role != null && ("student".equalsIgnoreCase(role.getCode()) || "xueyuan".equalsIgnoreCase(role.getCode()))) {
+			return "student";
+		}
+		return "staff";
+	}
+
+	private String resolveRoleDataScope(Role role, String category) {
+		if (role != null && isNotBlank(role.getDataScope())) {
+			return role.getDataScope().trim().toLowerCase();
+		}
+		if (role != null && "admin".equalsIgnoreCase(role.getCode())) {
+			return "all";
+		}
+		return "student".equals(category) ? "self" : "assigned";
+	}
+
+	private String normalizeRoleCategory(String input, Role existingRole, String code) {
+		if ("admin".equalsIgnoreCase(code)) {
+			return "staff";
+		}
+		String candidate = isNotBlank(input) ? input.trim().toLowerCase()
+				: existingRole != null ? resolveRoleCategory(existingRole)
+						: ("student".equalsIgnoreCase(code) || "xueyuan".equalsIgnoreCase(code)) ? "student" : "staff";
+		if (!"staff".equals(candidate) && !"student".equals(candidate)) {
+			throw new cn.surveyking.server.core.exception.ErrorCodeException(
+					cn.surveyking.server.core.constant.ErrorCode.ValidationError, "无效的角色类别：" + candidate);
+		}
+		return candidate;
+	}
+
+	private String normalizeDataScope(String input, Role existingRole, String code, String category) {
+		if ("admin".equalsIgnoreCase(code)) {
+			return "all";
+		}
+		String candidate = isNotBlank(input) ? input.trim().toLowerCase()
+				: existingRole != null ? resolveRoleDataScope(existingRole, category)
+						: "student".equals(category) ? "self" : "assigned";
+		if (!"all".equals(candidate) && !"assigned".equals(candidate) && !"self".equals(candidate)) {
+			throw new cn.surveyking.server.core.exception.ErrorCodeException(
+					cn.surveyking.server.core.constant.ErrorCode.ValidationError, "无效的数据范围：" + candidate);
+		}
+		return candidate;
+	}
+
+	@Override
+	public EffectivePermissionView getUserEffectivePermissions(String userIdOrUsername) {
+		if (!isNotBlank(userIdOrUsername)) {
+			throw new cn.surveyking.server.core.exception.ErrorCodeException(
+					cn.surveyking.server.core.constant.ErrorCode.ValidationError, "请输入用户 ID 或用户名");
+		}
+		String key = userIdOrUsername.trim();
+		User user = userMapper.selectById(key);
+		Account account = null;
+		if (user == null) {
+			account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery()
+					.eq(Account::getAuthAccount, key)
+					.last("LIMIT 1"));
+			if (account != null && isNotBlank(account.getUserId())) {
+				user = userMapper.selectById(account.getUserId());
+			}
+		}
+		if (user == null) {
+			throw new cn.surveyking.server.core.exception.ErrorCodeException(
+					cn.surveyking.server.core.constant.ErrorCode.ProjectNotFound, "未找到用户：" + key);
+		}
+		if (account == null) {
+			account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery()
+					.eq(Account::getUserId, user.getId())
+					.last("LIMIT 1"));
+		}
+
+		EffectivePermissionView view = new EffectivePermissionView();
+		view.setUserId(user.getId());
+		view.setUsername(account != null ? account.getAuthAccount() : user.getName());
+		view.setName(user.getName());
+
+		Map<String, Role> roleMap = roleService.list().stream()
+				.filter(r -> r != null && Objects.equals(r.getStatus(), AppConsts.USER_STATUS.VALID))
+				.collect(Collectors.toMap(Role::getId, r -> r, (a, b) -> a));
+
+		Set<String> effectiveAuthSet = new LinkedHashSet<>();
+		Map<String, List<String>> sourcesMap = new LinkedHashMap<>();
+		String effectiveScope = "self";
+
+		// 1. 直接角色
+		List<UserRole> directBindings = userRoleMapper.selectList(
+				Wrappers.<UserRole>lambdaQuery().eq(UserRole::getUserId, user.getId()));
+		for (UserRole ur : directBindings) {
+			Role role = roleMap.get(ur.getRoleId());
+			if (role == null) {
+				continue;
+			}
+			String category = resolveRoleCategory(role);
+			String scope = resolveRoleDataScope(role, category);
+			effectiveScope = widenDataScope(effectiveScope, scope);
+			List<String> auths = new ArrayList<>(toAuthoritySet(role.getAuthority()));
+			EffectivePermissionView.RoleItem item = new EffectivePermissionView.RoleItem();
+			item.setId(role.getId());
+			item.setCode(role.getCode());
+			item.setName(role.getName());
+			item.setRoleCategory(category);
+			item.setDataScope(scope);
+			item.setAuthorities(auths);
+			view.getDirectRoles().add(item);
+
+			String sourceLabel = role.getName() + "（直授）";
+			for (String code : auths) {
+				effectiveAuthSet.add(code);
+				sourcesMap.computeIfAbsent(code, k -> new ArrayList<>());
+				if (!sourcesMap.get(code).contains(sourceLabel)) {
+					sourcesMap.get(code).add(sourceLabel);
+				}
+			}
+		}
+
+		// 2. 部门链继承角色
+		List<String> extraDeptIds = userDeptMembershipService.listExtraDeptIds(user.getId());
+		Map<String, Dept> deptMap = userDeptMembershipService.loadDeptMap();
+		List<String> deptChainIds = userDeptMembershipService.resolveDeptChainIds(
+				userDeptMembershipService.mergeDeptIds(user.getDeptId(), extraDeptIds), deptMap);
+		if (!CollectionUtils.isEmpty(deptChainIds)) {
+			List<DeptRole> deptRoles = deptRoleMapper.selectList(
+					Wrappers.<DeptRole>lambdaQuery().in(DeptRole::getDeptId, deptChainIds));
+			for (DeptRole dr : deptRoles) {
+				Role role = roleMap.get(dr.getRoleId());
+				if (role == null) {
+					continue;
+				}
+				Dept dept = deptMap.get(dr.getDeptId());
+				String deptName = dept != null ? dept.getName() : dr.getDeptId();
+				String category = resolveRoleCategory(role);
+				String scope = resolveRoleDataScope(role, category);
+				effectiveScope = widenDataScope(effectiveScope, scope);
+				List<String> auths = new ArrayList<>(toAuthoritySet(role.getAuthority()));
+				EffectivePermissionView.InheritedRoleItem item = new EffectivePermissionView.InheritedRoleItem();
+				item.setId(role.getId());
+				item.setCode(role.getCode());
+				item.setName(role.getName());
+				item.setRoleCategory(category);
+				item.setDataScope(scope);
+				item.setDeptId(dr.getDeptId());
+				item.setDeptName(deptName);
+				item.setAuthorities(auths);
+				view.getInheritedRoles().add(item);
+
+				String sourceLabel = role.getName() + "（" + deptName + " 继承）";
+				for (String code : auths) {
+					effectiveAuthSet.add(code);
+					sourcesMap.computeIfAbsent(code, k -> new ArrayList<>());
+					if (!sourcesMap.get(code).contains(sourceLabel)) {
+						sourcesMap.get(code).add(sourceLabel);
+					}
+				}
+			}
+		}
+
+		view.setEffectiveDataScope(effectiveScope);
+		view.setEffectiveAuthorities(new ArrayList<>(effectiveAuthSet));
+		view.setAuthoritySources(sourcesMap);
+		return view;
+	}
+
+	private String widenDataScope(String current, String next) {
+		if ("all".equals(current) || "all".equals(next)) {
+			return "all";
+		}
+		if ("assigned".equals(current) || "assigned".equals(next)) {
+			return "assigned";
+		}
+		return "self";
+	}
+
+	/** 禁止非超管子管理员移除自身唯一保有的 system:role:list / system:role:update */
+	private void assertNoSelfRoleLockoutOnEvict(Role role, List<String> evictUserIds) {
+		String currentUserId = SecurityContextUtils.getUserId();
+		if (SecurityContextUtils.isAdmin() || currentUserId == null || !evictUserIds.contains(currentUserId)) {
+			return;
+		}
+		Set<String> rolePerms = toAuthoritySet(role.getAuthority());
+		checkSelfRetainsRolePerms(currentUserId, role.getId(), rolePerms, Collections.emptySet());
+	}
+
+	/** 禁止非超管子管理员通过修改或停用自身所属角色移除唯一保有的 system:role:list / system:role:update */
+	private void assertNoSelfRoleLockoutOnUpdate(Role role, RoleRequest request) {
+		String currentUserId = SecurityContextUtils.getUserId();
+		if (SecurityContextUtils.isAdmin() || currentUserId == null) {
+			return;
+		}
+		boolean heldDirectly = userRoleMapper.selectCount(Wrappers.<UserRole>lambdaQuery()
+				.eq(UserRole::getUserId, currentUserId).eq(UserRole::getRoleId, role.getId())) > 0;
+		if (!heldDirectly) {
+			return;
+		}
+		Set<String> oldPerms = toAuthoritySet(role.getAuthority());
+		boolean disabling = request.getStatus() != null
+				&& !Objects.equals(request.getStatus(), AppConsts.USER_STATUS.VALID);
+		Set<String> newPerms = disabling ? Collections.emptySet()
+				: request.getAuthorities() != null ? toAuthoritySet(request.getAuthorities()) : oldPerms;
+		checkSelfRetainsRolePerms(currentUserId, role.getId(), oldPerms, newPerms);
+	}
+
+	private void checkSelfRetainsRolePerms(String currentUserId, String targetRoleId, Set<String> oldPerms,
+			Set<String> newPerms) {
+		List<String> criticalPerms = Arrays.asList("system:role:list", "system:role:update");
+		List<String> lostPerms = criticalPerms.stream()
+				.filter(perm -> oldPerms.contains(perm) && !newPerms.contains(perm)).collect(Collectors.toList());
+		if (lostPerms.isEmpty()) {
+			return;
+		}
+		List<String> otherRoleIds = userRoleMapper
+				.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getUserId, currentUserId))
+				.stream().map(UserRole::getRoleId).filter(id -> id != null && !id.equals(targetRoleId))
+				.distinct().collect(Collectors.toList());
+		Set<String> otherPerms = new HashSet<>();
+		if (!otherRoleIds.isEmpty()) {
+			for (Role other : roleService.listByIds(otherRoleIds)) {
+				if (other != null && Objects.equals(other.getStatus(), AppConsts.USER_STATUS.VALID)) {
+					otherPerms.addAll(toAuthoritySet(other.getAuthority()));
+				}
+			}
+		}
+		for (String perm : lostPerms) {
+			if (!otherPerms.contains(perm)) {
+				throw new AccessDeniedException("不能移除自身唯一保有的角色管理权限（" + perm + "）");
+			}
+		}
 	}
 
 	private Set<String> toAuthoritySet(Collection<String> authorities) {
@@ -850,6 +1131,9 @@ public class SystemServiceImpl implements SystemService {
 			}
 			if (source.getDefaultModel() != null) {
 				aiSetting.setDefaultModel(source.getDefaultModel());
+			}
+			if (source.getSceneModels() != null) {
+				aiSetting.setSceneModels(source.getSceneModels());
 			}
 			if (isNotBlank(source.getApiKey())) {
 				aiSetting.setApiKey(source.getApiKey());

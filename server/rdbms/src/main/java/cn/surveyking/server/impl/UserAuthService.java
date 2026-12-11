@@ -128,6 +128,30 @@ public class UserAuthService {
 		return userInfo;
 	}
 
+	/** 最终有效角色集合：t_user_role（直挂角色）∪ t_dept_role（组链上绑定的角色） */
+	public List<Role> listEffectiveRoles(String userId) {
+		User user = userMapper.selectById(userId);
+		if (user == null) {
+			return Collections.emptyList();
+		}
+		List<String> extraDeptIds = deptService.listExtraDeptIds(user.getId());
+		Map<String, Dept> deptMap = deptService.loadDeptMap();
+		List<String> deptChainIds = deptService.resolveDeptChainIds(deptService.mergeDeptIds(user.getDeptId(), extraDeptIds), deptMap);
+		Set<String> roleIds = new LinkedHashSet<>();
+		userRoleMapper.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getUserId, userId)).stream()
+				.map(UserRole::getRoleId).filter(StringUtils::hasText).forEach(roleIds::add);
+		if (!CollectionUtils.isEmpty(deptChainIds)) {
+			deptRoleMapper.selectList(Wrappers.<DeptRole>lambdaQuery().in(DeptRole::getDeptId, deptChainIds)).stream()
+					.map(DeptRole::getRoleId).filter(StringUtils::hasText).forEach(roleIds::add);
+		}
+		if (roleIds.isEmpty()) {
+			return Collections.emptyList();
+		}
+		return roleService.listByIds(roleIds).stream()
+				.filter(role -> role != null && Objects.equals(role.getStatus(), AppConsts.USER_STATUS.VALID))
+				.collect(Collectors.toList());
+	}
+
 	/** 最终权限集合：t_user_role（直挂角色）∪ t_dept_role（组链上绑定的角色） */
 	private Set<String> resolveUserAuthorities(String userId, List<String> deptChainIds) {
 		Set<String> roleIds = new LinkedHashSet<>();

@@ -34,32 +34,17 @@ import ClassSettingsModal from './ClassSettingsModal';
 import DeleteDeptDialog from './DeleteDeptDialog';
 import ImportMembersModal from './ImportMembersModal';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
-
-
-interface ClassNode {
-  id: string;
-  name: string;
-  parentId?: string;
-  managerId?: string;
-  managerName?: string;
-  memberCount?: number;
-
-  classKind?: 'group' | 'teaching';
-  status?: string | null;
-
-  allowRegister?: boolean;
-
-  validFrom?: string;
-  validTo?: string;
-
-  accessible?: boolean;
-
-
-
-
-  manageable?: boolean;
-  children?: ClassNode[];
-}
+import {
+  collectIds,
+  filterTree,
+  findNode,
+  firstSelectable,
+  isClassDisabled,
+  MemberStatus,
+  normalizeTree,
+  toTreeData,
+  type ClassNode,
+} from './classTreeHelpers';
 
 
 interface ClassMember {
@@ -112,123 +97,6 @@ interface MemberFormValues {
 }
 
 
-
-/** 后端 listClassTree 返回的是嵌套树；如果哪天改成扁平列表（只有 parentId），这里按 parentId 重新组装 */
-function normalizeTree(list: ClassNode[]): ClassNode[] {
-  const nested = list.some((node) => (node.children?.length ?? 0) > 0);
-  if (nested) return list;
-
-  const map = new Map<string, ClassNode>();
-  list.forEach((node) => map.set(node.id, { ...node, children: [] }));
-  const roots: ClassNode[] = [];
-  map.forEach((node) => {
-    const parent = node.parentId ? map.get(node.parentId) : undefined;
-    if (parent && parent.id !== node.id) {
-      if (!parent.children) parent.children = [];
-      parent.children.push(node);
-    } else {
-      roots.push(node);
-    }
-  });
-  return roots;
-}
-
-function findNode(nodes: ClassNode[], id: string): ClassNode | undefined {
-  for (const node of nodes) {
-    if (node.id === id) return node;
-    const hit = node.children ? findNode(node.children, id) : undefined;
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-/** 自动选中第一个叶子班 */
-function firstSelectable(nodes: ClassNode[]): ClassNode | undefined {
-  for (const node of nodes) {
-    const leaf = !node.children || node.children.length === 0;
-    if (leaf && node.accessible !== false) return node;
-    const hit = firstSelectable(node.children ?? []);
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-function collectIds(nodes: ClassNode[]): string[] {
-  return nodes.flatMap((node) => [node.id, ...collectIds(node.children ?? [])]);
-}
-
-/** 搜索框是客户端过滤（接口也支持 keyword，但本地过滤不用每敲一个字就打一次后端） */
-function filterTree(nodes: ClassNode[], keyword: string): ClassNode[] {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return nodes;
-
-  const walk = (list: ClassNode[]): ClassNode[] =>
-    list.flatMap((node) => {
-
-      if ((node.name || '').toLowerCase().includes(kw)) return [node];
-      const children = walk(node.children ?? []);
-      return children.length > 0 ? [{ ...node, children }] : [];
-    });
-
-  return walk(nodes);
-}
-
-function toTreeData(nodes: ClassNode[]): TreeDataNode[] {
-  return nodes.map((node) => ({
-    key: node.id,
-
-    selectable: node.accessible !== false,
-    title: (
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'baseline',
-          gap: 6,
-          maxWidth: '100%',
-          color: node.accessible === false ? 'var(--bp-text-soft)' : undefined,
-        }}
-      >
-        <span
-          style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-          title={node.name || '(未命名班级)'}
-        >
-          {node.name || '(未命名班级)'}
-        </span>
-        <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)' }}>
-          {node.accessible === false ? '（上级）' : `${node.memberCount ?? 0} 人`}
-        </span>
-        {node.classKind === 'group' ? (
-          <Tag color="default" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            容器
-          </Tag>
-        ) : (
-          <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            教学班
-          </Tag>
-        )}
-        {node.allowRegister && node.classKind !== 'group' && (
-          <Tag color="green" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            开放注册
-          </Tag>
-        )}
-      </span>
-    ),
-    children: node.children && node.children.length > 0 ? toTreeData(node.children) : undefined,
-  }));
-}
-
-/** 后端 USER_STATUS：1 激活 / 0 失活；系统用户页把 0 展示成「待审核」，这里保持一致 */
-/** 班级停用标记：后端用 dept.status='disabled' 表示，其余值或空都算在册 */
-function isClassDisabled(node?: { status?: string | null } | null): boolean {
-  return String(node?.status ?? '').trim().toLowerCase() === 'disabled';
-}
-
-function MemberStatus({ status }: { status?: number | null }) {
-  if (status === 1) return <Tag color="success">正常</Tag>;
-  if (status === 2) return <Tag color="default">已停用</Tag>;
-  if (status === 0) return <Tag color="warning">待审核</Tag>;
-  return <span style={{ color: 'var(--bp-text-soft)' }}>—</span>;
-}
 
 /** 班级管理（老师 / 管理员视角） */
 export default function TeachingClasses({ embedded = false }: { embedded?: boolean }) {
@@ -1114,11 +982,20 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
     setBatchSaving(true);
     let done = 0;
     let skipped = 0;
+    const failures: string[] = [];
     try {
       for (const row of selectedMembers) {
         if (batchAction === 'delete') {
-          await post('/api/teaching/classes/member/delete', { deptId: selected.id, id: row.id });
-          done += 1;
+          if (!row.primary) {
+            skipped += 1;
+            continue;
+          }
+          try {
+            await post('/api/teaching/classes/member/delete', { deptId: selected.id, id: row.id });
+            done += 1;
+          } catch (err) {
+            failures.push((row.name || row.id) + '：' + (err as Error).message);
+          }
           continue;
         }
         if (!row.canAssign || !row.primaryDeptId) {
@@ -1155,8 +1032,10 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
         (batchAction === 'delete' ? '已批量删除 ' : batchAction === 'transfer' ? '已批量转移 ' : '已批量添加 ') +
           done +
           ' 人' +
-          (skipped ? '，跳过 ' + skipped + ' 人（兼报/无权限/已满 3 个班）' : ''),
+          (skipped ? '，跳过 ' + skipped + ' 人（兼报/无权限/已满 3 个班）' : '') +
+          (failures.length ? '，失败 ' + failures.length + ' 人' : ''),
       );
+      if (failures.length) message.error(failures.slice(0, 3).join('；'));
       setBatchAction(undefined);
       setSelectedMemberKeys([]);
       await Promise.all([loadMembers(selected.id), loadTree()]);
@@ -1766,7 +1645,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                       <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selectedMemberKeys.length} 人</span>
                       {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(1)}>批量启用</Button>}
-                      {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(0)}>批量停用</Button>}
+                      {canMemberUpdate && <Button size="small" onClick={() => void batchMemberStatus(2)}>批量停用</Button>}
                       {canAssign && <Button size="small" onClick={() => openBatchAction('transfer')}>批量转移班级</Button>}
                       {canAssign && <Button size="small" onClick={() => openBatchAction('add')}>批量添加到班级</Button>}
                       {canMemberDelete && <Button size="small" danger onClick={() => openBatchAction('delete')}>批量删除账号</Button>}

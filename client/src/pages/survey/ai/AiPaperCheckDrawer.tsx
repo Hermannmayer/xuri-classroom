@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Drawer, Empty, Progress, Space, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
-import { checkAiPaper, getAiJob, type AiPaperCheckResult, type AiPaperIssue } from '../../../api/ai';
+import { checkAiPaper, type AiPaperCheckResult, type AiPaperIssue } from '../../../api/ai';
+import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
 
 
 
@@ -59,7 +60,6 @@ export default function AiPaperCheckDrawer({
   const [result, setResult] = useState<AiPaperCheckResult>();
   const [error, setError] = useState<string>();
 
-  const busyRef = useRef(false);
 
   /** 重新体检：清掉旧报告再建一个新任务（旧任务自己会在后端跑完，不用取消） */
   const start = useCallback(async () => {
@@ -102,51 +102,19 @@ export default function AiPaperCheckDrawer({
   }, [open]);
 
 
-  useEffect(() => {
-    if (!open || !jobId) return;
-    let alive = true;
-    let timer = 0;
-    const stop = () => {
-      if (timer) {
-        window.clearInterval(timer);
-        timer = 0;
-      }
-    };
-    const tick = async () => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      try {
-        const view = await getAiJob<AiPaperCheckResult>(jobId);
-        if (!alive) return;
-        setProgress(Math.max(0, Math.min(100, Math.round(view.progress ?? 0))));
-        if (view.status === 'done') {
-          stop();
-          setResult(view.result ?? {});
-          setStatus('done');
-        } else if (view.status === 'failed' || view.status === 'canceled') {
-          stop();
-          setError(view.error || (view.status === 'canceled' ? '体检已取消' : '体检失败，请稍后重试'));
-          setStatus('failed');
-        }
-      } catch (e) {
-        if (alive) {
-          stop();
-          setError((e as Error).message);
-          setStatus('failed');
-        }
-      } finally {
-        busyRef.current = false;
-      }
-    };
-    void tick();
-    timer = window.setInterval(() => {
-      void tick();
-    }, 2000);
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [open, jobId]);
+  useAiJobPoller<AiPaperCheckResult>({
+    jobId,
+    enabled: Boolean(open && jobId),
+    onProgress: (pct) => setProgress(pct),
+    onDone: (res) => {
+      setResult(res ?? {});
+      setStatus('done');
+    },
+    onFailed: (msg) => {
+      setError(msg);
+      setStatus('failed');
+    },
+  });
 
   const issues = result?.issues ?? [];
   const blockers = issues.filter((issue) => issue.severity === 'blocker');

@@ -52,6 +52,8 @@ public class AnswerRequest {
 
 	private String session;
 
+	private String idempotencyKey;
+
 
 
 

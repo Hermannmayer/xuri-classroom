@@ -53,7 +53,7 @@ public class AuditLogService {
 		query.ge(start != null, AuditLog::getCreateAt, start).le(end != null, AuditLog::getCreateAt, end);
 		if (StringUtils.hasText(operator)) {
 			List<String> userIds = userMapper
-					.selectList(Wrappers.<User>lambdaQuery().like(User::getName, operator.trim()))
+					.selectList(Wrappers.<User>lambdaQuery().select(User::getId).like(User::getName, operator.trim()).last("LIMIT 200"))
 					.stream().map(User::getId).collect(Collectors.toList());
 			if (!userIds.isEmpty()) {
 				query.in(AuditLog::getCreateBy, userIds);
@@ -67,10 +67,10 @@ public class AuditLogService {
 					.or().like(AuditLog::getDetail, like));
 		}
 		if ("fail".equals(resultStatus)) {
-			query.like(AuditLog::getDetail, "失败");
+			query.eq(AuditLog::getStatus, Integer.valueOf(0));
 		}
 		else if ("success".equals(resultStatus)) {
-			query.and(w -> w.isNull(AuditLog::getDetail).or().notLike(AuditLog::getDetail, "失败"));
+			query.eq(AuditLog::getStatus, Integer.valueOf(1));
 		}
 		query.orderByDesc(AuditLog::getCreateAt);
 		Page<AuditLog> result = auditLogMapper.selectPage(page, query);
@@ -82,8 +82,19 @@ public class AuditLogService {
 		return new PaginationResponse<>(result.getTotal(), views);
 	}
 
-	/** 库里实际出现过的动作 + 中文名，供前端筛选下拉使用 */
+	private static final long ACTIONS_CACHE_TTL_MS = 5 * 60 * 1000L;
+
+	private volatile List<Map<String, String>> cachedActions;
+
+	private volatile long actionsCacheExpireAt;
+
+	/** 库里实际出现过的动作 + 中文名（5 分钟缓存），供前端筛选下拉使用 */
 	public List<Map<String, String>> listActions() {
+		long now = System.currentTimeMillis();
+		List<Map<String, String>> cached = cachedActions;
+		if (cached != null && now < actionsCacheExpireAt) {
+			return cached;
+		}
 		List<AuditLog> rows = auditLogMapper.selectList(Wrappers.<AuditLog>lambdaQuery()
 				.select(AuditLog::getAction).isNotNull(AuditLog::getAction).groupBy(AuditLog::getAction)
 				.orderByAsc(AuditLog::getAction));
@@ -98,6 +109,8 @@ public class AuditLogService {
 			option.put("name", AuditActionCatalog.nameOf(code));
 			options.add(option);
 		}
+		cachedActions = options;
+		actionsCacheExpireAt = now + ACTIONS_CACHE_TTL_MS;
 		return options;
 	}
 
@@ -127,7 +140,9 @@ public class AuditLogService {
 	/** 两条安全线：①保留天数不得低于 #MIN_KEEP_DAYS（含"截止时间"形态，晚于下限直接拒绝）， 审计的价值在于可追溯，误删最近几天等于把事故现场抹掉；②按 #CLEAN_BATCH 分批删， 避免大表上一条 DELETE 长时间持锁 */
 	public int clean(Integer beforeDays, String before, boolean all) {
 		if (all) {
-			return deleteInBatches(null);
+			Date minCutoff = Date.from(
+					LocalDateTime.now().minusDays(MIN_KEEP_DAYS).atZone(ZoneId.systemDefault()).toInstant());
+			return deleteInBatches(minCutoff);
 		}
 		Date cutoff = parseTime(before);
 		if (cutoff == null) {
@@ -211,6 +226,7 @@ public class AuditLogService {
 		view.setTargetId(entry.getTargetId());
 		view.setTargetName(entry.getTargetName());
 		view.setDetail(entry.getDetail());
+		view.setStatus(entry.getStatus());
 		view.setBeforeJson(entry.getBeforeJson());
 		view.setAfterJson(entry.getAfterJson());
 		view.setSource(entry.getSource());

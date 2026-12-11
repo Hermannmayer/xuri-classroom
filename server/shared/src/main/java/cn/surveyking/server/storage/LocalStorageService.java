@@ -84,6 +84,43 @@ public class LocalStorageService extends AbstractStorageService {
 	}
 
 	@Override
+	public InputStream downloadRangeAsStream(String platform, String filePath, long start, long length)
+			throws IOException {
+		assertPlatform(platform);
+		java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(resolvePath(filePath),
+				java.nio.file.StandardOpenOption.READ);
+		channel.position(start);
+		InputStream raw = java.nio.channels.Channels.newInputStream(channel);
+		return new java.io.FilterInputStream(raw) {
+			private long left = length;
+
+			@Override
+			public int read() throws IOException {
+				if (left <= 0) {
+					return -1;
+				}
+				int b = super.read();
+				if (b >= 0) {
+					left--;
+				}
+				return b;
+			}
+
+			@Override
+			public int read(byte[] b, int off, int len) throws IOException {
+				if (left <= 0) {
+					return -1;
+				}
+				int n = super.read(b, off, (int) Math.min(len, left));
+				if (n > 0) {
+					left -= n;
+				}
+				return n;
+			}
+		};
+	}
+
+	@Override
 	public boolean supportsListing(String platform) {
 		return supportsPlatform(platform);
 	}

@@ -217,7 +217,8 @@ public class AiPracticeRecommendServiceImpl implements AiPracticeRecommendServic
 		vars.put("candidates", plan.candidateText());
 		vars.put("questionCount", String.valueOf(plan.questionCount()));
 		vars.put("perFocus", String.valueOf(Math.max(1, Math.min(PER_FOCUS_CANDIDATES, plan.questionCount()))));
-		AiRequest request = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_PRACTICE, vars))
+		AiRequest request = AiRequest.builder().scene(scene)
+				.systemPrompt(support.prompts().render(PROMPT_PRACTICE, vars))
 				.userPrompt("请从候选题里挑出 " + plan.questionCount() + " 道重练题，只输出 JSON。")
 
 				.temperature(Double.valueOf(0.3D))

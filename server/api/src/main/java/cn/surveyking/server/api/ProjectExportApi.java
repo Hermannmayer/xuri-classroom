@@ -3,6 +3,7 @@ package cn.surveyking.server.api;
 import cn.surveyking.server.core.export.PaperDocxExporter;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.ProjectView;
+import cn.surveyking.server.core.annotation.EnableDataPerm;
 import cn.surveyking.server.service.ExportGuardService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectService;
@@ -58,6 +59,7 @@ public class ProjectExportApi {
 
 	@GetMapping("${api.prefix}/project/{id}/export/json")
 	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@EnableDataPerm(key = "#id")
 	public void exportJson(@PathVariable("id") String id,
 			@RequestParam(value = "exportToken", required = false) String exportToken,
 			@RequestParam(value = "exportPassword", required = false) String exportPassword,
@@ -84,6 +86,7 @@ public class ProjectExportApi {
 
 	@GetMapping("${api.prefix}/project/{id}/export/docx")
 	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@EnableDataPerm(key = "#id")
 	public void exportDocx(@PathVariable("id") String id,
 			@RequestParam(value = "exportToken", required = false) String exportToken,
 			@RequestParam(value = "exportPassword", required = false) String exportPassword,

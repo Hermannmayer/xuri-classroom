@@ -47,6 +47,8 @@ public class ProjectSetting {
 
 		private String password;
 
+		private Boolean clearPassword;
+
 
 
 

@@ -17,4 +17,7 @@ public interface AiRepoAuditService {
 	/** 应用体检建议（只改传了值的字段）；返回 实际更新的题数。 */
 	int apply(AiRepoAuditApplyRequest request);
 
+	/** 应用体检建议并返回结构化结果 { updated, succeeded, skipped, failed, failures[] } */
+	java.util.Map<String, Object> applyWithResult(AiRepoAuditApplyRequest request);
+
 }

@@ -67,6 +67,11 @@ public class SurveyServiceImpl implements SurveyService {
 	}
 
 	@Override
+	public List<SurveySchema> loadPublicQuestionsBatch(PublicQuestionRequest request) {
+		return publicProjectLoader.loadPublicQuestionsBatch(request);
+	}
+
+	@Override
 	public PublicStatisticsView statProject(ProjectQuery query) {
 		return projectStatisticsService.statProject(query);
 	}

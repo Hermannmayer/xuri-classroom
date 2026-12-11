@@ -38,6 +38,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("${api.prefix}/schedule")
 @RequiredArgsConstructor
+@cn.surveyking.server.core.annotation.RequireFeature("schedule")
 public class ScheduleApi {
 
 	private final ScheduleService scheduleService;

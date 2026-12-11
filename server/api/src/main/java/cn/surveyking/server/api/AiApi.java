@@ -72,6 +72,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("${api.prefix}/ai")
 @RequiredArgsConstructor
+@cn.surveyking.server.core.annotation.RequireFeature("ai")
 public class AiApi {
 
 	private final AiAssistService aiAssistService;
@@ -91,6 +92,8 @@ public class AiApi {
 	private final AiNoticeDraftService aiNoticeDraftService;
 
 	private final AiGradeBatchService aiGradeBatchService;
+
+	private final cn.surveyking.server.ai.core.AiJobService aiJobService;
 
 
 
@@ -116,6 +119,34 @@ public class AiApi {
 	@PreAuthorize("hasAuthority('ai:use')")
 	public Map<String, Object> job(@PathVariable("jobId") String jobId) {
 		return aiAssistService.describeJob(jobId);
+	}
+
+	@GetMapping("/jobs/{jobId}")
+	@PreAuthorize("hasAuthority('ai:use')")
+	public Map<String, Object> getJob(@PathVariable("jobId") String jobId) {
+		return aiJobService.describe(jobId);
+	}
+
+	@PostMapping("/jobs/{jobId}/cancel")
+	@PreAuthorize("hasAuthority('ai:use')")
+	public Map<String, Object> cancelJob(@PathVariable("jobId") String jobId) {
+		return aiJobService.cancel(jobId);
+	}
+
+	@PostMapping("/jobs/{jobId}/retry-failed")
+	@PreAuthorize("hasAuthority('ai:use')")
+	public Map<String, Object> retryFailedJob(@PathVariable("jobId") String jobId) {
+		return aiJobService.retryFailed(jobId);
+	}
+
+	@GetMapping("/jobs/mine")
+	@PreAuthorize("hasAuthority('ai:use')")
+	public java.util.List<Map<String, Object>> listMyJobs(
+			@RequestParam(value = "scene", required = false) String scene,
+			@RequestParam(value = "bizId", required = false) String bizId,
+			@RequestParam(value = "limit", defaultValue = "10") int limit) {
+		return aiJobService.listMine(scene, bizId,
+				cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId(), limit);
 	}
 
 	/** 把老师采纳的题目追加进项目 schema（不替换原有内容），返回 {projectId, added, total} */
@@ -153,8 +184,7 @@ public class AiApi {
 	@PostMapping("/repo/audit/apply")
 	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('repo:update') or hasAuthority('template:update'))")
 	public Map<String, Object> applyRepoAudit(@RequestBody AiRepoAuditApplyRequest request) {
-		int updated = aiRepoAuditService.apply(request);
-		return Collections.singletonMap("updated", Integer.valueOf(updated));
+		return aiRepoAuditService.applyWithResult(request);
 	}
 
 

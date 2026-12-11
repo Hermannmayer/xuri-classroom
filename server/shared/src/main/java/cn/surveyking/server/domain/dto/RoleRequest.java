@@ -17,6 +17,10 @@ public class RoleRequest {
 
 	private String code;
 
+	private String roleCategory;
+
+	private String dataScope;
+
 	private String remark;
 
 

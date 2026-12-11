@@ -281,7 +281,8 @@ public class AiPaperCheckServiceImpl implements AiPaperCheckService {
 		vars.put("typePlan", typePlan(questions));
 		vars.put("findings", findingsText(findings));
 		vars.put("questions", questionLines(questions));
-		AiRequest request = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_CHECK, vars))
+		AiRequest request = AiRequest.builder().scene(AiUsageService.SCENE_PAPER_CHECK)
+				.systemPrompt(support.prompts().render(PROMPT_CHECK, vars))
 				.userPrompt("请按上面的要求给出质检结论，只输出 JSON。")
 
 				.temperature(Double.valueOf(0.3D))

@@ -194,6 +194,7 @@ public class UserApi {
 
 	/** 查询历史任务 */
 	@GetMapping("/listHistoryTask")
+	@PreAuthorize("isAuthenticated()")
 	public PaginationResponse<MyTaskView> myHistoryTask(MyTaskQuery query) {
 		return userService.queryHistoryTask(query);
 	}

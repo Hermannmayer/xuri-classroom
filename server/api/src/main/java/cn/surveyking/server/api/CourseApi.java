@@ -23,6 +23,7 @@ import java.util.List;
 @RestController
 @RequestMapping("${api.prefix}/course")
 @RequiredArgsConstructor
+@cn.surveyking.server.core.annotation.RequireFeature("schedule")
 public class CourseApi {
 
 	private final CourseService courseService;

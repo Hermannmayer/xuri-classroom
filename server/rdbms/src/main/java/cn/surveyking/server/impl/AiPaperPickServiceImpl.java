@@ -296,7 +296,8 @@ public class AiPaperPickServiceImpl implements AiPaperPickService {
 		vars.put("repos", repoNames(repos));
 		vars.put("chapters", chaptersHint(pool));
 		vars.put("candidates", candidateLines(pool));
-		AiRequest request = AiRequest.builder().systemPrompt(support.prompts().render(PROMPT_PICK, vars))
+		AiRequest request = AiRequest.builder().scene(AiUsageService.SCENE_PAPER_PICK)
+				.systemPrompt(support.prompts().render(PROMPT_PICK, vars))
 				.userPrompt("请按上面的题型配比从候选清单里挑题，只输出 JSON。")
 
 				.temperature(Double.valueOf(0.2D))

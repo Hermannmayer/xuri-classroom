@@ -3,6 +3,7 @@ package cn.surveyking.server.ai.core;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.Duration;
 import java.util.List;
 
 @Getter
@@ -15,6 +16,8 @@ public class AiRequest {
 
 	private final String model;
 
+	private final String scene;
+
 	private final Double temperature;
 
 	@Builder.Default
@@ -22,5 +25,12 @@ public class AiRequest {
 
 	@Builder.Default
 	private final boolean background = false;
+
+	@Builder.Default
+	private final boolean jsonMode = false;
+
+	private final Integer maxTokens;
+
+	private final Duration timeout;
 
 }

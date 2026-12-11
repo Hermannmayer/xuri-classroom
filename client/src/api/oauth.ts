@@ -131,6 +131,10 @@ export const getOAuthSetting = () => get<OAuthSettingView>('/api/system/oauthSet
 /** 保存系统第三方登录配置（仅管理员） */
 export const saveOAuthSetting = (data: OAuthSettingRequest) => post<void>('/api/system/oauthSetting', data);
 
+/** 校验系统第三方登录回调地址与凭证完整性（仅管理员） */
+export const testOAuthSetting = (data?: OAuthSettingRequest) =>
+  post<{ ok: boolean; issues: string[]; message: string }>('/api/system/oauthSetting/test', data ?? {});
+
 /** 发起公开问卷仅微信作答授权 */
 export const startSurveyWechatOAuth = (projectId: string, redirect?: string) =>
   post<OAuthStartResponse>('/api/public/oauth/survey/wechat/start', { projectId, redirect });

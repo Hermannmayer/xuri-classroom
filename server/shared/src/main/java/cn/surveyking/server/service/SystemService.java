@@ -42,6 +42,9 @@ public interface SystemService {
 
 	void deleteRole(RoleRequest request);
 
+	/** 查询指定用户（支持 userId 或 username）的生效权限及角色来源诊断 */
+	EffectivePermissionView getUserEffectivePermissions(String userIdOrUsername);
+
 	/** 权限目录：按分组返回可配置的权限点，供「角色权限矩阵」页面渲染；返回 按分组排列的权限目录。 */
 	List<PermissionEnum.PermissionGroupView> getPermissionCatalog();
 

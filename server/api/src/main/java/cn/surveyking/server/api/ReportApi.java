@@ -38,6 +38,7 @@ public class ReportApi {
 	/** 答卷分布统计 */
 	@PostMapping("/statistics")
 	@PreAuthorize("hasAuthority('project:report') or hasRole('admin')")
+	@EnableDataPerm(key = "#query.id")
 	public PublicStatisticsView statProject(@RequestBody ProjectQuery query) {
 		return surveyService.statProject(query);
 	}
@@ -53,6 +54,33 @@ public class ReportApi {
 			@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") Date endTime) {
 		classService.assertVisible(classId);
 		return reportService.getData(shortId, includeAnonymous, classId, startTime, endTime);
+	}
+
+	/** 班级报表聚合指标（总览/分数段/题型/逐题区分度） */
+	@GetMapping("/class/{shortId}/analytics")
+	@PreAuthorize("hasAuthority('project:report') or hasRole('admin')")
+	public cn.surveyking.server.domain.dto.ReportAnalyticsView getClassAnalytics(@PathVariable String shortId,
+			@RequestParam("classId") String classId,
+			@RequestParam(value = "includeAnonymous", defaultValue = "true") boolean includeAnonymous,
+			@RequestParam(value = "startTime", required = false)
+			@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") Date startTime,
+			@RequestParam(value = "endTime", required = false)
+			@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") Date endTime) {
+		classService.assertVisible(classId);
+		return reportService.getAnalytics(shortId, includeAnonymous, classId, startTime, endTime);
+	}
+
+	@GetMapping("/{shortId}/analytics")
+	@PreAuthorize("hasAuthority('project:report')")
+	@EnableDataPerm(key = "#shortId")
+	public cn.surveyking.server.domain.dto.ReportAnalyticsView getAnalytics(@PathVariable String shortId,
+			@RequestParam(value = "includeAnonymous", defaultValue = "false") boolean includeAnonymous,
+			@RequestParam(value = "classId", required = false) String classId,
+			@RequestParam(value = "startTime", required = false)
+			@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") Date startTime,
+			@RequestParam(value = "endTime", required = false)
+			@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") Date endTime) {
+		return reportService.getAnalytics(shortId, includeAnonymous, classId, startTime, endTime);
 	}
 
 
