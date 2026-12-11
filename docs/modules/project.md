@@ -73,7 +73,6 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectPartnerRequest.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectPartnerView.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ProjectPartnerServiceImpl.java
-  - scripts/nas/migrate/36-partner-access-level.sql
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectSetting.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectQuery.java
 entrypoints:

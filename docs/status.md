@@ -7,7 +7,7 @@
 | 模块 | 最后核对 | 核对 commit | 覆盖文件数 |
 |---|---|---|---|
 | `module-ai` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 113 |
-| `module-answer` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 63 |
+| `module-answer` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 62 |
 | `module-audit` | 2026-12-01 | `34cbfaaa8a61dc05732fac8ab05ba28c67dbf56f` | 16 |
 | `module-auth` | 2026-12-10 | `b535541116aa14d430d00a031af1d4ba549a1df6` | 22 |
 | `module-compose` | 2026-11-17 | `f706863fe7da50062717e799e16ad7931cfa49b6` | 15 |
@@ -17,9 +17,9 @@
 | `module-import` | 2026-11-22 | `e11108160370fc23553493c27513649eb320b4f9` | 26 |
 | `module-mcp` | 2026-11-17 | `a2d304a31f0d64d28a8502fdcda02ef55c9a55de` | 31 |
 | `module-notice` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 18 |
-| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 143 |
-| `module-project` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 34 |
-| `module-repo` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 37 |
+| `module-permissions` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 100 |
+| `module-project` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 33 |
+| `module-repo` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 34 |
 | `module-schedule` | 2026-12-11 | `b88498f6ea257b97f9e384be4b3e160dd3d02437` | 65 |
 | `module-survey` | 2026-12-10 | `8f0a860f83e46a71a4e6dca9a4b4f43464e05715` | 94 |
-| `module-teaching` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 54 |
+| `module-teaching` | 2026-12-01 | `b7db6289343c14116f2cd6fc04dfece57d709cc8` | 53 |

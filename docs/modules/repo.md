@@ -51,9 +51,6 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/core/uitls/RepoTemplateI18n.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoRequest.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoView.java
-  - scripts/nas/migrate/32-repo-open-window.sql
-  - scripts/nas/migrate/35-repo-category.sql
-  - scripts/nas/migrate/36-partner-access-level.sql
 entrypoints:
   - client/src/pages/repo/List.tsx
   - client/src/pages/repo/RepoCategoryTree.tsx

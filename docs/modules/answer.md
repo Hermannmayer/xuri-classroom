@@ -83,7 +83,6 @@ source_globs:
   - server/api/src/main/java/cn/surveyking/server/api/SystemSettingApi.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/SystemInfo.java
   - client/src/pages/system/Setting.tsx
-  - scripts/nas/migrate/33-anonymous-answer.sql
 entrypoints:
   - client/src/pages/answer/PublicAnswer.tsx
   - client/src/pages/answer/AnonymousAnswersDrawer.tsx

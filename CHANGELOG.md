@@ -4,6 +4,19 @@
 
 <!-- version list -->
 
+## v2.9.3 (2026-12-11)
+
+### 修复
+
+- **docs,ci**: stabilize docs:gen ordering and sync generated reference docs (`111c315`)
+- **ui,auth**: redesign permissions scroll layout and align feature/mobile guards (`74a0ea5`)
+- **security,ai,file**: harden auth, async audit apply and attachment naming (`12c6f6d`)
+- **security,schedule**: resolve v2.9.2 critical audit defects (`70c8373`)
+
+### 其他
+
+- **release**: harden proxy/concurrency and verify v2.9.3 baseline (`806ba3d`)
+- **commercial**: clean private ops, legacy shells, branding and licenses (`7b862dc`)
 ## v2.9.2 (2026-12-11)
 
 ### 新功能与架构升级

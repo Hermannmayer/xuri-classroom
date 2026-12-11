@@ -69,8 +69,6 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectPartnerView.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoPartnerRequest.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoPartnerView.java
-  - scripts/nas/migrate/35-repo-category.sql
-  - scripts/nas/migrate/36-partner-access-level.sql
   - server/api/src/main/java/cn/surveyking/server/api/AnswerApi.java
   - server/api/src/main/java/cn/surveyking/server/api/SurveyApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerServiceImpl.java
@@ -81,13 +79,11 @@ source_globs:
   - client/src/pages/answer/AnonymousAnswersDrawer.tsx
   - client/src/pages/survey/PartnerPanel.tsx
   - client/src/pages/repo/GrantModal.tsx
-  - scripts/nas/migrate/33-anonymous-answer.sql
   - server/rdbms/src/main/java/cn/surveyking/server/service/UserDeptScopeService.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/**
   - server/rdbms/src/main/java/cn/surveyking/server/service/AuditLogService.java
   - server/rdbms/src/main/java/cn/surveyking/server/service/ExportGuardService.java
   - server/rdbms/src/main/resources/scripts/init-mysql.sql
-  - scripts/nas/migrate/**
 entrypoints:
   - client/src/pages/system/Permissions.tsx
   - client/src/pages/system/Group.tsx
@@ -106,7 +102,6 @@ entrypoints:
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/AuditTargetResolver.java
   - client/src/pages/survey/PartnerPanel.tsx
   - client/src/pages/repo/GrantModal.tsx
-  - scripts/nas/migrate/23-permission-cleanup.sql
 apis:
   - GET /api/currentUser
   - GET /api/system/permission/list

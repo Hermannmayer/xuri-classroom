@@ -352,6 +352,11 @@
         "column:t_audit_log.status",
         "index:t_audit_log.idx_audit_time_action_status"
       ]
+    },
+    {
+      "_comment": "2.9.3 修复历史随堂测场次 is_default=0 导致的唯一键冲突",
+      "version": "2.9.3",
+      "requires": []
     }
   ]
 }

@@ -59,7 +59,6 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/Repo.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoRequest.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/RepoView.java
-  - scripts/nas/migrate/32-repo-open-window.sql
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ClassNodeView.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ClassMemberView.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ClassTeacherView.java
