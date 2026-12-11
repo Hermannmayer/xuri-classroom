@@ -446,6 +446,7 @@ export const STUDENT_CAPABILITY_SWITCHES: readonly StudentSwitchDef[] = [
       PERMISSION_CODES.courseResourceRead,
       PERMISSION_CODES.fileDetail,
       PERMISSION_CODES.noticeList,
+      PERMISSION_CODES.scheduleStudentView,
     ],
   },
   {
@@ -799,7 +800,6 @@ export function previewSidebarMenus(
   }
   if (allow(PERMISSION_CODES.systemSettingUpdate)) {
     systemChildren.push({ key: '/system/setting', label: '系统设置' });
-    systemChildren.push({ key: '/system/setting?tab=oauth', label: '第三方登录' });
   }
   if (allow(PERMISSION_CODES.noticeManageSystem) || allow(PERMISSION_CODES.noticeManageClass)) {
     systemChildren.push({ key: '/system/notice', label: '公告管理' });

@@ -29,7 +29,7 @@ const ENTRIES: Entry[] = [
     title: '系统设置',
     description: '站点信息、登录、内容、AI 与更新',
     path: '/system/setting',
-    permissions: [PERMISSION_CODES.systemRoleList],
+    permissions: [PERMISSION_CODES.systemSettingUpdate],
     icon: <SettingOutlined />,
   },
   {

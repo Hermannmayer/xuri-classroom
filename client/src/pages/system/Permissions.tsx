@@ -11,6 +11,7 @@ import {
   Drawer,
   Empty,
   Form,
+  Grid,
   Input,
   Modal,
   Popconfirm,
@@ -553,29 +554,51 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
     );
   }
 
+  const screens = Grid.useBreakpoint();
+  const isDesktop = Boolean(screens.xl);
+  const isTablet = Boolean(screens.md) && !screens.xl;
+  const isMobile = !screens.md;
+  const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
+
   return (
     <div style={{ padding: embedded ? 0 : '0 4px' }}>
       <div
-        style={{
-          display: 'flex',
-          gap: 14,
-          alignItems: 'stretch',
-          height: embedded ? 'calc(100vh - 200px)' : 'calc(100vh - 148px)',
-          minHeight: 560,
-          flexWrap: 'wrap',
-        }}
+        style={
+          isMobile
+            ? {
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                height: 'auto',
+                minHeight: 'auto',
+              }
+            : {
+                display: 'grid',
+                gridTemplateColumns: isDesktop ? '220px minmax(0, 1fr) 260px' : '210px minmax(0, 1fr)',
+                gap: 14,
+                alignItems: 'stretch',
+                height: embedded ? 'calc(100vh - 210px)' : 'calc(100vh - 148px)',
+                minHeight: 520,
+                overflow: 'hidden',
+              }
+        }
       >
         {/* 左栏：角色与岗位模板列表 */}
         <aside
           className="bp-card"
-          style={{
-            width: 220,
-            flex: '0 0 220px',
-            display: 'flex',
-            flexDirection: 'column',
-            padding: 12,
-            overflow: 'hidden',
-          }}
+          style={
+            isMobile
+              ? { display: 'none' }
+              : {
+                  height: '100%',
+                  minHeight: 0,
+                  minWidth: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  padding: 12,
+                  overflow: 'hidden',
+                }
+          }
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
             <span className="bp-title" style={{ fontSize: 14 }}>
@@ -587,7 +610,7 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
               </Button>
             )}
           </div>
-          <div style={{ flex: 1, overflowY: 'auto', paddingRight: 2 }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', paddingRight: 2 }}>
             {renderRoleListGroup('教职工角色（Staff）', groupedRoles.staff, '暂无教职工角色')}
             {renderRoleListGroup('学员角色（Student）', groupedRoles.student, '暂无学员角色')}
           </div>
@@ -597,14 +620,50 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         <main
           className="bp-card"
           style={{
-            flex: '1 1 360px',
-            minWidth: 340,
+            height: isMobile ? 'auto' : '100%',
+            minHeight: 0,
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
-            padding: 16,
-            overflow: 'hidden',
+            padding: isMobile ? 12 : 16,
+            overflow: isMobile ? 'visible' : 'hidden',
           }}
         >
+          {isMobile && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+              <Select
+                style={{ flex: 1, minWidth: 160 }}
+                placeholder="选择角色"
+                value={activeRoleId ?? undefined}
+                onChange={(val) => setActiveRoleId(val)}
+                options={[
+                  {
+                    label: '教职工角色（Staff）',
+                    options: groupedRoles.staff.map((r) => ({ label: r.name, value: r.id })),
+                  },
+                  {
+                    label: '学员角色（Student）',
+                    options: groupedRoles.student.map((r) => ({ label: r.name, value: r.id })),
+                  },
+                ]}
+              />
+              {canCreateRole && (
+                <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreateRole}>
+                  新建
+                </Button>
+              )}
+              <Button size="small" onClick={() => setPreviewDrawerOpen(true)}>
+                预览与推导
+              </Button>
+            </div>
+          )}
+          {isTablet && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+              <Button size="small" onClick={() => setPreviewDrawerOpen(true)}>
+                预览与推导
+              </Button>
+            </div>
+          )}
           {!activeRole ? (
             <div style={{ margin: 'auto' }}>
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先在左侧选择一个角色，或者新建角色" />
@@ -855,17 +914,19 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         <aside
           className="bp-card"
           style={{
-            width: 260,
-            flex: '0 0 260px',
-            display: 'flex',
+            height: '100%',
+            minHeight: 0,
+            minWidth: 0,
+            display: isDesktop ? 'flex' : 'none',
             flexDirection: 'column',
             padding: 12,
             overflow: 'hidden',
           }}
         >
           <Tabs
+            className="perm-side-tabs"
             size="small"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
             items={[
               {
                 key: 'preview',
@@ -1061,6 +1122,28 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
           />
         </aside>
       </div>
+
+      <Drawer
+        title="菜单预览与底层推导"
+        width={isMobile ? '100vw' : 320}
+        open={previewDrawerOpen}
+        onClose={() => setPreviewDrawerOpen(false)}
+      >
+        <div style={{ fontSize: 12, color: 'var(--bp-muted)', marginBottom: 8 }}>
+          当前角色「{activeRole?.name || activeRole?.code || '未选择'}」可见菜单项：
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {previewMenus.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可见菜单" />
+          ) : (
+            previewMenus.map((m) => (
+              <Tag key={m.key || m.label} style={{ margin: 0, padding: '4px 8px' }}>
+                {m.label}
+              </Tag>
+            ))
+          )}
+        </div>
+      </Drawer>
 
       {/* 专家模式：底层原子权限树抽屉 */}
       <Drawer

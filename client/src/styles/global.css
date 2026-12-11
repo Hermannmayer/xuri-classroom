@@ -1374,3 +1374,19 @@ body {
     width: 100% !important;
   }
 }
+
+.perm-side-tabs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.perm-side-tabs .ant-tabs-content-holder {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.perm-side-tabs .ant-tabs-content,
+.perm-side-tabs .ant-tabs-tabpane {
+  height: 100%;
+}

@@ -7,6 +7,7 @@ import cn.surveyking.server.domain.dto.ScheduleExamDispatchRequest;
 import cn.surveyking.server.domain.dto.ScheduleSelectableExamView;
 import cn.surveyking.server.service.ScheduleExamService;
 import jakarta.validation.Valid;
+import cn.surveyking.server.core.annotation.RequireFeature;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("${api.prefix}/schedule/exam")
+@RequireFeature("schedule")
 @RequiredArgsConstructor
 public class ScheduleExamApi {
 

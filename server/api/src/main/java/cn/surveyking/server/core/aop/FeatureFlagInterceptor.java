@@ -21,9 +21,13 @@ public class FeatureFlagInterceptor implements HandlerInterceptor, WebMvcConfigu
 
 	private final FeatureFlagService featureFlagService;
 
+	@org.springframework.beans.factory.annotation.Value("${api.prefix:/api}")
+	private String apiPrefix;
+
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
-		registry.addInterceptor(this).addPathPatterns("/api/**");
+		String prefix = apiPrefix.endsWith("/") ? apiPrefix.substring(0, apiPrefix.length() - 1) : apiPrefix;
+		registry.addInterceptor(this).addPathPatterns(prefix + "/**");
 	}
 
 	@Override

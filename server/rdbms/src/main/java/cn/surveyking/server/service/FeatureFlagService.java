@@ -1,6 +1,7 @@
 // 商业化特性开关服务：统一管理 ai / schedule / advancedReport / whiteLabel 等模块启用状态。
 package cn.surveyking.server.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -9,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class FeatureFlagService {
 
@@ -33,7 +35,10 @@ public class FeatureFlagService {
 			case "schedule" -> scheduleEnabled;
 			case "advancedReport", "advanced-report" -> advancedReportEnabled;
 			case "whiteLabel", "white-label" -> whiteLabelEnabled;
-			default -> true;
+			default -> {
+				log.warn("未知特性开关: {}", featureKey);
+				yield false;
+			}
 		};
 	}
 

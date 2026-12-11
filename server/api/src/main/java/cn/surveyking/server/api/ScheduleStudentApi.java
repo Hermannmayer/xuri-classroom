@@ -4,6 +4,7 @@ package cn.surveyking.server.api;
 import cn.surveyking.server.domain.dto.StudentScheduleItemDetailView;
 import cn.surveyking.server.domain.dto.StudentScheduleItemView;
 import cn.surveyking.server.service.ScheduleStudentService;
+import cn.surveyking.server.core.annotation.RequireFeature;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +17,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("${api.prefix}/schedule/student")
+@RequireFeature("schedule")
 @RequiredArgsConstructor
 public class ScheduleStudentApi {
 
