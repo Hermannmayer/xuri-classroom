@@ -4,6 +4,11 @@
 
 <!-- version list -->
 
+## v2.9.4 (2026-12-11)
+
+### 修复
+
+- **web,update**: stabilize build-id check, add optional spa sync and clean .mcp-trash (`82594d4`)
 ## v2.9.3 (2026-12-11)
 
 ### 修复

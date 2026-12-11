@@ -357,6 +357,11 @@
       "_comment": "2.9.3 修复历史随堂测场次 is_default=0 导致的唯一键冲突",
       "version": "2.9.3",
       "requires": []
+    },
+    {
+      "_comment": "2.9.4 稳定 app-build 标识、优化前端刷新与新增可选 SPA 静态资源同步",
+      "version": "2.9.4",
+      "requires": []
     }
   ]
 }
