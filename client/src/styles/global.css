@@ -909,6 +909,7 @@ body {
 .ant-modal-footer {
   background: var(--bp-modal-bg) !important;
   color: var(--bp-text) !important;
+  border-radius: 0 !important;
 }
 .ant-modal-title,
 .ant-modal-confirm-title {

@@ -112,6 +112,35 @@ function fmtTime(value?: string | number): string {
 }
 
 /** 公告页的共用实现：左分类、中列表、右详情（实施计划 4.6） */
+function formatNoticeHtml(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (/^<[a-z][\s\S]*>/i.test(trimmed)) return raw;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return trimmed
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block.split('\n').map((line) => {
+        if (/^###\s+(.+)$/.test(line)) return `<h3>${esc(line.replace(/^###\s+/, ''))}</h3>`;
+        if (/^##\s+(.+)$/.test(line)) return `<h2>${esc(line.replace(/^##\s+/, ''))}</h2>`;
+        if (/^#\s+(.+)$/.test(line)) return `<h1>${esc(line.replace(/^#\s+/, ''))}</h1>`;
+        if (/^---\s*$/.test(line)) return '<hr />';
+        if (/^>\s+(.+)$/.test(line)) return `<blockquote>${esc(line.replace(/^>\s+/, ''))}</blockquote>`;
+        if (/^[-*]\s+(.+)$/.test(line)) return `<li>${esc(line.replace(/^[-*]\s+/, ''))}</li>`;
+        return esc(line);
+      });
+      const joined = lines.join('<br />')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      if (joined.includes('<li>')) return `<ul>${joined.replace(/<br \/>/g, '')}</ul>`;
+      if (/^<(h[1-3]|hr|blockquote)/.test(joined)) return joined;
+      return `<p>${joined}</p>`;
+    })
+    .join('');
+}
+
 export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
   const isMobile = useIsMobile();
   const { message, modal } = App.useApp();
@@ -764,7 +793,7 @@ export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
                 <div style={{ borderTop: '1px dashed var(--bp-line-soft)', paddingTop: 12 }}>
 
                   <RichTextContent
-                    html={detail.content}
+                    html={formatNoticeHtml(detail.content)}
                     className="rich-text-content"
                     style={{ fontSize: 13, lineHeight: 1.8, overflowWrap: 'anywhere', overflowX: 'auto' }}
                   />

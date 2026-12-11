@@ -2054,58 +2054,67 @@ export default function PublicAnswer() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 10,
-
-
-                flexWrap: 'wrap',
-                marginTop: 24,
-                paddingTop: 16,
+                gap: isMobile ? 6 : 10,
+                flexWrap: 'nowrap',
+                marginTop: isMobile ? 12 : 24,
+                paddingTop: isMobile ? 10 : 16,
+                paddingBottom: isMobile ? 8 : 0,
                 borderTop: '1px dashed var(--bp-line)',
+                position: isMobile ? 'sticky' : 'static',
+                bottom: 0,
+                background: isMobile ? 'var(--bp-bg, #f7f4ec)' : 'transparent',
+                zIndex: 10,
               }}
             >
               <Button
-                size="large"
+                size={isMobile ? 'middle' : 'large'}
                 disabled={passMode || currentIndex <= 0}
                 onClick={() => jumpTo(currentIndex - 1)}
                 title={passMode ? '闯关模式不能回头修改已答过的题' : undefined}
+                style={{ flexShrink: 0, paddingInline: isMobile ? 10 : undefined }}
               >
                 上一题
               </Button>
               {currentQuestion && (
                 <Button
-                  size="large"
+                  size={isMobile ? 'middle' : 'large'}
                   className={marks[currentQuestion.id] ? 'sk-mark-btn marked' : 'sk-mark-btn'}
                   icon={marks[currentQuestion.id] ? <FlagFilled /> : <FlagOutlined />}
                   onClick={() => toggleMark(currentQuestion.id)}
+                  title={marks[currentQuestion.id] ? '已标记' : '标记'}
+                  style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
                 >
-                  {marks[currentQuestion.id] ? '已标记' : '标记'}
+                  {!isMobile && (marks[currentQuestion.id] ? '已标记' : '标记')}
                 </Button>
               )}
               {currentQuestion && favoriteApi.enabled && (
                 <Button
-                  size="large"
+                  size={isMobile ? 'middle' : 'large'}
                   className={favorites.has(currentQuestion.id) ? 'sk-mark-btn marked' : 'sk-mark-btn'}
                   icon={favorites.has(currentQuestion.id) ? <StarFilled /> : <StarOutlined />}
                   onClick={() => void toggleFavorite(currentQuestion.schema)}
+                  title={favorites.has(currentQuestion.id) ? '已收藏' : '收藏'}
+                  style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
                 >
-                  {favorites.has(currentQuestion.id) ? '已收藏' : '收藏'}
+                  {!isMobile && (favorites.has(currentQuestion.id) ? '已收藏' : '收藏')}
                 </Button>
               )}
-              <div style={{ flex: '1 0 56px', textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                {currentIndex + 1} / {total}
+              <div style={{ flex: '1 1 40px', minWidth: 40, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap' }}>
+                {currentIndex + 1}/{total}
               </div>
               {currentIndex >= total - 1 ? (
-                <Button type="primary" size="large" loading={submitting} onClick={confirmSubmit}>
-                  提交答卷
+                <Button type="primary" size={isMobile ? 'middle' : 'large'} loading={submitting} onClick={confirmSubmit} style={{ flexShrink: 0, paddingInline: isMobile ? 12 : undefined }}>
+                  提交
                 </Button>
               ) : (
                 <Button
                   type="primary"
-                  size="large"
+                  size={isMobile ? 'middle' : 'large'}
                   onClick={() => {
                     if (passMode) finishPassQuestion(false);
                     else if (currentQuestion) advanceFrom(currentQuestion.id);
                   }}
+                  style={{ flexShrink: 0, paddingInline: isMobile ? 12 : undefined }}
                 >
                   下一题
                 </Button>

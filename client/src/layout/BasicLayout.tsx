@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Breadcrumb, Button, Drawer, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
+import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
 import type { SystemInfo, UserInfo } from '../api';
@@ -89,7 +89,6 @@ export default function BasicLayout() {
   const [user, setUser] = useState<UserInfo>();
   const [system, setSystem] = useState<SystemInfo>();
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickKeyword, setQuickKeyword] = useState('');
   const [loading, setLoading] = useState(true);
@@ -385,29 +384,7 @@ export default function BasicLayout() {
         </Sider>
       )}
 
-      {isMobile && (
-        <Drawer
-          title={brandName}
-          placement="left"
-          size={240}
-          open={mobileNavOpen}
-          onClose={() => setMobileNavOpen(false)}
-          styles={{ body: { padding: 0 } }}
-        >
-          <Menu
-            mode="inline"
-            theme={mode}
-            items={items}
-            selectedKeys={[selectedKey]}
-            defaultOpenKeys={['/teaching', '/system']}
-            onClick={({ key }) => {
-              setMobileNavOpen(false);
-              navigate(key);
-            }}
-            style={{ background: 'transparent', borderInlineEnd: 0 }}
-          />
-        </Drawer>
-      )}
+      {/* 移动端已有底栏 MobileTabBar，不再渲染侧边抽屉菜单 */}
 
 
 
@@ -435,13 +412,6 @@ export default function BasicLayout() {
         >
           {isMobile ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-              <Button
-                type="text"
-                size="small"
-                icon={<MenuOutlined />}
-                aria-label="打开导航菜单"
-                onClick={() => setMobileNavOpen(true)}
-              />
               <span
                 className="bp-title"
                 style={{

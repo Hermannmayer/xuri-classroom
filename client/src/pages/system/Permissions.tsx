@@ -569,8 +569,8 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         <aside
           className="bp-card"
           style={{
-            width: 240,
-            flex: '0 0 240px',
+            width: 220,
+            flex: '0 0 220px',
             display: 'flex',
             flexDirection: 'column',
             padding: 12,
@@ -597,8 +597,8 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         <main
           className="bp-card"
           style={{
-            flex: '1 1 520px',
-            minWidth: 0,
+            flex: '1 1 360px',
+            minWidth: 340,
             display: 'flex',
             flexDirection: 'column',
             padding: 16,
@@ -855,8 +855,8 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
         <aside
           className="bp-card"
           style={{
-            width: 280,
-            flex: '0 0 280px',
+            width: 260,
+            flex: '0 0 260px',
             display: 'flex',
             flexDirection: 'column',
             padding: 12,
