@@ -1,0 +1,28 @@
+{
+  "files": [
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\00-MASTER-PLAN.md",
+      "existed": false
+    },
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\01-SECURITY-P0-AUTH-IP-XSS.md",
+      "existed": false
+    },
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\02-SECURITY-P1-HARDENING.md",
+      "existed": false
+    },
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\03-PERFORMANCE-BACKEND.md",
+      "existed": false
+    },
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\04-PERFORMANCE-FRONTEND.md",
+      "existed": false
+    },
+    {
+      "original_relative_path": "docs\\plans\\security-perf-2026\\05-VERIFICATION-CHECKLIST.md",
+      "existed": false
+    }
+  ]
+}

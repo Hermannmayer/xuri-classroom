@@ -43,7 +43,7 @@
     </dependencies>
 
     <build>
-        <finalName>surveyking-${revision}</finalName>
+        <finalName>xuri-classroom-${revision}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

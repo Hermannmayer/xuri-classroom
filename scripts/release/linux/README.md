@@ -210,7 +210,7 @@ sudo systemctl start xuri-classroom
 # 数据库
 mysqldump -h 127.0.0.1 -u surveyking -p \
   --single-transaction --quick --routines --triggers --no-tablespaces \
-  surveyking | gzip > surveyking-$(date +%F).sql.gz
+  xuri_classroom | gzip > xuri_classroom-$(date +%F).sql.gz
 
 # 上传文件
 tar czf files-$(date +%F).tar.gz -C /opt/xuri-classroom files
@@ -224,7 +224,7 @@ cp /opt/xuri-classroom/app.env app.env-$(date +%F).bak
 ~~~bash
 sudo systemctl stop xuri-classroom
 
-gunzip < surveyking-2026-01-01.sql.gz | \
+gunzip < xuri_classroom-2026-01-01.sql.gz | \
   mysql -h 127.0.0.1 -u surveyking -p surveyking
 
 tar xzf files-2026-01-01.tar.gz -C /opt/xuri-classroom

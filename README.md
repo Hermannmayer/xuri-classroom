@@ -349,4 +349,4 @@ curl -fsSL https://raw.githubusercontent.com/Hermannmayer/xuri-classroom/main/sc
 后端代码部分来自卷王开源版本 SurveyKing，感谢原作者的开源工作：
 
 - [javahuang/SurveyKing](https://github.com/javahuang/SurveyKing)
-- [SurveyKing 开源版介绍](https://www.surveykingpro.cn/en/open-source/update/)
+- [SurveyKing 开源仓库](https://github.com/javahuang/SurveyKing)
