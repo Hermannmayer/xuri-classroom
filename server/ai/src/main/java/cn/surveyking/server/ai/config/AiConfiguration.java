@@ -26,6 +26,7 @@ public class AiConfiguration {
 				.evictInBackground(Duration.ofSeconds(30))
 				.build();
 		HttpClient httpClient = HttpClient.create(provider)
+				.followRedirect(false)
 				.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 15_000)
 				.responseTimeout(Duration.ofSeconds(120))
 				.doOnConnected(conn -> conn

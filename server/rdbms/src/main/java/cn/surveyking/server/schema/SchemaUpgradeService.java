@@ -322,7 +322,8 @@ public class SchemaUpgradeService {
 			}
 			scripts.add(new MigrationScript(matcher.group(1), name, resource));
 		}
-		scripts.sort(Comparator.comparing(s -> s.version, SchemaUpgradeService::compare));
+		scripts.sort(Comparator.comparing((MigrationScript s) -> s.version, SchemaUpgradeService::compare)
+				.thenComparing(s -> s.name));
 		return scripts;
 	}
 

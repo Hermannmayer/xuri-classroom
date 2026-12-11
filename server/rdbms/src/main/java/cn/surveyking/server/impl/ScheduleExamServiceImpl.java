@@ -92,11 +92,20 @@ public class ScheduleExamServiceImpl implements ScheduleExamService {
 			view.setProjectName(projectNames.get(b.getProjectId()));
 			view.setTotalStudents(totalStudents);
 			if ("DISPATCHED".equals(b.getDispatchStatus())) {
-				Long submitted = answerMapper.selectCount(Wrappers.<Answer>lambdaQuery()
+				com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> answerWrapper = Wrappers.<Answer>lambdaQuery()
+					.select(Answer::getCreateBy)
 					.eq(Answer::getProjectId, b.getProjectId())
 					.eq(Answer::getClassId, b.getClassId())
-					.and(w -> w.isNull(Answer::getTempSave).or().ne(Answer::getTempSave, 1)));
-				view.setSubmittedCount(submitted == null ? 0 : submitted.intValue());
+					.eq(Answer::getTempSave, 1);
+				if (StringUtils.isNotBlank(b.getSessionId())) {
+					answerWrapper.eq(Answer::getSessionId, b.getSessionId());
+				}
+				long submitted = answerMapper.selectList(answerWrapper).stream()
+					.map(Answer::getCreateBy)
+					.filter(StringUtils::isNotBlank)
+					.distinct()
+					.count();
+				view.setSubmittedCount((int) submitted);
 			}
 			else {
 				view.setSubmittedCount(0);

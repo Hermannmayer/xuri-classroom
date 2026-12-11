@@ -21,6 +21,7 @@ import cn.surveyking.server.domain.dto.ScheduleItemView;
 import cn.surveyking.server.domain.model.ClassPartner;
 import cn.surveyking.server.domain.model.ClassSchedule;
 import cn.surveyking.server.domain.model.Course;
+import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.ScheduleExamBinding;
 import cn.surveyking.server.domain.model.ScheduleItem;
@@ -29,6 +30,7 @@ import cn.surveyking.server.mapper.ClassPartnerMapper;
 import cn.surveyking.server.mapper.ClassScheduleMapper;
 import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.DeptMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.UserMapper;
@@ -78,6 +80,10 @@ public class ScheduleServiceImpl implements ScheduleService {
 	private final UserMapper userMapper;
 
 	private final ClassPartnerMapper classPartnerMapper;
+
+	private final FileMapper fileMapper;
+
+	private final FilePermissionEvaluator filePermissionEvaluator;
 
 	private final SchedulePermissionEvaluator permissionEvaluator;
 
@@ -274,6 +280,11 @@ public class ScheduleServiceImpl implements ScheduleService {
 		if (StringUtils.isNotBlank(request.getId()) && existing == null) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "课次不存在");
 		}
+		if (existing != null && (!Objects.equals(existing.getScheduleId(), schedule.getId())
+				|| !Objects.equals(existing.getClassId(), schedule.getClassId()))) {
+			throw new AccessDeniedException("禁止跨课表或跨班级修改课次");
+		}
+		assertReadableConfigFiles(request.getConfig());
 		if (request.getStartAt().compareTo(request.getEndAt()) >= 0) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "上课开始时间必须早于下课结束时间");
 		}
@@ -723,6 +734,27 @@ public class ScheduleServiceImpl implements ScheduleService {
 		}
 		catch (Exception ignored) {
 			return new ScheduleItemConfig();
+		}
+	}
+
+	private void assertReadableConfigFiles(ScheduleItemConfig config) {
+		if (config == null || org.springframework.util.CollectionUtils.isEmpty(config.getFileIds())) {
+			return;
+		}
+		List<String> fileIds = config.getFileIds().stream().filter(StringUtils::isNotBlank).distinct()
+				.collect(Collectors.toList());
+		if (fileIds.isEmpty()) {
+			return;
+		}
+		List<File> files = fileMapper.selectBatchIds(fileIds);
+		Map<String, File> byId = files.stream()
+				.filter(f -> f != null && !Integer.valueOf(1).equals(f.getDeleted()))
+				.collect(Collectors.toMap(File::getId, f -> f, (a, b) -> a));
+		for (String fileId : fileIds) {
+			File file = byId.get(fileId);
+			if (file == null || !filePermissionEvaluator.canRead(file)) {
+				throw new AccessDeniedException("无权引用或访问指定的课程资料文件");
+			}
 		}
 	}
 

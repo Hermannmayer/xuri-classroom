@@ -3,11 +3,13 @@ package cn.surveyking.server.ai.core;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.security.RateLimiter;
+import cn.surveyking.server.core.uitls.OutboundUrlGuard;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.SystemInfo;
 import cn.surveyking.server.service.SystemService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -57,6 +59,9 @@ import java.util.Objects;
 @RequiredArgsConstructor
 @Slf4j
 public class AiGateway {
+
+	@Value("${sk.ai.allow-private-endpoints:false}")
+	private boolean allowPrivateEndpoints;
 
 
 	public static final Duration TIMEOUT = Duration.ofSeconds(120);
@@ -535,8 +540,9 @@ public class AiGateway {
 					.bodyToMono(String.class).block(LIST_MODELS_TIMEOUT);
 		}
 		catch (WebClientResponseException e) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "获取模型列表失败：HTTP "
-					+ e.getStatusCode().value() + " " + truncate(e.getResponseBodyAsString(), 200));
+			log.warn("获取模型列表失败：HTTP {}, url={}", e.getStatusCode().value(), url);
+			throw new ErrorCodeException(ErrorCode.ValidationError,
+					"获取模型列表失败：HTTP " + e.getStatusCode().value());
 		}
 		catch (Exception e) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "获取模型列表失败：" + describe(e));
@@ -585,6 +591,13 @@ public class AiGateway {
 		}
 		if (preview != null) {
 			if (StringUtils.hasText(preview.getBaseUrl())) {
+				String previewBase = normalizeBaseUrl(preview.getBaseUrl());
+				String storedBase = stored != null && StringUtils.hasText(stored.getBaseUrl())
+						? normalizeBaseUrl(stored.getBaseUrl()) : null;
+				if (!Objects.equals(previewBase, storedBase)) {
+					effective.setApiKey(null);
+					effective.setToken(null);
+				}
 				effective.setBaseUrl(preview.getBaseUrl().trim());
 			}
 
@@ -602,7 +615,15 @@ public class AiGateway {
 			baseUrl = !StringUtils.hasText(setting.getApiKey()) && StringUtils.hasText(setting.getToken())
 					? LEGACY_SILICONFLOW_BASE_URL : DEFAULT_BASE_URL;
 		}
-		baseUrl = baseUrl.trim();
+		baseUrl = normalizeBaseUrl(baseUrl);
+		if (!allowPrivateEndpoints) {
+			OutboundUrlGuard.requirePublicHttpUrl(baseUrl);
+		}
+		return baseUrl;
+	}
+
+	private static String normalizeBaseUrl(String rawUrl) {
+		String baseUrl = rawUrl.trim();
 		if (!baseUrl.startsWith("https://") && !baseUrl.startsWith("http://")) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "模型服务地址必须以 http:// 或 https:// 开头");
 		}
@@ -648,7 +669,8 @@ public class AiGateway {
 			return "未知错误";
 		}
 		if (e instanceof WebClientResponseException response) {
-			return "HTTP " + response.getStatusCode().value() + " " + truncate(response.getResponseBodyAsString(), 200);
+			log.warn("AI 上游响应异常：HTTP {}", response.getStatusCode().value());
+			return "HTTP " + response.getStatusCode().value();
 		}
 		String message = e.getMessage();
 		if (message != null && message.contains("Timeout")) {

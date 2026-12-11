@@ -163,7 +163,7 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 		session.setEndAt(endAt);
 		session.setStatus(1);
 		session.setClassIds(binding.getClassId());
-		session.setIsDefault(false);
+		session.setIsDefault(null);
 		projectSessionMapper.insert(session);
 
 		if (Boolean.TRUE.equals(binding.getAutoNotify())) {
@@ -213,7 +213,7 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 		LambdaQueryWrapper<Answer> wrapper = Wrappers.<Answer>lambdaQuery()
 			.eq(Answer::getCreateBy, studentId)
 			.in(Answer::getProjectId, projectIds)
-			.and(w -> w.isNull(Answer::getTempSave).or().ne(Answer::getTempSave, 1))
+			.eq(Answer::getTempSave, 1)
 			.orderByDesc(Answer::getCreateAt);
 		if (StringUtils.isNotBlank(classId)) {
 			wrapper.eq(Answer::getClassId, classId);

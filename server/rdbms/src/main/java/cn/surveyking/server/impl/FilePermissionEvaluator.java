@@ -191,7 +191,10 @@ public class FilePermissionEvaluator {
 		}
 		List<ScheduleItem> candidates = scheduleItemMapper.selectList(Wrappers.<ScheduleItem>lambdaQuery()
 			.like(ScheduleItem::getConfigJson, file.getId())
-			.and(w -> w.eq(ScheduleItem::getTeacherId, userId).or().apply(CLASS_SCOPE_SQL, userId)));
+			.ne(ScheduleItem::getStatus, "CANCELLED")
+			.and(w -> w.eq(ScheduleItem::getTeacherId, userId)
+				.or(sw -> sw.apply(CLASS_SCOPE_SQL, userId)
+					.apply("EXISTS (SELECT 1 FROM t_class_schedule cs WHERE cs.id = t_schedule_item.schedule_id AND cs.status = 'PUBLISHED')"))));
 		for (ScheduleItem item : candidates) {
 			if (containsFileId(item.getConfigJson(), file.getId())) {
 				return true;
@@ -212,7 +215,10 @@ public class FilePermissionEvaluator {
 		Set<String> courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
 		return scheduleItemMapper.selectCount(Wrappers.<ScheduleItem>lambdaQuery()
 			.in(ScheduleItem::getCourseId, courseIds)
-			.and(w -> w.eq(ScheduleItem::getTeacherId, userId).or().apply(CLASS_SCOPE_SQL, userId))) > 0;
+			.ne(ScheduleItem::getStatus, "CANCELLED")
+			.and(w -> w.eq(ScheduleItem::getTeacherId, userId)
+				.or(sw -> sw.apply(CLASS_SCOPE_SQL, userId)
+					.apply("EXISTS (SELECT 1 FROM t_class_schedule cs WHERE cs.id = t_schedule_item.schedule_id AND cs.status = 'PUBLISHED')")))) > 0;
 	}
 
 	private boolean containsFileId(String configJson, String fileId) {

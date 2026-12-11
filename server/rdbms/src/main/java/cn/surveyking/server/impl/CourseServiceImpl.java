@@ -17,6 +17,7 @@ import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.SchedulePeriod;
 import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.DeptMapper;
+import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.SchedulePeriodMapper;
@@ -27,6 +28,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +59,10 @@ public class CourseServiceImpl implements CourseService {
 	private final RepoMapper repoMapper;
 
 	private final UserDeptScopeService userDeptScopeService;
+
+	private final FileMapper fileMapper;
+
+	private final FilePermissionEvaluator filePermissionEvaluator;
 
 	@Override
 	public PaginationResponse<CourseView> list(CourseQuery query) {
@@ -225,7 +231,15 @@ public class CourseServiceImpl implements CourseService {
 			target.setShared(request.getShared());
 		}
 		target.setDefaultRepoId(StringUtils.trimToNull(request.getDefaultRepoId()));
-		target.setFolderId(StringUtils.trimToNull(request.getFolderId()));
+		String folderId = StringUtils.trimToNull(request.getFolderId());
+		if (folderId != null && !Objects.equals(folderId, target.getFolderId())) {
+			cn.surveyking.server.domain.model.File folder = fileMapper.selectById(folderId);
+			if (folder == null || Integer.valueOf(1).equals(folder.getDeleted())
+					|| !filePermissionEvaluator.canRead(folder)) {
+				throw new AccessDeniedException("无权绑定指定的课程资料目录");
+			}
+		}
+		target.setFolderId(folderId);
 		if (request.getStatus() != null) {
 			target.setStatus(request.getStatus());
 		}

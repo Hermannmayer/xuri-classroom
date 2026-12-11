@@ -4,6 +4,7 @@ import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.constant.PermissionEnum;
+import cn.surveyking.server.core.uitls.OutboundUrlGuard;
 import cn.surveyking.server.core.uitls.RSAUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
@@ -63,6 +64,9 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
 public class SystemServiceImpl implements SystemService {
+
+	@Value("${sk.ai.allow-private-endpoints:false}")
+	private boolean allowPrivateAiEndpoints;
 
 	private final RoleServiceImpl roleService;
 
@@ -1127,7 +1131,11 @@ public class SystemServiceImpl implements SystemService {
 				aiSetting.setModelMeta(source.getModelMeta());
 			}
 			if (source.getBaseUrl() != null) {
-				aiSetting.setBaseUrl(source.getBaseUrl().trim());
+				String baseUrl = source.getBaseUrl().trim();
+				if (isNotBlank(baseUrl) && !allowPrivateAiEndpoints) {
+					OutboundUrlGuard.requirePublicHttpUrl(baseUrl);
+				}
+				aiSetting.setBaseUrl(baseUrl);
 			}
 			if (source.getDefaultModel() != null) {
 				aiSetting.setDefaultModel(source.getDefaultModel());

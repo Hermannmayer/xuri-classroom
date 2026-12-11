@@ -188,7 +188,7 @@ public class XFileStorageAdapter extends AbstractStorageService {
 	}
 
 	/** 归一化成 "/" 分隔的相对 key：拒绝空路径、绝对路径和 ".." 段，拼到存储根后不会越界 */
-	private String normalizeKey(String path) {
+	String normalizeKey(String path) {
 		if (path == null || path.isBlank()) {
 			throw new IllegalArgumentException("文件路径不能为空");
 		}
@@ -214,11 +214,10 @@ public class XFileStorageAdapter extends AbstractStorageService {
 
 	/** Windows 会吞掉路径段末尾的空格和点，".. " 之类的段会被还原成 ".."，这里一并拦掉 */
 	private boolean isParentSegment(String segment) {
-		int end = segment.length();
-		while (end > 0 && (segment.charAt(end - 1) == ' ' || segment.charAt(end - 1) == '.')) {
-			end--;
-		}
-		return "..".equals(segment.substring(0, end));
+		String trimmed = segment.stripTrailing();
+		return trimmed.length() >= 2
+				&& trimmed.chars().allMatch(c -> c == '.' || c == ' ')
+				&& trimmed.chars().filter(c -> c == '.').count() >= 2;
 	}
 
 	private String listPath(String prefix) {
