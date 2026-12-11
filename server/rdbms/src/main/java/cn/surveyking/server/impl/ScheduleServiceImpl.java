@@ -253,6 +253,14 @@ public class ScheduleServiceImpl implements ScheduleService {
 		}
 
 		List<ScheduleItem> items = scheduleItemMapper.selectList(wrapper);
+		boolean isGlobalScheduleViewer = SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority("class:grant")
+				|| SecurityContextUtils.hasAuthority("schedule:manage");
+		if (!isGlobalScheduleViewer && !"CLASS".equals(mode)) {
+			items = items.stream()
+					.filter(item -> permissionEvaluator.canViewClassSchedule(userId, item.getClassId()))
+					.collect(Collectors.toList());
+		}
 		return toItemViews(items, userId);
 	}
 
@@ -266,8 +274,28 @@ public class ScheduleServiceImpl implements ScheduleService {
 			ClassSchedule cs = classScheduleMapper.selectById(request.getScheduleId().trim());
 			classId = cs != null ? cs.getClassId() : null;
 		}
-		return detectConflicts(request.getExcludeItemId(), classId, StringUtils.trimToNull(request.getTeacherId()),
-				request.getStartAt(), request.getEndAt(), Boolean.TRUE.equals(request.getAllowTeacherOverlap()));
+		String userId = SecurityContextUtils.getUserId();
+		if (classId != null && !permissionEvaluator.canViewClassSchedule(userId, classId)) {
+			throw new AccessDeniedException("无权检查该班级排课冲突");
+		}
+		List<ScheduleConflictView> conflicts = detectConflicts(request.getExcludeItemId(), classId,
+				StringUtils.trimToNull(request.getTeacherId()), request.getStartAt(), request.getEndAt(),
+				Boolean.TRUE.equals(request.getAllowTeacherOverlap()));
+		boolean isGlobalScheduleViewer = SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority("class:grant")
+				|| SecurityContextUtils.hasAuthority("schedule:manage");
+		if (!isGlobalScheduleViewer) {
+			for (ScheduleConflictView c : conflicts) {
+				if (StringUtils.isNotBlank(c.getConflictItemId())) {
+					ScheduleItem conflictItem = scheduleItemMapper.selectById(c.getConflictItemId());
+					if (conflictItem != null && !permissionEvaluator.canViewClassSchedule(userId, conflictItem.getClassId())) {
+						c.setConflictItemId(null);
+						c.setMessage("教师在该时段已有其他排课占用");
+					}
+				}
+			}
+		}
+		return conflicts;
 	}
 
 	@Override

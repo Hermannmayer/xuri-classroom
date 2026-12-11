@@ -24,6 +24,7 @@ import cn.surveyking.server.mapper.NoticeMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.mapper.ProjectSessionMapper;
+import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
 import cn.surveyking.server.service.ScheduleExamGateway;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -55,6 +56,8 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 	private final ProjectSessionMapper projectSessionMapper;
 
 	private final NoticeMapper noticeMapper;
+
+	private final ScheduleExamBindingMapper scheduleExamBindingMapper;
 
 	private final AnswerMapper answerMapper;
 
@@ -191,10 +194,17 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 	@Override
 	public void closeDispatchedExam(ScheduleExamBinding binding) {
 		if (StringUtils.isNotBlank(binding.getClassResourceId())) {
-			classResourceMapper.update(null,
-					Wrappers.<ClassResource>lambdaUpdate()
-						.eq(ClassResource::getId, binding.getClassResourceId())
-						.set(ClassResource::getStatus, 0));
+			long otherActive = scheduleExamBindingMapper.selectCount(Wrappers.<ScheduleExamBinding>lambdaQuery()
+				.eq(ScheduleExamBinding::getClassId, binding.getClassId())
+				.eq(ScheduleExamBinding::getProjectId, binding.getProjectId())
+				.eq(ScheduleExamBinding::getDispatchStatus, "DISPATCHED")
+				.ne(ScheduleExamBinding::getId, binding.getId()));
+			if (otherActive == 0) {
+				classResourceMapper.update(null,
+						Wrappers.<ClassResource>lambdaUpdate()
+							.eq(ClassResource::getId, binding.getClassResourceId())
+							.set(ClassResource::getStatus, 0));
+			}
 		}
 		if (StringUtils.isNotBlank(binding.getSessionId())) {
 			projectSessionMapper.update(null,

@@ -20,4 +20,7 @@ public interface AiRepoAuditService {
 	/** 应用体检建议并返回结构化结果 { updated, succeeded, skipped, failed, failures[] } */
 	java.util.Map<String, Object> applyWithResult(AiRepoAuditApplyRequest request);
 
+	/** 异步批量应用体检建议，返回后台任务 jobId */
+	String applyAsync(AiRepoAuditApplyRequest request);
+
 }

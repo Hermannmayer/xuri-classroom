@@ -40,6 +40,13 @@ public class ScheduleExamDispatchJob {
 	@Scheduled(initialDelay = 30_000L, fixedDelay = 30_000L)
 	public void scanAndDispatch() {
 		Date now = new Date();
+		Date staleBefore = new Date(now.getTime() - 5 * 60_000L);
+		bindingMapper.update(null,
+				Wrappers.<ScheduleExamBinding>lambdaUpdate()
+					.eq(ScheduleExamBinding::getDispatchStatus, "PROCESSING")
+					.lt(ScheduleExamBinding::getUpdateAt, staleBefore)
+					.set(ScheduleExamBinding::getDispatchStatus, "FAILED")
+					.set(ScheduleExamBinding::getErrorMsg, "派发超时，系统自动回收"));
 		List<ScheduleExamBinding> dueList = bindingMapper.selectList(Wrappers.<ScheduleExamBinding>lambdaQuery()
 			.eq(ScheduleExamBinding::getDispatchStatus, "PENDING")
 			.le(ScheduleExamBinding::getTriggerAt, now)
@@ -83,8 +90,17 @@ public class ScheduleExamDispatchJob {
 			bindingMapper.update(null,
 					Wrappers.<ScheduleExamBinding>lambdaUpdate()
 						.eq(ScheduleExamBinding::getId, bindingId)
+						.eq(ScheduleExamBinding::getDispatchStatus, "PROCESSING")
 						.set(ScheduleExamBinding::getDispatchStatus, "CANCELLED")
 						.set(ScheduleExamBinding::getErrorMsg, "关联课次已停课、删除或课表已归档"));
+			return;
+		}
+		if (!"PUBLISHED".equals(schedule.getStatus())) {
+			bindingMapper.update(null,
+					Wrappers.<ScheduleExamBinding>lambdaUpdate()
+						.eq(ScheduleExamBinding::getId, bindingId)
+						.eq(ScheduleExamBinding::getDispatchStatus, "PROCESSING")
+						.set(ScheduleExamBinding::getDispatchStatus, "PENDING"));
 			return;
 		}
 		String operatorId = StringUtils.isNotBlank(binding.getCreateBy()) ? binding.getCreateBy() : "system";
@@ -92,6 +108,7 @@ public class ScheduleExamDispatchJob {
 		bindingMapper.update(null,
 				Wrappers.<ScheduleExamBinding>lambdaUpdate()
 					.eq(ScheduleExamBinding::getId, bindingId)
+					.eq(ScheduleExamBinding::getDispatchStatus, "PROCESSING")
 					.set(ScheduleExamBinding::getClassResourceId, result.getClassResourceId())
 					.set(ScheduleExamBinding::getSessionId, result.getSessionId())
 					.set(ScheduleExamBinding::getDispatchedAt, new Date())

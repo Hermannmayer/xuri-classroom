@@ -187,6 +187,12 @@ public class AiApi {
 		return aiRepoAuditService.applyWithResult(request);
 	}
 
+	@PostMapping("/repo/audit/apply/async")
+	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('repo:update') or hasAuthority('template:update'))")
+	public Map<String, Object> applyRepoAuditAsync(@RequestBody AiRepoAuditApplyRequest request) {
+		return Map.of("jobId", aiRepoAuditService.applyAsync(request), "async", true);
+	}
+
 
 
 
@@ -248,7 +254,7 @@ public class AiApi {
 
 
 	@PostMapping("/report/summary")
-	@PreAuthorize("hasAuthority('ai:use')")
+	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('project:report')")
 	public AiReportSummaryView summarizeReport(@RequestBody AiReportSummaryRequest request) {
 		return aiAssistService.summarizeReport(request);
 	}

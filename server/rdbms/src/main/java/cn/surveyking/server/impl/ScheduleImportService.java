@@ -90,7 +90,6 @@ public class ScheduleImportService {
 			.eq(User::getUserType, "staff")
 			.eq(User::getStatus, 1)
 			.orderByAsc(User::getName));
-		Map<String, String> staffAccounts = loadStaffAccountMap();
 
 		try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 			Workbook wb = new Workbook(out, "xuri-schedule", "1.0");
@@ -100,9 +99,9 @@ public class ScheduleImportService {
 				s1.value(0, c, headers[c]);
 				s1.style(0, c).bold().fillColor("F3F4F6").set();
 			}
-			String sampleCourse = courses.isEmpty() ? "电工基础与安全规范" : courses.get(0).getName();
+			String sampleCourse = courses.isEmpty() ? "电工基础与安全规范" : safeExcelCell(courses.get(0).getName());
 			String samplePeriod = periods.isEmpty() ? "08:30-09:15" : "第" + periods.get(0).getPeriodNo() + "节";
-			String sampleTeacher = staffUsers.isEmpty() ? "" : staffUsers.get(0).getName();
+			String sampleTeacher = staffUsers.isEmpty() ? "" : safeExcelCell(staffUsers.get(0).getName());
 			String todayStr = LocalDate.now().plusDays(1).toString();
 
 			s1.value(1, 0, todayStr);
@@ -169,7 +168,7 @@ public class ScheduleImportService {
 			for (int i = 0; i < staffUsers.size(); i++) {
 				User u = staffUsers.get(i);
 				s2.value(teacherStartRow + 1 + i, 0, u.getName());
-				s2.value(teacherStartRow + 1 + i, 1, StringUtils.defaultString(staffAccounts.get(u.getId())));
+				s2.value(teacherStartRow + 1 + i, 1, "");
 			}
 			s2.width(0, 28);
 			s2.width(1, 20);
@@ -289,11 +288,14 @@ public class ScheduleImportService {
 			if (!autoCreateCourse) {
 				throw new ErrorCodeException(ErrorCode.ValidationError, "课程「" + courseName + "」不存在");
 			}
+			if (autoCreateCourse && !SecurityContextUtils.isAdmin()
+					&& !SecurityContextUtils.hasAuthority("course:manage")) {
+				throw new org.springframework.security.access.AccessDeniedException("当前账号无权自动创建课程");
+			}
 			course = new Course();
 			course.setName(courseName);
 			course.setStatus(1);
 			course.setShared(Boolean.TRUE);
-			courseMapper.insert(course);
 			courseMap.put(courseName, course);
 		}
 
@@ -383,6 +385,17 @@ public class ScheduleImportService {
 			}
 		}
 		return null;
+	}
+
+	private static String safeExcelCell(String value) {
+		if (value == null || value.isEmpty()) {
+			return "";
+		}
+		char first = value.charAt(0);
+		if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+			return "'" + value;
+		}
+		return value;
 	}
 
 	private String getCellText(Row row, int idx) {

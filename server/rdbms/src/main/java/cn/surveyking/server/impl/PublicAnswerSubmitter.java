@@ -21,6 +21,7 @@ import cn.surveyking.server.domain.dto.SurveyWechatIdentity;
 import cn.surveyking.server.domain.model.ProjectPartner;
 import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.service.AnswerService;
+import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.ProjectService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -29,6 +30,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,6 +57,8 @@ public class PublicAnswerSubmitter {
 
 	private final ExamControlService examControlService;
 
+	private final AnonymousIdentityService anonymousIdentityService;
+
 	private final WechatAccessGuard wechatAccessGuard;
 
 	private final UserBookServiceImpl userBookService;
@@ -74,8 +79,11 @@ public class PublicAnswerSubmitter {
 	public PublicAnswerView saveAnswer(AnswerRequest request) {
 		String projectId = request.getProjectId();
 		boolean isTempSave = Integer.valueOf(0).equals(request.getTempSave());
-		String idemCacheKey = !isTempSave && isNotBlank(request.getIdempotencyKey())
-				? projectId + ":" + SecurityContextUtils.getUserId() + ":" + request.getIdempotencyKey().trim()
+		String subjectId = SecurityContextUtils.isAuthenticated()
+				? SecurityContextUtils.getUserId()
+				: anonymousIdentityService.currentSubjectId();
+		String idemCacheKey = !isTempSave && isNotBlank(request.getIdempotencyKey()) && isNotBlank(subjectId)
+				? projectId + ":" + subjectId + ":" + request.getIdempotencyKey().trim()
 				: null;
 		if (idemCacheKey != null) {
 			PublicAnswerView cached = idempotencyCache.getIfPresent(idemCacheKey);
@@ -151,9 +159,7 @@ public class PublicAnswerSubmitter {
 						? request.getMetaInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo();
 				cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo info = meta.getAnswerInfo() != null
 						? meta.getAnswerInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo();
-				if (info.getStartTime() <= 0 || info.getStartTime() > serverStart) {
-					info.setStartTime(serverStart);
-				}
+				info.setStartTime(serverStart);
 				meta.setAnswerInfo(info);
 				request.setMetaInfo(meta);
 			}
@@ -189,7 +195,17 @@ public class PublicAnswerSubmitter {
 			examControlService.evictExamStartTime(projectId);
 		}
 		if (idemCacheKey != null) {
-			idempotencyCache.put(idemCacheKey, result);
+			if (TransactionSynchronizationManager.isActualTransactionActive()) {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCommit() {
+						idempotencyCache.put(idemCacheKey, result);
+					}
+				});
+			}
+			else {
+				idempotencyCache.put(idemCacheKey, result);
+			}
 		}
 
 		if (Boolean.TRUE.equals(answerView.getIsAnonymous())

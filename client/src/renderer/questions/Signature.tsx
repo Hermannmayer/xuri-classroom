@@ -475,7 +475,11 @@ export default function Signature(props: QuestionComponentProps) {
     try {
       const dataUrl = exportSignature(canvas, strokesRef.current);
       const form = new FormData();
-      form.append('file', dataUrlToBlob(dataUrl), 'signature.png');
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const rand4 = Math.random().toString(36).slice(2, 6);
+      form.append('file', dataUrlToBlob(dataUrl), `签名_${ts}_${rand4}.png`);
       form.append('projectId', projectId);
       form.append('questionId', schema.id);
       form.append('fileType', String(FILE_TYPE_ANSWER_ATTACHMENT));

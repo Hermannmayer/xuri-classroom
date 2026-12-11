@@ -33,6 +33,8 @@ import java.util.concurrent.Executors;
 @Service
 public class UpdateDownloadService {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UpdateDownloadService.class);
+
 	@Value("${file-storage.local.root-path:./files}")
 	private String fileRootPath;
 
@@ -414,25 +416,15 @@ public class UpdateDownloadService {
 	}
 
 	private void download(String url, Path target, long started) throws Exception {
-		String current = url;
-		for (int hop = 0; hop < 5; hop++) {
-			HttpURLConnection connection = (HttpURLConnection) new URL(current).openConnection();
-			connection.setConnectTimeout(10000);
-			connection.setReadTimeout(60000);
-			connection.setInstanceFollowRedirects(false);
-			connection.setRequestProperty("User-Agent", "xuri-classroom/update");
+		HttpURLConnection connection = cn.surveyking.server.core.uitls.OutboundUrlGuard.openSafeConnection(url, 5,
+				conn -> {
+					conn.setConnectTimeout(10000);
+					conn.setReadTimeout(60000);
+					conn.setRequestProperty("User-Agent", "xuri-classroom/update");
+				});
+		try {
 			int code = connection.getResponseCode();
-			if (code >= 300 && code < 400) {
-				String location = connection.getHeaderField("Location");
-				connection.disconnect();
-				if (location == null || location.isBlank()) {
-					throw new IllegalStateException("重定向没有 Location");
-				}
-				current = location;
-				continue;
-			}
 			if (code != 200) {
-				connection.disconnect();
 				throw new IllegalStateException("下载返回 HTTP " + code);
 			}
 			long total = connection.getContentLengthLong();
@@ -458,12 +450,10 @@ public class UpdateDownloadService {
 					}
 				}
 			}
+			}
 			finally {
 				connection.disconnect();
 			}
-			return;
-		}
-		throw new IllegalStateException("重定向次数过多");
 	}
 
 	private boolean running(UpdateDownloadStatus value) {

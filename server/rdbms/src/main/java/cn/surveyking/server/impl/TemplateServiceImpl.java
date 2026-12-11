@@ -366,8 +366,7 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 			return Collections.emptyList();
 		}
 		List<Template> templates = listByIds(normalized);
-		templates.stream().map(Template::getRepoId).filter(Objects::nonNull).distinct()
-				.forEach(this::assertReadableRepo);
+		templates.forEach(this::assertReadableTemplate);
 		return templateViewMapper.toView(templates);
 	}
 

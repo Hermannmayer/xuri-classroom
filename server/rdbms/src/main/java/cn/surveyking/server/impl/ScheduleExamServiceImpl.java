@@ -119,12 +119,19 @@ public class ScheduleExamServiceImpl implements ScheduleExamService {
 	public ScheduleExamBindingView dispatch(ScheduleExamDispatchRequest request) {
 		ScheduleItem item = requireItem(request.getScheduleItemId());
 		String userId = SecurityContextUtils.getUserId();
+		if ("CANCELLED".equals(item.getStatus())) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "已停课的课次不支持下发试卷");
+		}
 		if (!permissionEvaluator.canDispatchExamForItem(userId, item)) {
 			throw new AccessDeniedException("无权在该课次下发试卷");
 		}
 		examGateway.assertCanUseExam(userId, request.getProjectId().trim());
 
 		Date triggerAt = resolveTriggerAt(request, item);
+		Date examStartAt = request.getExamStartAt() != null ? request.getExamStartAt() : triggerAt;
+		if (request.getExamEndAt() != null && examStartAt != null && !request.getExamEndAt().after(examStartAt)) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "考试结束时间必须晚于开始时间");
+		}
 		ScheduleExamBinding binding = new ScheduleExamBinding();
 		binding.setScheduleItemId(item.getId());
 		binding.setClassId(item.getClassId());
@@ -163,6 +170,9 @@ public class ScheduleExamServiceImpl implements ScheduleExamService {
 		ScheduleItem item = requireItem(binding.getScheduleItemId());
 		if (!permissionEvaluator.canDispatchExamForItem(SecurityContextUtils.getUserId(), item)) {
 			throw new AccessDeniedException("无权操作该发卷任务");
+		}
+		if ("PROCESSING".equals(binding.getDispatchStatus())) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "发卷任务正在执行中，请稍后再试");
 		}
 		if ("DISPATCHED".equals(binding.getDispatchStatus())) {
 			examGateway.closeDispatchedExam(binding);

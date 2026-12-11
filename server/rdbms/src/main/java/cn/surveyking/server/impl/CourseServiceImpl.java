@@ -72,24 +72,24 @@ public class CourseServiceImpl implements CourseService {
 		Set<String> userDeptScope = isAdmin ? Collections.emptySet()
 				: userDeptScopeService.resolveDeptScope(currentUserId);
 
-		LambdaQueryWrapper<Course> wrapper = Wrappers.<Course>lambdaQuery()
-			.like(StringUtils.isNotBlank(effective.getKeyword()), Course::getName,
-					StringUtils.trimToEmpty(effective.getKeyword()))
-			.or(StringUtils.isNotBlank(effective.getKeyword()),
-					w -> w.like(Course::getCode, StringUtils.trimToEmpty(effective.getKeyword())));
+		LambdaQueryWrapper<Course> wrapper = Wrappers.<Course>lambdaQuery();
+		if (StringUtils.isNotBlank(effective.getKeyword())) {
+			String kw = effective.getKeyword().trim();
+			wrapper.and(w -> w.like(Course::getName, kw).or().like(Course::getCode, kw));
+		}
 		if (StringUtils.isNotBlank(effective.getCategory())) {
 			wrapper.eq(Course::getCategory, effective.getCategory().trim());
 		}
+		if (!isAdmin) {
+			wrapper.and(w -> {
+				w.eq(Course::getShared, true).or().eq(Course::getCreateBy, currentUserId);
+				if (!userDeptScope.isEmpty()) {
+					w.or().in(Course::getOrgDeptId, userDeptScope);
+				}
+			});
+		}
 		if (Boolean.TRUE.equals(effective.getSelectableOnly())) {
 			wrapper.eq(Course::getStatus, 1);
-			if (!isAdmin) {
-				wrapper.and(w -> {
-					w.eq(Course::getShared, true).or().eq(Course::getCreateBy, currentUserId);
-					if (!userDeptScope.isEmpty()) {
-						w.or().in(Course::getOrgDeptId, userDeptScope);
-					}
-				});
-			}
 		}
 		else if (effective.getStatus() != null) {
 			wrapper.eq(Course::getStatus, effective.getStatus());
@@ -112,6 +112,11 @@ public class CourseServiceImpl implements CourseService {
 		boolean isAdmin = SecurityContextUtils.isAdmin();
 		Set<String> userDeptScope = isAdmin ? Collections.emptySet()
 				: userDeptScopeService.resolveDeptScope(currentUserId);
+		if (!isAdmin && !Boolean.TRUE.equals(course.getShared())
+				&& !Objects.equals(course.getCreateBy(), currentUserId)
+				&& (StringUtils.isBlank(course.getOrgDeptId()) || !userDeptScope.contains(course.getOrgDeptId()))) {
+			throw new AccessDeniedException("无权查看该课程");
+		}
 		return toCourseViews(Collections.singletonList(course), currentUserId, userDeptScope, isAdmin).get(0);
 	}
 
@@ -174,9 +179,16 @@ public class CourseServiceImpl implements CourseService {
 	@Override
 	@Transactional(rollbackFor = Exception.class)
 	public void savePeriods(List<SchedulePeriodRequest> requests) {
+		if (!SecurityContextUtils.isAdmin() && !SecurityContextUtils.hasAuthority("schedule:manage")) {
+			throw new AccessDeniedException("无权维护全局节次模板");
+		}
 		List<SchedulePeriodRequest> list = requests == null ? Collections.emptyList() : requests;
+		Set<Integer> seenPeriodNos = new java.util.HashSet<>();
 		for (SchedulePeriodRequest item : list) {
 			validatePeriod(item);
+			if (!seenPeriodNos.add(item.getPeriodNo())) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "节次序号不能重复: " + item.getPeriodNo());
+			}
 		}
 		schedulePeriodMapper.delete(Wrappers.emptyWrapper());
 		int index = 0;
@@ -226,7 +238,14 @@ public class CourseServiceImpl implements CourseService {
 		target.setCategory(StringUtils.trimToNull(request.getCategory()));
 		target.setDescription(StringUtils.trimToNull(request.getDescription()));
 		target.setTotalHours(request.getTotalHours());
-		target.setOrgDeptId(StringUtils.trimToNull(request.getOrgDeptId()));
+		String orgDeptId = StringUtils.trimToNull(request.getOrgDeptId());
+		if (orgDeptId != null && !SecurityContextUtils.isAdmin()) {
+			Set<String> userDeptScope = userDeptScopeService.resolveDeptScope(SecurityContextUtils.getUserId());
+			if (!userDeptScope.contains(orgDeptId)) {
+				throw new AccessDeniedException("无权将课程归属到当前部门范围之外");
+			}
+		}
+		target.setOrgDeptId(orgDeptId);
 		if (request.getShared() != null) {
 			target.setShared(request.getShared());
 		}

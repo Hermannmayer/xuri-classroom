@@ -59,6 +59,9 @@ public class DbAiJobStore implements AiJobStore {
 
 	@Override
 	public List<JobRecord> listJobs(String scene, String bizId, String ownerId, boolean isAdmin, int limit) {
+		if (!isAdmin && !StringUtils.hasText(ownerId)) {
+			return java.util.Collections.emptyList();
+		}
 		List<AiJobEntity> list = aiJobMapper.selectList(Wrappers.<AiJobEntity>lambdaQuery()
 				.eq(StringUtils.hasText(scene), AiJobEntity::getScene, scene)
 				.eq(StringUtils.hasText(bizId), AiJobEntity::getBizId, bizId)
@@ -94,6 +97,7 @@ public class DbAiJobStore implements AiJobStore {
 	}
 
 	@Override
+	@org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
 	public void deleteExpiredJobs(long finishedBeforeEpochMillis) {
 		Date deadline = new Date(finishedBeforeEpochMillis);
 		List<AiJobEntity> expired = aiJobMapper.selectList(Wrappers.<AiJobEntity>lambdaQuery()
@@ -160,8 +164,8 @@ public class DbAiJobStore implements AiJobStore {
 		entity.setCancelFlag(Boolean.valueOf(record.isCancelFlag()));
 		entity.setParamsJson(record.getParamsJson());
 		entity.setResultJson(record.getResultJson());
-		entity.setErrorCode(record.getErrorCode());
-		entity.setErrorMessage(record.getErrorMessage());
+		entity.setErrorCode(truncate(record.getErrorCode(), 32));
+		entity.setErrorMessage(truncate(record.getErrorMessage(), 500));
 		entity.setCreateAt(record.getCreateAt() > 0L ? new Date(record.getCreateAt()) : new Date());
 		entity.setFinishedAt(record.getFinishedAt() != null ? new Date(record.getFinishedAt().longValue()) : null);
 		return entity;
@@ -195,13 +199,20 @@ public class DbAiJobStore implements AiJobStore {
 		entity.setJobId(item.getJobId());
 		entity.setBatchNo(Integer.valueOf(item.getBatchNo()));
 		entity.setTargetId(item.getTargetId());
-		entity.setTargetTitle(item.getTargetTitle());
+		entity.setTargetTitle(truncate(item.getTargetTitle(), 120));
 		entity.setStatus(item.getStatus());
 		entity.setRetryCount(Integer.valueOf(item.getRetryCount()));
 		entity.setPayloadJson(item.getPayloadJson());
-		entity.setErrorCode(item.getErrorCode());
-		entity.setErrorMessage(item.getErrorMessage());
+		entity.setErrorCode(truncate(item.getErrorCode(), 32));
+		entity.setErrorMessage(truncate(item.getErrorMessage(), 500));
 		return entity;
+	}
+
+	private static String truncate(String value, int max) {
+		if (value == null || value.length() <= max) {
+			return value;
+		}
+		return value.substring(0, max);
 	}
 
 	private JobItemRecord toItemRecord(AiJobItemEntity entity) {

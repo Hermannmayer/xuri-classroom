@@ -40,6 +40,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SystemUpdateApi {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SystemUpdateApi.class);
+
 	private final SystemService systemService;
 
 	private final ObjectMapper objectMapper;
@@ -357,10 +359,11 @@ public class SystemUpdateApi {
 	private void fillFromManifest(UpdateCheckView view, String manifestUrl) throws Exception {
 		HttpURLConnection connection = null;
 		try {
-			connection = (HttpURLConnection) OutboundUrlGuard.requirePublicHttpUrl(manifestUrl).openConnection();
-			connection.setConnectTimeout(5000);
-			connection.setReadTimeout(5000);
-			connection.setRequestProperty("Accept", "application/json");
+			connection = OutboundUrlGuard.openSafeConnection(manifestUrl, 5, conn -> {
+				conn.setConnectTimeout(5000);
+				conn.setReadTimeout(5000);
+				conn.setRequestProperty("Accept", "application/json");
+			});
 			int status = connection.getResponseCode();
 			if (status < 200 || status >= 300) {
 				throw new IllegalStateException("更新清单返回 HTTP " + status);
@@ -407,11 +410,12 @@ public class SystemUpdateApi {
 		String url = base.replaceAll("/+$", "") + "/repos/" + githubRepo.trim() + "/releases/latest";
 		HttpURLConnection connection = null;
 		try {
-			connection = (HttpURLConnection) OutboundUrlGuard.requirePublicHttpUrl(url).openConnection();
-			connection.setConnectTimeout(5000);
-			connection.setReadTimeout(5000);
-			connection.setRequestProperty("Accept", "application/vnd.github+json");
-			connection.setRequestProperty("User-Agent", "xuri-classroom/" + currentVersion);
+			connection = OutboundUrlGuard.openSafeConnection(url, 5, conn -> {
+				conn.setConnectTimeout(5000);
+				conn.setReadTimeout(5000);
+				conn.setRequestProperty("Accept", "application/vnd.github+json");
+				conn.setRequestProperty("User-Agent", "xuri-classroom/" + currentVersion);
+			});
 			int status = connection.getResponseCode();
 			if (status == 404) {
 				throw new IllegalStateException("GitHub 仓库还没有 Release：" + githubRepo);
@@ -510,11 +514,12 @@ public class SystemUpdateApi {
 	private void fillFromUpdateManifestOnce(UpdateCheckView view, String manifestUrl) throws Exception {
 		HttpURLConnection connection = null;
 		try {
-			connection = (HttpURLConnection) OutboundUrlGuard.requirePublicHttpUrl(manifestUrl).openConnection();
-			connection.setConnectTimeout(5000);
-			connection.setReadTimeout(8000);
-			connection.setRequestProperty("Accept", "application/json");
-			connection.setRequestProperty("User-Agent", "xuri-classroom/" + currentVersion);
+			connection = OutboundUrlGuard.openSafeConnection(manifestUrl, 5, conn -> {
+				conn.setConnectTimeout(5000);
+				conn.setReadTimeout(8000);
+				conn.setRequestProperty("Accept", "application/json");
+				conn.setRequestProperty("User-Agent", "xuri-classroom/" + currentVersion);
+			});
 			if (connection.getResponseCode() / 100 != 2) {
 				throw new IllegalStateException("update.json 返回 HTTP " + connection.getResponseCode());
 			}

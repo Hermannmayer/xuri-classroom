@@ -158,7 +158,9 @@ public class AnswerExporter {
 						java.util.Set<String> usedNames = new java.util.HashSet<>();
 						List<SurveySchema> uploadQuestions = SchemaHelper.flatSurveySchema(project.getSurvey())
 							.stream()
-							.filter(qSchema -> SurveySchema.QuestionType.Upload.equals(qSchema.getType()))
+							.filter(qSchema -> SurveySchema.QuestionType.Upload.equals(qSchema.getType())
+									|| SurveySchema.QuestionType.Signature.equals(qSchema.getType())
+									|| SurveySchema.QuestionType.File.equals(qSchema.getType()))
 							.collect(Collectors.toList());
 						answers.forEach(answer -> {
 							serialNum[1] = 0;

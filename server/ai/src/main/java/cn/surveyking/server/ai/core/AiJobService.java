@@ -7,6 +7,9 @@ import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -312,6 +315,26 @@ public class AiJobService {
 		finally {
 			job.finishedAt = System.currentTimeMillis();
 			persistUpdate(job);
+			JOBS.remove(job.id);
+		}
+	}
+
+	@Value("${sk.ai.job-retention-days:7}")
+	private long jobRetentionDays;
+
+	/** 应用启动时回收因重启中断的 queued/running 任务 */
+	@EventListener(ApplicationReadyEvent.class)
+	public void recoverInterruptedJobsOnStartup() {
+		if (jobStore != null) {
+			try {
+				int recovered = jobStore.markInterruptedOnStartup();
+				if (recovered > 0) {
+					log.info("启动回收中断的 AI 任务数: {}", recovered);
+				}
+			}
+			catch (Exception ex) {
+				log.warn("启动回收 AI 任务失败: {}", ex.getMessage());
+			}
 		}
 	}
 
@@ -322,7 +345,8 @@ public class AiJobService {
 	}
 
 	private void pruneExpired() {
-		long deadline = System.currentTimeMillis() - TTL_MILLIS;
+		long retentionMillis = Math.max(1L, jobRetentionDays) * 24L * 3600L * 1000L;
+		long deadline = System.currentTimeMillis() - retentionMillis;
 		for (LocalJob job : new ArrayList<>(JOBS.values())) {
 			if (job.finishedAt > 0L && job.finishedAt < deadline) {
 				JOBS.remove(job.id);
@@ -434,7 +458,7 @@ public class AiJobService {
 			return;
 		}
 		String current = SecurityContextUtils.isAuthenticated() ? SecurityContextUtils.getUserId() : null;
-		if (job.ownerId != null && current != null && !Objects.equals(job.ownerId, current)) {
+		if (current == null || job.ownerId == null || !Objects.equals(job.ownerId, current)) {
 			throw new org.springframework.security.access.AccessDeniedException("无权访问该 AI 任务");
 		}
 	}

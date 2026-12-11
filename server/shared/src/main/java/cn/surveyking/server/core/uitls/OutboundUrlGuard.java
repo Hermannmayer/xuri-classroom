@@ -1,10 +1,14 @@
 package cn.surveyking.server.core.uitls;
 
+import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * 服务端主动外联前的 URL 安全校验：只放行 http/https，并拒绝解析到回环、内网、链路本地等地址的目标，防止 SSRF。
@@ -60,6 +64,49 @@ public final class OutboundUrlGuard {
 			return first == 0 || (first == 100 && second >= 64 && second <= 127);
 		}
 		return raw.length == 16 && (raw[0] & 0xfe) == 0xfc;
+	}
+
+	private static final Set<Integer> REDIRECT_STATUSES = Set.of(301, 302, 303, 307, 308);
+
+	/**
+	 * 打开带 SSRF 校验与手动重定向控制的安全 HTTP 连接，防止 30x 跳转到内网或非 HTTP 协议。
+	 */
+	public static HttpURLConnection openSafeConnection(String rawUrl, int maxRedirects) throws IOException {
+		return openSafeConnection(rawUrl, maxRedirects, null);
+	}
+
+	/**
+	 * 打开带 SSRF 校验与手动重定向控制的安全 HTTP 连接，防止 30x 跳转到内网或非 HTTP 协议。
+	 */
+	public static HttpURLConnection openSafeConnection(String rawUrl, int maxRedirects,
+			Consumer<HttpURLConnection> customizer) throws IOException {
+		String currentUrl = rawUrl;
+		for (int i = 0; i <= maxRedirects; i++) {
+			URL url = requirePublicHttpUrl(currentUrl);
+			HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+			conn.setInstanceFollowRedirects(false);
+			conn.setConnectTimeout(15_000);
+			conn.setReadTimeout(30_000);
+			if (customizer != null) {
+				customizer.accept(conn);
+			}
+			int status = conn.getResponseCode();
+			if (!REDIRECT_STATUSES.contains(status)) {
+				return conn;
+			}
+			String location = conn.getHeaderField("Location");
+			conn.disconnect();
+			if (location == null || location.isBlank()) {
+				throw new IllegalArgumentException("重定向响应缺少 Location 头");
+			}
+			try {
+				currentUrl = url.toURI().resolve(location.trim()).toString();
+			}
+			catch (java.net.URISyntaxException e) {
+				throw new IllegalArgumentException("重定向 Location 格式非法: " + location, e);
+			}
+		}
+		throw new IOException("重定向次数超过上限: " + maxRedirects);
 	}
 
 }

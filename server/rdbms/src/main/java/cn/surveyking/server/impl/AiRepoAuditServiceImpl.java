@@ -822,6 +822,84 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 	/** ====== ② 应用建议（同步） ====== */
 
 	@Override
+	public String applyAsync(AiRepoAuditApplyRequest request) {
+		if (request == null || !StringUtils.hasText(request.getRepoId())) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "请先选择要写回的题库");
+		}
+		String repoId = request.getRepoId().trim();
+		repoService.getRpo(repoId);
+		var existing = aiJobService.listMine("repo_audit_apply", repoId, 5);
+		for (var job : existing) {
+			Object st = job.get("status");
+			if ("queued".equals(st) || "running".equals(st)) {
+				return String.valueOf(job.get("id"));
+			}
+		}
+		List<AiRepoAuditView.Patch> patches = request.getPatches() == null ? List.of() : request.getPatches();
+		String userId = cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId();
+		org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder
+			.getContext()
+			.getAuthentication();
+		String paramsJson = "{\"total\":" + patches.size() + "}";
+		return aiJobService.submit("repo_audit_apply", repoId, userId, paramsJson, ctx -> {
+			org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+			try {
+				int total = patches.size();
+				int succeeded = 0;
+				int skipped = 0;
+				int failed = 0;
+				int done = 0;
+				List<Map<String, String>> failures = new ArrayList<>();
+				Set<String> handled = new HashSet<>();
+				for (AiRepoAuditView.Patch patch : patches) {
+					if (ctx.isCanceled()) {
+						break;
+					}
+					done++;
+					if (patch == null || !StringUtils.hasText(patch.getId())) {
+						skipped++;
+						continue;
+					}
+					String templateId = patch.getId().trim();
+					if (!handled.add(templateId)) {
+						skipped++;
+						continue;
+					}
+					try {
+						if (applyOne(repoId, templateId, patch)) {
+							succeeded++;
+						}
+						else {
+							skipped++;
+						}
+					}
+					catch (RuntimeException e) {
+						failed++;
+						Map<String, String> f = new LinkedHashMap<>();
+						f.put("id", templateId);
+						f.put("reason", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+						failures.add(f);
+					}
+					if (done % 10 == 0 || done == total) {
+						int pct = total <= 0 ? 100 : (int) Math.min(100, done * 100L / total);
+						ctx.progress(pct);
+					}
+				}
+				Map<String, Object> summary = new LinkedHashMap<>();
+				summary.put("updated", succeeded);
+				summary.put("succeeded", succeeded);
+				summary.put("skipped", skipped);
+				summary.put("failed", failed);
+				summary.put("failures", failures);
+				ctx.result(summary);
+			}
+			finally {
+				org.springframework.security.core.context.SecurityContextHolder.clearContext();
+			}
+		});
+	}
+
+	@Override
 	public int apply(AiRepoAuditApplyRequest request) {
 		Map<String, Object> res = applyWithResult(request);
 		return ((Number) res.getOrDefault("succeeded", 0)).intValue();
