@@ -4,6 +4,16 @@
 
 <!-- version list -->
 
+## v2.9.2 (2026-12-11)
+
+### 新功能与架构升级
+
+- **AI 任务持久化与场景路由（V2.9.0）**：新增 `t_ai_job` / `t_ai_job_item` 库表与 `DbAiJobStore`，支持任务取消、失败重试、我的任务查询与服务重启自动恢复，并支持按业务场景路由模型。
+- **角色分类、数据范围与权限诊断（V2.9.1）**：`t_role` 新增 `role_category` 与 `data_scope`，支持 `GET /api/system/user/{userId}/effective-permissions` 生效权限诊断与前端权限页三栏/诊断面板。
+- **审计日志状态索引与性能优化（V2.9.2）**：`t_audit_log` 新增 `status` 字段与 `(status, create_at)` 复合索引，优化审计列表查询与取消请求控制。
+- **商业化特性开关与白标清理**：新增 `FeatureFlagApi` 与 `@RequireFeature` 拦截器，前端接入 `FeatureFlagContext` 与统一品牌配置。
+- **安全加固与移动端体验优化**：完成 Sprints 1–4 安全止血、N+1 查询优化、前后端大文件模块化拆分、直角弹窗规范、移动端隐藏侧边抽屉、答题页单行操作栏与公告 Markdown 渲染支持。
+
 ## v2.8.0 (2026-12-10)
 
 本版**没有数据库结构变更**，升级不需要执行迁移。

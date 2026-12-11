@@ -2,12 +2,16 @@
 
 # 接口表（生成）
 
-> 共 346 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 357 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
 | POST | `${api.prefix}/ai/paper/pick` | `AiApi#pickPaper` | `hasAuthority('ai:use')` | — |
 | GET | `${api.prefix}/ai/paper/job/{jobId}` | `AiApi#job` | `hasAuthority('ai:use')` | — |
+| GET | `${api.prefix}/ai/jobs/{jobId}` | `AiApi#getJob` | `hasAuthority('ai:use')` | — |
+| POST | `${api.prefix}/ai/jobs/{jobId}/cancel` | `AiApi#cancelJob` | `hasAuthority('ai:use')` | — |
+| POST | `${api.prefix}/ai/jobs/{jobId}/retry-failed` | `AiApi#retryFailedJob` | `hasAuthority('ai:use')` | — |
+| GET | `${api.prefix}/ai/jobs/mine` | `AiApi#listMyJobs` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/paper/apply` | `AiApi#applyPaper` | `hasAuthority('ai:use') and hasAuthority('project:update')` | — |
 | POST | `${api.prefix}/ai/paper/check` | `AiApi#checkPaper` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/repo/audit` | `AiApi#auditRepo` | `hasAuthority('ai:use')` | — |
@@ -65,13 +69,29 @@
 | GET | `${api.prefix}/course/periods` | `CourseApi#listPeriods` | `isAuthenticated()` | — |
 | POST | `${api.prefix}/course/periods/save` | `CourseApi#savePeriods` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/list` | `DashboardApi#listDashboard` | `hasAuthority('project:detail')` | — |
-| GET | `${api.prefix}/dashboard/overview` | `DashboardApi#overview` | `hasAuthority('project:detail') or hasRole('admin')` | — |
-| GET | `${api.prefix}/dashboard/trend` | `DashboardApi#trend` | `hasAuthority('project:detail') or hasRole('admin')` | — |
+| GET | `${api.prefix}/dashboard/overview` | `DashboardApi#overview` | `hasAuthority('portal:admin') or hasRole('admin')` | — |
+| GET | `${api.prefix}/dashboard/trend` | `DashboardApi#trend` | `hasAuthority('portal:admin') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/teacher` | `DashboardApi#teacher` | `hasAuthority('project:detail') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/teacher/trend` | `DashboardApi#teacherTrend` | `hasAuthority('project:detail') or hasRole('admin')` | — |
 | GET | `${api.prefix}/dashboard/student` | `DashboardApi#student` | `hasAuthority('project:detail') or hasRole('admin')` | — |
+| GET | `${api.prefix}/system/dept/list` | `DeptApi#listDept` | `hasAnyAuthority('system:dept:list','org:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/system/dept/create` | `DeptApi#addOrg` | `hasAuthority('system:dept:create')` | — |
+| POST | `${api.prefix}/system/dept/update` | `DeptApi#updateOrg` | `hasAuthority('system:dept:update')` | — |
+| GET | `${api.prefix}/system/dept/delete-check` | `DeptApi#deleteCheck` | `hasAuthority('system:dept:delete') or hasRole('admin')` | — |
+| POST | `${api.prefix}/system/dept/delete` | `DeptApi#deleteOrg` | `hasAuthority('system:dept:delete')` | — |
+| POST | `${api.prefix}/system/dept/sort` | `DeptApi#sortOrg` | `hasAuthority('system:dept:create')` | — |
+| GET | `${api.prefix}/system/dict/list` | `DictApi#listDict` | `hasAuthority('system:dict:list')` | — |
+| POST | `${api.prefix}/system/dict/create` | `DictApi#addDict` | `hasAuthority('system:dict:create')` | — |
+| POST | `${api.prefix}/system/dict/update` | `DictApi#updateDict` | `hasAuthority('system:dict:update')` | — |
+| POST | `${api.prefix}/system/dict/delete` | `DictApi#deleteDict` | `hasAuthority('system:dict:delete')` | — |
+| GET | `${api.prefix}/system/dictItem/list` | `DictApi#listDictItem` | `hasAuthority('system:dictItem:list')` | — |
+| POST | `${api.prefix}/system/dictItem/create` | `DictApi#createDictItem` | `hasAuthority('system:dictItem:create')` | — |
+| POST | `${api.prefix}/system/dictItem/update` | `DictApi#updateItem` | `hasAuthority('system:dictItem:update')` | — |
+| POST | `${api.prefix}/system/dictItem/import` | `DictApi#importDictItem` | `hasAuthority('system:dictItem:import')` | — |
+| POST | `${api.prefix}/system/dictItem/delete` | `DictApi#deleteDictItem` | `hasAuthority('system:dictItem:delete')` | — |
 | GET | `${api.prefix}/exercise/list` | `ExerciseApi#historyExercise` | `hasAuthority('exercise:list')` | — |
 | POST | `${api.prefix}/exercise/delete` | `ExerciseApi#deleteExercise` | `hasAuthority('exercise:list')` | — |
+| GET | `${api.prefix}/public/features` | `FeatureFlagApi#features` | — | — |
 | GET | `${api.prefix}/file` | `FileApi#getFile` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/list` | `FileApi#listFiles` | `hasAuthority('file:list')` | — |
 | GET | `${api.prefix}/file/page` | `FileApi#pageFiles` | `hasAuthority('file:list')` | — |
@@ -125,7 +145,7 @@
 | POST | `${api.prefix}/public/oauth/register/{ticket}` | `OAuthApi#completeRegistration` | — | — |
 | GET | `${api.prefix}/oauth/bindings` | `OAuthApi#bindings` | `isAuthenticated()` | — |
 | DELETE | `${api.prefix}/oauth/bindings/{bindingId}` | `OAuthApi#unbind` | `isAuthenticated()` | — |
-| GET | `${api.prefix}/paper/{id}/docx` | `PaperExportApi#docx` | `hasAuthority('project:detail') or hasRole('admin')` | — |
+| GET | `${api.prefix}/paper/{id}/docx` | `PaperExportApi#docx` | `hasAuthority('project:detail') or hasRole('admin')` | 是 |
 | GET | `${api.prefix}/file/preview/{id}` | `PreviewApi#describe` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/preview/{id}/html` | `PreviewApi#renderHtml` | `hasAuthority('file:detail')` | — |
 | GET | `${api.prefix}/file/preview/{id}/slide/{index}` | `PreviewApi#renderSlide` | `hasAuthority('file:detail')` | — |
@@ -160,8 +180,8 @@
 | POST | `${api.prefix}/project/selectRepo` | `ProjectApi#selectRepo` | — | — |
 | POST | `${api.prefix}/project/selectTag` | `ProjectApi#selectTag` | — | — |
 | POST | `${api.prefix}/project/export/token` | `ProjectExportApi#exportToken` | `hasAuthority('project:detail') or hasRole('admin')` | — |
-| GET | `${api.prefix}/project/{id}/export/json` | `ProjectExportApi#exportJson` | `hasAuthority('project:detail') or hasRole('admin')` | — |
-| GET | `${api.prefix}/project/{id}/export/docx` | `ProjectExportApi#exportDocx` | `hasAuthority('project:detail') or hasRole('admin')` | — |
+| GET | `${api.prefix}/project/{id}/export/json` | `ProjectExportApi#exportJson` | `hasAuthority('project:detail') or hasRole('admin')` | 是 |
+| GET | `${api.prefix}/project/{id}/export/docx` | `ProjectExportApi#exportDocx` | `hasAuthority('project:detail') or hasRole('admin')` | 是 |
 | GET | `${api.prefix}/repo/list` | `RepoApi#listRepo` | `hasAnyAuthority('repo:list', 'exercise:list')` | — |
 | GET | `${api.prefix}/repo/categories` | `RepoApi#listRepoCategories` | `hasAuthority('repo:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/repo/categories/create` | `RepoApi#createRepoCategory` | `hasAuthority('repo:create') or hasRole('admin')` | — |
@@ -191,8 +211,10 @@
 | POST | `${api.prefix}/repo/book/delete` | `RepoApi#deleteUserBook` | `hasAuthority('repo:book')` | — |
 | GET | `${api.prefix}/repo/export` | `RepoApi#exportRepoQuestions` | `hasAuthority('repo:export')` | — |
 | POST | `${api.prefix}/repo/export/token` | `RepoApi#exportToken` | `hasAuthority('repo:export') or hasAuthority('answer:export')` | — |
-| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
+| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
+| GET | `${api.prefix}/report/class/{shortId}/analytics` | `ReportApi#getClassAnalytics` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/{shortId}/analytics` | `ReportApi#getAnalytics` | `hasAuthority('project:report')` | 是 |
 | GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | GET | `/api/repo/tag/list` | `RepoTagApi#list` | `hasAuthority('repo:list')` | — |
 | POST | `/api/repo/tag/approve` | `RepoTagApi#approve` | `hasAuthority('repo:update')` | — |
@@ -201,6 +223,14 @@
 | POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
 | GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
+| REQUEST | `${api.prefix}/system/role/list` | `RoleApi#roles` | `hasAuthority('system:role:list')` | — |
+| GET | `${api.prefix}/system/role/options` | `RoleApi#roleOptions` | `hasAnyAuthority('system:role:list','system:dept:list','system:dept:update','org:list','class:list') or hasRole('admin')` | — |
+| POST | `${api.prefix}/system/role/create` | `RoleApi#createRole` | `hasAuthority('system:role:create')` | — |
+| POST | `${api.prefix}/system/role/update` | `RoleApi#updateRole` | `hasAuthority('system:role:update')` | — |
+| POST | `${api.prefix}/system/role/delete` | `RoleApi#deleteRole` | `hasAuthority('system:role:delete')` | — |
+| GET | `${api.prefix}/system/permission/list` | `RoleApi#permissions` | `hasAuthority('system:role:list') or hasRole('admin')` | — |
+| GET | `${api.prefix}/system/permission/diff` | `RoleApi#extractCodeDiffDbPermissions` | `hasRole('admin')` | — |
+| GET | `${api.prefix}/system/user/{userId}/effective-permissions` | `RoleApi#getUserEffectivePermissions` | `hasAuthority('system:role:list') or hasAuthority('system:user:list') or hasRole('admin')` | — |
 | GET | `${api.prefix}/schedule/class-schedules` | `ScheduleApi#listClassSchedules` | `hasAuthority('schedule:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/schedule/class-schedule/save` | `ScheduleApi#saveClassSchedule` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
 | POST | `${api.prefix}/schedule/class-schedule/publish` | `ScheduleApi#publishClassSchedule` | `hasAuthority('schedule:manage') or hasRole('admin')` | — |
@@ -225,6 +255,7 @@
 | POST | `${api.prefix}/public/projectOutline` | `SurveyApi#projectOutline` | — | — |
 | POST | `${api.prefix}/public/validateProjectOutline` | `SurveyApi#validateProjectOutline` | — | — |
 | POST | `${api.prefix}/public/question` | `SurveyApi#question` | — | — |
+| POST | `${api.prefix}/public/questions/batch` | `SurveyApi#questionsBatch` | — | — |
 | POST | `${api.prefix}/public/validateProject` | `SurveyApi#validateProject` | — | — |
 | POST | `${api.prefix}/public/saveAnswer` | `SurveyApi#saveAnswer` | — | — |
 | POST | `${api.prefix}/public/tempSaveAnswer` | `SurveyApi#tempSaveAnswer` | — | — |
@@ -241,61 +272,29 @@
 | POST | `${api.prefix}/public/attempts` | `SurveyApi#listAttempts` | — | — |
 | GET | `${api.prefix}/public/anonymous/answers` | `SurveyApi#anonymousAnswers` | — | — |
 | POST | `${api.prefix}/public/anonymous/claim` | `SurveyApi#claimAnonymousAnswers` | — | — |
-| GET | `${api.prefix}/system/backup` | `SystemApi#fullSiteBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system` | `SystemApi#restoreBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/version` | `SystemApi#version` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/schema/upgrade` | `SystemApi#upgradeSchema` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/update/check` | `SystemApi#checkUpdate` | `isAuthenticated()` | — |
-| GET | `${api.prefix}/system/update/pending` | `SystemApi#updatePending` | `hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/update/download` | `SystemApi#downloadUpdate` | `hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/update/download/status` | `SystemApi#downloadStatus` | `hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/update/downloads` | `SystemApi#downloadHistory` | `hasAuthority('system:setting:update')` | — |
-| DELETE | `${api.prefix}/system/update/downloads/{version}` | `SystemApi#deleteDownload` | `hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/update/downloads/delete` | `SystemApi#deleteDownloadPost` | `hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/update/downloads/clear` | `SystemApi#clearDownloads` | `hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/update/apply` | `SystemApi#applyUpdate` | `hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system` | `SystemApi#getSystemInfo` | — | — |
-| GET | `${api.prefix}/system/aiSetting` | `SystemApi#getSystemAiSetting` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| POST | `${api.prefix}/system/aiModels` | `SystemApi#aiModels` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/oauthSetting` | `SystemApi#getOAuthSetting` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/oauthSetting` | `SystemApi#updateOAuthSetting` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/update` | `SystemApi#updateSystemInfo` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| REQUEST | `${api.prefix}/system/role/list` | `SystemApi#roles` | `hasAuthority('system:role:list')` | — |
-| GET | `${api.prefix}/system/role/options` | `SystemApi#roleOptions` | `hasAnyAuthority('system:role:list','system:dept:list','system:dept:update','org:list','class:list') or hasRole('admin')` | — |
-| POST | `${api.prefix}/system/role/create` | `SystemApi#createRole` | `hasAuthority('system:role:create')` | — |
-| POST | `${api.prefix}/system/role/update` | `SystemApi#updateRole` | `hasAuthority('system:role:update')` | — |
-| POST | `${api.prefix}/system/role/delete` | `SystemApi#deleteRole` | `hasAuthority('system:role:delete')` | — |
-| GET | `${api.prefix}/system/permission/list` | `SystemApi#permissions` | `hasAuthority('system:role:list') or hasRole('admin')` | — |
-| GET | `${api.prefix}/system/permission/diff` | `SystemApi#extractCodeDiffDbPermissions` | `hasRole('admin')` | — |
-| REQUEST | `${api.prefix}/system/user/list` | `SystemApi#roles` | `hasAuthority('system:user:list')` | — |
-| GET | `${api.prefix}/system/user/options` | `SystemApi#userOptions` | `hasAnyAuthority('system:user:list','user:select') or hasRole('admin')` | — |
-| POST | `${api.prefix}/system/user/create` | `SystemApi#createUser` | `hasAnyAuthority('system:user:create','system:user:create:student','system:user:create:teacher') or hasRole('admin')` | — |
-| POST | `${api.prefix}/system/user/update` | `SystemApi#updateUser` | `hasAuthority('system:user:update')` | — |
-| POST | `${api.prefix}/system/user/updatePosition` | `SystemApi#updateUserPosition` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/user/delete` | `SystemApi#deleteUser` | `hasAuthority('system:user:delete')` | — |
-| GET | `${api.prefix}/system/checkUsernameExist` | `SystemApi#checkUsernameExist` | `hasAuthority('system:user:delete')` | — |
-| GET | `${api.prefix}/system/position/list` | `SystemApi#listPosition` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/position/create` | `SystemApi#addPosition` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/position/update` | `SystemApi#updatePosition` | `hasRole('admin')` | — |
-| POST | `${api.prefix}/system/position/delete` | `SystemApi#deletePosition` | `hasRole('admin')` | — |
-| GET | `${api.prefix}/system/dept/list` | `SystemApi#listDept` | `hasAnyAuthority('system:dept:list','org:list') or hasRole('admin')` | — |
-| POST | `${api.prefix}/system/dept/create` | `SystemApi#addOrg` | `hasAuthority('system:dept:create')` | — |
-| POST | `${api.prefix}/system/dept/update` | `SystemApi#updateOrg` | `hasAuthority('system:dept:update')` | — |
-| GET | `${api.prefix}/system/dept/delete-check` | `SystemApi#deleteCheck` | `hasAuthority('system:dept:delete') or hasRole('admin')` | — |
-| POST | `${api.prefix}/system/dept/delete` | `SystemApi#deleteOrg` | `hasAuthority('system:dept:delete')` | — |
-| POST | `${api.prefix}/system/dept/sort` | `SystemApi#sortOrg` | `hasAuthority('system:dept:create')` | — |
-| POST | `${api.prefix}/system/anonymous/cleanup` | `SystemApi#cleanupAnonymousAnswers` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
-| GET | `${api.prefix}/system/dict/list` | `SystemApi#listDict` | `hasAuthority('system:dict:list')` | — |
-| POST | `${api.prefix}/system/dict/create` | `SystemApi#addDict` | `hasAuthority('system:dict:create')` | — |
-| POST | `${api.prefix}/system/dict/update` | `SystemApi#updateDict` | `hasAuthority('system:dict:update')` | — |
-| POST | `${api.prefix}/system/dict/delete` | `SystemApi#deleteDict` | `hasAuthority('system:dict:delete')` | — |
-| GET | `${api.prefix}/system/dictItem/list` | `SystemApi#listDictItem` | `hasAuthority('system:dictItem:list')` | — |
-| POST | `${api.prefix}/system/dictItem/create` | `SystemApi#createDictItem` | `hasAuthority('system:dictItem:create')` | — |
-| POST | `${api.prefix}/system/dictItem/update` | `SystemApi#updateItem` | `hasAuthority('system:dictItem:update')` | — |
-| POST | `${api.prefix}/system/dictItem/import` | `SystemApi#importDictItem` | `hasAuthority('system:dictItem:import')` | — |
-| POST | `${api.prefix}/system/dictItem/delete` | `SystemApi#deleteDictItem` | `hasAuthority('system:dictItem:delete')` | — |
-| GET | `${api.prefix}/system/logs/export` | `SystemApi#exportDiagnostics` | `hasAuthority('system:log:list')` | — |
+| GET | `${api.prefix}/system/backup` | `SystemBackupApi#fullSiteBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system` | `SystemBackupApi#restoreBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/anonymous/cleanup` | `SystemBackupApi#cleanupAnonymousAnswers` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/logs/export` | `SystemBackupApi#exportDiagnostics` | `hasAuthority('system:log:list')` | — |
 | POST | `${api.prefix}/system/protection` | `SystemProtectionApi#updateProtection` | `hasAuthority('content:protect') or hasRole('admin')` | — |
+| GET | `${api.prefix}/system` | `SystemSettingApi#getSystemInfo` | — | — |
+| GET | `${api.prefix}/system/aiSetting` | `SystemSettingApi#getSystemAiSetting` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/aiModels` | `SystemSettingApi#aiModels` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/oauthSetting` | `SystemSettingApi#getOAuthSetting` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/oauthSetting` | `SystemSettingApi#updateOAuthSetting` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/oauthSetting/test` | `SystemSettingApi#testOAuthSetting` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/update` | `SystemSettingApi#updateSystemInfo` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/version` | `SystemUpdateApi#version` | — | — |
+| POST | `${api.prefix}/system/schema/upgrade` | `SystemUpdateApi#upgradeSchema` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/update/check` | `SystemUpdateApi#checkUpdate` | `isAuthenticated()` | — |
+| GET | `${api.prefix}/system/update/pending` | `SystemUpdateApi#updatePending` | `hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/update/download` | `SystemUpdateApi#downloadUpdate` | `hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/update/download/status` | `SystemUpdateApi#downloadStatus` | `hasAuthority('system:setting:update')` | — |
+| GET | `${api.prefix}/system/update/downloads` | `SystemUpdateApi#downloadHistory` | `hasAuthority('system:setting:update')` | — |
+| DELETE | `${api.prefix}/system/update/downloads/{version}` | `SystemUpdateApi#deleteDownload` | `hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/update/downloads/delete` | `SystemUpdateApi#deleteDownloadPost` | `hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/update/downloads/clear` | `SystemUpdateApi#clearDownloads` | `hasAuthority('system:setting:update')` | — |
+| POST | `${api.prefix}/system/update/apply` | `SystemUpdateApi#applyUpdate` | `hasAuthority('system:setting:update')` | — |
 | GET | `${api.prefix}/teaching/projects` | `TeachingApi#myProjects` | `hasAuthority('project:report') or hasRole('admin')` | — |
 | GET | `${api.prefix}/teaching/classes` | `TeachingApi#classes` | `hasAuthority('project:report') or hasRole('admin')` | — |
 | GET | `${api.prefix}/teaching/classes/answers` | `TeachingApi#classAnswers` | `hasAuthority('project:report') or hasRole('admin')` | — |
@@ -331,12 +330,24 @@
 | GET | `${api.prefix}/template/list` | `TemplateApi#listQuestionTemplate` | `hasAnyAuthority('template:list','repo:detail','repo:questions:read') or hasRole('admin')` | — |
 | GET | `${api.prefix}/template/practiceList` | `TemplateApi#practiceList` | `hasAuthority('repo:practice') or hasRole('admin')` | — |
 | GET | `${api.prefix}/template/get` | `TemplateApi#getTemplate` | `hasAuthority('template:list')` | — |
+| POST | `${api.prefix}/template/batchGet` | `TemplateApi#batchGetTemplates` | `hasAuthority('template:list')` | — |
 | POST | `${api.prefix}/template/create` | `TemplateApi#addTemplate` | `hasAuthority('template:create')` | — |
 | POST | `${api.prefix}/template/update` | `TemplateApi#updateTemplate` | `hasAuthority('template:update')` | — |
 | POST | `${api.prefix}/template/batchUpdate` | `TemplateApi#batchUpdateTemplate` | `hasAuthority('template:update')` | — |
 | POST | `${api.prefix}/template/delete` | `TemplateApi#deleteTemplate` | `hasAuthority('template:delete')` | — |
 | GET | `${api.prefix}/template/listCategory` | `TemplateApi#listTemplateCategories` | `hasAuthority('template:list')` | — |
 | GET | `${api.prefix}/template/listTag` | `TemplateApi#getTags` | `hasAuthority('template:list')` | — |
+| REQUEST | `${api.prefix}/system/user/list` | `UserAdminApi#listUsers` | `hasAuthority('system:user:list')` | — |
+| GET | `${api.prefix}/system/user/options` | `UserAdminApi#userOptions` | `hasAnyAuthority('system:user:list','user:select') or hasRole('admin')` | — |
+| POST | `${api.prefix}/system/user/create` | `UserAdminApi#createUser` | `hasAnyAuthority('system:user:create','system:user:create:student','system:user:create:teacher') or hasRole('admin')` | — |
+| POST | `${api.prefix}/system/user/update` | `UserAdminApi#updateUser` | `hasAuthority('system:user:update')` | — |
+| POST | `${api.prefix}/system/user/updatePosition` | `UserAdminApi#updateUserPosition` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/user/delete` | `UserAdminApi#deleteUser` | `hasAuthority('system:user:delete')` | — |
+| GET | `${api.prefix}/system/checkUsernameExist` | `UserAdminApi#checkUsernameExist` | `hasAuthority('system:user:list') or hasRole('admin')` | — |
+| GET | `${api.prefix}/system/position/list` | `UserAdminApi#listPosition` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/position/create` | `UserAdminApi#addPosition` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/position/update` | `UserAdminApi#updatePosition` | `hasRole('admin')` | — |
+| POST | `${api.prefix}/system/position/delete` | `UserAdminApi#deletePosition` | `hasRole('admin')` | — |
 | POST | `${api.prefix}/public/login` | `UserApi#login` | — | — |
 | POST | `${api.prefix}/public/logout` | `UserApi#logout` | — | — |
 | POST | `${api.prefix}/public/register` | `UserApi#register` | — | — |

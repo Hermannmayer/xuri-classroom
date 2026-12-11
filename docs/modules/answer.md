@@ -80,7 +80,7 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/Answer.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/PublicSurveyExtrasService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnonymousCleanupService.java
-  - server/api/src/main/java/cn/surveyking/server/api/SystemApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemSettingApi.java
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/SystemInfo.java
   - client/src/pages/system/Setting.tsx
   - scripts/nas/migrate/33-anonymous-answer.sql

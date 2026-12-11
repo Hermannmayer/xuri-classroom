@@ -41,7 +41,7 @@ source_globs:
   - client/src/pages/system/Group.tsx
   - client/src/pages/system/User.tsx
   - server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java
-  - server/api/src/main/java/cn/surveyking/server/api/SystemApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/DeptApi.java
   - server/shared/src/main/java/cn/surveyking/server/service/ClassService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ClassServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ClassStudentService.java

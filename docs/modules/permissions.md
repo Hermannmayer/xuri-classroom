@@ -36,7 +36,14 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/core/uitls/SecurityContextUtils.java
   - server/shared/src/main/java/cn/surveyking/server/core/aop/DataPermAspect.java
   - server/shared/src/main/java/cn/surveyking/server/core/mvc/advice/GlobalExceptionHandler.java
-  - server/api/src/main/java/cn/surveyking/server/api/SystemApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/RoleApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/UserAdminApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/DeptApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/DictApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/FeatureFlagApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemSettingApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemBackupApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemUpdateApi.java
   - server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java
   - server/api/src/main/java/cn/surveyking/server/api/SystemProtectionApi.java
   - server/api/src/main/java/cn/surveyking/server/api/AuditApi.java
@@ -86,7 +93,14 @@ entrypoints:
   - client/src/pages/system/Group.tsx
   - client/src/auth/permissions.ts
   - server/shared/src/main/java/cn/surveyking/server/core/constant/PermissionEnum.java
-  - server/api/src/main/java/cn/surveyking/server/api/SystemApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/RoleApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/UserAdminApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/DeptApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/DictApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/FeatureFlagApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemSettingApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemBackupApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/SystemUpdateApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/UserServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/AuditAspect.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/AuditTargetResolver.java
