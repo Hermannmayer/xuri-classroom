@@ -89,6 +89,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.9.0__course_schedule.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.9.1__role_category_and_data_scope.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.9.2__audit_log_status_index.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.9.3__fix_session_default_and_collation.sql`
 
 ## 历史运维脚本（只读，不再维护）
 

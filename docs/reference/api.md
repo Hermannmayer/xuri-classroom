@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 357 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 358 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -16,13 +16,14 @@
 | POST | `${api.prefix}/ai/paper/check` | `AiApi#checkPaper` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/repo/audit` | `AiApi#auditRepo` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/repo/audit/apply` | `AiApi#applyRepoAudit` | `hasAuthority('ai:use') and (hasAuthority('repo:update') or hasAuthority('template:update'))` | — |
+| POST | `${api.prefix}/ai/repo/audit/apply/async` | `AiApi#applyRepoAuditAsync` | `hasAuthority('ai:use') and (hasAuthority('repo:update') or hasAuthority('template:update'))` | — |
 | POST | `${api.prefix}/ai/practice/recommend` | `AiApi#recommendPractice` | `hasAuthority('ai:use') and (hasAuthority('project:report') or hasRole('admin'))` | — |
 | POST | `${api.prefix}/ai/notice/draft` | `AiApi#draftNotice` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/question/rewrite` | `AiApi#rewriteQuestion` | `hasAuthority('ai:use')` | — |
 | POST | `${api.prefix}/ai/grade/suggest` | `AiApi#suggestGrade` | `hasAuthority('ai:use') and hasAuthority('answer:grade')` | — |
 | POST | `${api.prefix}/ai/grade/batch` | `AiApi#batchGrade` | `hasAuthority('ai:use') and hasAuthority('answer:grade')` | — |
 | POST | `${api.prefix}/ai/grade/undo` | `AiApi#undoGrade` | `hasAuthority('ai:use') and hasAuthority('answer:grade')` | — |
-| POST | `${api.prefix}/ai/report/summary` | `AiApi#summarizeReport` | `hasAuthority('ai:use')` | — |
+| POST | `${api.prefix}/ai/report/summary` | `AiApi#summarizeReport` | `hasAuthority('ai:use') and hasAuthority('project:report')` | — |
 | POST | `${api.prefix}/ai/chat` | `AiApi#chat` | `hasAuthority('ai:use')` | — |
 | GET | `${api.prefix}/ai/status` | `AiApi#status` | `hasAuthority('ai:use')` | — |
 | GET | `${api.prefix}/ai/usage/today` | `AiApi#usageToday` | `hasAuthority('ai:use')` | — |
@@ -211,11 +212,6 @@
 | POST | `${api.prefix}/repo/book/delete` | `RepoApi#deleteUserBook` | `hasAuthority('repo:book')` | — |
 | GET | `${api.prefix}/repo/export` | `RepoApi#exportRepoQuestions` | `hasAuthority('repo:export')` | — |
 | POST | `${api.prefix}/repo/export/token` | `RepoApi#exportToken` | `hasAuthority('repo:export') or hasAuthority('answer:export')` | — |
-| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
-| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
-| GET | `${api.prefix}/report/class/{shortId}/analytics` | `ReportApi#getClassAnalytics` | `hasAuthority('project:report') or hasRole('admin')` | — |
-| GET | `${api.prefix}/report/{shortId}/analytics` | `ReportApi#getAnalytics` | `hasAuthority('project:report')` | 是 |
-| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | GET | `/api/repo/tag/list` | `RepoTagApi#list` | `hasAuthority('repo:list')` | — |
 | POST | `/api/repo/tag/approve` | `RepoTagApi#approve` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/merge` | `RepoTagApi#merge` | `hasAuthority('repo:update')` | — |
@@ -223,6 +219,11 @@
 | POST | `/api/repo/tag/organize/propose` | `RepoTagApi#propose` | `hasAuthority('repo:update')` | — |
 | GET | `/api/repo/tag/organize/jobs` | `RepoTagApi#organizeJobs` | `hasAuthority('repo:update')` | — |
 | POST | `/api/repo/tag/organize/apply` | `RepoTagApi#applyOrganize` | `hasAuthority('repo:update')` | — |
+| POST | `${api.prefix}/report/statistics` | `ReportApi#statProject` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
+| GET | `${api.prefix}/report/class/{shortId}` | `ReportApi#getClassData` | `hasAuthority('project:report') or hasRole('admin')` | 是 |
+| GET | `${api.prefix}/report/class/{shortId}/analytics` | `ReportApi#getClassAnalytics` | `hasAuthority('project:report') or hasRole('admin')` | — |
+| GET | `${api.prefix}/report/{shortId}/analytics` | `ReportApi#getAnalytics` | `hasAuthority('project:report')` | 是 |
+| GET | `${api.prefix}/report/{shortId}` | `ReportApi#getData` | `hasAuthority('project:report')` | 是 |
 | REQUEST | `${api.prefix}/system/role/list` | `RoleApi#roles` | `hasAuthority('system:role:list')` | — |
 | GET | `${api.prefix}/system/role/options` | `RoleApi#roleOptions` | `hasAnyAuthority('system:role:list','system:dept:list','system:dept:update','org:list','class:list') or hasRole('admin')` | — |
 | POST | `${api.prefix}/system/role/create` | `RoleApi#createRole` | `hasAuthority('system:role:create')` | — |

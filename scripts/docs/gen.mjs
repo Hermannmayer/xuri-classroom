@@ -87,7 +87,7 @@ function routesDoc() {
 function parseApi() {
   const dir = path.join(root, 'server/api/src/main/java/cn/surveyking/server/api')
   const rows = []
-  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('Api.java'))) {
+  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('Api.java')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8')
     const className = file.replace(/\.java$/, '')
     const classPrefix = (text.match(/@RequestMapping\("([^"]+)"\)/) || [])[1] || ''

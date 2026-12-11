@@ -104,8 +104,9 @@ export function todayShanghai() {
 }
 
 export function writeIfChanged(file, content, checkOnly = false) {
-  const normalized = content.endsWith('\n') ? content : `${content}\n`
-  const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const lf = content.replace(/\r\n/g, '\n')
+  const normalized = lf.endsWith('\n') ? lf : `${lf}\n`
+  const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : ''
   if (checkOnly) return { file, changed: old !== normalized }
   if (old !== normalized) fs.writeFileSync(file, normalized, 'utf8')
   return { file, changed: old !== normalized }
