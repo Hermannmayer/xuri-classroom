@@ -20,7 +20,7 @@ export default function ScheduleImportModal({ open, scheduleId, scheduleName, on
   const { message } = App.useApp();
   const [importing, setImporting] = useState(false);
   const [conflictPolicy, setConflictPolicy] = useState<'SKIP' | 'FAIL'>('SKIP');
-  const [autoCreateCourse, setAutoCreateCourse] = useState(false);
+  const [autoCreateCourse, setAutoCreateCourse] = useState(true);
   const [result, setResult] = useState<ScheduleImportResultView>();
   const [errorText, setErrorText] = useState<string>();
 
@@ -77,7 +77,7 @@ export default function ScheduleImportModal({ open, scheduleId, scheduleName, on
       destroyOnHidden
     >
       <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.8, marginBottom: 12 }}>
-        先下载系统生成的导入模板（Sheet2 已附带当前系统的课程、作息节次与老师清单），按列填好后上传 .xlsx 导入。
+        先下载系统生成的导入模板（Sheet2 已附带当前系统的课程、作息节次与老师清单），按列填好后上传 .xlsx 导入。默认会自动创建模板中未录入的新课程；若当前课表为草稿，导入后记得点击「一键发布课表」让学员可见。
       </div>
 
       <Space wrap style={{ marginBottom: 14 }}>

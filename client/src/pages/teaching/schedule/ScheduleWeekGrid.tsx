@@ -95,6 +95,9 @@ export default function ScheduleWeekGrid({
           {(item.config?.fileIds?.length ?? 0) > 0 ? (
             <Tag color="blue">课件 {item.config?.fileIds?.length}</Tag>
           ) : null}
+          {(item.config?.repoIds?.length ?? 0) > 0 ? (
+            <Tag color="purple">题库 {item.config?.repoIds?.length}</Tag>
+          ) : null}
         </div>
       </div>
     );
@@ -243,6 +246,7 @@ export default function ScheduleWeekGrid({
                     const tone = getCourseTone(item.courseId || item.courseName);
                     const hasExam = (item.examCount ?? 0) > 0;
                     const hasFiles = (item.config?.fileIds?.length ?? 0) > 0;
+                    const hasRepos = (item.config?.repoIds?.length ?? 0) > 0;
                     return (
                       <Popover key={item.id} content={renderPopoverContent(item)} placement="rightTop" mouseEnterDelay={0.25}>
                         <div
@@ -299,6 +303,20 @@ export default function ScheduleWeekGrid({
                                   }}
                                 >
                                   件
+                                </span>
+                              ) : null}
+                              {hasRepos ? (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    lineHeight: '14px',
+                                    padding: '0 3px',
+                                    borderRadius: 3,
+                                    background: '#f3e8ff',
+                                    color: '#7e22ce',
+                                  }}
+                                >
+                                  练
                                 </span>
                               ) : null}
                             </span>

@@ -26,6 +26,7 @@ import {
 } from '../../../api/schedule';
 import { getWithPagination } from '../../../api';
 import { formatHm } from './dateUtils';
+import { publishClassScheduleNotice } from './scheduleExport';
 
 interface Props {
   open: boolean;
@@ -39,6 +40,8 @@ interface Props {
   periods: SchedulePeriodView[];
   canManageSchedule: boolean;
   canAssignTeacher: boolean;
+  canNotifyClass?: boolean;
+  defaultClassId?: string;
   isMobile: boolean;
   onSaved: () => void;
   renderExamTab?: (item: ScheduleItemView) => ReactNode;
@@ -56,6 +59,8 @@ export default function ScheduleItemDrawer({
   periods,
   canManageSchedule,
   canAssignTeacher,
+  canNotifyClass = false,
+  defaultClassId,
   isMobile,
   onSaved,
   renderExamTab,
@@ -66,15 +71,18 @@ export default function ScheduleItemDrawer({
   const [conflicts, setConflicts] = useState<ScheduleConflictView[]>([]);
   const [repos, setRepos] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<{ id: string; originalName: string }[]>([]);
+  const [notifyStudents, setNotifyStudents] = useState(false);
 
   const isCreate = !item?.id;
   const canEditScheduleFields = isCreate ? canManageSchedule : Boolean(item?.canEdit);
   const canEditContentFields = isCreate ? canManageSchedule : Boolean(item?.canEditContent);
   const effectiveScheduleId = item?.scheduleId || scheduleId;
+  const effectiveClassId = item?.classId || defaultClassId;
 
   useEffect(() => {
     if (!open) return;
     setConflicts([]);
+    setNotifyStudents(false);
     void getWithPagination<{ id: string; name: string }>('/api/repo/list', { current: 1, pageSize: 100 })
       .then((res) => setRepos(res.data || []))
       .catch(() => setRepos([]));
@@ -176,6 +184,28 @@ export default function ScheduleItemDrawer({
       } else {
         message.success('课次已保存');
       }
+      if (!isCreate && notifyStudents && canNotifyClass && effectiveClassId) {
+        const courseName =
+          courses.find((c) => c.id === values.courseId)?.name || item?.courseName || '课程';
+        const teacherName = teachers.find((t) => t.id === values.teacherId)?.name;
+        const lines = [
+          `课程：${courseName}${values.lessonTitle ? `（${values.lessonTitle}）` : ''}`,
+          `最新上课时间：${values.lessonDate} ${values.startTime}-${values.endTime}`,
+          values.location ? `上课地点：${values.location}` : undefined,
+          teacherName ? `授课老师：${teacherName}` : undefined,
+          '请各位同学按最新课表安排准时参加。',
+        ].filter(Boolean);
+        try {
+          await publishClassScheduleNotice({
+            classId: effectiveClassId,
+            title: `【调课通知】${courseName}上课安排更新`,
+            content: lines.join('\n'),
+          });
+          message.success('已同步发布班级调课公告');
+        } catch {
+          message.warning('课次已保存，但班级公告发送失败，请前往公告页手动通知');
+        }
+      }
       onSaved();
       onClose();
     } finally {
@@ -191,6 +221,23 @@ export default function ScheduleItemDrawer({
       message.warning(`已停课（注意：本节课已有 ${res.dispatchedExamWarningCount} 场已发试卷，如需关闭请到安排试卷页操作）`);
     } else {
       message.success(target === 'CANCELLED' ? '已标记为停课' : '已恢复正常上课');
+    }
+    if (notifyStudents && canNotifyClass && effectiveClassId) {
+      const courseName = item.courseName || '课程';
+      const timeRange = `${item.lessonDate} ${formatHm(item.startAt)}-${formatHm(item.endAt)}`;
+      const isCancelled = target === 'CANCELLED';
+      try {
+        await publishClassScheduleNotice({
+          classId: effectiveClassId,
+          title: isCancelled ? `【停课通知】${courseName}临时停课` : `【复课通知】${courseName}恢复上课`,
+          content: isCancelled
+            ? `原定于 ${timeRange} 的《${courseName}》已取消上课，后续补课安排将另行通知。`
+            : `原定于 ${timeRange} 的《${courseName}》已恢复正常上课，请同学们按时参加。`,
+        });
+        message.success(isCancelled ? '已同步发布班级停课公告' : '已同步发布班级复课公告');
+      } catch {
+        message.warning('课次状态已更新，但班级公告发送失败，请前往公告页手动通知');
+      }
     }
     onSaved();
     onClose();
@@ -316,6 +363,25 @@ export default function ScheduleItemDrawer({
       <Form.Item name="summary" label="课次摘要 / 授课说明">
         <Input.TextArea rows={2} disabled={!canEditContentFields} />
       </Form.Item>
+
+      {!isCreate && canEditScheduleFields && canNotifyClass && effectiveClassId ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '8px 10px',
+            marginBottom: 14,
+            borderRadius: 6,
+            background: 'var(--bp-surface-2)',
+            fontSize: 12,
+          }}
+        >
+          <span>保存调课或停/复课时，同步向班级学员发送公告通知</span>
+          <Switch size="small" checked={notifyStudents} onChange={setNotifyStudents} />
+        </div>
+      ) : null}
 
       <Space wrap>
         {canEditContentFields ? (
