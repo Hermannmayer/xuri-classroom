@@ -35,6 +35,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
+import DemoGuard from '../../modules/demo/DemoGuard';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import {
@@ -525,21 +526,23 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                       </LinkAction>
                     )}
                     {canDeleteRole && !builtin && (
-                      <Popconfirm
-                        title={`删除角色「${role.name || role.code || role.id}」？`}
-                        description="已绑定该角色的用户会失去对应权限，请先确认。"
-                        okText="删除"
-                        okButtonProps={{ danger: true }}
-                        cancelText="取消"
-                        onConfirm={() => void removeRole(role)}
-                      >
-                        <LinkAction
-                          style={{ fontSize: 11, color: 'var(--bp-orange)' }}
-                          aria-label={`删除角色 ${role.name || role.code || role.id}`}
+                      <DemoGuard action="system.role" tip="演示环境已锁定角色权限体系，不可删除角色">
+                        <Popconfirm
+                          title={`删除角色「${role.name || role.code || role.id}」？`}
+                          description="已绑定该角色的用户会失去对应权限，请先确认。"
+                          okText="删除"
+                          okButtonProps={{ danger: true }}
+                          cancelText="取消"
+                          onConfirm={() => void removeRole(role)}
                         >
-                          删除
-                        </LinkAction>
-                      </Popconfirm>
+                          <LinkAction
+                            style={{ fontSize: 11, color: 'var(--bp-orange)' }}
+                            aria-label={`删除角色 ${role.name || role.code || role.id}`}
+                          >
+                            删除
+                          </LinkAction>
+                        </Popconfirm>
+                      </DemoGuard>
                     )}
                   </div>
                 )}
@@ -604,9 +607,11 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
               角色列表
             </span>
             {canCreateRole && (
-              <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreateRole}>
-                新建角色
-              </Button>
+              <DemoGuard action="system.role" tip="演示环境已锁定角色权限体系，正式部署可自由新建角色">
+                <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreateRole}>
+                  新建角色
+                </Button>
+              </DemoGuard>
             )}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', paddingRight: 2 }}>
@@ -727,11 +732,13 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                     </Button>
                   )}
                   {canUpdateRole && activeRole.code !== 'admin' && (
-                    <Badge count={changeCount} size="small" offset={[-4, 4]}>
-                      <Button type="primary" size="small" loading={saving} disabled={!dirty} onClick={() => void save()}>
-                        保存更改
-                      </Button>
-                    </Badge>
+                    <DemoGuard action="system.role" tip="演示环境已锁定角色权限修改，正式部署可自由调整">
+                      <Badge count={changeCount} size="small" offset={[-4, 4]}>
+                        <Button type="primary" size="small" loading={saving} disabled={!dirty} onClick={() => void save()}>
+                          保存更改
+                        </Button>
+                      </Badge>
+                    </DemoGuard>
                   )}
                 </div>
               </div>

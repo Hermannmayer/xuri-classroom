@@ -13,6 +13,7 @@ import { t } from '../../i18n';
 import LoginCaptcha from '../../components/LoginCaptcha';
 import BrandFooter from '../../components/BrandFooter';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
+import DemoLoginPanel from '../../modules/demo/DemoLoginPanel';
 
 const OAUTH_PROVIDERS = [
   { key: 'wechat', label: '微信' },
@@ -244,36 +245,7 @@ export default function Login() {
             </div>
           </Form>
 
-          {system?.demoMode && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--bp-surface-2, rgba(0, 0, 0, 0.03))',
-                border: '1px dashed var(--bp-border, #d9d9d9)',
-              }}
-            >
-              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8, textAlign: 'center' }}>
-                演示体验账号（密码统一为 123456）
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-                {[
-                  { label: '管理员 (demo_admin)', username: 'demo_admin' },
-                  { label: '讲师 (demo_teacher)', username: 'demo_teacher' },
-                  { label: '学员 (demo_student)', username: 'demo_student' },
-                ].map((acc) => (
-                  <Button
-                    key={acc.username}
-                    size="small"
-                    onClick={() => form.setFieldsValue({ username: acc.username, password: '123456' })}
-                  >
-                    {acc.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
+          <DemoLoginPanel />
 
           {availableOAuth.length > 0 && (
             <>

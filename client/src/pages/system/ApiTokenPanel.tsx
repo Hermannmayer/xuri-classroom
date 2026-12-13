@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import DemoGuard from '../../modules/demo/DemoGuard';
 import {
   Alert,
   Button,
@@ -202,9 +203,11 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
       </div>
 
       <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-          新建令牌
-        </Button>
+        <DemoGuard action="system.token" tip="演示环境已锁定 API / MCP 令牌签发，正式部署可自由管理">
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            新建令牌
+          </Button>
+        </DemoGuard>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
@@ -296,16 +299,18 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
               key: 'action',
               width: 76,
               render: (_: unknown, row: ApiTokenView) => (
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  disabled={row.revoked}
-                  loading={revokingId === row.id}
-                  onClick={() => confirmRevoke(row)}
-                >
-                  撤销
-                </Button>
+                <DemoGuard action="system.token" tip="演示环境已锁定令牌撤销操作">
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    disabled={row.revoked}
+                    loading={revokingId === row.id}
+                    onClick={() => confirmRevoke(row)}
+                  >
+                    撤销
+                  </Button>
+                </DemoGuard>
               ),
             },
           ]}

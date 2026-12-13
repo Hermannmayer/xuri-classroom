@@ -41,4 +41,6 @@ public class AiChatReply {
 
 	private AiChatAction action;
 
+	private Boolean mocked;
+
 }

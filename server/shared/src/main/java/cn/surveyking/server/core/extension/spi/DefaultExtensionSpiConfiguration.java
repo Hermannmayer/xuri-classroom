@@ -74,4 +74,11 @@ public class DefaultExtensionSpiConfiguration {
 		return (String fieldType, Object value, ExportDataMasker.MaskContext ctx) -> value;
 	}
 
+	@Bean
+	@ConditionalOnMissingBean(DemoExtensionProvider.class)
+	public DemoExtensionProvider defaultDemoExtensionProvider() {
+		return new DemoExtensionProvider() {
+		};
+	}
+
 }

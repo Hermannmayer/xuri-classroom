@@ -26,4 +26,6 @@ public class AiNoticeDraftView {
 
 	private String tip;
 
+	private Boolean mocked;
+
 }

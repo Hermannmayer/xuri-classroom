@@ -9,6 +9,7 @@ import { RouterProvider } from 'react-router-dom';
 import { router } from './router';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { FeatureFlagProvider } from './contexts/FeatureFlagContext';
+import { DemoProvider } from './modules/demo/DemoContext';
 import Watermark from './components/Watermark';
 import CopyGuard from './components/CopyGuard';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -151,6 +152,7 @@ void fetch('/api/system')
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <ConfigProvider locale={zhCN}>
     <FeatureFlagProvider>
+      <DemoProvider>
       <ThemeProvider>
         <AntApp>
 
@@ -162,6 +164,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <CopyGuard />
         </AntApp>
       </ThemeProvider>
+      </DemoProvider>
     </FeatureFlagProvider>
   </ConfigProvider>,
 );

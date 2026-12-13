@@ -236,6 +236,7 @@ export interface AiNoticeDraftResult {
   audience?: string;
   classIds?: string[];
   tip?: string;
+  mocked?: boolean;
 }
 
 export const draftAiNotice = (data: AiNoticeDraftRequest) =>
@@ -299,11 +300,11 @@ export const rewriteAiQuestion = (data: {
   style: AiRewriteStyle;
   title?: string;
   type?: string;
-}) => post<{ suggestions: AiRewriteSuggestion[] }>('/api/ai/question/rewrite', data);
+}) => post<{ suggestions: AiRewriteSuggestion[]; mocked?: boolean }>('/api/ai/question/rewrite', data);
 
 /** 采纳题目：追加进项目 schema（不替换原有内容） */
 export const applyAiPaper = (data: { projectId: string; questions: SurveySchema[] }) =>
-  post<{ projectId: string; added: number; total: number }>('/api/ai/paper/apply', data);
+  post<{ projectId: string; added: number; total: number; mocked?: boolean }>('/api/ai/paper/apply', data);
 
 
 
@@ -379,6 +380,7 @@ export interface AiChatReply {
   contextLabel?: string;
 
   action?: AiChatAction;
+  mocked?: boolean;
 }
 
 export const chatWithAi = (

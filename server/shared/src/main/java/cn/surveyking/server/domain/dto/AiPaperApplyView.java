@@ -18,4 +18,6 @@ public class AiPaperApplyView {
 
 	private Integer total;
 
+	private Boolean mocked;
+
 }

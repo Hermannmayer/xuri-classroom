@@ -17,6 +17,8 @@ public class AiQuestionRewriteView {
 
 	private List<Suggestion> suggestions = new ArrayList<>();
 
+	private Boolean mocked;
+
 	@Data
 	public static class Suggestion {
 

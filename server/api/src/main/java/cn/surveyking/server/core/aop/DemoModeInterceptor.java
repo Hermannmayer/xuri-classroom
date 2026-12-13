@@ -54,6 +54,14 @@ public class DemoModeInterceptor implements HandlerInterceptor, WebMvcConfigurer
 			"/file/ingest",
 			"/user/avatar");
 
+	private static final Set<String> AI_SANDBOX_URIS = Set.of(
+			"/ai/paper/apply",
+			"/ai/notice/draft",
+			"/ai/question/rewrite",
+			"/ai/grade/suggest",
+			"/ai/report/summary",
+			"/ai/chat");
+
 	private final SystemService systemService;
 
 	private final ProjectMapper projectMapper;
@@ -130,7 +138,8 @@ public class DemoModeInterceptor implements HandlerInterceptor, WebMvcConfigurer
 		if ("POST".equalsIgnoreCase(method)) {
 			checkDemoRecordLimit(path);
 		}
-		if ("POST".equalsIgnoreCase(method) && path.contains("/ai/") && !hasDemoAiKey()) {
+		if ("POST".equalsIgnoreCase(method) && path.contains("/ai/") && !AI_SANDBOX_URIS.contains(path)
+				&& !hasDemoAiKey()) {
 			throw new DemoRestrictedException("演示环境未开启真实模型调用");
 		}
 		return true;

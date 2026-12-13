@@ -4,6 +4,7 @@ import { App, Button, Card, Collapse, Drawer, Empty, Input, InputNumber, Space, 
 import { CheckOutlined, CloseOutlined, HistoryOutlined, RobotOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { get, getGradeDetail, post, resetGrade, submitGrade } from '../../../api';
+import DemoAiMockBadge from '../../../modules/demo/DemoAiMockBadge';
 import type { GradeDetail, GradeItem } from '../../../api';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
@@ -207,6 +208,7 @@ interface GradeSuggestion {
   confidence?: number;
 
   points?: Array<{ point?: string; hit?: boolean }>;
+  mocked?: boolean;
 
   reason?: string;
 }
@@ -562,6 +564,7 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
           </div>
         ) : null}
         {ai.data?.reason ? <div style={{ marginTop: 6 }}>理由：{ai.data.reason}</div> : null}
+        <DemoAiMockBadge mocked={ai.data?.mocked} scene="grade" />
         {outOfRange ? (
           <div style={{ marginTop: 4, color: 'var(--bp-orange)' }}>
             建议分超过本题满分，采纳时会按满分截断。

@@ -4,6 +4,7 @@ import { RobotOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { get, post } from '../../api';
 import { draftAiNotice } from '../../api/ai';
+import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -124,6 +125,7 @@ export default function NoticeEditor({
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState<string>();
   const [draftTip, setDraftTip] = useState<string>();
+  const [draftMocked, setDraftMocked] = useState(false);
 
   const canManageSystem = can(authorities, PERMISSION_CODES.noticeManageSystem);
   const canManageClass = can(authorities, PERMISSION_CODES.noticeManageClass);
@@ -230,6 +232,7 @@ export default function NoticeEditor({
       if (title) form.setFieldsValue({ title: title.slice(0, 200) });
       if (html) setContent(html);
       setDraftTip((res?.tip || '').trim() || undefined);
+      setDraftMocked(Boolean(res?.mocked));
       setDraftOpen(false);
 
       message.success('已填入标题和正文，核对后再点「发布」');
@@ -366,6 +369,11 @@ export default function NoticeEditor({
           closable={{ onClose: () => setDraftTip(undefined) }}
           style={{ marginBottom: 12 }}
         />
+      )}
+      {draftMocked && (
+        <div style={{ marginBottom: 12 }}>
+          <DemoAiMockBadge mocked={draftMocked} scene="notice" />
+        </div>
       )}
 
       <Form form={form} layout="vertical" size="small" requiredMark={false} initialValues={{ pinned: false }}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Empty, Radio, Space, Spin, Tag, message } from 'antd';
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { rewriteAiQuestion, type AiRewriteStyle, type AiRewriteSuggestion } from '../../../api/ai';
+import DemoAiMockBadge from '../../../modules/demo/DemoAiMockBadge';
 
 
 /** 题干可能是富文本（Word 导入的题带图片），侧栏里只做纯文本预览： 正则剥标签用于**展示**，不承担消毒职责（React 本身会把内容当文本渲染） */
@@ -43,6 +44,7 @@ export default function AiRewriteDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [suggestions, setSuggestions] = useState<AiRewriteSuggestion[]>([]);
+  const [mocked, setMocked] = useState(false);
 
 
 
@@ -68,6 +70,7 @@ export default function AiRewriteDrawer({
         if (reqSeqRef.current !== seq) return;
         const list = Array.isArray(res?.suggestions) ? res.suggestions.filter((item) => item && item.text) : [];
         setSuggestions(list);
+        setMocked(Boolean(res?.mocked));
         if (!list.length) setError('AI 没有给出可用建议，请稍后重试');
       } catch (e) {
         if (reqSeqRef.current !== seq) return;
@@ -169,6 +172,7 @@ export default function AiRewriteDrawer({
           <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
             共 {suggestions.length} 条建议，选一条采纳：
           </div>
+          <DemoAiMockBadge mocked={mocked} scene="rewrite" />
           {suggestions.map((suggestion, index) => (
             <div
               key={index}

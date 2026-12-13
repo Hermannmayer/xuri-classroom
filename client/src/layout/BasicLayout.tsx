@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin, Tag } from 'antd';
+import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
 import type { MenuProps } from 'antd';
 import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -23,6 +23,8 @@ import { getBrandName } from '../config/brand';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import ExtensionSlot from '../extensions/ExtensionSlot';
+import DemoTopBar from '../modules/demo/DemoTopBar';
+import DemoTourDrawer from '../modules/demo/DemoTourDrawer';
 
 const { Header, Sider, Content } = Layout;
 
@@ -397,6 +399,7 @@ export default function BasicLayout() {
       {canUseAi && (
         <AiAssistantProvider>
           {aiEnabled && <AiAssistantFloat isMobile={isMobile} />}
+          <DemoTourDrawer currentUserId={user?.userId} authorities={authorities} />
         </AiAssistantProvider>
       )}
 
@@ -479,11 +482,12 @@ export default function BasicLayout() {
               onClick={() => setHelpOpen(true)}
             />
             <ExtensionSlot name="admin.header.actions" />
-            {system?.demoMode && (
-              <Tag color="orange" style={{ marginRight: 4 }}>
-                演示环境 · 每日定时重置
-              </Tag>
-            )}
+            <DemoTopBar
+              currentUserId={user?.userId}
+              authorities={authorities}
+              isMobile={isMobile}
+              onSwitched={() => void getCurrentUser().then(setUser).catch(() => undefined)}
+            />
             {can(authorities, PERMISSION_CODES.answerExport) && (
               <Button
                 type="text"

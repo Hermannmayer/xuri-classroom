@@ -6,6 +6,7 @@ import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Spin, Switch
 import { get, getAiModels, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
+import DemoGuard from '../../../modules/demo/DemoGuard';
 import { getAiStatus, getAiUsageToday, type AiStatus, type AiUsageToday } from '../../../api/ai';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
@@ -405,7 +406,11 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
         >
           <InputNumber min={1} max={600} suffix="次/分钟" style={{ width: 200 }} />
         </Form.Item>
-        {canUpdate && <SaveBar loading={saving} onSave={() => void save()} />}
+        {canUpdate && (
+          <DemoGuard action="system.setting" tip="演示环境已锁定 AI 配置修改，正式部署可自由接入大模型">
+            <SaveBar loading={saving} onSave={() => void save()} />
+          </DemoGuard>
+        )}
       </Form>
 
       <hr className="bp-dim" style={{ margin: '4px 0 16px' }} />

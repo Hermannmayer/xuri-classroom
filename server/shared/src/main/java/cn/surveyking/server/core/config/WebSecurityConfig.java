@@ -95,6 +95,8 @@ public class WebSecurityConfig {
 			.permitAll()
 			.requestMatchers("/api/system/local-reset-admin")
 			.permitAll()
+			.requestMatchers("/api/demo/status", "/api/demo/switch-role")
+			.permitAll()
 			.requestMatchers("/captcha/get", "/captcha/check")
 			.permitAll()
 			.requestMatchers("/api/**")

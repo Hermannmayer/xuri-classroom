@@ -16,6 +16,7 @@ import {
   type OAuthStartResponse,
 } from '../../api/oauth';
 import type { SystemInfo, UserInfo } from '../../api/types';
+import DemoGuard, { isProtectedDemoAccount } from '../../modules/demo/DemoGuard';
 
 
 const PASSWORD_PATTERN = /^.{8,32}$/;
@@ -300,9 +301,15 @@ export default function AccountSettings() {
             <Input.Password placeholder="再输一次" autoComplete="new-password" />
           </Form.Item>
           <hr className="bp-dim" style={{ margin: '4px 0 16px' }} />
-          <Button type="primary" icon={<SaveOutlined />} loading={savingPwd} onClick={() => void savePassword()}>
-            修改密码
-          </Button>
+          <DemoGuard
+            action="account.password"
+            when={isProtectedDemoAccount(profile)}
+            tip="演示体验账号密码已锁定，请勿修改"
+          >
+            <Button type="primary" icon={<SaveOutlined />} loading={savingPwd} onClick={() => void savePassword()}>
+              修改密码
+            </Button>
+          </DemoGuard>
         </Form>
       </Card>
 

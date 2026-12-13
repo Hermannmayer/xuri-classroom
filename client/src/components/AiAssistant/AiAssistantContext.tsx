@@ -33,6 +33,7 @@ export interface AiChatBubble {
   totalTokens?: number;
 
   action?: AiChatAction;
+  mocked?: boolean;
 }
 
 export interface AiAssistantValue {
@@ -155,6 +156,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
           contextLabel: reply.contextLabel,
           model: reply.model,
           totalTokens: reply.totalTokens,
+          mocked: reply.mocked,
           action: reply.action,
         };
         messagesRef.current = [...messagesRef.current, bubble];

@@ -6,6 +6,7 @@ import { Alert, Button, Form, InputNumber, Modal, Select, Spin, Switch, message 
 import dayjs from 'dayjs';
 import { get, getSystem, post, type RegisterOptions } from '../../../api';
 import { SaveBar, type SettingTabProps } from './settingShared';
+import DemoGuard from '../../../modules/demo/DemoGuard';
 
 interface Role {
   id: string;
@@ -250,7 +251,11 @@ export default function SettingAccessTab({ canUpdate, onDirtyChange }: SettingTa
           立即清理
         </Button>
       )}
-      {canUpdate && <SaveBar loading={saving} onSave={() => void save()} />}
+      {canUpdate && (
+        <DemoGuard action="system.setting" tip="演示环境已锁定登录与注册策略配置，正式部署可自由修改">
+          <SaveBar loading={saving} onSave={() => void save()} />
+        </DemoGuard>
+      )}
     </Form>
   );
 }

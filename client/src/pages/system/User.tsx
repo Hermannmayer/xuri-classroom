@@ -22,6 +22,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { DownloadOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
+import DemoGuard, { isProtectedDemoAccount } from '../../modules/demo/DemoGuard';
+import { useDemoMode } from '../../modules/demo/useDemoMode';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { pager } from '../repo/table';
@@ -92,7 +94,9 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
   const [deptFilter, setDeptFilter] = useState<string | undefined>(undefined);
   const navigate = useNavigate();
 
+  const { isDemo } = useDemoMode();
   const [editing, setEditing] = useState<SysUser | null>(null);
+  const editingProtectedDemo = Boolean(isDemo && isProtectedDemoAccount(editing));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -301,14 +305,20 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
       <Space size={10}>
         {canUpdate && <LinkAction onClick={() => openEdit(row)}>编辑</LinkAction>}
         {canDelete && (
-          <Popconfirm
-            title={`删除「${row.name || row.username}」？`}
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => remove(row)}
+          <DemoGuard
+            action="account.password"
+            when={isProtectedDemoAccount(row)}
+            tip="演示体验账号不可删除，可新建测试用户体验"
           >
-            <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-          </Popconfirm>
+            <Popconfirm
+              title={`删除「${row.name || row.username}」？`}
+              okText="删除"
+              cancelText="取消"
+              onConfirm={() => remove(row)}
+            >
+              <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
+            </Popconfirm>
+          </DemoGuard>
         )}
       </Space>
     ),
@@ -468,16 +478,22 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
                           </Button>
                         )}
                         {canDelete && (
-                          <Popconfirm
-                            title={`删除「${row.name || row.username}」？`}
-                            okText="删除"
-                            cancelText="取消"
-                            onConfirm={() => remove(row)}
+                          <DemoGuard
+                            action="account.password"
+                            when={isProtectedDemoAccount(row)}
+                            tip="演示体验账号不可删除，可新建测试用户体验"
                           >
-                            <Button danger style={{ flex: 1, height: 38, paddingInline: 0 }}>
-                              删除
-                            </Button>
-                          </Popconfirm>
+                            <Popconfirm
+                              title={`删除「${row.name || row.username}」？`}
+                              okText="删除"
+                              cancelText="取消"
+                              onConfirm={() => remove(row)}
+                            >
+                              <Button danger style={{ flex: 1, height: 38, paddingInline: 0 }}>
+                                删除
+                              </Button>
+                            </Popconfirm>
+                          </DemoGuard>
                         )}
                       </div>
                     )}
@@ -598,8 +614,13 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             name="password"
             label={editing ? '重置密码（留空不改）' : '密码'}
             rules={[{ required: !editing, message: '请输入密码' }]}
+            extra={editingProtectedDemo ? '演示体验账号密码已锁定，不可重置' : undefined}
           >
-            <Input.Password placeholder={editing ? '留空表示不修改' : '默认 12345678'} autoComplete="new-password" />
+            <Input.Password
+              disabled={editingProtectedDemo}
+              placeholder={editingProtectedDemo ? '演示体验账号密码已锁定' : editing ? '留空表示不修改' : '默认 12345678'}
+              autoComplete="new-password"
+            />
           </Form.Item>
           <Form.Item
             name="deptId"
@@ -649,8 +670,14 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
           <Form.Item name="email" label="邮箱">
             <Input placeholder="选填" />
           </Form.Item>
-          <Form.Item name="status" label="状态" initialValue={1}>
+          <Form.Item
+            name="status"
+            label="状态"
+            initialValue={1}
+            extra={editingProtectedDemo ? '演示体验账号状态已锁定，不可停用' : undefined}
+          >
             <Select
+              disabled={editingProtectedDemo}
               options={[
                 { value: 1, label: '正常' },
                 { value: 2, label: '停用' },

@@ -7,6 +7,7 @@ import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { download, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
+import DemoGuard from '../../../modules/demo/DemoGuard';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { formatBytes } from './settingShared';
 
@@ -92,12 +93,16 @@ export default function SettingBackupTab({ canUpdate }: { canUpdate: boolean }) 
           把数据库和本地附件目录一起打包成 ZIP。适合在升级、迁移或重要考试前留一份完整快照。备份文件只在浏览器下载，不会长期占用服务器空间。
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          <Button type="primary" icon={<DownloadOutlined />} loading={backupBusy} disabled={!canUpdate} onClick={() => void backupSite()}>
-            {backupBusy ? '正在打包…' : '立即生成并下载'}
-          </Button>
-          <Button danger icon={<UploadOutlined />} disabled={!canUpdate || backupBusy} onClick={openRestore}>
-            上传备份并恢复
-          </Button>
+          <DemoGuard action="system.backup" tip="演示环境不开放全站备份导出，正式部署可一键下载">
+            <Button type="primary" icon={<DownloadOutlined />} loading={backupBusy} disabled={!canUpdate} onClick={() => void backupSite()}>
+              {backupBusy ? '正在打包…' : '立即生成并下载'}
+            </Button>
+          </DemoGuard>
+          <DemoGuard action="system.backup" tip="演示环境不开放备份恢复，正式部署可自由恢复快照">
+            <Button danger icon={<UploadOutlined />} disabled={!canUpdate || backupBusy} onClick={openRestore}>
+              上传备份并恢复
+            </Button>
+          </DemoGuard>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 14 }}>
           {[

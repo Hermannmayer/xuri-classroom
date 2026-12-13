@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Button, Form, Input, InputNumber, Modal, Spin, Switch, message } from 'antd';
 import { getSystem, post } from '../../../api';
 import { ProtectionRow, SaveBar, type SettingTabProps } from './settingShared';
+import DemoGuard from '../../../modules/demo/DemoGuard';
 
 interface ExportPdfSetting {
   answerPdfConcurrency?: number;
@@ -122,14 +123,16 @@ export default function SettingContentTab({ canUpdate, onDirtyChange }: SettingT
             style={{ width: 200 }}
           />
           {canUpdate && (
-            <Button
-              size="small"
-              type="primary"
-              loading={savingExportPassword}
-              onClick={() => void saveExportPassword()}
-            >
-              保存密码
-            </Button>
+            <DemoGuard action="system.setting" tip="演示环境已锁定导出密码配置，正式部署可自由修改">
+              <Button
+                size="small"
+                type="primary"
+                loading={savingExportPassword}
+                onClick={() => void saveExportPassword()}
+              >
+                保存密码
+              </Button>
+            </DemoGuard>
           )}
         </ProtectionRow>
       </div>
@@ -158,7 +161,11 @@ export default function SettingContentTab({ canUpdate, onDirtyChange }: SettingT
         >
           <Switch checkedChildren="暂停" unCheckedChildren="允许" />
         </Form.Item>
-        {canUpdate && <SaveBar loading={saving} onSave={() => void save()} />}
+        {canUpdate && (
+          <DemoGuard action="system.setting" tip="演示环境已锁定内容与导出策略配置，正式部署可自由修改">
+            <SaveBar loading={saving} onSave={() => void save()} />
+          </DemoGuard>
+        )}
       </Form>
     </>
   );

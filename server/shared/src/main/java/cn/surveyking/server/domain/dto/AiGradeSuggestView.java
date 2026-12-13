@@ -27,6 +27,8 @@ public class AiGradeSuggestView {
 
 	private String reason;
 
+	private Boolean mocked;
+
 	@Data
 	public static class Point {
 

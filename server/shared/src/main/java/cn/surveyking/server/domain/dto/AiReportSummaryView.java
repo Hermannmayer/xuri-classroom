@@ -12,4 +12,6 @@ public class AiReportSummaryView {
 
 	private String text;
 
+	private Boolean mocked;
+
 }

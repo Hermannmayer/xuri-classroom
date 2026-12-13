@@ -6,6 +6,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import BackButton from '../../components/BackButton';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { get, post } from '../../api';
+import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import type { SurveySchema } from '../../schema/types';
@@ -255,6 +256,7 @@ export default function SurveyReport() {
   const [aiLoading, setAiLoading] = useState(false);
 
   const [aiText, setAiText] = useState<string>();
+  const [aiMocked, setAiMocked] = useState(false);
   const [aiError, setAiError] = useState<string>();
 
   const [aiAsked, setAiAsked] = useState(false);
@@ -435,13 +437,14 @@ export default function SurveyReport() {
     setAiLoading(true);
     setAiError(undefined);
     try {
-      const result = await post<{ text?: string }>('/api/ai/report/summary', {
+      const result = await post<{ text?: string; mocked?: boolean }>('/api/ai/report/summary', {
         projectId: id,
         classId,
       });
 
       if (aiKeyRef.current !== key) return;
       setAiText((result?.text ?? '').trim());
+      setAiMocked(Boolean(result?.mocked));
     } catch (e) {
       if (aiKeyRef.current !== key) return;
       setAiText(undefined);
@@ -771,7 +774,10 @@ export default function SurveyReport() {
                       description={`${aiError}。可以点右上角「重新生成」再试一次。`}
                     />
                   ) : aiText ? (
-                    <div style={{ fontSize: 13, lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>{aiText}</div>
+                    <>
+                      <div style={{ fontSize: 13, lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>{aiText}</div>
+                      <DemoAiMockBadge mocked={aiMocked} scene="report" />
+                    </>
                   ) : (
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
