@@ -3,6 +3,7 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.PermissionEnum;
+import cn.surveyking.server.core.uitls.MarkdownHtmlConverter;
 import cn.surveyking.server.core.uitls.RichTextSanitizer;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.NoticeQuery;
@@ -635,7 +636,7 @@ public class NoticeServiceImpl implements NoticeService {
 		if (!StringUtils.hasText(html)) {
 			return "";
 		}
-		String text = html.replaceAll("<[^>]*>", " ").replace("&nbsp;", " ").replaceAll("\\s+", " ").trim();
+		String text = MarkdownHtmlConverter.toPlainText(html);
 		return text.length() <= SUMMARY_LENGTH ? text : text.substring(0, SUMMARY_LENGTH) + "…";
 	}
 
@@ -650,7 +651,7 @@ public class NoticeServiceImpl implements NoticeService {
 		}
 		html.append("，可在「系统设置 → 检查更新」查看并下载。</p>");
 		if (StringUtils.hasText(view.getNotes())) {
-			html.append("<p>").append(RichTextSanitizer.clean(view.getNotes())).append("</p>");
+			html.append(MarkdownHtmlConverter.toHtml(view.getNotes()));
 		}
 		String downloadUrl = trim(view.getDownloadUrl());
 		if (StringUtils.hasText(downloadUrl)

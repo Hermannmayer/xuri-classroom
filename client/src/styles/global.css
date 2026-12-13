@@ -854,6 +854,37 @@ body {
 .rich-text-editor .rt-question-ref { color: var(--bp-orange); border-bottom: 1px dashed var(--bp-orange); }
 .rich-text-content .rt-formula { color: var(--bp-blue); }
 .rich-text-content .rt-question-ref { color: var(--bp-orange); border-bottom: 1px dashed var(--bp-orange); }
+.rich-text-content p { margin: 0 0 8px; }
+.rich-text-content p:last-child { margin-bottom: 0; }
+.rich-text-content h1,
+.rich-text-content h2,
+.rich-text-content h3,
+.rich-text-content h4 { margin: 12px 0 6px; font-weight: 600; line-height: 1.4; color: var(--bp-text); }
+.rich-text-content h1 { font-size: 16px; }
+.rich-text-content h2 { font-size: 15px; }
+.rich-text-content h3 { font-size: 14px; }
+.rich-text-content h4 { font-size: 13px; }
+.rich-text-content > :first-child { margin-top: 0; }
+.rich-text-content ul,
+.rich-text-content ol { padding-left: 20px; margin: 0 0 8px; }
+.rich-text-content li { margin: 2px 0; }
+.rich-text-content blockquote { border-left: 3px solid var(--bp-line); margin: 8px 0; padding: 2px 0 2px 10px; color: var(--bp-text-soft); }
+.rich-text-content code { font-family: var(--xuri-font-mono); font-size: 0.9em; padding: 1px 4px; background: var(--xuri-fill-hover); border-radius: 3px; }
+.rich-text-content pre { margin: 8px 0; padding: 8px 10px; background: var(--xuri-fill-hover); border: 1px solid var(--bp-line-soft); border-radius: 4px; overflow-x: auto; }
+.rich-text-content pre code { padding: 0; background: transparent; border-radius: 0; }
+.rich-text-content hr { border: 0; border-top: 1px dashed var(--bp-line); margin: 10px 0; }
+.rich-text-content a { color: var(--bp-blue); text-decoration: underline; }
+.rich-text-content table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.rich-text-content th,
+.rich-text-content td { border: 1px solid var(--bp-line-soft); padding: 4px 8px; text-align: left; }
+.rich-text-content th { background: var(--xuri-fill-hover); font-weight: 600; }
+.sk-update-notes h1,
+.sk-update-notes h2,
+.sk-update-notes h3,
+.sk-update-notes h4 { margin: 6px 0 4px; font-size: 13px; }
+.sk-update-notes p,
+.sk-update-notes ul,
+.sk-update-notes ol { margin: 0 0 4px; }
 
 
 .option-rich-preview {

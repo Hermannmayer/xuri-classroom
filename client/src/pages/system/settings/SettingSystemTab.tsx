@@ -7,6 +7,8 @@ import { DownloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import { download, get, getSystem, post } from '../../../api';
+import RichTextContent from '../../../components/RichTextContent';
+import { formatRichOrMarkdownHtml } from '../../../utils/markdown';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { formatBytes, SaveBar, type SettingTabProps } from './settingShared';
@@ -470,7 +472,15 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
             title={`发现新版本 v${updateInfo.latestVersion}`}
             description={
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span>{updateInfo.notes || '有新版本可用，可点击上方「一键更新」自动下载并校验安装。'}</span>
+                {updateInfo.notes?.trim() ? (
+                  <RichTextContent
+                    html={formatRichOrMarkdownHtml(updateInfo.notes)}
+                    className="rich-text-content sk-update-notes"
+                    style={{ fontSize: 12, lineHeight: 1.65, maxHeight: 240, overflowY: 'auto' }}
+                  />
+                ) : (
+                  <span>有新版本可用，可点击上方「一键更新」自动下载并校验安装。</span>
+                )}
                 {canSeeNotice && (
                   <div>
                     <Button size="small" onClick={() => navigate('/notice')}>

@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { get } from '../api';
 import { can } from '../auth/permissions';
 import { PERMISSION_CODES } from '../auth/permission-codes';
+import RichTextContent from './RichTextContent';
+import { formatRichOrMarkdownHtml } from '../utils/markdown';
 
 interface UpdateInfo {
   currentVersion?: string;
@@ -74,9 +76,15 @@ export default function UpdateBanner({ authorities }: { authorities: string[] })
       title={'发现新版本 v' + info.latestVersion + '（当前 v' + (info.currentVersion || '—') + '）'}
       description={
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ flex: 1, minWidth: 220, whiteSpace: 'pre-wrap' }}>
-            {info.notes || '有新版本可用，请管理员查看更新说明。'}
-          </span>
+          {info.notes?.trim() ? (
+            <RichTextContent
+              html={formatRichOrMarkdownHtml(info.notes)}
+              className="rich-text-content sk-update-notes"
+              style={{ flex: 1, minWidth: 220, maxHeight: 180, overflowY: 'auto', fontSize: 12, lineHeight: 1.65 }}
+            />
+          ) : (
+            <span style={{ flex: 1, minWidth: 220 }}>有新版本可用，请管理员查看更新说明。</span>
+          )}
           {info.downloadUrl ? (
             <Button size="small" type="primary" onClick={() => window.open(info.downloadUrl, '_blank', 'noopener')}>
               打开下载页
