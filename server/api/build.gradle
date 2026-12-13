@@ -31,6 +31,7 @@ dependencies {
     if (System.getenv('XURI_ENABLE_PRO') == 'true' && findProject(':pro-server') != null) {
         implementation project(':pro-server')
     }
+    compileOnly 'com.baomidou:mybatis-plus-spring-boot4-starter:3.5.18'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 
 
