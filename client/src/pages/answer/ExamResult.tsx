@@ -51,6 +51,7 @@ interface PublicExamResult {
   };
 
 
+  exerciseMode?: boolean;
   fileQuestions?: FileQuestionView[];
 
 
@@ -875,15 +876,30 @@ export default function ExamResult() {
 
         {views.length > 0 && (
           <div className="sk-result-toolbar">
-            <label className="sk-result-filter">
-              <Switch
-                size="small"
-                checked={onlyWrong}
-                disabled={stats.judgeable === 0}
-                onChange={setOnlyWrong}
-              />
-              <span>只看错题（含未作答）</span>
-            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <label className="sk-result-filter">
+                <Switch
+                  size="small"
+                  checked={onlyWrong}
+                  disabled={stats.judgeable === 0}
+                  onChange={setOnlyWrong}
+                />
+                <span>只看错题（含未作答）</span>
+              </label>
+              {loggedIn && data.exerciseMode === true && stats.wrong > 0 && id && (
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={() =>
+                    navigate(
+                      `/repo/book/practice?scope=project&projectId=${encodeURIComponent(id)}&projectName=${encodeURIComponent(data.name ?? '')}`,
+                    )
+                  }
+                >
+                  练本场错题 ({stats.wrong})
+                </Button>
+              )}
+            </div>
             <div className="sk-result-legend">
               <span className="sk-legend-item">
                 <i className="sk-legend-dot is-correct" />

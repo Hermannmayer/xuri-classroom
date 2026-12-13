@@ -1,6 +1,7 @@
 package cn.surveyking.server.domain.model;
 
 import cn.surveyking.server.core.model.BaseModel;
+import cn.surveyking.server.domain.dto.SurveySchema;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
@@ -72,6 +73,9 @@ public class UserBook extends BaseModel {
 
 
 	private Boolean isMarked;
+
+	@TableField(value = "question_snapshot", typeHandler = Jackson3TypeHandler.class, jdbcType = JdbcType.LONGVARCHAR)
+	private SurveySchema questionSnapshot;
 
 	@TableField(exist = false)
 	private static final long serialVersionUID = 1L;

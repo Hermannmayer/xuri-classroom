@@ -85,9 +85,17 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 		else {
 			existQuery.isNull(UserBook::getProjectId);
 		}
+		Map<String, SurveySchema> questionSchemas = questionSchemas(survey);
 		List<UserBook> existUserBooks = list(existQuery);
-		existUserBooks
-				.forEach(userBook -> userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1));
+		existUserBooks.forEach(userBook -> {
+			userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1);
+			if (userBook.getQuestionSnapshot() == null) {
+				SurveySchema snap = questionSchemas.get(userBook.getTemplateId());
+				if (snap != null) {
+					userBook.setQuestionSnapshot(snap.deepCopy());
+				}
+			}
+		});
 		if (!existUserBooks.isEmpty()) {
 			updateBatchById(existUserBooks);
 		}
@@ -114,6 +122,14 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 			userBook.setType(BOOK_TYPE_WRONG);
 			userBook.setProjectId(StringUtils.hasText(projectId) ? projectId : null);
 			userBook.setRepoId(template != null ? template.getRepoId() : repoId);
+			SurveySchema snap = questionSchemas.get(questionId);
+			if (snap == null && template != null && template.getTemplate() != null) {
+				snap = template.getTemplate().deepCopy();
+				snap.setId(template.getId());
+			}
+			if (snap != null) {
+				userBook.setQuestionSnapshot(snap.deepCopy());
+			}
 			return userBook;
 		}).collect(Collectors.toList());
 		saveBatch(toSave);
@@ -135,6 +151,31 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 			return !((Map<?, ?>) value).isEmpty();
 		}
 		return true;
+	}
+
+	/** 递归收集试卷中每道数据题的原始节点（保留富文本与解析，用于错题快照） */
+	private Map<String, SurveySchema> questionSchemas(SurveySchema survey) {
+		if (survey == null) {
+			return Collections.emptyMap();
+		}
+		Map<String, SurveySchema> map = new LinkedHashMap<>();
+		collectQuestionSchemas(survey, map);
+		return map;
+	}
+
+	private void collectQuestionSchemas(SurveySchema node, Map<String, SurveySchema> out) {
+		if (node == null) {
+			return;
+		}
+		if (node.getType() != null && SurveySchema.QuestionType.dataType().contains(node.getType())
+				&& StringUtils.hasText(node.getId())) {
+			out.putIfAbsent(node.getId(), node);
+		}
+		if (node.getChildren() != null) {
+			for (SurveySchema child : node.getChildren()) {
+				collectQuestionSchemas(child, out);
+			}
+		}
 	}
 
 	/** 题目 id → 题干（含设计器自建题；题库题优先用模板名，这里只做兜底） */

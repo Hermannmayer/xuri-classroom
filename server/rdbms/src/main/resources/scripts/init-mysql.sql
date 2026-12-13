@@ -815,6 +815,7 @@ CREATE TABLE `t_user_book` (
   `repo_id` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源考试ID（错题本按考试分开记）',
   `is_marked` tinyint DEFAULT NULL,
+  `question_snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '单题 SurveySchema JSON 快照',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `idx_user_book_project` (`create_by`,`project_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC COMMENT='错题本';

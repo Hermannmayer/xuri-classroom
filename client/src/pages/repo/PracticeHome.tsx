@@ -57,8 +57,8 @@ export default function RepoPracticeHome() {
       setRepo(hit);
       if (!hit) return;
       const [wrong, favorite, history] = await Promise.all([
-        getWithPagination('/api/repo/book/list', { current: 1, pageSize: 1, type: 1 }).catch(() => ({ total: 0 })),
-        getWithPagination('/api/repo/book/list', { current: 1, pageSize: 1, type: 2 }).catch(() => ({ total: 0 })),
+        getWithPagination('/api/repo/book/list', { current: 1, pageSize: 1, type: 1, repoId }).catch(() => ({ total: 0 })),
+        getWithPagination('/api/repo/book/list', { current: 1, pageSize: 1, type: 2, repoId }).catch(() => ({ total: 0 })),
         getWithPagination('/api/exercise/list', { current: 1, pageSize: 1 }).catch(() => ({ total: 0 })),
       ]);
       setWrongCount(wrong.total ?? 0);
@@ -202,7 +202,7 @@ export default function RepoPracticeHome() {
             </Card>
           </Col>
           <Col xs={24} md={8}>
-            <Card size="small" hoverable style={CARD_STYLE} onClick={() => navigate('/repo/book?type=1')}>
+            <Card size="small" hoverable style={CARD_STYLE} onClick={() => navigate(`/repo/book?type=1&repoId=${encodeURIComponent(repoId)}`)}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>错题练习</div>
                 <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>{wrongCount} 道错题</div>
@@ -210,7 +210,7 @@ export default function RepoPracticeHome() {
             </Card>
           </Col>
           <Col xs={24} md={8}>
-            <Card size="small" hoverable style={CARD_STYLE} onClick={() => navigate('/repo/book?type=2')}>
+            <Card size="small" hoverable style={CARD_STYLE} onClick={() => navigate(`/repo/book?type=2&repoId=${encodeURIComponent(repoId)}`)}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>收藏练习</div>
                 <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>{favoriteCount} 道收藏</div>

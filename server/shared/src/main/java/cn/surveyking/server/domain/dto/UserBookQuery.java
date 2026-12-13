@@ -39,4 +39,6 @@ public class UserBookQuery extends PageQuery {
 
 	private String projectId;
 
+	private String repoId;
+
 }

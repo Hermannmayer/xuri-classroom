@@ -63,8 +63,7 @@ export default function StudentSchedule() {
     for (const it of items) {
       set.add(`${formatHm(it.startAt)}-${formatHm(it.endAt)}`);
     }
-    const sorted = Array.from(set).sort();
-    return sorted.length > 0 ? sorted : ['08:30-09:15', '10:00-10:45', '14:00-14:45', '16:00-16:45'];
+    return Array.from(set).sort();
   }, [items]);
 
   const renderBadges = (item: StudentScheduleItemView) => {
@@ -401,6 +400,11 @@ export default function StudentSchedule() {
               overflowX: 'auto',
             }}
           >
+            {timeSlots.length === 0 ? (
+              <div style={{ padding: '48px 16px', textAlign: 'center' }}>
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本周暂无课程安排" />
+              </div>
+            ) : (
             <div style={{ minWidth: 880, display: 'grid', gridTemplateColumns: '92px repeat(7, minmax(0, 1fr))' }}>
               <div
                 style={{
@@ -540,6 +544,7 @@ export default function StudentSchedule() {
                 </Fragment>
               ))}
             </div>
+            )}
           </div>
         )}
       </Spin>

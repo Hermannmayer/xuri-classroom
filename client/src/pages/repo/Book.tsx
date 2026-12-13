@@ -44,11 +44,13 @@ export interface UserBookView {
   templateId?: string;
   name?: string;
   wrongTimes?: number;
+  correctTimes?: number;
   note?: string;
   status?: number;
   type?: number;
 
   projectId?: string;
+  repoId?: string;
   createAt?: string;
 
   updateAt?: string;
@@ -78,6 +80,7 @@ export interface BookFilter {
   wrongTimesMin?: number;
 
   status?: number;
+  unmasteredOnly?: boolean;
 
   startDate?: string;
   endDate?: string;
@@ -85,6 +88,7 @@ export interface BookFilter {
   note?: string;
 
   projectId?: string;
+  repoId?: string;
 }
 
 /** 列表接口参数（未设置的项交给 request 的 qs 丢弃） */
@@ -97,24 +101,29 @@ export function bookListParams(filter: BookFilter): Record<string, unknown> {
     wrongTimesMin: filter.wrongTimesMin,
     status: filter.status,
     projectId: filter.projectId || undefined,
+    repoId: filter.repoId || undefined,
   };
 }
 
-/** 这几个条件是「新加的」：wrongTimesMin / status / projectId / note */
+/** 这几个条件需要前端兜底过滤：wrongTimesMin / status / unmasteredOnly / projectId / repoId / note */
 export function bookNeedsClientFilter(filter: BookFilter): boolean {
   return (
     filter.wrongTimesMin != null ||
     filter.status != null ||
+    Boolean(filter.unmasteredOnly) ||
     Boolean(filter.note) ||
-    Boolean(filter.projectId)
+    Boolean(filter.projectId) ||
+    Boolean(filter.repoId)
   );
 }
 
-/** 前端兜底过滤：与后端 SQL 的 ge(wrongTimes) / eq(status) / eq(projectId) / like(note) 语义一致 */
+/** 前端兜底过滤：与后端 SQL 的 ge(wrongTimes) / eq(status) / eq(projectId) / eq(repoId) / like(note) 语义一致 */
 export function bookRowMatches(row: UserBookView, filter: BookFilter): boolean {
   if (filter.wrongTimesMin != null && (row.wrongTimes ?? 0) < filter.wrongTimesMin) return false;
+  if (filter.unmasteredOnly && (row.status ?? 0) === BOOK_STATUS_MASTERED) return false;
   if (filter.status != null && (row.status ?? 0) !== filter.status) return false;
   if (filter.projectId && (row.projectId ?? '') !== filter.projectId) return false;
+  if (filter.repoId && (row.repoId ?? '') !== filter.repoId) return false;
   const needle = filter.note?.trim().toLowerCase();
   if (needle && !(row.note ?? '').toLowerCase().includes(needle)) return false;
   return true;
@@ -132,11 +141,13 @@ export function bookFilterFromParams(params: URLSearchParams): BookFilter {
     type: num('type'),
     wrongTimesMin: num('wrongTimesMin'),
     status: num('status'),
+    unmasteredOnly: params.get('unmasteredOnly') === '1' || undefined,
     name: params.get('name') || undefined,
     note: params.get('note') || undefined,
     startDate: params.get('startDate') || undefined,
     endDate: params.get('endDate') || undefined,
     projectId: params.get('projectId') || undefined,
+    repoId: params.get('repoId') || undefined,
   };
 }
 
@@ -148,11 +159,13 @@ export function bookQueryString(filter: BookFilter, scope: 'filter' | 'all' | 'p
   if (filter.type != null) params.set('type', String(filter.type));
   if (filter.wrongTimesMin != null) params.set('wrongTimesMin', String(filter.wrongTimesMin));
   if (filter.status != null) params.set('status', String(filter.status));
+  if (filter.unmasteredOnly) params.set('unmasteredOnly', '1');
   if (filter.name) params.set('name', filter.name);
   if (filter.note) params.set('note', filter.note);
   if (filter.startDate) params.set('startDate', filter.startDate);
   if (filter.endDate) params.set('endDate', filter.endDate);
   if (filter.projectId) params.set('projectId', filter.projectId);
+  if (filter.repoId) params.set('repoId', filter.repoId);
   return params.toString();
 }
 
@@ -183,6 +196,7 @@ export async function loadProjectOptions(): Promise<ProjectOption[]> {
 }
 
 type TypeFilter = 'all' | 'wrong' | 'favorite';
+type MasteryFilter = 'unmastered' | 'all' | 'focus' | 'mastered';
 type RangePreset = 'all' | '7d' | '30d' | 'custom';
 
 /** 预设时间窗 → 后端要的日期区间 */
@@ -215,15 +229,17 @@ export default function RepoBook() {
   const [timesMin, setTimesMin] = useState(0);
   const [rangePreset, setRangePreset] = useState<RangePreset>('all');
   const [customRange, setCustomRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
-  const [focusOnly, setFocusOnly] = useState(false);
+  const [masteryFilter, setMasteryFilter] = useState<MasteryFilter>('unmastered');
   const [nameKeyword, setNameKeyword] = useState('');
   const [noteKeyword, setNoteKeyword] = useState('');
 
 
   const projectParam = searchParams.get('projectId') || '';
   const nameParam = searchParams.get('projectName') || '';
+  const repoParam = searchParams.get('repoId') || '';
   const [projectId, setProjectId] = useState<string | undefined>(projectParam || undefined);
   const [projectName, setProjectName] = useState<string | undefined>(nameParam || undefined);
+  const [repoId, setRepoId] = useState<string | undefined>(repoParam || undefined);
 
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const projectNames = useMemo(() => {
@@ -236,7 +252,8 @@ export default function RepoBook() {
   useEffect(() => {
     setProjectId(projectParam || undefined);
     setProjectName(nameParam || undefined);
-  }, [projectParam, nameParam]);
+    setRepoId(repoParam || undefined);
+  }, [projectParam, nameParam, repoParam]);
 
 
   useEffect(() => {
@@ -276,13 +293,20 @@ export default function RepoBook() {
     return {
       type,
       wrongTimesMin: timesMin || undefined,
-      status: focusOnly ? BOOK_STATUS_FOCUS : undefined,
+      status:
+        masteryFilter === 'focus'
+          ? BOOK_STATUS_FOCUS
+          : masteryFilter === 'mastered'
+            ? BOOK_STATUS_MASTERED
+            : undefined,
+      unmasteredOnly: masteryFilter === 'unmastered' || undefined,
       name: nameKeyword.trim() || undefined,
       note: noteKeyword.trim() || undefined,
       projectId,
+      repoId,
       ...(custom ?? presetRange(rangePreset)),
     };
-  }, [typeFilter, timesMin, focusOnly, nameKeyword, noteKeyword, rangePreset, customRange, projectId]);
+  }, [typeFilter, timesMin, masteryFilter, nameKeyword, noteKeyword, rangePreset, customRange, projectId, repoId]);
 
 
   const requestSeq = useRef(0);
@@ -420,6 +444,23 @@ export default function RepoBook() {
     }
   };
 
+  /** 一键清理当前页中已失效（原题已彻底删除）的记录 */
+  const unavailableIds = useMemo(() => rows.filter((r) => r.available === false).map((r) => r.id), [rows]);
+  const cleanUnavailable = async () => {
+    if (!unavailableIds.length) return;
+    setBusy(true);
+    try {
+      await post('/api/repo/book/delete', { ids: unavailableIds });
+      message.success(`已清理 ${unavailableIds.length} 条失效记录`);
+      setSelectedKeys((prev) => prev.filter((k) => !unavailableIds.includes(String(k))));
+      await load();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const startPractice = (scope: 'filter' | 'all') => {
 
     const practiceScope = scope === 'all' ? 'all' : projectId ? 'project' : 'filter';
@@ -455,11 +496,13 @@ export default function RepoBook() {
     filter.type != null ||
       filter.wrongTimesMin != null ||
       filter.status != null ||
+      filter.unmasteredOnly ||
       filter.name ||
       filter.note ||
       filter.startDate ||
       filter.endDate ||
-      filter.projectId,
+      filter.projectId ||
+      filter.repoId,
   );
 
   const isFocus = (row: UserBookView) => (row.status ?? 0) === BOOK_STATUS_FOCUS;
@@ -579,9 +622,18 @@ export default function RepoBook() {
             onChange={(dates) => setCustomRange((dates ?? null) as [Dayjs | null, Dayjs | null] | null)}
           />
         )}
-        <Checkbox checked={focusOnly} onChange={(e) => setFocusOnly(e.target.checked)}>
-          <span style={{ fontSize: 12 }}>只看重点</span>
-        </Checkbox>
+        <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>掌握状态</span>
+        <Select<MasteryFilter>
+          value={masteryFilter}
+          style={{ width: isMobile ? '100%' : 136 }}
+          onChange={setMasteryFilter}
+          options={[
+            { label: '待攻克（未掌握）', value: 'unmastered' },
+            { label: '仅重点', value: 'focus' },
+            { label: '已掌握', value: 'mastered' },
+            { label: '全部状态', value: 'all' },
+          ]}
+        />
       </div>
 
       {selectedKeys.length > 0 && (
@@ -650,6 +702,36 @@ export default function RepoBook() {
               清除
             </LinkAction>
           </span>
+        )}
+        {repoId && (
+          <span
+            style={{
+              fontSize: 11,
+              color: 'var(--bp-blue)',
+              border: '1px solid var(--bp-line)',
+              padding: '0 6px',
+              lineHeight: '18px',
+            }}
+          >
+            当前题库筛选
+            <LinkAction style={{ marginLeft: 8 }} onClick={() => setRepoId(undefined)}>
+              查看全部
+            </LinkAction>
+          </span>
+        )}
+        {unavailableIds.length > 0 && (
+          <Popconfirm
+            title={`清理当前页 ${unavailableIds.length} 条已失效记录？`}
+            description="这些题目在题库和原试卷中均已删除，清理后不再占用列表。"
+            okText="清理"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void cleanUnavailable()}
+          >
+            <Button size="small" danger loading={busy}>
+              清理失效记录 ({unavailableIds.length})
+            </Button>
+          </Popconfirm>
         )}
         <div style={{ flex: 1, minWidth: 12 }} />
         <Input.Search

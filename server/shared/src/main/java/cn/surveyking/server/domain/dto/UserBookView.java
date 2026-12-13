@@ -30,6 +30,8 @@ public class UserBookView {
 
 	private Integer wrongTimes;
 
+	private Integer correctTimes;
+
 
 
 
@@ -49,6 +51,8 @@ public class UserBookView {
 
 
 	private String projectId;
+
+	private String repoId;
 
 	@JsonFormat(pattern = "yyyy-MM-dd HH:mm")
 	@DateTimeFormat(pattern = "yyyy-MM-dd HH:mm")

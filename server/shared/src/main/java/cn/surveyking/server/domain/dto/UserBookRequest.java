@@ -58,4 +58,6 @@ public class UserBookRequest {
 
 	private String repoId;
 
+	private Boolean practiceCorrect;
+
 }

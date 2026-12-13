@@ -20,6 +20,7 @@ import { isEmptyAnswer } from '../../schema/empty';
 import { readMarks, writeMarks } from '../../utils/answerStorage';
 import { flattenSchema } from '../../schema/flatten';
 import type { SurveySchema } from '../../schema/types';
+import { buildView, QuestionCard } from '../answer/ExamResult';
 
 
 interface TemplateView {
@@ -135,9 +136,39 @@ export default function Practice() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const repoName =
-    (location.state as { repoName?: string } | null)?.repoName || '题库练习';
+  const stateRepoName = (location.state as { repoName?: string } | null)?.repoName;
+  const [repoName, setRepoName] = useState<string>(() => {
+    if (stateRepoName) return stateRepoName;
+    try {
+      const raw = localStorage.getItem(practiceKey(repoId));
+      const saved = raw ? (JSON.parse(raw) as Partial<PracticeProgress>) : undefined;
+      if (saved?.repoName && saved.repoName !== '题库练习') return saved.repoName;
+    } catch {
+      // ignore storage errors
+    }
+    return '题库练习';
+  });
+  const [phase, setPhase] = useState<'answer' | 'result'>('answer');
   const mode = search.get('mode') || 'full';
+
+  useEffect(() => {
+    if (stateRepoName) {
+      setRepoName(stateRepoName);
+      return;
+    }
+    if (!repoId || repoName !== '题库练习') return;
+    let alive = true;
+    void getWithPagination<{ id: string; name?: string }>('/api/repo/list', { current: 1, pageSize: 200 })
+      .then((res) => {
+        if (!alive) return;
+        const hit = (res.data ?? []).find((item) => item.id === repoId);
+        if (hit?.name) setRepoName(hit.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [repoId, stateRepoName, repoName]);
 
 
   const [questions, setQuestions] = useState<SurveySchema[]>([]);
@@ -505,8 +536,8 @@ export default function Practice() {
         tempSave: 1,
       });
       localStorage.removeItem(practiceKey(repoId));
-      message.success(`练习已完成，共 ${flatOf(questionsRef.current).length} 道题`);
-      navigate('/repo/index');
+      message.success(`练习已提交，共 ${flatOf(questionsRef.current).length} 道题`);
+      setPhase('result');
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -571,8 +602,7 @@ export default function Practice() {
   );
 
   const goBack = () => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx;
-    if (typeof idx === 'number' && idx > 0) navigate(-1);
+    if (repoId) navigate(`/repo/${repoId}/practice`);
     else navigate('/repo/index', { replace: true });
   };
 
@@ -600,6 +630,56 @@ export default function Practice() {
   const pageSchema: SurveySchema | undefined = currentQuestion
     ? { ...root, children: [currentQuestion.schema] }
     : undefined;
+
+  if (phase === 'result' && root) {
+    const reviewViews = flat.map((q) => buildView(q, values[q.id]));
+    const correctCount = reviewViews.filter((v) => v.status === 'correct').length;
+    const wrongViews = reviewViews.filter((v) => v.judgeable && (v.status === 'wrong' || v.status === 'unanswered'));
+    const restartPractice = () => {
+      setValues({});
+      setIndex(0);
+      setPhase('answer');
+    };
+    return (
+      <div className="sk-answer" style={{ maxWidth: 900, margin: '0 auto' }}>
+        <div
+          className="bp-card"
+          style={{
+            padding: 16,
+            marginBottom: 14,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <div className="bp-title" style={{ fontSize: 16 }}>
+              {repoName} · 练习复盘
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>
+              共 {reviewViews.length} 题 · 答对 {correctCount} 题 · 错题/未答 {wrongViews.length} 题
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {wrongViews.length > 0 && (
+              <Button onClick={() => navigate(`/repo/book?type=1&repoId=${encodeURIComponent(repoId)}`)}>
+                去错题本复刷
+              </Button>
+            )}
+            <Button onClick={restartPractice}>再练一遍</Button>
+            <Button type="primary" onClick={goBack}>
+              返回题库
+            </Button>
+          </div>
+        </div>
+        {(wrongViews.length > 0 ? wrongViews : reviewViews).map((view) => (
+          <QuestionCard key={view.q.id} view={view} />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>

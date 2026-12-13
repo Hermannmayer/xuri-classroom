@@ -48,6 +48,8 @@ public class PublicExamResult {
 
 	private Integer rank;
 
+	private Boolean exerciseMode;
+
 
 
 

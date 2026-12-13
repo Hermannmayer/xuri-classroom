@@ -147,6 +147,33 @@ function gradeAnswer(schema: SurveySchema, value: AnswerValue): Verdict {
   return 'unknown';
 }
 
+/** 展示标准答案文本（用于即时解析与结果复盘） */
+function correctAnswerSummary(schema: SurveySchema): string {
+  if (CHOICE_TYPES.has(schema.type)) {
+    const ids = new Set(correctOptionIds(schema));
+    if (!ids.size) return '';
+    const options = toOptions(schema.dataSource);
+    const labels = options.filter((opt) => ids.has(opt.value)).map((opt) => opt.label);
+    return labels.join('、');
+  }
+  if (schema.type === 'FillBlank' || schema.type === 'Textarea') {
+    const raw = (schema.attribute?.examCorrectAnswer ?? schema.children?.[0]?.attribute?.examCorrectAnswer ?? '').trim();
+    return raw
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(' / ');
+  }
+  if (schema.type === 'MultipleBlank') {
+    const parts = (schema.children ?? []).map((c, idx) => {
+      const ans = (c.attribute?.examCorrectAnswer ?? '').trim();
+      return ans ? `空${idx + 1}：${ans.split('\n').map((s) => s.trim()).filter(Boolean).join(' / ')}` : '';
+    });
+    return parts.filter(Boolean).join('；');
+  }
+  return '';
+}
+
 /** 结果页展示「你的答案」 */
 function answerSummary(schema: SurveySchema, value: AnswerValue): string {
   if (isEmptyAnswer(value, true)) return '未作答';
@@ -199,7 +226,9 @@ function filterChips(filter: BookFilter): string[] {
   const chips: string[] = [];
   if (filter.type != null) chips.push(filter.type === BOOK_TYPE_FAVORITE ? '仅收藏' : '仅错题');
   if (filter.wrongTimesMin != null) chips.push(`累计错 ≥ ${filter.wrongTimesMin} 次`);
-  if (filter.status != null) chips.push('只看重点');
+  if (filter.unmasteredOnly) chips.push('待攻克');
+  if (filter.status === BOOK_STATUS_MASTERED) chips.push('已掌握');
+  else if (filter.status != null) chips.push('只看重点');
   if (filter.startDate || filter.endDate) {
 
     const end = filter.endDate ? dayjs(filter.endDate).subtract(1, 'day').format('YYYY-MM-DD') : '不限';
@@ -255,8 +284,11 @@ export default function BookPractice() {
   const [values, setValues] = useState<Record<string, AnswerValue>>({});
   const [index, setIndex] = useState(0);
   const [layout, setLayout] = useState<Layout>('single');
+  const [reviewMode, setReviewMode] = useState<'instant' | 'exam'>('instant');
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [phase, setPhase] = useState<'answer' | 'result'>('answer');
   const [mastered, setMastered] = useState<Set<string>>(() => new Set());
+  const [syncedCount, setSyncedCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const isMobile = useIsMobile();
   const { mode, toggle: toggleTheme } = useThemeMode();
@@ -274,6 +306,8 @@ export default function BookPractice() {
     setIndex(0);
     setLayout('single');
     setPhase('answer');
+    setRevealed(new Set());
+    setSyncedCount(0);
     setMastered(new Set());
     setProgressText('');
 
@@ -464,10 +498,45 @@ export default function BookPractice() {
   const qIndex = Math.min(index, Math.max(flat.length - 1, 0));
   const pageSchema = flat[qIndex] ? { ...(root as SurveySchema), children: [flat[qIndex].schema] } : undefined;
 
+  /** 将本次判题结果回写到错题本（累计答对/答错次数，连续答对 2 次后端自动标为已掌握） */
+  const syncPracticeResults = async () => {
+    const targets = items.filter((item) => {
+      const v = rowVerdicts.get(item.row.id);
+      return v === 'correct' || v === 'wrong';
+    });
+    if (!targets.length) return;
+    let okCount = 0;
+    const newlyMastered: string[] = [];
+    for (const item of targets) {
+      const isCorrect = rowVerdicts.get(item.row.id) === 'correct';
+      try {
+        const res = await post<UserBookView>('/api/repo/book/update', {
+          id: item.row.id,
+          practiceCorrect: isCorrect,
+        });
+        okCount += 1;
+        if (res?.status === BOOK_STATUS_MASTERED) {
+          newlyMastered.push(item.row.id);
+        }
+      } catch {
+        // 单条回写失败不阻断结果页展示
+      }
+    }
+    setSyncedCount(okCount);
+    if (newlyMastered.length) {
+      setMastered((prev) => {
+        const next = new Set(prev);
+        for (const id of newlyMastered) next.add(id);
+        return next;
+      });
+    }
+  };
+
   const finish = () => {
     const go = () => {
       setPhase('result');
       clearProgress(searchKey);
+      void syncPracticeResults();
     };
     const unanswered = flat.length - answeredCount;
     if (unanswered > 0) {
@@ -486,6 +555,23 @@ export default function BookPractice() {
   const restart = () => {
     setValues({});
     setIndex(0);
+    setRevealed(new Set());
+    setSyncedCount(0);
+    setPhase('answer');
+    clearProgress(searchKey);
+  };
+
+  const retryWrongOnly = () => {
+    const wrongItems = items.filter((item) => {
+      const v = rowVerdicts.get(item.row.id);
+      return v === 'wrong' || v === 'unanswered';
+    });
+    if (!wrongItems.length) return;
+    setItems(wrongItems);
+    setValues({});
+    setIndex(0);
+    setRevealed(new Set());
+    setSyncedCount(0);
     setPhase('answer');
     clearProgress(searchKey);
   };
@@ -619,6 +705,14 @@ export default function BookPractice() {
         {phase === 'answer' && (
           <>
             <Segmented
+              value={reviewMode}
+              onChange={(value) => setReviewMode(value as 'instant' | 'exam')}
+              options={[
+                { label: '刷题看解析', value: 'instant' },
+                { label: '整套自测', value: 'exam' },
+              ]}
+            />
+            <Segmented
               value={layout}
               onChange={(value) => setLayout(value as Layout)}
               options={[
@@ -649,13 +743,55 @@ export default function BookPractice() {
         <>
           <div className="bp-card" style={{ padding: 18, minHeight: 260 }}>
             {layout === 'single' && pageSchema ? (
-              <SchemaRenderer
-                schema={pageSchema}
-                values={values}
-                onChange={(qId, value) => setValues((prev) => ({ ...prev, [qId]: value }))}
-                mode="answer"
-                numberOffset={qIndex}
-              />
+              <>
+                <SchemaRenderer
+                  schema={pageSchema}
+                  values={values}
+                  onChange={(qId, value) => {
+                    setValues((prev) => ({ ...prev, [qId]: value }));
+                    if (reviewMode === 'instant') {
+                      setRevealed((prev) => (prev.has(qId) ? prev : new Set(prev).add(qId)));
+                    }
+                  }}
+                  mode="answer"
+                  numberOffset={qIndex}
+                />
+                {reviewMode === 'instant' && flat[qIndex] && revealed.has(flat[qIndex].id) && !isEmptyAnswer(values[flat[qIndex].id], true) && (() => {
+                  const curQ = flat[qIndex];
+                  const v = gradeAnswer(curQ.schema, values[curQ.id]);
+                  const stdAns = correctAnswerSummary(curQ.schema);
+                  const analysis = (curQ.schema.attribute?.examAnalysis ?? '').trim();
+                  const curRow = items.find((it) => it.row.id === rowIdByQuestion.get(curQ.id))?.row;
+                  return (
+                    <div
+                      style={{
+                        marginTop: 14,
+                        padding: '10px 12px',
+                        borderRadius: 6,
+                        background: 'var(--bp-surface-2)',
+                        borderLeft: `3px solid ${v === 'correct' ? 'var(--bp-blue)' : v === 'wrong' ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
+                        fontSize: 12,
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <Tag color={VERDICT_COLOR[v]}>{VERDICT_LABEL[v]}</Tag>
+                        {stdAns ? (
+                          <span>
+                            正确答案：<strong style={{ color: 'var(--bp-blue)' }}>{stdAns}</strong>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--bp-text-soft)' }}>本题未设置标准答案</span>
+                        )}
+                      </div>
+                      {analysis ? <div style={{ color: 'var(--bp-text-soft)' }}>解析：{analysis}</div> : null}
+                      {curRow?.note ? (
+                        <div style={{ color: 'var(--bp-orange)', marginTop: 4 }}>我的笔记：{curRow.note}</div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
+              </>
             ) : (
               <SchemaRenderer
                 schema={root}
@@ -752,8 +888,7 @@ export default function BookPractice() {
 
           <div className="bp-card" style={{ padding: 18 }}>
             <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.9, marginBottom: 6 }}>
-              答对的题可以标记为「已掌握」，标记后记录仍留在错题本；需要彻底移除请回列表用批量删除。
-              本次练习只做自测，不写入练习记录。
+              本次练习已自动回写掌握进度{syncedCount > 0 ? `（已更新 ${syncedCount} 题）` : ''}：连续答对 2 次会自动标为「已掌握」，答错会累加错题次数。
             </div>
             {stats.unknown > 0 && (
               <div style={{ fontSize: 11, color: 'var(--bp-orange)', marginBottom: 6 }}>
@@ -786,8 +921,18 @@ export default function BookPractice() {
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
                       你的答案：{first ? answerSummary(first.schema, values[first.id]) : '—'}
+                      {first && correctAnswerSummary(first.schema) ? (
+                        <span style={{ marginLeft: 10, color: 'var(--bp-blue)' }}>
+                          正确答案：{correctAnswerSummary(first.schema)}
+                        </span>
+                      ) : null}
                       {isMastered ? ' · 已标记掌握' : ''}
                     </div>
+                    {first?.schema.attribute?.examAnalysis ? (
+                      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
+                        解析：{first.schema.attribute.examAnalysis}
+                      </div>
+                    ) : null}
                   </div>
                   <Tag color={VERDICT_COLOR[verdict]}>{VERDICT_LABEL[verdict]}</Tag>
                   <div style={{ display: 'flex', gap: 10, fontSize: 12 }}>
@@ -819,6 +964,11 @@ export default function BookPractice() {
             {stats.correct > 0 && (
               <Button loading={busy} onClick={() => void markAllCorrect()}>
                 答对的全部标为已掌握
+              </Button>
+            )}
+            {stats.wrong + stats.unanswered > 0 && (
+              <Button onClick={retryWrongOnly}>
+                只重练答错/未答 ({stats.wrong + stats.unanswered})
               </Button>
             )}
             <Button onClick={restart}>再练一遍</Button>

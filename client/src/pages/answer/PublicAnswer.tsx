@@ -487,7 +487,7 @@ export default function PublicAnswer() {
     }
   }, [redirectUrl]);
 
-  const wrongPracticeEnabled = project?.setting?.examSetting?.randomSurveyWrong === true;
+  const wrongPracticeEnabled = loggedIn === true && exerciseMode;
 
 
 
@@ -1465,6 +1465,9 @@ export default function PublicAnswer() {
           </Button>
           <Button onClick={() => retry(true, true)}>清空草稿重试</Button>
           {classToken && <Button onClick={() => retry(false, false)}>去掉班级参数重试</Button>}
+          {loggedIn === true && !previewMode && (
+            <Button onClick={() => navigate('/home')}>返回首页</Button>
+          )}
         </div>
       </div>
     );
@@ -1519,6 +1522,11 @@ export default function PublicAnswer() {
           <Button type="primary" block style={{ marginTop: 12 }} onClick={submitPassword}>
             进入
           </Button>
+          {loggedIn === true && !previewMode && (
+            <Button block style={{ marginTop: 8 }} onClick={() => navigate('/home')}>
+              返回首页
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -1595,7 +1603,7 @@ export default function PublicAnswer() {
 
           {wrongPracticeEnabled && (
             <Button
-              style={{ marginTop: 16 }}
+              style={{ marginTop: 16, marginRight: loggedIn === true && !previewMode ? 8 : 0 }}
               onClick={() =>
                 navigate(
                   `/repo/book/practice?scope=project&projectId=${encodeURIComponent(id)}&projectName=${encodeURIComponent(project.name ?? '')}`,
@@ -1604,6 +1612,16 @@ export default function PublicAnswer() {
             >
               练本场错题
             </Button>
+          )}
+          {loggedIn === true && !previewMode && (
+            <>
+              <Button style={{ marginTop: 16, marginRight: 8 }} onClick={() => navigate('/tasks')}>
+                我的任务
+              </Button>
+              <Button type="primary" style={{ marginTop: 16 }} onClick={() => navigate('/home')}>
+                返回首页
+              </Button>
+            </>
           )}
 
           {safeRedirectUrl && redirectLeft !== null && (

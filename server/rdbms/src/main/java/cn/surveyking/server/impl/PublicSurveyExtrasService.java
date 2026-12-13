@@ -121,6 +121,8 @@ public class PublicSurveyExtrasService {
 			}
 		}
 		result.setMetaInfo(answerView.getMetaInfo());
+		result.setExerciseMode(project.getSetting() != null && project.getSetting().getExamSetting() != null
+				&& Boolean.TRUE.equals(project.getSetting().getExamSetting().getExerciseMode()));
 		result.setFileQuestions(collectFileQuestions(result.getSchema(), result.getAnswer()));
 		return result;
 	}

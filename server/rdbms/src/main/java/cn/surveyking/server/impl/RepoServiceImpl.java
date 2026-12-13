@@ -982,25 +982,120 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 						.eq(query.getStatus() != null, UserBook::getStatus, query.getStatus())
 
 						.eq(isNotBlank(query.getProjectId()), UserBook::getProjectId, query.getProjectId())
+						.eq(isNotBlank(query.getRepoId()), UserBook::getRepoId, query.getRepoId())
 						.eq(UserBook::getCreateBy, SecurityContextUtils.getUserId()));
-		List<UserBookView> views = userBookViewMapper.toView(page.getRecords());
-		fillAvailability(views);
+		List<UserBook> records = page.getRecords();
+		List<UserBookView> views = userBookViewMapper.toView(records);
+		fillAvailability(views, records);
 		return new PaginationResponse<>(page.getTotal(), views);
 	}
 
-	/** 给每条记录标出「这道题还能不能打开」 */
-	private void fillAvailability(List<UserBookView> views) {
+	/** 递归在试卷结构中查找指定 id 的题目节点（保留富文本与解析） */
+	private SurveySchema findQuestionInSurvey(SurveySchema root, String questionId) {
+		if (root == null || !StringUtils.hasText(questionId)) {
+			return null;
+		}
+		if (questionId.equals(root.getId()) && root.getType() != null
+				&& SurveySchema.QuestionType.dataType().contains(root.getType())) {
+			return root;
+		}
+		if (root.getChildren() != null) {
+			for (SurveySchema child : root.getChildren()) {
+				SurveySchema found = findQuestionInSurvey(child, questionId);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	private SurveySchema resolveBookQuestionSchema(UserBook userBook) {
+		if (StringUtils.hasText(userBook.getTemplateId())) {
+			try {
+				Template template = templateService.getReadableTemplate(userBook.getTemplateId());
+				if (template != null && template.getTemplate() != null) {
+					SurveySchema schema = template.getTemplate().deepCopy();
+					schema.setId(template.getId());
+					return schema;
+				}
+			}
+			catch (RuntimeException ignored) {
+				// 题库无记录或无权限时，继续回退到快照与来源试卷
+			}
+		}
+		if (userBook.getQuestionSnapshot() != null) {
+			SurveySchema snap = userBook.getQuestionSnapshot().deepCopy();
+			if (!StringUtils.hasText(snap.getId()) && StringUtils.hasText(userBook.getTemplateId())) {
+				snap.setId(userBook.getTemplateId());
+			}
+			return snap;
+		}
+		if (StringUtils.hasText(userBook.getProjectId()) && StringUtils.hasText(userBook.getTemplateId())) {
+			try {
+				ProjectView project = projectService.getProject(userBook.getProjectId());
+				if (project != null && project.getSurvey() != null) {
+					SurveySchema fromProject = findQuestionInSurvey(project.getSurvey(), userBook.getTemplateId());
+					if (fromProject != null) {
+						return fromProject.deepCopy();
+					}
+				}
+			}
+			catch (RuntimeException ignored) {
+				// 来源试卷已删除或不可读
+			}
+		}
+		return null;
+	}
+
+	/** 给每条记录标出「这道题还能不能打开」：依次检查题库、题目快照与来源试卷 */
+	private void fillAvailability(List<UserBookView> views, List<UserBook> records) {
 		if (CollectionUtils.isEmpty(views)) {
 			return;
 		}
-
+		Map<String, UserBook> recordById = new HashMap<>();
+		if (records != null) {
+			for (UserBook record : records) {
+				if (record.getId() != null) {
+					recordById.put(record.getId(), record);
+				}
+			}
+		}
 		Map<String, String> reasonCache = new HashMap<>();
+		Map<String, SurveySchema> projectSurveyCache = new HashMap<>();
 		for (UserBookView view : views) {
 			String templateId = view.getTemplateId();
 			String cacheKey = templateId == null ? "" : templateId;
 			String reason = reasonCache.computeIfAbsent(cacheKey,
 					key -> templateService.unreadableReason(key.isEmpty() ? null : key));
-			view.setAvailable(reason == null);
+			if (reason == null) {
+				view.setAvailable(true);
+				view.setUnavailableReason(null);
+				continue;
+			}
+			UserBook record = recordById.get(view.getId());
+			if (record != null && record.getQuestionSnapshot() != null) {
+				view.setAvailable(true);
+				view.setUnavailableReason(null);
+				continue;
+			}
+			if (StringUtils.hasText(view.getProjectId()) && StringUtils.hasText(templateId)) {
+				SurveySchema survey = projectSurveyCache.computeIfAbsent(view.getProjectId(), pid -> {
+					try {
+						ProjectView project = projectService.getProject(pid);
+						return project != null ? project.getSurvey() : null;
+					}
+					catch (RuntimeException ex) {
+						return null;
+					}
+				});
+				if (findQuestionInSurvey(survey, templateId) != null) {
+					view.setAvailable(true);
+					view.setUnavailableReason(null);
+					continue;
+				}
+			}
+			view.setAvailable(false);
 			view.setUnavailableReason(reason);
 		}
 	}
@@ -1012,24 +1107,10 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		if (userBook == null) {
 			throw new AccessDeniedException("笔记不存在或无权查看");
 		}
-		Template template;
-		try {
-			template = templateService.getReadableTemplate(userBook.getTemplateId());
+		SurveySchema schema = resolveBookQuestionSchema(userBook);
+		if (schema == null) {
+			throw new ValidationException("这道题现在打不开：原题已从题库与来源试卷中移除，可在错题本列表中清理该条记录。");
 		}
-		catch (RuntimeException ex) {
-
-
-			throw new ValidationException("这道题现在打不开：" + ex.getMessage()
-					+ "。如果它是在试卷里临时编写的题目（没有进入题库），就不能单独练习。");
-		}
-		if (template.getTemplate() == null) {
-			throw new ValidationException("这道题现在打不开：题库里的题目内容已丢失，请联系管理员。");
-		}
-		SurveySchema schema = template.getTemplate().deepCopy();
-		schema.setId(template.getId());
-
-
-
 		if (!Boolean.TRUE.equals(withAnswer)) {
 			SchemaHelper.ignoreAttributes(schema, "examCorrectAnswer", "examScore", "examMatchRule", "examAnalysis");
 		}
@@ -1100,14 +1181,28 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		String name = request.getName();
 		String repoId = request.getRepoId();
 		if (StringUtils.hasText(request.getTemplateId())) {
-
-
-
-
 			Template template = templateService.getById(request.getTemplateId());
 			if (template != null) {
 				name = StringUtils.hasText(template.getName()) ? template.getName() : name;
 				repoId = template.getRepoId();
+				if (template.getTemplate() != null) {
+					SurveySchema snap = template.getTemplate().deepCopy();
+					snap.setId(template.getId());
+					userBook.setQuestionSnapshot(snap);
+				}
+			}
+			else if (StringUtils.hasText(request.getProjectId())) {
+				try {
+					ProjectView project = projectService.getProject(request.getProjectId());
+					SurveySchema fromProject = project != null
+							? findQuestionInSurvey(project.getSurvey(), request.getTemplateId()) : null;
+					if (fromProject != null) {
+						userBook.setQuestionSnapshot(fromProject.deepCopy());
+					}
+				}
+				catch (RuntimeException ignored) {
+					// 来源试卷不可读时仅保留基础元信息
+				}
 			}
 		}
 		userBook.setName(StringUtils.hasText(name) ? name : "题目 " + request.getTemplateId());
@@ -1136,11 +1231,34 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				userBook.setId(existingUserBook.getId());
 			}
 		}
-		if (noteProvided && !StringUtils.hasText(normalizedNote) && request.getAnswer() == null) {
+		if (noteProvided && !StringUtils.hasText(normalizedNote) && request.getAnswer() == null
+				&& request.getPracticeCorrect() == null) {
 			clearUserBookNote(existingUserBook);
 			return result;
 		}
-		if (request.getAnswer() != null) {
+		if (request.getPracticeCorrect() != null && existingUserBook != null) {
+			if (Boolean.TRUE.equals(request.getPracticeCorrect())) {
+				int nextCorrect = Optional.ofNullable(existingUserBook.getCorrectTimes()).orElse(0) + 1;
+				userBook.setCorrectTimes(nextCorrect);
+				result.setCorrectTimes(nextCorrect);
+				if (nextCorrect >= 2 && request.getStatus() == null) {
+					userBook.setStatus(1);
+					result.setStatus(1);
+				}
+			}
+			else {
+				int nextWrong = Optional.ofNullable(existingUserBook.getWrongTimes()).orElse(0) + 1;
+				userBook.setWrongTimes(nextWrong);
+				userBook.setCorrectTimes(0);
+				result.setWrongTimes(nextWrong);
+				result.setCorrectTimes(0);
+				if (Objects.equals(existingUserBook.getStatus(), 1) && request.getStatus() == null) {
+					userBook.setStatus(0);
+					result.setStatus(0);
+				}
+			}
+		}
+		else if (request.getAnswer() != null) {
 			Template template = templateService.getReadableTemplate(request.getTemplateId());
 			userBook.setRepoId(template.getRepoId());
 			userBook.setName(template.getName());
