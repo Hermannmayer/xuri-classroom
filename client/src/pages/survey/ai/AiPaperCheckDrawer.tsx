@@ -3,6 +3,8 @@ import { Alert, Button, Drawer, Empty, Progress, Space, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { checkAiPaper, type AiPaperCheckResult, type AiPaperIssue } from '../../../api/ai';
 import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
+import RichTextContent from '../../../components/RichTextContent';
+import { formatRichOrMarkdownHtml } from '../../../utils/markdown';
 
 
 
@@ -270,11 +272,14 @@ export default function AiPaperCheckDrawer({
                 padding: '8px 10px',
                 fontSize: 12,
                 lineHeight: 1.8,
-                whiteSpace: 'pre-wrap',
               }}
             >
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 2 }}>改进建议</div>
-              {result.advice}
+              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>改进建议</div>
+              <RichTextContent
+                html={formatRichOrMarkdownHtml(result.advice)}
+                className="rich-text-content sk-ai-md"
+                style={{ fontSize: 12, lineHeight: 1.75 }}
+              />
             </div>
           )}
 

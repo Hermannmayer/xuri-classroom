@@ -885,6 +885,14 @@ body {
 .sk-update-notes p,
 .sk-update-notes ul,
 .sk-update-notes ol { margin: 0 0 4px; }
+.sk-ai-md h1,
+.sk-ai-md h2,
+.sk-ai-md h3,
+.sk-ai-md h4 { margin: 8px 0 4px; font-size: 13px; }
+.sk-ai-md p,
+.sk-ai-md ul,
+.sk-ai-md ol { margin: 0 0 6px; }
+.sk-ai-md > :last-child { margin-bottom: 0; }
 
 
 .option-rich-preview {

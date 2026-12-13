@@ -8,6 +8,7 @@ import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import RichTextEditor from '../../components/RichTextEditor';
+import { markdownToHtml } from '../../utils/markdown';
 import { NOTICE_TARGET_LABEL, type NoticeAudienceTarget, type NoticeView } from './types';
 
 
@@ -77,19 +78,7 @@ function plainText(html: string): string {
 }
 
 /** 转义 HTML 特殊字符：AI 返回的是纯文本，不转义就会被富文本编辑器当成标签解析 */
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
-/** AI 返回的正文是纯文本（段落之间用换行；见 AiNoticeDraftView），而编辑器吃 HTML： 空行分段、段内换行转 ，先转义再拼标签，保证模型输出里的尖括号只能当文字显示 */
-function plainTextToHtml(text: string): string {
-  const normalized = text.replace(/\r\n?/g, '\n').trim();
-  if (!normalized) return '';
-  return normalized
-    .split(/\n{2,}/)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br />')}</p>`)
-    .join('');
-}
 
 /** 写公告抽屉：标题、富文本正文、受众、选班、置顶、过期时间（实施计划 4.6） */
 export default function NoticeEditor({
@@ -223,7 +212,7 @@ export default function NoticeEditor({
         classIds: classScoped && classId ? [classId] : undefined,
       });
       const title = (res?.title || '').trim();
-      const html = plainTextToHtml(res?.content ?? '');
+      const html = markdownToHtml(res?.content ?? '');
       if (!title && !html) {
 
         setDraftError('AI 没有返回可用的标题和正文，换个说法再试一次');

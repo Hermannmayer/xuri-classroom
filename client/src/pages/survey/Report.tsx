@@ -4,6 +4,8 @@ import { ReadOutlined, ReloadOutlined, RobotOutlined, SearchOutlined } from '@an
 import { useParams, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import BackButton from '../../components/BackButton';
+import RichTextContent from '../../components/RichTextContent';
+import { formatRichOrMarkdownHtml } from '../../utils/markdown';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { get, post } from '../../api';
 import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
@@ -775,7 +777,11 @@ export default function SurveyReport() {
                     />
                   ) : aiText ? (
                     <>
-                      <div style={{ fontSize: 13, lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>{aiText}</div>
+                      <RichTextContent
+                        html={formatRichOrMarkdownHtml(aiText)}
+                        className="rich-text-content sk-ai-md"
+                        style={{ fontSize: 13, lineHeight: 1.85 }}
+                      />
                       <DemoAiMockBadge mocked={aiMocked} scene="report" />
                     </>
                   ) : (
