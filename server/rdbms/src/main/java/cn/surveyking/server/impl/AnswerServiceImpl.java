@@ -301,14 +301,20 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			wrapper.select(Answer::getId, Answer::getProjectId, Answer::getRepoId, Answer::getMetaInfo,
 					Answer::getExamScore, Answer::getExamInfo, Answer::getTempSave, Answer::getExamExerciseType,
 					Answer::getCreateBy, Answer::getCreateAt, Answer::getUpdateAt, Answer::getGradeStatus,
-					Answer::getAnswererName, Answer::getClassId);
+					Answer::getAnswererName, Answer::getClassId, Answer::getIsAnonymous, Answer::getAttemptNo,
+					Answer::getAnonymousSubjectId);
 		}
 		super.page(page, wrapper);
 		List<AnswerView> list = answerViewMapper.toView(page.getRecords());
 		fillAiGraded(list);
-		Project project = projectMapper.selectById(query.getProjectId());
-		FlatSurveySchemaByType schemaByType = answerSchemaDecorator.parseSurveySchemaByType(project.getSurvey());
-		list.forEach(view -> answerSchemaDecorator.setAnswerExtraInfo(view, schemaByType));
+		if (withAnswer) {
+			Project project = projectMapper.selectById(query.getProjectId());
+			FlatSurveySchemaByType schemaByType = answerSchemaDecorator.parseSurveySchemaByType(project.getSurvey());
+			list.forEach(view -> answerSchemaDecorator.setAnswerExtraInfo(view, schemaByType));
+		}
+		else {
+			list.forEach(answerSchemaDecorator::setUserNameOnly);
+		}
 		return new PaginationResponse<>(page.getTotal(), list);
 	}
 
@@ -422,9 +428,10 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answer.setCreateBy(actor);
 		answer.setAnonymousSubjectId(anonymous ? anonymousSubjectId : null);
 		answer.setIsAnonymous(anonymous);
-		answer.setAttemptNo(answerAttemptAllocator.next(answer.getProjectId(), actor));
-
-		answer.setAnswererName(resolveAnswererName(request, answer, null, actor));
+		String resolvedName = resolveAnswererName(request, answer, null, actor);
+		answer.setAnswererName(resolvedName);
+		answer.setAttemptNo(
+				answerAttemptAllocator.next(answer.getProjectId(), actor, answer.getAnonymousSubjectId(), resolvedName));
 
 		String tokenClassId = classResourceService.resolveShareToken(answer.getProjectId(), request.getClassToken());
 		if (tokenClassId != null) {
@@ -459,6 +466,9 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			throw duplicate;
 		}
 		rebuildAnswerItems(scored);
+		log.info("交卷落库: projectId={}, answerId={}, attemptNo={}, anonymous={}, examScore={}",
+				scored.getProjectId(), scored.getId(), scored.getAttemptNo(), scored.getIsAnonymous(),
+				scored.getExamScore());
 		return answerViewMapper.toView(scored);
 	}
 
@@ -507,12 +517,30 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	/** 唯一键冲突后按 (project_id, create_by, attempt_no) 找回赢家 */
 	private Answer findAttempt(Answer answer) {
-		return getOne(Wrappers.<Answer>lambdaQuery()
+		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> wrapper = Wrappers
+			.<Answer>lambdaQuery()
 			.eq(Answer::getProjectId, answer.getProjectId())
-			.eq(answer.getCreateBy() != null, Answer::getCreateBy, answer.getCreateBy())
-			.isNull(answer.getCreateBy() == null, Answer::getCreateBy)
-			.eq(Answer::getAttemptNo, answer.getAttemptNo())
-			.last("limit 1"), false);
+			.eq(Answer::getAttemptNo, answer.getAttemptNo());
+		if (answer.getCreateBy() != null) {
+			wrapper.eq(Answer::getCreateBy, answer.getCreateBy());
+		}
+		else {
+			wrapper.isNull(Answer::getCreateBy);
+			if (StringUtils.hasText(answer.getAnonymousSubjectId())) {
+				wrapper.eq(Answer::getAnonymousSubjectId, answer.getAnonymousSubjectId());
+			}
+			else {
+				wrapper.isNull(Answer::getAnonymousSubjectId);
+			}
+			String name = answer.getAnswererName() == null ? null : answer.getAnswererName().trim();
+			if (StringUtils.hasText(name)) {
+				wrapper.apply("TRIM(answerer_name) = {0}", name);
+			}
+			else {
+				wrapper.and(w -> w.isNull(Answer::getAnswererName).or().eq(Answer::getAnswererName, ""));
+			}
+		}
+		return getOne(wrapper.last("limit 1"), false);
 	}
 
 	/** 投影写失败不应该让交卷失败：统计侧有「覆盖数不足就回退内存算法」的兜底 */
@@ -632,8 +660,10 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		List<AnswerView> answerViews = listAnswer(answerQuery, true, !projectionReady).getList();
 		if (projectionReady) {
 			fillAnswersFromProjection(answerViews);
+			FlatSurveySchemaByType schemaByType = answerSchemaDecorator.parseSurveySchemaByType(project.getSurvey());
+			answerViews.forEach(view -> answerSchemaDecorator.setAnswerExtraInfo(view, schemaByType));
 		}
-		return answerExporter.downloadSurvey(project, answerViews);
+		return answerExporter.downloadSurvey(project, answerViews, query);
 	}
 
 	/** 按班级导出答卷（xlsx）：只含该班已提交答卷，走真源 JSON（不做投影优化） */
@@ -666,7 +696,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setMaxScore(query.getMaxScore());
 		answerQuery.setPageSize(Integer.MAX_VALUE);
 		List<AnswerView> answerViews = listAnswerByClass(answerQuery).getList();
-		return answerExporter.downloadSurvey(project, answerViews);
+		return answerExporter.downloadSurvey(project, answerViews, query);
 	}
 
 	/** 按班级导出答卷 PDF（每人一份，整体打成 ZIP）：交给 AnswerPdfJobService 异步渲染；返回 任务 id */

@@ -119,7 +119,7 @@ function StorageUsage() {
                   {row.maxFileSizeMb ? ` · 单文件 ${row.maxFileSizeMb}MB` : ''}
                 </span>
               </div>
-              <Progress percent={percent} size="small" showInfo={false} strokeColor="var(--bp-accent, #1f6feb)" />
+              <Progress percent={percent} size="small" showInfo={false} strokeColor="var(--xuri-color-accent)" />
             </div>
           );
         })}
@@ -140,7 +140,7 @@ function StorageUsage() {
                     {formatBytes(row.bytes)} · {row.count} 个
                   </span>
                 </div>
-                <Progress percent={percent} size="small" showInfo={false} strokeColor="var(--bp-accent, #1f6feb)" />
+                <Progress percent={percent} size="small" showInfo={false} strokeColor="var(--xuri-color-accent)" />
               </div>
             );
           })}

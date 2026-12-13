@@ -1641,7 +1641,13 @@ function Stop-MySqlServer {
 
 
 
+  $tempCfg = ''
   $shutdownArgs = @()
+  if (-not [string]::IsNullOrEmpty($config.DbRootPassword)) {
+    $tempCfg = Join-Path $script:P.Tmp ('my-shutdown-' + [guid]::NewGuid().ToString('N') + '.cnf')
+    Write-TextFile $tempCfg @('[client]', ('password=' + [string]$config.DbRootPassword))
+    $shutdownArgs += ('--defaults-extra-file=' + $tempCfg)
+  }
   $shutdownArgs += '-protocol=tcp'
   $shutdownArgs += '-h'
   $shutdownArgs += '127.0.0.1'
@@ -1650,12 +1656,13 @@ function Stop-MySqlServer {
   $shutdownArgs += '-u'
   $shutdownArgs += 'root'
   $shutdownArgs += '--connect-timeout=10'
-  if (-not [string]::IsNullOrEmpty($config.DbRootPassword)) {
-    $shutdownArgs += ('--password=' + [string]$config.DbRootPassword)
-  }
   $shutdownArgs += 'shutdown'
   $arguments = ConvertTo-NativeArgs $shutdownArgs
-  $process = Start-Process -FilePath $script:P.MysqlAdmin -ArgumentList $arguments -NoNewWindow -Wait -PassThru -RedirectStandardOutput $outputFile -RedirectStandardError $errorFile
+  try {
+    $process = Start-Process -FilePath $script:P.MysqlAdmin -ArgumentList $arguments -NoNewWindow -Wait -PassThru -RedirectStandardOutput $outputFile -RedirectStandardError $errorFile
+  } finally {
+    if (-not [string]::IsNullOrEmpty($tempCfg)) { Remove-Item -LiteralPath $tempCfg -Force -ErrorAction SilentlyContinue }
+  }
 
   if ($process -eq $null -or $process.ExitCode -ne 0) {
     $message = (Read-TextFile $errorFile).Trim()
@@ -1702,19 +1709,24 @@ function Invoke-SqlClient {
   $outputFile = Join-Path $script:P.Tmp ('sql-' + [guid]::NewGuid().ToString('N') + '.out')
   $errorFile = Join-Path $script:P.Tmp ('sql-' + [guid]::NewGuid().ToString('N') + '.err')
 
-  $arguments = @('--protocol=tcp', '-h', '127.0.0.1', '-P', [string]$config.DbPort, '-u', $User, '--connect-timeout=5', '--default-character-set=utf8mb4')
-  if ($NoHeaders) { $arguments = @('-N', '-B') + $arguments }
+  $tempCfg = ''
+  $arguments = @()
+  if (-not [string]::IsNullOrEmpty($Password)) {
+    $tempCfg = Join-Path $script:P.Tmp ('my-sql-' + [guid]::NewGuid().ToString('N') + '.cnf')
+    Write-TextFile $tempCfg @('[client]', ('password=' + [string]$Password))
+    $arguments += ('--defaults-extra-file=' + $tempCfg)
+  }
+  if ($NoHeaders) { $arguments += @('-N', '-B') }
+  $arguments += @('--protocol=tcp', '-h', '127.0.0.1', '-P', [string]$config.DbPort, '-u', $User, '--connect-timeout=5', '--default-character-set=utf8mb4')
   if (-not [string]::IsNullOrWhiteSpace($Database)) { $arguments += $Database }
-
-
-
-  if (-not [string]::IsNullOrEmpty($Password)) { $arguments += ('--password=' + [string]$Password) }
 
   $process = $null
   try {
     $process = Start-Process -FilePath $script:P.MysqlExe -ArgumentList (ConvertTo-NativeArgs $arguments) -NoNewWindow -Wait -PassThru -RedirectStandardInput $inputFile -RedirectStandardOutput $outputFile -RedirectStandardError $errorFile
   } catch {
     $result.Error = $_.Exception.Message
+  } finally {
+    if (-not [string]::IsNullOrEmpty($tempCfg)) { Remove-Item -LiteralPath $tempCfg -Force -ErrorAction SilentlyContinue }
   }
 
   if (-not [string]::IsNullOrEmpty($tempInput)) {
@@ -1912,7 +1924,7 @@ function Get-AppUrl([int]$Port) {
 }
 
 function Get-JdbcUrl($Config) {
-  return 'jdbc:mysql://' + [string]$Config.DbHost + ':' + [string]$Config.DbPort + '/' + [string]$Config.DbName + '?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true'
+  return 'jdbc:mysql://' + [string]$Config.DbHost + ':' + [string]$Config.DbPort + '/' + [string]$Config.DbName + '?permitMysqlScheme=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true'
 }
 
 function Wait-AppReady([int]$Port, [int]$TimeoutSec, [int]$ProcessId) {
@@ -2577,9 +2589,10 @@ function Backup-DatabaseTo([string]$BackupDir) {
   if (-not (Test-Path -LiteralPath $dumpExe)) { throw '找不到 mysql\bin\mysqldump.exe，发布包不完整' }
   $out = Join-Path $BackupDir 'db.sql'
   $err = Join-Path $BackupDir 'db.err.txt'
-  $env:MYSQL_PWD = [string]$config.DbRootPassword
+  $tempCfg = Join-Path $script:P.Tmp ('my-dump-' + [guid]::NewGuid().ToString('N') + '.cnf')
+  Write-TextFile $tempCfg @('[client]', ('password=' + [string]$config.DbRootPassword))
   try {
-    $dumpArgs = @('-h', '127.0.0.1', '-P', [string]$config.DbPort, '-u', 'root',
+    $dumpArgs = @(('--defaults-extra-file=' + $tempCfg), '-h', '127.0.0.1', '-P', [string]$config.DbPort, '-u', 'root',
       '--single-transaction', '--quick', '--routines', '--triggers', '--no-tablespaces',
       '--default-character-set=utf8mb4', [string]$config.DbName)
     $proc = Start-Process -FilePath $dumpExe -ArgumentList $dumpArgs -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
@@ -2589,7 +2602,7 @@ function Backup-DatabaseTo([string]$BackupDir) {
       throw ('数据库备份失败：' + $detail)
     }
   } finally {
-    Remove-Item Env:\MYSQL_PWD -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tempCfg -Force -ErrorAction SilentlyContinue
   }
   if (-not (Test-Path -LiteralPath $out)) { throw '数据库备份没有生成文件' }
   if ((Get-Item -LiteralPath $out).Length -le 0) { throw '数据库备份文件是空的（0 字节）' }

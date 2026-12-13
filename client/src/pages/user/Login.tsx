@@ -11,6 +11,8 @@ import { notifyAuthChanged } from '../../auth/permissions';
 import { encryptPassword } from '../../utils/crypto';
 import { t } from '../../i18n';
 import LoginCaptcha from '../../components/LoginCaptcha';
+import BrandFooter from '../../components/BrandFooter';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 
 const OAUTH_PROVIDERS = [
   { key: 'wechat', label: '微信' },
@@ -278,6 +280,7 @@ export default function Login() {
           <span>SCALE 1:1</span>
           <span>GRID 20 / 20</span>
         </div>
+        <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="app" />} />
       </div>
     </div>
   );

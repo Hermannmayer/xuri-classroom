@@ -12,4 +12,7 @@ public interface SetupService {
 	/** 执行首次初始化（仅未初始化系统允许调用） */
 	void init(SetupInitRequest request);
 
+	/** 重置管理员账号密码，供本机一次性令牌接口调用。 */
+	void resetAdminPassword(String newPassword);
+
 }

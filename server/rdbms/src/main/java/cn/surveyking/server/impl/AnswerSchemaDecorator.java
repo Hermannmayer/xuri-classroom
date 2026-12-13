@@ -61,11 +61,19 @@ public class AnswerSchemaDecorator {
 		answerAssembler.setUserName(view);
 	}
 
+	/** 仅填充答卷人名称，跳过依赖 answer JSON 的题型装饰。 */
+	public void setUserNameOnly(AnswerView view) {
+		answerAssembler.setUserName(view);
+	}
+
 	private void setAnswerTypeInfo(List<SurveySchema> flatQuestionSchema, AnswerView view) {
 		if (flatQuestionSchema.size() == 0) {
 			return;
 		}
 		LinkedHashMap<String, Object> answers = view.getAnswer();
+		if (answers == null || answers.isEmpty()) {
+			return;
+		}
 		SurveySchema.QuestionType questionType = flatQuestionSchema.get(0).getType();
 		flatQuestionSchema.forEach(question -> {
 			String questionId = question.getId();

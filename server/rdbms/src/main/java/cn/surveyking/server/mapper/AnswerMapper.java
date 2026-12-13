@@ -24,6 +24,10 @@ public interface AnswerMapper extends BaseMapper<Answer> {
 	/** 同项目 + 同答题人已用的最大作答序号（含已逻辑删除的行，避免撞唯一键）；返回 没有历史答卷时返回 -1。 */
 	Integer selectMaxAttemptNo(@Param("projectId") String projectId, @Param("createBy") String createBy);
 
+	/** 同项目 + 同匿名主体 + 同姓名已用的最大作答序号；没有历史答卷时返回 -1。 */
+	Integer selectMaxAnonymousAttemptNo(@Param("projectId") String projectId,
+			@Param("anonymousSubjectId") String anonymousSubjectId, @Param("answererName") String answererName);
+
 	/** 可物理清理的匿名答卷 id：已经逻辑删除、且删除时间早于 cutoff */
 	List<String> selectPurgeableAnonymousIds(@Param("cutoff") Date cutoff, @Param("limit") int limit);
 

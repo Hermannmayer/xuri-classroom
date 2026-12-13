@@ -29,7 +29,7 @@ public class DatabaseInitHelper {
 
 	private static final String INIT_DB_SCRIPT_FILE_NAME = "init-%s.sql";
 
-	private static final String MYSQL_DRIVER_DOWNLOAD_URL = "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar";
+	private static final String MYSQL_DRIVER_DOWNLOAD_URL = "https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.7/mariadb-java-client-3.5.7.jar";
 
 	static Scanner sc = new Scanner(System.in);
 
@@ -114,7 +114,7 @@ public class DatabaseInitHelper {
 		properties.setDbName(setProperty("请输入数据库名称:", "数据库名称不能为空", "\\w+", ""));
 		properties.setUsername(setProperty("请输入数据库用户名:", "数据库用户名不能为空", ".+", ""));
 		properties.setPassword(setProperty("请输入数据库密码:", "数据库密码不能为空", ".+", ""));
-		properties.setDriverClassName("com.mysql.cj.jdbc.Driver");
+		properties.setDriverClassName("org.mariadb.jdbc.Driver");
 		return properties;
 	}
 
@@ -161,7 +161,7 @@ public class DatabaseInitHelper {
 
 	private static void downloadDriverJar(DatabaseInitProperties properties) {
 		try {
-			Class.forName("com.mysql.cj.jdbc.Driver");
+			Class.forName("org.mariadb.jdbc.Driver");
 			Class.forName(properties.getDriverClassName());
 		}
 		catch (ClassNotFoundException e) {
@@ -177,7 +177,7 @@ public class DatabaseInitHelper {
 			return;
 		}
 		boolean reachable;
-		try (Connection connection = DriverManager.getConnection(String.format("jdbc:mysql://%s:%d/%s",
+		try (Connection connection = DriverManager.getConnection(String.format("jdbc:mysql://%s:%d/%s?permitMysqlScheme=true",
 				properties.getDbIp(), properties.getDbPort(), properties.getDbName()), properties.getUsername(),
 				properties.getPassword())) {
 			reachable = connection.isValid(10);
@@ -202,7 +202,7 @@ public class DatabaseInitHelper {
 		if (!yesOrNo("是否执行数据库初始化操作？")) {
 			return;
 		}
-		try (Connection connection = DriverManager.getConnection(String.format("jdbc:mysql://%s:%d/%s",
+		try (Connection connection = DriverManager.getConnection(String.format("jdbc:mysql://%s:%d/%s?permitMysqlScheme=true",
 				properties.getDbIp(), properties.getDbPort(), properties.getDbName()), properties.getUsername(),
 				properties.getPassword())) {
 			ScriptRunner runner = new ScriptRunner(connection, false, false);
@@ -233,7 +233,7 @@ public class DatabaseInitHelper {
 		writeLine(fileContent, "server.port=%d", properties.getServerPort());
 		writeLine(fileContent, "spring.datasource.driver-class-name=%s", properties.getDriverClassName());
 		if (properties.getDataSourceUrl() == null && properties.getDbName() != null) {
-			writeLine(fileContent, "spring.datasource.url=jdbc:mysql://%s:%d/%s", properties.getDbIp(),
+			writeLine(fileContent, "spring.datasource.url=jdbc:mysql://%s:%d/%s?permitMysqlScheme=true", properties.getDbIp(),
 					properties.getDbPort(), properties.getDbName());
 		}
 		else if (properties.getDataSourceUrl() != null) {

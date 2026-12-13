@@ -111,6 +111,12 @@ public class DownloadQuery extends PageQuery {
 
 	private String locale;
 
+	private String format;
+
+	private String dedupMode;
+
+	private String detailMode;
+
 	public enum DownloadType {
 
 

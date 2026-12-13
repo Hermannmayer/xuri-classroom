@@ -1,0 +1,1 @@
+org.springframework.boot.EnvironmentPostProcessor=cn.surveyking.server.core.config.MariaDbMysqlSchemeEnvironmentPostProcessor

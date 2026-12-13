@@ -254,7 +254,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
               key: 'mask',
               width: 160,
               render: (_: unknown, row: ApiTokenView) => (
-                <span style={{ fontFamily: 'monospace', fontSize: 12, letterSpacing: '0.04em' }}>
+                <span style={{ fontFamily: 'var(--xuri-font-mono)', fontSize: 12, letterSpacing: '0.04em' }}>
                   {maskOf(row)}
                 </span>
               ),
@@ -400,7 +400,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
               readOnly
               value={plain}
               autoSize={{ minRows: 2, maxRows: 4 }}
-              style={{ fontFamily: 'monospace', fontSize: 12 }}
+              style={{ fontFamily: 'var(--xuri-font-mono)', fontSize: 12 }}
               onFocus={(e) => e.target.select()}
             />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>

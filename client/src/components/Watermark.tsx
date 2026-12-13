@@ -27,7 +27,10 @@ const OPACITY = 0.06;
 
 const WATERMARK_Z_INDEX = 900;
 
-const FONT = "12px 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Microsoft YaHei', monospace";
+function themeWatermarkFont() {
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--xuri-font-sans').trim();
+  return `12px ${family || 'sans-serif'}`;
+}
 
 function isAuthedPath(pathname: string) {
   return AUTH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -61,12 +64,13 @@ function watermarkText(user: UserInfo, mode: WatermarkMode) {
 
 /** 当前主题的文字色：canvas 不支持 CSS 变量，只能读 --bp-text 的计算值 */
 function themeTextColor() {
-  const value = getComputedStyle(document.documentElement).getPropertyValue('--bp-text').trim();
+  const styles = getComputedStyle(document.documentElement);
+  const value = styles.getPropertyValue('--xuri-text-primary').trim() || styles.getPropertyValue('--bp-text').trim();
   return value || 'currentColor';
 }
 
 /** 画一块倾斜文字砖并转成 dataURL；作为背景 repeat 后就是满屏水印 */
-function buildTile(text: string, color: string) {
+function buildTile(text: string, color: string, font: string) {
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const canvas = document.createElement('canvas');
@@ -77,7 +81,7 @@ function buildTile(text: string, color: string) {
   ctx.scale(dpr, dpr);
   ctx.globalAlpha = OPACITY;
   ctx.fillStyle = color;
-  ctx.font = FONT;
+  ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.translate(TILE_WIDTH / 2, TILE_HEIGHT / 2);
@@ -120,15 +124,25 @@ export default function Watermark() {
   const pathname = usePathname();
   const authed = isAuthedPath(pathname);
   const [user, setUser] = useState<UserInfo>();
-  const [color, setColor] = useState(themeTextColor);
+  const [themeStyle, setThemeStyle] = useState(() => ({
+    color: themeTextColor(),
+    font: themeWatermarkFont(),
+  }));
 
   const [enabled, setEnabled] = useState(true);
   const [mode, setMode] = useState<WatermarkMode>('name_phone');
 
 
   useEffect(() => {
-    const observer = new MutationObserver(() => setColor(themeTextColor()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const sync = () => {
+      const nextColor = themeTextColor();
+      const nextFont = themeWatermarkFont();
+      setThemeStyle((prev) =>
+        prev.color === nextColor && prev.font === nextFont ? prev : { color: nextColor, font: nextFont },
+      );
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-mode'] });
     return () => observer.disconnect();
   }, []);
 
@@ -174,7 +188,7 @@ export default function Watermark() {
   }, [authed, user]);
 
   const text = user && enabled ? watermarkText(user, mode) : '';
-  const tile = useMemo(() => (text ? buildTile(text, color) : ''), [text, color]);
+  const tile = useMemo(() => (text ? buildTile(text, themeStyle.color, themeStyle.font) : ''), [text, themeStyle]);
 
   if (!text || !tile) return null;
 

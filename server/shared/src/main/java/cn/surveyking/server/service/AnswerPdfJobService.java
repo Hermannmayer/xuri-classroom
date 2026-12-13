@@ -39,4 +39,7 @@ public interface AnswerPdfJobService {
 	/** 产物字节数，取不到返回 0 */
 	long artifactSize(String jobId);
 
+	/** 返回最近 24 小时内的导出任务列表（普通用户仅本人，管理员返回全部）。 */
+	java.util.List<Map<String, Object>> listRecentJobs();
+
 }

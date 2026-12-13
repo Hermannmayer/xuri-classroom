@@ -2,7 +2,7 @@
 
 # 接口表（生成）
 
-> 共 358 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
+> 共 361 个方法级映射。`${api.prefix}` 在运行时由配置替换；权限列为空表示方法上没有 `@PreAuthorize`。
 
 | 方法 | 路径 | 类/方法 | 权限 | 数据权限 |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@
 | POST | `${api.prefix}/answer/export/token` | `AnswerApi#exportToken` | `hasAuthority('answer:export')` | — |
 | POST | `${api.prefix}/answer/upload` | `AnswerApi#upload` | `hasAuthority('answer:upload')` | — |
 | POST | `${api.prefix}/answer/export/pdf-job` | `AnswerExportApi#createPdfJob` | `hasAuthority('answer:export')` | — |
+| GET | `${api.prefix}/answer/export/pdf-job/recent` | `AnswerExportApi#listRecentPdfJobs` | `hasAuthority('answer:export')` | — |
 | GET | `${api.prefix}/answer/export/pdf-job/{id}` | `AnswerExportApi#getPdfJob` | `hasAuthority('answer:export')` | — |
 | POST | `${api.prefix}/answer/export/pdf-job/{id}/archive` | `AnswerExportApi#archivePdfJob` | `hasAuthority('answer:export')` | — |
 | GET | `${api.prefix}/answer/export/pdf-job/{id}/file` | `AnswerExportApi#downloadPdfJob` | `hasAuthority('answer:export')` | — |
@@ -128,6 +129,7 @@
 | POST | `${api.prefix}/import/parse` | `ImportApi#parse` | `hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin')` | — |
 | POST | `${api.prefix}/import/ai/parse` | `ImportApi#parseByAi` | `hasAuthority('ai:use') and (hasAnyAuthority('project:create','project:update','template:import') or hasRole('admin'))` | — |
 | POST | `${api.prefix}/import/record` | `ImportApi#record` | `hasAnyAuthority('project:update') or hasRole('admin')` | 是 |
+| POST | `${api.prefix}/system/local-reset-admin` | `LocalAdminResetApi#localResetAdmin` | — | — |
 | GET | `${api.prefix}/my-report/list` | `MyReportApi#listMine` | `hasAuthority('project:report') or hasRole('admin')` | — |
 | GET | `${api.prefix}/notice/list` | `NoticeApi#list` | `hasAuthority('notice:list') or hasRole('admin')` | — |
 | GET | `${api.prefix}/notice/unread-count` | `NoticeApi#unreadCount` | `hasAuthority('notice:list') or hasRole('admin')` | — |
@@ -273,6 +275,7 @@
 | POST | `${api.prefix}/public/attempts` | `SurveyApi#listAttempts` | — | — |
 | GET | `${api.prefix}/public/anonymous/answers` | `SurveyApi#anonymousAnswers` | — | — |
 | POST | `${api.prefix}/public/anonymous/claim` | `SurveyApi#claimAnonymousAnswers` | — | — |
+| POST | `${api.prefix}/public/resetAnonymousSession` | `SurveyApi#resetAnonymousSession` | — | — |
 | GET | `${api.prefix}/system/backup` | `SystemBackupApi#fullSiteBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
 | POST | `${api.prefix}/system` | `SystemBackupApi#restoreBackup` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |
 | POST | `${api.prefix}/system/anonymous/cleanup` | `SystemBackupApi#cleanupAnonymousAnswers` | `hasRole('admin') or hasAuthority('system:setting:update')` | — |

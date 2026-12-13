@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "旭日云课堂开发文档站与 AI 模块索引",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=20"
   },

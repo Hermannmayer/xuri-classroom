@@ -1,3 +1,4 @@
+import '@xuri-ext-entry';
 import ReactDOM from 'react-dom/client';
 import { App as AntApp, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
@@ -11,6 +12,7 @@ import Watermark from './components/Watermark';
 import CopyGuard from './components/CopyGuard';
 import ErrorBoundary from './components/ErrorBoundary';
 import './renderer/registerAll';
+import './theme/tokens.css';
 import './styles/global.css';
 import './styles/answer.css';
 import { applyStoredZoom } from './utils/uiZoom';
@@ -55,19 +57,34 @@ if (initialUrl.searchParams.has('_v')) {
   window.history.replaceState(null, '', initialUrl.toString());
 }
 
-function showStaleBuildBanner() {
+const BUILD_DISMISSED_KEY = 'sk-web-build-dismissed';
+
+function showStaleBuildBanner(serverVersion?: string) {
+  if (serverVersion && sessionStorage.getItem(BUILD_DISMISSED_KEY) === serverVersion) return;
   if (document.getElementById('sk-stale-build')) return;
   const bar = document.createElement('div');
   bar.id = 'sk-stale-build';
   bar.style.cssText =
-    'position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 14px;background:#8a3b12;color:#fff;font:13px/1.6 system-ui,sans-serif;';
-  bar.textContent = '系统已更新，但当前页面还是旧版本资源；请联系管理员确认前端是否已更新。';
+    'position:fixed;top:calc(env(safe-area-inset-top, 0px) + 8px);left:12px;right:12px;z-index:9999;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:8px 12px;border-radius:0;background:var(--xuri-color-stale-bg);color:var(--xuri-color-stale-text);font:13px/1.6 var(--xuri-font-sans);box-shadow:var(--xuri-shadow-float);';
+  const text = document.createElement('span');
+  text.textContent = '系统已更新，但当前页面还是旧版本资源；请联系管理员确认前端是否已更新。';
+  bar.appendChild(text);
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = '重新加载';
-  button.style.cssText = 'border:1px solid rgba(255,255,255,.7);background:transparent;color:#fff;padding:2px 10px;cursor:pointer;';
+  button.style.cssText = 'border:1px solid currentColor;border-radius:var(--xuri-radius-sm);background:transparent;color:var(--xuri-color-stale-text);padding:2px 10px;cursor:pointer;';
   button.onclick = () => hardReload();
   bar.appendChild(button);
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', '关闭提示');
+  closeBtn.style.cssText = 'border:none;background:transparent;color:var(--xuri-color-stale-text);font-size:18px;line-height:1;padding:0 6px;cursor:pointer;';
+  closeBtn.onclick = () => {
+    if (serverVersion) sessionStorage.setItem(BUILD_DISMISSED_KEY, serverVersion);
+    bar.remove();
+  };
+  bar.appendChild(closeBtn);
   document.body.appendChild(bar);
 }
 
@@ -88,6 +105,8 @@ async function ensureFreshBuild() {
     const versionDiffers = Boolean(data?.version && localVersion && data.version !== localVersion);
     if (!buildDiffers && !versionDiffers) {
       sessionStorage.removeItem(BUILD_RELOAD_KEY);
+      sessionStorage.removeItem(BUILD_DISMISSED_KEY);
+      document.getElementById('sk-stale-build')?.remove();
       return;
     }
     if (!sessionStorage.getItem(BUILD_RELOAD_KEY)) {
@@ -96,7 +115,7 @@ async function ensureFreshBuild() {
       return;
     }
     if (versionDiffers) {
-      showStaleBuildBanner();
+      showStaleBuildBanner(data?.version);
     }
   } catch {
     // 版本检查失败不影响正常使用

@@ -18,6 +18,7 @@ source_globs:
   - server/api/src/main/java/cn/surveyking/server/api/UserApi.java
   - server/api/src/main/java/cn/surveyking/server/api/OAuthApi.java
   - server/api/src/main/java/cn/surveyking/server/api/SetupApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/LocalAdminResetApi.java
   - server/shared/src/main/java/cn/surveyking/server/service/SetupService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/SetupServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/UserServiceImpl.java
@@ -46,6 +47,7 @@ apis:
   - POST /api/system/user/update
   - GET /api/public/setup/status
   - POST /api/public/setup/init
+  - POST /api/system/local-reset-admin
   - GET /api/oauth/bindings
   - POST /api/oauth/bind/{provider}/start
   - DELETE /api/oauth/bindings/{bindingId}

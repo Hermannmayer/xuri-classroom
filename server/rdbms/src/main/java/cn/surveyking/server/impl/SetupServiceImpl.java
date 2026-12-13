@@ -56,8 +56,8 @@ public class SetupServiceImpl implements SetupService {
 			throw new ValidationException("请填写站点名称");
 		}
 		String password = resolvePassword(request.getAdminPassword());
-		if (password.length() < 8 || "123456".equals(password)) {
-			throw new ValidationException("管理员密码至少 8 位且不能使用默认密码");
+		if (!isStrongPassword(password)) {
+			throw new ValidationException("管理员密码至少 8 位，需同时包含大写字母、小写字母和数字，且不能使用默认密码");
 		}
 		Account admin = findAdminAccount();
 		if (admin == null) {
@@ -110,6 +110,41 @@ public class SetupServiceImpl implements SetupService {
 			return true;
 		}
 		return !passwordEncoder.matches("123456", admin.getAuthSecret());
+	}
+
+	@Override
+	@Transactional(rollbackFor = Exception.class)
+	public void resetAdminPassword(String newPassword) {
+		if (!isStrongPassword(newPassword)) {
+			throw new ValidationException("管理员密码至少 8 位，需同时包含大写字母、小写字母和数字");
+		}
+		Account admin = findAdminAccount();
+		if (admin == null) {
+			throw new ValidationException("未找到管理员账号");
+		}
+		admin.setAuthSecret(passwordEncoder.encode(newPassword.trim()));
+		accountMapper.updateById(admin);
+	}
+
+	private static boolean isStrongPassword(String password) {
+		if (!StringUtils.hasText(password) || password.length() < 8 || "123456".equals(password)) {
+			return false;
+		}
+		boolean hasUpper = false;
+		boolean hasLower = false;
+		boolean hasDigit = false;
+		for (char ch : password.toCharArray()) {
+			if (Character.isUpperCase(ch)) {
+				hasUpper = true;
+			}
+			else if (Character.isLowerCase(ch)) {
+				hasLower = true;
+			}
+			else if (Character.isDigit(ch)) {
+				hasDigit = true;
+			}
+		}
+		return hasUpper && hasLower && hasDigit;
 	}
 
 	private Account findAdminAccount() {

@@ -3,18 +3,25 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.constant.AttachmentNameVariableEnum;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.exception.InternalServerError;
+import cn.surveyking.server.core.export.ScoreWorkbookWriter;
+import cn.surveyking.server.core.extension.spi.ExportDataMasker;
+import cn.surveyking.server.core.extension.spi.ExportDecoratorSpi;
 import cn.surveyking.server.core.uitls.ExcelExporter;
 import cn.surveyking.server.core.uitls.SchemaHelper;
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
+import cn.surveyking.server.domain.dto.AnswerExportCriteria;
 import cn.surveyking.server.domain.dto.AnswerView;
 import cn.surveyking.server.domain.dto.DownloadData;
 import cn.surveyking.server.domain.dto.DownloadQuery;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.FileView;
+import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.service.FileService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -22,12 +29,16 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -53,59 +64,112 @@ public class AnswerExporter {
 
 	private final FileService fileService;
 
-	private static final ExecutorService EXPORT_POOL = new ThreadPoolExecutor(2, 2, 60L, TimeUnit.SECONDS,
-			new ArrayBlockingQueue<>(4), runnable -> {
-				Thread thread = new Thread(runnable, "answer-export");
-				thread.setDaemon(true);
-				return thread;
-			});
+	private final ExportDecoratorSpi exportDecoratorSpi;
 
+	private final ExportDataMasker exportDataMasker;
+
+	/** 默认按传统 Excel 明细导出，委托给支持多格式的重载方法。 */
 	public DownloadData downloadSurvey(Project project, List<AnswerView> answerViews) {
+		return downloadSurvey(project, answerViews, null);
+	}
+
+	/** 先落临时文件校验完整再流式返回，支持 legacy / workbook / csv 三种格式。 */
+	public DownloadData downloadSurvey(Project project, List<AnswerView> answerViews, DownloadQuery query) {
+		long startMs = System.currentTimeMillis();
+		String format = query == null || !StringUtils.hasText(query.getFormat()) ? "legacy"
+				: query.getFormat().trim().toLowerCase(Locale.ROOT);
 		DownloadData download = new DownloadData();
-		download.setFileName(project.getName() + ".xlsx");
+		Path tempFile = null;
 		try {
-			PipedOutputStream outputStream = new PipedOutputStream();
-			PipedInputStream inputStream = new PipedInputStream(outputStream, 65536);
-			Locale locale = LocaleContextHolder.getLocale();
-			try {
-				EXPORT_POOL.execute(() -> {
-					Locale previousLocale = LocaleContextHolder.getLocale();
+			String suffix = "csv".equals(format) ? ".csv" : ".xlsx";
+			tempFile = Files.createTempFile("xuri-export-", suffix);
+			try (OutputStream fileOut = new BufferedOutputStream(Files.newOutputStream(tempFile))) {
+				if ("workbook".equals(format)) {
+					ProjectView view = toProjectView(project);
+					ScoreWorkbookWriter.writeWorkbook(fileOut, view, toCriteria(query), answerViews,
+							exportDecoratorSpi, exportDataMasker, SecurityContextUtils.getUserId());
+					download.setFileName(project.getName() + "-成绩册.xlsx");
+					download.setMediaType(MediaType
+						.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+				}
+				else if ("csv".equals(format)) {
+					ProjectView view = toProjectView(project);
+					ScoreWorkbookWriter.writeCsv(fileOut, view, toCriteria(query), answerViews);
+					download.setFileName(project.getName() + ".csv");
+					download.setMediaType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+				}
+				else {
+					export(project, answerViews, fileOut);
+					download.setFileName(project.getName() + ".xlsx");
+					download.setMediaType(MediaType
+						.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+				}
+			}
+			long size = Files.size(tempFile);
+			Path fileToDelete = tempFile;
+			InputStream deleteOnClose = new FilterInputStream(Files.newInputStream(fileToDelete)) {
+				@Override
+				public void close() throws IOException {
 					try {
-						LocaleContextHolder.setLocale(locale);
-						export(project, answerViews, outputStream);
-					}
-					catch (Exception e) {
-						log.error("导出答卷失败 projectId={}", project.getId(), e);
+						super.close();
 					}
 					finally {
-						try {
-							outputStream.close();
-						}
-						catch (IOException e) {
-							log.error("关闭导出流失败 projectId={}", project.getId(), e);
-						}
-						LocaleContextHolder.setLocale(previousLocale);
+						Files.deleteIfExists(fileToDelete);
 					}
-				});
-			}
-			catch (RejectedExecutionException rejected) {
-
+				}
+			};
+			download.setResource(new InputStreamResource(deleteOnClose));
+			log.info("导出答卷完成: projectId={}, format={}, rows={}, bytes={}, costMs={}",
+					project == null ? "" : project.getId(), format, answerViews == null ? 0 : answerViews.size(), size,
+					System.currentTimeMillis() - startMs);
+			tempFile = null;
+			return download;
+		}
+		catch (Exception e) {
+			if (tempFile != null) {
 				try {
-					outputStream.close();
+					Files.deleteIfExists(tempFile);
 				}
 				catch (IOException ignored) {
-
 				}
-				throw new InternalServerError("当前导出任务过多，请稍后再试（同时最多 3 个）");
 			}
-			download.setResource(new InputStreamResource(inputStream));
+			log.error("导出答卷失败 projectId={} format={}", project == null ? "" : project.getId(), format, e);
+			throw new InternalServerError("导出答卷失败：" + e.getMessage());
 		}
-		catch (IOException e) {
-			log.error("初始化导出管道失败 projectId={}", project.getId(), e);
-		}
+	}
 
-		download.setMediaType(MediaType.parseMediaType("application/vnd.ms-excel"));
-		return download;
+	private static ProjectView toProjectView(Project project) {
+		ProjectView view = new ProjectView();
+		if (project != null) {
+			BeanUtils.copyProperties(project, view);
+		}
+		return view;
+	}
+
+	private static AnswerExportCriteria toCriteria(DownloadQuery query) {
+		AnswerExportCriteria criteria = new AnswerExportCriteria();
+		if (query == null) {
+			return criteria;
+		}
+		criteria.setProjectId(query.getProjectId());
+		criteria.setClassId(query.getClassId());
+		criteria.setSessionId(query.getSessionId());
+		if (StringUtils.hasText(query.getDedupMode())) {
+			try {
+				criteria.setDedupMode(AnswerExportCriteria.DedupMode.valueOf(query.getDedupMode().trim().toUpperCase(Locale.ROOT)));
+			}
+			catch (IllegalArgumentException ignored) {
+			}
+		}
+		if (StringUtils.hasText(query.getDetailMode())) {
+			try {
+				criteria.setDetailMode(
+						AnswerExportCriteria.DetailMode.valueOf(query.getDetailMode().trim().toUpperCase(Locale.ROOT)));
+			}
+			catch (IllegalArgumentException ignored) {
+			}
+		}
+		return criteria;
 	}
 
 	public DownloadData downloadAttachmentZip(Project project, List<AnswerView> answers, DownloadQuery query) {

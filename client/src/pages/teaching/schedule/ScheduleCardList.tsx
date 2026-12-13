@@ -13,7 +13,7 @@ const WEEKDAY_MAP = ['周日', '周一', '周二', '周三', '周四', '周五',
 export default function ScheduleCardList({ items, onSelectItem }: Props) {
   if (items.length === 0) {
     return (
-      <div style={{ background: 'var(--bp-surface)', borderRadius: 10, padding: 40, textAlign: 'center' }}>
+      <div style={{ background: 'var(--xuri-bg-surface)', borderRadius: 10, padding: 40, textAlign: 'center' }}>
         <Empty description="当前时间范围内暂无课次安排" />
       </div>
     );
@@ -37,8 +37,8 @@ export default function ScheduleCardList({ items, onSelectItem }: Props) {
           <div
             key={dateStr}
             style={{
-              background: 'var(--bp-surface)',
-              border: isToday ? '1px solid var(--bp-orange, #ea580c)' : '1px solid var(--bp-line, #e5e7eb)',
+              background: 'var(--xuri-bg-surface)',
+              border: isToday ? '1px solid var(--xuri-color-primary)' : '1px solid var(--xuri-border-color)',
               borderRadius: 10,
               padding: '10px 14px',
             }}
@@ -70,8 +70,8 @@ export default function ScheduleCardList({ items, onSelectItem }: Props) {
                       padding: '8px 10px',
                       borderRadius: 8,
                       cursor: 'pointer',
-                      background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
-                      borderLeft: cancelled ? '3px solid #9ca3af' : `3px solid ${tone.border}`,
+                      background: cancelled ? 'var(--xuri-bg-surface-soft)' : tone.bg,
+                      borderLeft: cancelled ? '3px solid var(--xuri-text-muted)' : `3px solid ${tone.border}`,
                       opacity: cancelled ? 0.65 : 1,
                       display: 'flex',
                       flexDirection: 'column',

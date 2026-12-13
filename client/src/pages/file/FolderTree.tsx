@@ -50,7 +50,7 @@ const LABEL_CODE_STYLE: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  fontFamily: 'ui-monospace, monospace',
+  fontFamily: 'var(--xuri-font-mono)',
 };
 
 const UNNAMED_FOLDER = '(未命名目录)';

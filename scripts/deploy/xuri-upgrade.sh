@@ -11,6 +11,8 @@ API_BASE="${XURI_GITHUB_API:-https://api.github.com}"
 DOWNLOAD_BASE="${XURI_DOWNLOAD_BASE:-https://github.com}"
 TARGET_VERSION=""
 PKG_PATH=""
+ROLLBACK_DIR=""
+BACKUP_KEEP="${XURI_BACKUP_KEEP:-5}"
 DRY_RUN=0
 ASSUME_YES=0
 WORKDIR=""
@@ -36,6 +38,7 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="$2"; shift 2 ;;
     --version) TARGET_VERSION="${2#v}"; shift 2 ;;
     --from) PKG_PATH="$2"; shift 2 ;;
+    --rollback) ROLLBACK_DIR="$2"; shift 2 ;;
     --whatif|--dry-run) DRY_RUN=1; shift ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -63,6 +66,17 @@ docker info >/dev/null 2>&1 || die "docker 守护进程不可用（用 sudo）"
 
 CURRENT_VERSION="$(sed -n 's/^VERSION=//p' "$INSTALL_DIR/.env" | tr -d '\r' | tail -n1)"
 say "安装目录：$INSTALL_DIR"
+
+if [[ -n "$ROLLBACK_DIR" ]]; then
+  [[ -d "$ROLLBACK_DIR" ]] || die "找不到回滚备份目录：$ROLLBACK_DIR"
+  say "执行回滚：$ROLLBACK_DIR → $INSTALL_DIR"
+  if [[ -f "$ROLLBACK_DIR/.env" ]]; then cp -p "$ROLLBACK_DIR/.env" "$INSTALL_DIR/.env"; fi
+  if [[ -f "$ROLLBACK_DIR/docker-compose.release.yml" ]]; then cp -p "$ROLLBACK_DIR/docker-compose.release.yml" "$INSTALL_DIR/docker-compose.release.yml"; fi
+  (cd "$INSTALL_DIR" && docker compose --env-file .env -f docker-compose.release.yml up -d) || die "回滚重启失败"
+  ok "已从 $ROLLBACK_DIR 回滚并重启服务"
+  exit 0
+fi
+
 say "当前版本：${CURRENT_VERSION:-未知（.env 里没有 VERSION）}"
 
 
@@ -149,6 +163,9 @@ ARGS=(--dir "$INSTALL_DIR")
 
 say "交给包内 upgrade.sh 执行（备份 → 构建 → 切换 → 校验 → 回滚）"
 if bash "$PKG_DIR/upgrade.sh" "${ARGS[@]}"; then
+  if [[ -d "$INSTALL_DIR/backups" ]]; then
+    ls -1dt "$INSTALL_DIR"/backups/upgrade-* 2>/dev/null | tail -n +"$((BACKUP_KEEP + 1))" | xargs -r rm -rf || true
+  fi
   ok "升级完成：$CURRENT_VERSION → $TARGET_VERSION"
   exit 0
 else

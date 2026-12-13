@@ -87,8 +87,8 @@ export default function StudentSchedule() {
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          background: 'var(--bp-surface)',
-          border: '1px solid var(--bp-line, #e5e7eb)',
+          background: 'var(--xuri-bg-surface)',
+          border: '1px solid var(--xuri-border-color)',
           borderRadius: 10,
           padding: '8px 12px',
           marginBottom: 12,
@@ -163,9 +163,9 @@ export default function StudentSchedule() {
                     onClick={() => setActiveDate(d.date)}
                     style={{
                       flex: 1,
-                      border: isToday && !isSelected ? '1px solid var(--bp-orange, #1677ff)' : '1px solid transparent',
-                      background: isSelected ? 'var(--bp-orange, #1677ff)' : 'var(--bp-surface)',
-                      color: isSelected ? '#fff' : 'var(--bp-text)',
+                      border: isToday && !isSelected ? '1px solid var(--xuri-color-primary)' : '1px solid transparent',
+                      background: isSelected ? 'var(--xuri-color-primary)' : 'var(--xuri-bg-surface)',
+                      color: isSelected ? 'var(--xuri-text-on-primary)' : 'var(--xuri-text-primary)',
                       borderRadius: 10,
                       padding: '6px 2px',
                       display: 'flex',
@@ -182,7 +182,7 @@ export default function StudentSchedule() {
                         width: 5,
                         height: 5,
                         borderRadius: '50%',
-                        background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-orange, #1677ff)') : 'transparent',
+                        background: hasLessons ? (isSelected ? 'var(--xuri-text-on-primary)' : 'var(--xuri-color-primary)') : 'transparent',
                       }}
                     />
                   </button>
@@ -191,7 +191,7 @@ export default function StudentSchedule() {
             </div>
 
             {items.filter((it) => it.lessonDate === activeDate).length === 0 ? (
-              <div style={{ background: 'var(--bp-surface)', borderRadius: 10, padding: 28, textAlign: 'center' }}>
+              <div style={{ background: 'var(--xuri-bg-surface)', borderRadius: 10, padding: 28, textAlign: 'center' }}>
                 <Empty description="当天暂无课程安排" />
               </div>
             ) : (
@@ -204,8 +204,8 @@ export default function StudentSchedule() {
                       onClick={() => setActiveItemId(item.id)}
                       style={{
                         borderRadius: 10,
-                        background: 'var(--bp-surface)',
-                        border: '1px solid var(--bp-line, #e5e7eb)',
+                        background: 'var(--xuri-bg-surface)',
+                        border: '1px solid var(--xuri-border-color)',
                         padding: 12,
                         display: 'flex',
                         gap: 12,
@@ -215,7 +215,7 @@ export default function StudentSchedule() {
                       <div
                         style={{
                           minWidth: 54,
-                          borderRight: '2px solid var(--bp-orange, #1677ff)',
+                          borderRight: '2px solid var(--xuri-color-primary)',
                           paddingRight: 8,
                           display: 'flex',
                           flexDirection: 'column',
@@ -246,8 +246,8 @@ export default function StudentSchedule() {
         ) : displayMode === 'MONTH' ? (
           <div
             style={{
-              background: 'var(--bp-surface)',
-              border: '1px solid var(--bp-line, #e5e7eb)',
+              background: 'var(--xuri-bg-surface)',
+              border: '1px solid var(--xuri-border-color)',
               borderRadius: 10,
               overflow: 'hidden',
             }}
@@ -256,8 +256,8 @@ export default function StudentSchedule() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-                background: 'var(--bp-surface-2)',
-                borderBottom: '1px solid var(--bp-line, #e5e7eb)',
+                background: 'var(--xuri-bg-surface-soft)',
+                borderBottom: '1px solid var(--xuri-border-color)',
               }}
             >
               {WEEK_HEADERS.map((h, idx) => (
@@ -268,7 +268,7 @@ export default function StudentSchedule() {
                     fontSize: 12,
                     fontWeight: 600,
                     color: 'var(--bp-text-soft)',
-                    borderRight: idx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                    borderRight: idx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
                   }}
                 >
                   {h}
@@ -286,12 +286,12 @@ export default function StudentSchedule() {
                       minHeight: 105,
                       padding: 6,
                       background: isToday
-                        ? 'rgba(234, 88, 12, 0.04)'
+                        ? 'var(--xuri-color-primary-weak)'
                         : cell.inCurrentMonth
-                          ? 'var(--bp-surface)'
-                          : 'var(--bp-surface-2)',
-                      borderRight: idx % 7 < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
-                      borderBottom: idx < arr.length - 7 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                          ? 'var(--xuri-bg-surface)'
+                          : 'var(--xuri-bg-surface-soft)',
+                      borderRight: idx % 7 < 6 ? '1px solid var(--xuri-border-color)' : 'none',
+                      borderBottom: idx < arr.length - 7 ? '1px solid var(--xuri-border-color)' : 'none',
                       opacity: cell.inCurrentMonth ? 1 : 0.6,
                       display: 'flex',
                       flexDirection: 'column',
@@ -310,8 +310,8 @@ export default function StudentSchedule() {
                       style={{
                         alignSelf: 'flex-start',
                         border: 'none',
-                        background: isToday ? 'var(--bp-orange, #ea580c)' : 'transparent',
-                        color: isToday ? '#fff' : 'var(--bp-text)',
+                        background: isToday ? 'var(--xuri-color-primary)' : 'transparent',
+                        color: isToday ? 'var(--xuri-text-on-primary)' : 'var(--xuri-text-primary)',
                         fontWeight: 600,
                         fontSize: 12,
                         borderRadius: 6,
@@ -332,8 +332,8 @@ export default function StudentSchedule() {
                             padding: '2px 6px',
                             borderRadius: 4,
                             cursor: 'pointer',
-                            background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
-                            borderLeft: cancelled ? '2px solid #9ca3af' : `2px solid ${tone.border}`,
+                            background: cancelled ? 'var(--xuri-bg-surface-soft)' : tone.bg,
+                            borderLeft: cancelled ? '2px solid var(--xuri-text-muted)' : `2px solid ${tone.border}`,
                             fontSize: 11,
                             color: cancelled ? 'var(--bp-text-soft)' : tone.text,
                             overflow: 'hidden',
@@ -346,7 +346,7 @@ export default function StudentSchedule() {
                       );
                     })}
                     {dayItems.length > 3 ? (
-                      <span style={{ fontSize: 11, color: 'var(--bp-orange, #ea580c)', paddingLeft: 4 }}>
+                      <span style={{ fontSize: 11, color: 'var(--xuri-color-primary)', paddingLeft: 4 }}>
                         +{dayItems.length - 3} 节
                       </span>
                     ) : null}
@@ -357,7 +357,7 @@ export default function StudentSchedule() {
           </div>
         ) : displayMode === 'CARD' ? (
           items.length === 0 ? (
-            <div style={{ background: 'var(--bp-surface)', borderRadius: 10, padding: 36, textAlign: 'center' }}>
+            <div style={{ background: 'var(--xuri-bg-surface)', borderRadius: 10, padding: 36, textAlign: 'center' }}>
               <Empty description="本周暂无课次安排" />
             </div>
           ) : (
@@ -373,9 +373,9 @@ export default function StudentSchedule() {
                       padding: 12,
                       borderRadius: 10,
                       cursor: 'pointer',
-                      background: 'var(--bp-surface)',
-                      border: '1px solid var(--bp-line, #e5e7eb)',
-                      borderLeft: cancelled ? '4px solid #9ca3af' : `4px solid ${tone.border}`,
+                      background: 'var(--xuri-bg-surface)',
+                      border: '1px solid var(--xuri-border-color)',
+                      borderLeft: cancelled ? '4px solid var(--xuri-text-muted)' : `4px solid ${tone.border}`,
                       opacity: cancelled ? 0.65 : 1,
                     }}
                   >
@@ -395,8 +395,8 @@ export default function StudentSchedule() {
         ) : (
           <div
             style={{
-              background: 'var(--bp-surface)',
-              border: '1px solid var(--bp-line, #e5e7eb)',
+              background: 'var(--xuri-bg-surface)',
+              border: '1px solid var(--xuri-border-color)',
               borderRadius: 10,
               overflowX: 'auto',
             }}
@@ -408,9 +408,9 @@ export default function StudentSchedule() {
                   fontSize: 11,
                   fontWeight: 600,
                   color: 'var(--bp-text-soft)',
-                  background: 'var(--bp-surface-2)',
-                  borderBottom: '1px solid var(--bp-line, #e5e7eb)',
-                  borderRight: '1px solid var(--bp-line, #e5e7eb)',
+                  background: 'var(--xuri-bg-surface-soft)',
+                  borderBottom: '1px solid var(--xuri-border-color)',
+                  borderRight: '1px solid var(--xuri-border-color)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -425,14 +425,14 @@ export default function StudentSchedule() {
                     key={day.date}
                     style={{
                       padding: '8px 10px',
-                      background: isToday ? 'rgba(234, 88, 12, 0.08)' : 'var(--bp-surface-2)',
+                      background: isToday ? 'var(--xuri-color-primary-tint)' : 'var(--xuri-bg-surface-soft)',
                       borderBottom: isToday
-                        ? '2px solid var(--bp-orange, #ea580c)'
-                        : '1px solid var(--bp-line, #e5e7eb)',
-                      borderRight: idx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                        ? '2px solid var(--xuri-color-primary)'
+                        : '1px solid var(--xuri-border-color)',
+                      borderRight: idx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
                     }}
                   >
-                    <div style={{ fontWeight: 600, fontSize: 13, color: isToday ? 'var(--bp-orange, #ea580c)' : undefined }}>
+                    <div style={{ fontWeight: 600, fontSize: 13, color: isToday ? 'var(--xuri-color-primary)' : undefined }}>
                       {day.label}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{day.date.slice(5)}</div>
@@ -448,9 +448,9 @@ export default function StudentSchedule() {
                       fontSize: 11,
                       fontWeight: 600,
                       color: 'var(--bp-text-soft)',
-                      background: 'var(--bp-surface-2)',
-                      borderRight: '1px solid var(--bp-line, #e5e7eb)',
-                      borderBottom: rowIdx < timeSlots.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                      background: 'var(--xuri-bg-surface-soft)',
+                      borderRight: '1px solid var(--xuri-border-color)',
+                      borderBottom: rowIdx < timeSlots.length - 1 ? '1px solid var(--xuri-border-color)' : 'none',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -470,9 +470,9 @@ export default function StudentSchedule() {
                         style={{
                           minHeight: 72,
                           padding: 4,
-                          background: isToday ? 'rgba(234, 88, 12, 0.025)' : 'var(--bp-surface)',
-                          borderRight: dayIdx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
-                          borderBottom: rowIdx < timeSlots.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                          background: isToday ? 'var(--xuri-color-primary-weak)' : 'var(--xuri-bg-surface)',
+                          borderRight: dayIdx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
+                          borderBottom: rowIdx < timeSlots.length - 1 ? '1px solid var(--xuri-border-color)' : 'none',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 4,
@@ -501,8 +501,8 @@ export default function StudentSchedule() {
                                   padding: '5px 7px',
                                   borderRadius: 6,
                                   cursor: 'pointer',
-                                  background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
-                                  borderLeft: cancelled ? '3px solid #9ca3af' : `3px solid ${tone.border}`,
+                                  background: cancelled ? 'var(--xuri-bg-surface-soft)' : tone.bg,
+                                  borderLeft: cancelled ? '3px solid var(--xuri-text-muted)' : `3px solid ${tone.border}`,
                                   opacity: cancelled ? 0.6 : 1,
                                 }}
                               >

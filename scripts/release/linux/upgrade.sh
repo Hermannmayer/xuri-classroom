@@ -143,8 +143,20 @@ do_backup() {
 
   command -v mysqldump >/dev/null 2>&1 || die "找不到 mysqldump（mysql 客户端）。请先安装：apt install mysql-client / dnf install mysql，或用 --skip-backup 明确跳过备份。"
 
+  local mysql_cfg
+  mysql_cfg="$(mktemp)"
+  chmod 600 "$mysql_cfg"
+  trap 'rm -f "$mysql_cfg"' RETURN
+  {
+    echo "[client]"
+    echo "host=$db_host"
+    echo "port=$db_port"
+    echo "user=$db_user"
+    echo "password=$db_pass"
+  } > "$mysql_cfg"
+
   say "备份数据库 → $BACKUP_PATH/db.sql.gz"
-  if ! MYSQL_PWD="$db_pass" mysqldump -h "$db_host" -P "$db_port" -u "$db_user" \
+  if ! mysqldump --defaults-extra-file="$mysql_cfg" \
         --single-transaction --quick --routines --triggers --no-tablespaces \
         --default-character-set=utf8mb4 "$db_name" | gzip -6 > "$BACKUP_PATH/db.sql.gz"; then
     die "数据库导出失败。升级已中止，服务即将恢复启动。"
@@ -164,7 +176,7 @@ do_backup() {
   cp -p "$INSTALL_DIR/app.env" "$BACKUP_PATH/app.env"; chmod 600 "$BACKUP_PATH/app.env"
   cp -p "$OLD_JAR" "$BACKUP_PATH/app.jar" 2>/dev/null || warn "旧 jar 备份失败（继续）"
 
-  tables=$(MYSQL_PWD="$db_pass" mysql -h "$db_host" -P "$db_port" -u "$db_user" -N -B \
+  tables=$(mysql --defaults-extra-file="$mysql_cfg" -N -B \
       -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db_name' AND table_type='BASE TABLE';" 2>/dev/null | tr -d '\r' | tail -n1 || true)
 
   {
@@ -256,6 +268,12 @@ main() {
 
   switch_and_start
   if wait_healthy; then
+    local keep="${XURI_BACKUP_KEEP:-5}"
+    local bbase
+    bbase="$(dirname "$BACKUP_PATH")"
+    if [[ -d "$bbase" ]]; then
+      ls -1dt "$bbase"/upgrade-* 2>/dev/null | tail -n +"$((keep + 1))" | xargs -r rm -rf || true
+    fi
     echo
     ok "====== 升级成功 ======"
     ok "版本：$CUR_VERSION → $NEW_VERSION"

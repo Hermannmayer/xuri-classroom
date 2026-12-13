@@ -1,4 +1,4 @@
-# Windows 备份脚本：备份 MySQL 全库、files 上传目录和脱敏后的 app.env。
+﻿# Windows 备份脚本：备份 MySQL 全库、files 上传目录和脱敏后的 app.env。
 [CmdletBinding()]
 param(
     [string]$InstallDir = 'C:\xuri-classroom',
@@ -69,11 +69,10 @@ $dumpExe = Resolve-Exe -PathOrName $MysqlDumpPath -DisplayName 'mysqldump'
 try {
     Write-Host "[INFO] 导出数据库 $($cfg['DB_NAME']) ..."
     $dumpFile = Join-Path $TempDir 'db.sql'
-    $env:MYSQL_PWD = $cfg['DB_PASSWORD']
+    $mysqlCfg = Join-Path $TempDir 'my.cnf'
+    Write-Utf8NoBom -Path $mysqlCfg -Text "[client]`r`nhost=$($cfg['DB_HOST'])`r`nport=$($cfg['DB_PORT'])`r`nuser=$($cfg['DB_USER'])`r`npassword=$($cfg['DB_PASSWORD'])`r`n"
     $dumpArgs = @(
-        '-h', $cfg['DB_HOST'],
-        '-P', $cfg['DB_PORT'],
-        '-u', $cfg['DB_USER'],
+        "--defaults-extra-file=$mysqlCfg",
         '--single-transaction',
         '--routines',
         '--events',
@@ -131,6 +130,5 @@ try {
     Write-Host "[INFO] 备份完成：$ArchivePath（$sizeMb MB），保留 $Retention 份"
 }
 finally {
-    Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $TempDir -Recurse -Force -ErrorAction SilentlyContinue
 }

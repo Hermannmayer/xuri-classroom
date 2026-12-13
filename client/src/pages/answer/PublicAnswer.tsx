@@ -10,6 +10,8 @@ import type { PublicSessionFields } from '../../api/project';
 import ZoomControl from '../../components/ZoomControl';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
+import BrandFooter from '../../components/BrandFooter';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { applyZoom, readZoom } from '../../utils/uiZoom';
 import { COPY_PROTECT_EVENT } from '../../components/CopyGuard';
 import type { AnswerValue } from '../../renderer/types';
@@ -1884,7 +1886,7 @@ export default function PublicAnswer() {
           <div
             style={{
               border: '1px dashed var(--bp-orange-line)',
-              borderRadius: 0,
+              borderRadius: 'var(--xuri-radius-md)',
               padding: '6px 10px',
               fontSize: 12,
               lineHeight: 1.7,
@@ -2062,7 +2064,7 @@ export default function PublicAnswer() {
                 borderTop: '1px dashed var(--bp-line)',
                 position: isMobile ? 'sticky' : 'static',
                 bottom: 0,
-                background: isMobile ? 'var(--bp-bg, #f7f4ec)' : 'transparent',
+                background: isMobile ? 'var(--xuri-bg-canvas)' : 'transparent',
                 zIndex: 10,
               }}
             >
@@ -2169,6 +2171,7 @@ export default function PublicAnswer() {
           </div>
         </div>
       )}
+      <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="answer" />} />
     </div>
   );
 }

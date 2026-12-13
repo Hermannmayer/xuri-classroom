@@ -197,7 +197,7 @@ export function PracticeFeedback({
         border: '1px solid var(--bp-line-soft)',
         borderLeft: `3px solid ${ok ? 'var(--bp-blue)' : 'var(--bp-orange)'}`,
         background: ok ? 'var(--bp-blue-weak)' : 'var(--bp-orange-tint)',
-        borderRadius: 0,
+        borderRadius: 'var(--xuri-radius-sm)',
         fontSize: 13,
         lineHeight: 1.8,
       }}

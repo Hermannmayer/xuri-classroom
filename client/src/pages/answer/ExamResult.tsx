@@ -7,6 +7,8 @@ import { post } from '../../api';
 import { downloadFileByUrl, publicFileUrl } from '../../api/file';
 import { loadAuthorities } from '../../auth/permissions';
 import RichTextContent from '../../components/RichTextContent';
+import BrandFooter from '../../components/BrandFooter';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import type { QuestionType, SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import type { FlatQuestion } from '../../schema/flatten';
@@ -786,16 +788,34 @@ export default function ExamResult() {
   return (
     <div className="sk-result">
       <div className="sk-result-inner">
-        {loggedIn && (
-          <div className="sk-result-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks')}>
-              我的任务
-            </Button>
-            <Button type="text" size="small" onClick={() => navigate('/')}>
-              返回首页
-            </Button>
-          </div>
-        )}
+        <div className="sk-result-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          {loggedIn ? (
+            <>
+              <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks')}>
+                我的任务
+              </Button>
+              <Button type="text" size="small" onClick={() => navigate('/')}>
+                返回首页
+              </Button>
+            </>
+          ) : (
+            id && (
+              <Button
+                size="small"
+                onClick={async () => {
+                  try {
+                    await post(`/api/public/resetAnonymousSession?projectId=${encodeURIComponent(id)}`, {});
+                  } catch {
+                    // ignore
+                  }
+                  navigate(`/s/${id}`);
+                }}
+              >
+                换人答题
+              </Button>
+            )
+          )}
+        </div>
         <header className="sk-result-head bp-corners">
           <div className="sk-result-eyebrow">RESULT / 成绩单</div>
           <h1 className="sk-result-name">{data.name || '答卷'}</h1>
@@ -923,6 +943,7 @@ export default function ExamResult() {
             {fileViews.length > 0 ? ` · 另有 ${fileViews.length} 题资料作答不计分` : ''} · 判定以发布方设置为准
           </div>
         )}
+        <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="result" />} />
       </div>
     </div>
   );

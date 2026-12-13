@@ -236,6 +236,10 @@ export const createAnswerPdfJob = (data: AnswerPdfJobRequest, exportToken?: stri
 export const getAnswerPdfJob = (jobId: string) =>
   get<AnswerPdfJobView>(`/api/answer/export/pdf-job/${jobId}`);
 
+/** 获取近 24 小时内的导出任务列表 */
+export const listRecentAnswerPdfJobs = () =>
+  get<AnswerPdfJobView[]>('/api/answer/export/pdf-job/recent');
+
 /** 下载 ZIP：一次性 token 用一次就失效，下载前要重新换一个 */
 export const downloadAnswerPdfJob = (jobId: string, exportToken: string | undefined, fallbackName: string) =>
   download(`/api/answer/export/pdf-job/${jobId}/file`, { exportToken }, fallbackName);

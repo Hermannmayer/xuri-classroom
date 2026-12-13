@@ -227,7 +227,7 @@
 
 
 .sk-result .ant-switch {
-  border-radius: 0;
+  border-radius: var(--xuri-radius-sm);
   background: var(--bp-track);
   border: 1px solid var(--bp-line);
 }
@@ -239,17 +239,17 @@
 
 .sk-result .ant-switch .ant-switch-handle,
 .sk-result .ant-switch .ant-switch-handle::before {
-  border-radius: 0;
+  border-radius: var(--xuri-radius-sm);
 }
 
 
 .sk-result .ant-switch .ant-switch-handle::before {
-  background: var(--bp-text-soft) !important;
-  border-radius: 0 !important;
+  background: var(--xuri-text-secondary);
+  border-radius: var(--xuri-radius-sm);
 }
 
 .sk-result .ant-switch.ant-switch-checked .ant-switch-handle::before {
-  background: var(--bp-orange) !important;
+  background: var(--xuri-color-primary);
 }
 
 .sk-result .ant-switch.ant-switch-disabled {
@@ -262,7 +262,9 @@
   position: relative;
   margin-bottom: 14px;
   padding: 18px 20px 16px;
-  border: 1px solid var(--bp-line);
+  border: 1px solid var(--xuri-border-color);
+  border-radius: var(--xuri-radius-md);
+  box-shadow: var(--xuri-shadow-card);
   background: var(--bp-panel);
 }
 

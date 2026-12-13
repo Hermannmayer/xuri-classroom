@@ -134,7 +134,7 @@ public class JwtTokenUtil {
 			log.error("Invalid JWT token - {}", ex.getMessage());
 		}
 		catch (ExpiredJwtException ex) {
-			log.error("Expired JWT token - {}", ex.getMessage());
+			log.debug("Expired JWT token - {}", ex.getMessage());
 		}
 		catch (UnsupportedJwtException ex) {
 			log.error("Unsupported JWT token - {}", ex.getMessage());

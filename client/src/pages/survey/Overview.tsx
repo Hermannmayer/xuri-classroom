@@ -28,6 +28,7 @@ import {
   SaveOutlined,
 } from '@ant-design/icons';
 import { Link, useParams } from 'react-router-dom';
+import { useTheme } from '../../theme/ThemeProvider';
 import dayjs, { type Dayjs } from 'dayjs';
 import QRCode from 'qrcode';
 import { get, getWithPagination, updateProject, updateProjectStatus } from '../../api';
@@ -374,11 +375,19 @@ export default function SurveyOverview() {
     if (authorities) void load();
   }, [authorities, load]);
 
+  const { themeId, mode } = useTheme();
+
   useEffect(() => {
-    QRCode.toDataURL(shareUrl, { width: 320, margin: 1, color: { dark: '#ffffff', light: '#1e3a5f' } })
+    const styles = getComputedStyle(document.documentElement);
+    const hexPattern = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const darkRaw = styles.getPropertyValue('--xuri-text-primary').trim();
+    const lightRaw = styles.getPropertyValue('--xuri-bg-elevated').trim();
+    const dark = hexPattern.test(darkRaw) ? darkRaw : (mode === 'dark' ? '#ffffff' : '#111827');
+    const light = hexPattern.test(lightRaw) ? lightRaw : (mode === 'dark' ? '#1b3352' : '#ffffff');
+    QRCode.toDataURL(shareUrl, { width: 320, margin: 1, color: { dark, light } })
       .then(setQr)
       .catch(() => undefined);
-  }, [shareUrl]);
+  }, [shareUrl, themeId, mode]);
 
 
 

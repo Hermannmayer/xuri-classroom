@@ -68,7 +68,7 @@
   gap: 4px;
   padding: 2px 9px;
   border: 1px solid var(--bp-line);
-  border-radius: 0;
+  border-radius: var(--xuri-radius-sm);
   background: var(--bp-fill-soft);
   color: var(--bp-text);
   font-family: inherit;
@@ -91,9 +91,9 @@
 
 
 .sk-mark-btn.marked {
-  border-color: var(--bp-orange) !important;
-  color: var(--bp-orange) !important;
-  background: var(--bp-orange-tint) !important;
+  border-color: var(--xuri-color-primary);
+  color: var(--xuri-color-primary);
+  background: var(--xuri-color-primary-tint);
 }
 
 
@@ -115,16 +115,16 @@
 
 .sk-answer-top .sk-answer-back {
   flex: 0 0 auto;
-  border-radius: 0;
+  border-radius: var(--xuri-radius-sm);
   border: 1px solid var(--bp-line);
   background: transparent;
   color: var(--bp-text-soft);
   padding: 0 8px;
 }
 .sk-answer-top .sk-answer-back:not(:disabled):hover {
-  border-color: var(--bp-line) !important;
-  color: var(--bp-text) !important;
-  background: var(--bp-fill-soft) !important;
+  border-color: var(--xuri-border-strong);
+  color: var(--xuri-text-primary);
+  background: var(--xuri-fill-soft);
 }
 @media (max-width: 520px) {
 

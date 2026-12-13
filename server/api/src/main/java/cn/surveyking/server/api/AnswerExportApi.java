@@ -144,6 +144,12 @@ public class AnswerExportApi {
 
 
 
+	@GetMapping("/pdf-job/recent")
+	@PreAuthorize("hasAuthority('answer:export')")
+	public List<Map<String, Object>> listRecentPdfJobs() {
+		return answerPdfJobService.listRecentJobs();
+	}
+
 	@GetMapping("/pdf-job/{id}")
 	@PreAuthorize("hasAuthority('answer:export')")
 	public Map<String, Object> getPdfJob(@PathVariable("id") String id) {
@@ -184,12 +190,17 @@ public class AnswerExportApi {
 	public ResponseEntity<Resource> downloadPdfJob(@PathVariable("id") String id,
 			@RequestParam(value = "exportToken", required = false) String exportToken,
 			@RequestParam(value = "exportPassword", required = false) String exportPassword) {
-		assertExportAllowed(exportToken, exportPassword);
-
 		Map<String, Object> job = answerPdfJobService.describeJob(id);
 		String classId = job.get("classId") == null ? null : String.valueOf(job.get("classId"));
 		if (StringUtils.hasText(classId)) {
 			classService.assertVisible(classId);
+		}
+		else {
+			Object projectIdObj = job.get("projectId");
+			String pid = projectIdObj == null ? null : String.valueOf(projectIdObj);
+			if (StringUtils.hasText(pid)) {
+				answerAccessGuard.assertProjectAccess(pid);
+			}
 		}
 		if (!answerPdfJobService.isArtifactReady(id)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists, "导出文件还没有生成完成，或已被清理，请重新导出");

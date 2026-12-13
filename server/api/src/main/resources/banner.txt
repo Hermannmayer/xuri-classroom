@@ -1,1 +1,2 @@
 ${spring.application.name:Xuri Classroom}
+旭日云课堂为免费开源项目（AGPL-3.0），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。

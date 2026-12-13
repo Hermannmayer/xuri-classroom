@@ -33,7 +33,7 @@ const MAX_QUESTION_TAGS = 8;
 function scoreColor(score: number): string {
   if (score >= 80) return 'var(--bp-blue)';
   if (score >= 60) return 'var(--bp-orange)';
-  return '#ff4d4f';
+  return 'var(--xuri-color-danger)';
 }
 
 export interface AiPaperCheckDrawerProps {
@@ -158,7 +158,7 @@ export default function AiPaperCheckDrawer({
         <div
           key={(issue.kind || 'issue') + index}
           style={{
-            borderLeft: '3px solid ' + (blocker ? '#ff4d4f' : 'var(--bp-orange)'),
+            borderLeft: '3px solid ' + (blocker ? 'var(--xuri-color-danger)' : 'var(--xuri-color-primary)'),
             background: 'var(--bp-panel-strong)',
             padding: '8px 10px',
             marginBottom: 8,

@@ -73,6 +73,7 @@ CREATE TABLE `t_answer` (
   KEY `idx_answer_project_anon` (`project_id`,`is_anonymous`) USING BTREE,
   KEY `idx_answer_project_grade` (`project_id`,`grade_status`) USING BTREE,
   KEY `idx_t_answer_proj_class_time` (`project_id`,`class_id`,`create_at`) USING BTREE,
+  KEY `idx_answer_proj_anon_attempt` (`project_id`,`anonymous_subject_id`,`attempt_no`) USING BTREE,
   UNIQUE KEY `uk_answer_pid_user_attempt` (`project_id`,`create_by`,`attempt_no`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='答案';
 

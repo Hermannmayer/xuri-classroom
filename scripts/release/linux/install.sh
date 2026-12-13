@@ -742,7 +742,7 @@ prepare_env() {
     die "app.env 里的 SERVER_PORT 不是有效端口：$FINAL_PORT"
   fi
 
-  local ds_url="jdbc:mysql://$DB_HOST:$DB_PORT/$DB_NAME?rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+  local ds_url="jdbc:mysql://$DB_HOST:$DB_PORT/$DB_NAME?permitMysqlScheme=true&rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
   env_set "$ENV_FILE" SPRING_DATASOURCE_URL "$ds_url"
   env_set "$ENV_FILE" SPRING_DATASOURCE_USERNAME "$DB_USER"
   env_set "$ENV_FILE" SPRING_DATASOURCE_PASSWORD "$DB_PASSWORD"

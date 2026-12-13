@@ -259,11 +259,15 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
             options={AI_PROVIDERS.map((item) => ({ value: item.id, label: item.name }))}
             onChange={(value) => {
               const provider = findAiProvider(value);
-              form.setFieldsValue({
+              const next: Record<string, unknown> = {
                 provider: value,
                 displayName: provider?.name,
                 baseUrl: provider?.custom ? form.getFieldValue('baseUrl') : provider?.baseUrl,
-              });
+              };
+              if (provider?.defaultModel && !form.getFieldValue('defaultModel')) {
+                next.defaultModel = provider.defaultModel;
+              }
+              form.setFieldsValue(next);
             }}
           />
         </Form.Item>

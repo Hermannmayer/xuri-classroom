@@ -48,17 +48,25 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<String>> handleError404(HttpServletRequest request, Exception e) {
-
-
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(new ApiResponse<>(ResponseCode.NOT_FOUND.code, "接口不存在：" + request.getRequestURI()));
+	}
+
+	/** 静态资源未找到返回 404 并降级为 debug。 */
+	@ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+	public ResponseEntity<ApiResponse<String>> handleNoResourceFound(HttpServletRequest request,
+			org.springframework.web.servlet.resource.NoResourceFoundException e) {
+		log.debug("NoResourceFoundException uri={}", request.getRequestURI());
+		return ResponseEntity.status(HttpStatus.NOT_FOUND)
+				.body(new ApiResponse<>(ResponseCode.NOT_FOUND.code, "资源不存在：" + request.getRequestURI()));
 	}
 
 	@ExceptionHandler(ValidationException.class)
 	public ResponseEntity<ApiResponse<String>> handleValidationException(HttpServletRequest request,
 			ValidationException ex) {
-		log.error("ValidationException {}\n", request.getRequestURI(), ex);
-
+		log.warn("ValidationException uri={} actor={} ip={} message={}", request.getRequestURI(),
+				org.slf4j.MDC.get("actor"), cn.surveyking.server.core.uitls.IPUtils.getClientIpAddress(request),
+				ex.getMessage());
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(new ApiResponse<>(ResponseCode.FAIL.code, ex.getMessage()));
 	}
@@ -90,14 +98,32 @@ public class GlobalExceptionHandler {
 				.body(new ApiResponse<>(ResponseCode.FAIL.code, "Method argument validation failed"));
 	}
 
-	/** 请求体不是合法 JSON / 反序列化失败：这是客户端问题，不该记成 500 */
+	/** 请求体不是合法 JSON / 反序列化失败：识别客户端中断并降噪记录。 */
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ApiResponse<String>> handleHttpMessageNotReadableException(HttpServletRequest request,
 			HttpMessageNotReadableException ex) {
-		log.error("handleHttpMessageNotReadableException {}\n", request.getRequestURI(), ex);
-
+		if (isClientAbort(ex)) {
+			log.warn("HttpMessageNotReadableException client abort uri={} actor={} ip={}", request.getRequestURI(),
+					org.slf4j.MDC.get("actor"), cn.surveyking.server.core.uitls.IPUtils.getClientIpAddress(request));
+		}
+		else {
+			log.warn("HttpMessageNotReadableException uri={} message={}", request.getRequestURI(), ex.getMessage());
+		}
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(new ApiResponse<>(ResponseCode.FAIL.code, "Malformed request body"));
+	}
+
+	private static boolean isClientAbort(Throwable ex) {
+		Throwable cur = ex;
+		while (cur != null) {
+			String name = cur.getClass().getSimpleName();
+			if ("ClientAbortException".equals(name) || cur instanceof java.io.EOFException
+					|| cur instanceof java.net.SocketTimeoutException) {
+				return true;
+			}
+			cur = cur.getCause();
+		}
+		return false;
 	}
 
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -121,11 +147,9 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(AccessDeniedException.class)
 	public ResponseEntity<ApiResponse<String>> handleAccessDeniedException(HttpServletRequest request,
 			AccessDeniedException ex) {
-		log.error("handleAccessDeniedException {}\n", request.getRequestURI());
-
-
-
-
+		log.warn("AccessDeniedException uri={} actor={} ip={} message={}", request.getRequestURI(),
+				org.slf4j.MDC.get("actor"), cn.surveyking.server.core.uitls.IPUtils.getClientIpAddress(request),
+				ex.getMessage());
 		String message = org.springframework.util.StringUtils.hasText(ex.getMessage()) ? ex.getMessage()
 				: "Authentication failed";
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -137,16 +161,17 @@ public class GlobalExceptionHandler {
 			ErrorCodeException ex) {
 		ErrorCode errorCode = ex.getErrorCode();
 		String errorMessage = StringUtils.defaultIfBlank(ex.getMessage(), errorCode.message);
-		log.error("handleErrorCodeError {} errorCode={}, errorMessage={}", request.getRequestURI(), errorCode.code,
-				errorMessage, ex);
+		log.warn("ErrorCodeException uri={} errorCode={} actor={} ip={} message={}", request.getRequestURI(),
+				errorCode.code, org.slf4j.MDC.get("actor"),
+				cn.surveyking.server.core.uitls.IPUtils.getClientIpAddress(request), errorMessage);
 		return ResponseEntity.status(statusFor(errorCode)).body(new ApiResponse<>(errorCode.code, errorMessage));
 	}
 
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiResponse<String>> handleInternalServerError(HttpServletRequest request, Exception ex) {
-
-
-		String traceId = java.util.UUID.randomUUID().toString().substring(0, 8);
+		String requestId = org.slf4j.MDC.get("requestId");
+		String traceId = StringUtils.isNotBlank(requestId) ? requestId
+				: java.util.UUID.randomUUID().toString().substring(0, 8);
 		log.error("handleInternalServerError traceId={} uri={} method={}", traceId, request.getRequestURI(),
 				request.getMethod(), ex);
 		String reason = ex instanceof InternalServerError ? ex.getMessage() : readableReason(ex);

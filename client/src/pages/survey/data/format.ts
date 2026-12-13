@@ -118,3 +118,29 @@ export function compareText(a: string, b: string): number {
 export function questionHeader(q: FlatQuestion): string {
   return `${q.number ?? q.index + 1}. ${q.title || q.type}`;
 }
+
+/** 计算答卷的作答时长（毫秒）；缺少合法起止时间时返回 undefined。 */
+export function answerDurationMs(row?: {
+  metaInfo?: { answerInfo?: { startTime?: number | string; endTime?: number | string } };
+}): number | undefined {
+  const start = row?.metaInfo?.answerInfo?.startTime;
+  const end = row?.metaInfo?.answerInfo?.endTime;
+  if (start === undefined || start === null || end === undefined || end === null) return undefined;
+  const startMs = typeof start === 'number' ? start : new Date(start).getTime();
+  const endMs = typeof end === 'number' ? end : new Date(end).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return undefined;
+  return endMs - startMs;
+}
+
+/** 将毫秒时长格式化为中文可读文本。 */
+export function formatDuration(ms?: number): string {
+  if (!ms || ms <= 0 || !Number.isFinite(ms)) return EMPTY;
+  const totalSeconds = Math.round(ms / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) return `${hours}小时${pad(minutes)}分${pad(seconds)}秒`;
+  if (minutes > 0) return `${minutes}分${pad(seconds)}秒`;
+  return `${seconds}秒`;
+}

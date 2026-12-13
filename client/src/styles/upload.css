@@ -101,7 +101,7 @@
 
 
 .sk-upload-remove:focus-visible {
-  outline: 2px solid var(--bp-blue, #1f6feb);
+  outline: 2px solid var(--xuri-color-accent);
   outline-offset: 1px;
 }
 
@@ -115,7 +115,7 @@
 .sk-upload-hint {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--bp-text-soft, #6b7280);
+  color: var(--xuri-text-secondary);
 }
 
 

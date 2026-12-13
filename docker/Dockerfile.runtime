@@ -23,7 +23,12 @@ ENV TZ=Asia/Shanghai \
 ARG JAR_FILE=xuri-classroom.jar
 COPY ${JAR_FILE} /app/app.jar
 
-RUN mkdir -p /app/files
+RUN mkdir -p /app/files /app/run /app/logs \
+    && groupadd -r -g 10001 xuri \
+    && useradd -r -u 10001 -g xuri -d /app -s /sbin/nologin xuri \
+    && chown -R xuri:xuri /app
+
+USER xuri
 
 EXPOSE 8080
 

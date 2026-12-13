@@ -47,7 +47,7 @@ export default function MobileBatchBar({
           padding: '10px 12px',
           background: 'var(--bp-panel)',
           borderTop: '1px solid var(--bp-line)',
-          boxShadow: '0 -6px 18px rgba(0, 0, 0, 0.18)',
+          boxShadow: 'var(--xuri-shadow-float)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

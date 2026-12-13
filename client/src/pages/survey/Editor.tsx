@@ -1084,7 +1084,7 @@ export default function SurveyEditor() {
             zIndex: 30,
             border: '1px solid var(--bp-line)',
             background: 'var(--bp-panel-strong)',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+            boxShadow: 'var(--xuri-shadow-float)',
           }}
         >
           AI 优化
@@ -1554,7 +1554,7 @@ export default function SurveyEditor() {
           value={jsonText}
           onChange={(e) => setJsonText(e.target.value)}
           autoSize={{ minRows: 18, maxRows: 30 }}
-          style={{ fontFamily: 'Consolas, monospace', fontSize: 12 }}
+          style={{ fontFamily: 'var(--xuri-font-mono)', fontSize: 12 }}
         />
       </Modal>
 

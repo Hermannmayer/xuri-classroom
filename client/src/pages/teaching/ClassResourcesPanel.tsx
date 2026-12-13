@@ -21,6 +21,7 @@ import {
   Tag,
 } from 'antd';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useTheme } from '../../theme/ThemeProvider';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -481,17 +482,25 @@ export default function ClassResourcesPanel({
     ? window.location.origin + '/s/' + linkRow.resourceId + '?classToken=' + encodeURIComponent(linkToken)
     : '';
 
+  const { themeId, mode } = useTheme();
+
   useEffect(() => {
     if (!classLink) {
       setLinkQr(undefined);
       return;
     }
     let alive = true;
-    QRCode.toDataURL(classLink, { width: 360, margin: 1, color: { dark: '#ffffff', light: '#1e3a5f' } })
+    const styles = getComputedStyle(document.documentElement);
+    const hexPattern = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const darkRaw = styles.getPropertyValue('--xuri-text-primary').trim();
+    const lightRaw = styles.getPropertyValue('--xuri-bg-elevated').trim();
+    const dark = hexPattern.test(darkRaw) ? darkRaw : (mode === 'dark' ? '#ffffff' : '#111827');
+    const light = hexPattern.test(lightRaw) ? lightRaw : (mode === 'dark' ? '#1b3352' : '#ffffff');
+    QRCode.toDataURL(classLink, { width: 360, margin: 1, color: { dark, light } })
       .then((url) => { if (alive) setLinkQr(url); })
       .catch(() => { if (alive) setLinkQr(undefined); });
     return () => { alive = false; };
-  }, [classLink]);
+  }, [classLink, themeId, mode]);
 
   const columns: ColumnsType<ClassResource> = [
     {
@@ -719,7 +728,7 @@ export default function ClassResourcesPanel({
                       fontSize: 10,
                       padding: '1px 6px',
                       border: '1px solid var(--bp-line)',
-                      color: row.resourceMode === 'survey' ? 'var(--bp-blue, #3b7dd8)' : 'var(--bp-orange)',
+                      color: row.resourceMode === 'survey' ? 'var(--xuri-color-accent)' : 'var(--bp-orange)',
                       flex: '0 0 auto',
                     }}
                   >

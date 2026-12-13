@@ -77,14 +77,14 @@ public class UserApi {
 					user.getUserId());
 			String token = authenticationCookieService.createToken(user.getUserId());
 			HttpCookie cookie = authenticationCookieService.createCookie(token, httpRequest);
+			org.slf4j.LoggerFactory.getLogger(UserApi.class).info("登录成功 userId={} username={} ip={}",
+					user.getUserId(), request.getUsername(), clientAddress);
 			return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString())
 					.header(HttpHeaders.AUTHORIZATION, token).build();
 		}
 		catch (Exception e) {
-
-
-			org.slf4j.LoggerFactory.getLogger(UserApi.class).warn("登录失败 username={} ip={}", request.getUsername(),
-					clientAddress, e);
+			org.slf4j.LoggerFactory.getLogger(UserApi.class).warn("登录失败 username={} ip={} reason={}",
+					request.getUsername(), clientAddress, e.getClass().getSimpleName());
 			loginAttemptLimiter.recordFailure(request.getUsername(), clientAddress);
 
 			auditRecorder.record("AUTH_LOGIN_FAILED", null, loginTargetName(null, request.getUsername()),

@@ -296,7 +296,7 @@ export default function LoginCaptcha({
                 border: 0,
                 cursor: 'pointer',
                 color: 'var(--bp-on-primary)',
-                background: 'rgba(0,0,0,0.28)',
+                background: 'var(--xuri-bg-media-overlay)',
                 lineHeight: '26px',
               }}
             >

@@ -4,6 +4,22 @@
 
 <!-- version list -->
 
+## v2.10.0 (2026-12-13)
+
+### 新功能与架构升级
+
+- **主题语义化 Token 底座**：引入 `data-theme`（`blueprint` / `modern`）× `data-mode`（`light` / `dark`）二维主题架构，抽离 `tokens.css` 与 `presets.ts`，保留全部 `--bp-*` 兼容别名并清理全局 `!important` 与硬编码色值。
+- **开源协议切换与驱动合规**：自 `v2.9.5` 起切换为 AGPL-3.0 协议，完整保留 `THIRD_PARTY_LICENSES.md`；数据库驱动由 MySQL Connector/J 替换为 LGPL 的 MariaDB Connector/J，并自动为 `jdbc:mysql://` 补充 `permitMysqlScheme=true` 兼容旧配置。
+- **静默扩展底座与品牌署名**：后端新增 5 个核心 SPI（`SystemCapabilityProvider`、`SystemSettingGuard`、`ProjectSchemaLoader`、`ExportDecoratorSpi`、`ExportDataMasker`）及 4 个领域事件；前端新增 `client/src/extensions/` 中性扩展注册表、`@xuri-ext-entry` 别名与 4 个预埋插槽，挂载 `<BrandFooter />` 与 `/setup` 开源声明。
+- **成绩单与答题明细导出重构**：新增 `ScoreWorkbookWriter`（`fastexcel` 流式多 Sheet 专业成绩册 + UTF-8 BOM CSV + 去重口径 + 公式注入转义 + 随机抽题填 `—`）；废除 `PipedOutputStream` 改为临时文件落盘校验后下载；新增 `GET /api/answer/export/pdf-job/recent` 接口、后台顶栏「最近导出任务」抽屉与 `ExportModal` 3 套一键预设（教务归档包 / 讲评分析包 / 个人发卷包）。
+- **日志分级与详尽诊断包**：启用 `app` / `access`（`additivity="false"`）/ `error` 三路异步滚动日志并显式落盘 `.log`；新增 `AccessLogFilter` 并降噪 `GlobalExceptionHandler` / `JwtTokenUtil`；升级 `DiagnosticsExporter` 生成含版本、Profile、JVM 内存/线程/uptime、磁盘空间、脱敏配置摘要、近 24h ERROR Top 5/尾部与慢请求 Top 10 的详尽诊断报告；补充登录、交卷、导出单行无敏业务日志。
+
+### 修复与安全加固
+
+- **导出 500 NPE 与 PDF 4030 修复**：`AnswerSchemaDecorator` 增加判空与 `setUserNameOnly`，`AnswerServiceImpl` `!withAnswer` 补查匿名/轮次字段；移除 PDF 异步任务产物下载阶段二次验密，修复 `ExportModal` 误调 `/api/repo/export/token` 导致的 403 错配。
+- **匿名答题防串人（V2.9.5）**：`AnswerAttemptAllocator` 支持按 `(project_id, anonymous_subject_id, answerer_name)` 隔离计数，新增幂等迁移 `V2.9.5__fix_anonymous_attempt_no.sql` 与 `POST /api/public/resetAnonymousSession`、`ExamResult`「换人答题」按钮。
+- **三端安全与并发体验**：`SetupServiceImpl` 强制强密码，新增仅限本机回环的 `POST /api/system/local-reset-admin`；Docker 镜像切非 root `xuri` 并拆分 `DB_ROOT_PASSWORD`；Linux/Windows 脚本移除 `MYSQL_PWD`/`--password=` 改用临时 `--defaults-extra-file`，补齐 `--rollback` 与备份轮转；`RateLimitFilter` 按匿名 Cookie 主体限流并拆分暂存/交卷桶；`Data.tsx` 新增可排序「答题用时」列；AI 预设补齐国内主流模型默认模型名；旧版提示条重构为顶部安全区可关闭悬浮条。
+
 ## v2.9.4 (2026-12-11)
 
 ### 修复

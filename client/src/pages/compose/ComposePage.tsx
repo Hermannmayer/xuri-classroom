@@ -686,11 +686,11 @@ export default function ComposePanel({
           bottom: 0,
           marginTop: 12,
           padding: '10px 0',
-          background: 'var(--bp-bg, #fff)',
+          background: 'var(--xuri-bg-canvas)',
           display: 'flex',
           justifyContent: 'flex-end',
           gap: 8,
-          borderTop: '1px solid var(--bp-line, #eee)',
+          borderTop: '1px solid var(--xuri-border-color)',
         }}
       >
         <Button loading={planning} onClick={doPlan}>

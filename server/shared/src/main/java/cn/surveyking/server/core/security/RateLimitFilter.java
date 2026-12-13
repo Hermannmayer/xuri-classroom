@@ -47,6 +47,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	@Value("${surveyking.rate-limit.submit-max-per-minute:30}")
 	private int maxSubmitPerMinute = 30;
 
+	@Value("${surveyking.rate-limit.temp-save-max-per-minute:60}")
+	private int maxTempSavePerMinute = 60;
+
+	@Value("${surveyking.rate-limit.ip-fallback-max-per-minute:400}")
+	private int maxIpFallbackPerMinute = 400;
+
 	@Value("${surveyking.rate-limit.load-max-per-minute:120}")
 	private int maxLoadPerMinute = 120;
 
@@ -71,25 +77,50 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
-		String userId = SecurityContextUtils.isAuthenticated() ? SecurityContextUtils.getUserId()
-				: "ip:" + IPUtils.getClientIpAddress(request);
-		String bucketKey = userId + rule.suffix();
+		String ip = IPUtils.getClientIpAddress(request);
+		String actorKey = resolveActorKey(request, ip);
+		String bucketKey = actorKey + rule.suffix();
 
 		if (!rateLimiter.tryAcquire(bucketKey, rule.limit(), WINDOW_MS)) {
-			log.warn("rate limit exceeded: userId={}, uri={}, limit={}/minute", userId, request.getRequestURI(),
+			log.warn("rate limit exceeded: actor={}, uri={}, limit={}/minute", actorKey, request.getRequestURI(),
 					rule.limit());
+			writeTooManyRequests(response);
+			return;
+		}
+		if (actorKey.startsWith("anon:") && !rateLimiter.tryAcquire("ip:" + ip + rule.suffix(),
+				maxIpFallbackPerMinute, WINDOW_MS)) {
+			log.warn("ip fallback rate limit exceeded: ip={}, uri={}, limit={}/minute", ip, request.getRequestURI(),
+					maxIpFallbackPerMinute);
 			writeTooManyRequests(response);
 			return;
 		}
 		chain.doFilter(request, response);
 	}
 
+	private static String resolveActorKey(HttpServletRequest request, String ip) {
+		if (SecurityContextUtils.isAuthenticated()) {
+			return SecurityContextUtils.getUserId();
+		}
+		if (request != null && request.getCookies() != null) {
+			for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+				if ("sk-anon".equals(cookie.getName()) && org.springframework.util.StringUtils.hasText(cookie.getValue())) {
+					String val = cookie.getValue();
+					return "anon:" + (val.length() > 16 ? val.substring(0, 16) : val);
+				}
+			}
+		}
+		return "ip:" + ip;
+	}
+
 	private RateRule resolveRule(String uri) {
 		if (uri == null) {
 			return null;
 		}
-		if (uri.startsWith(SAVE_ANSWER_PATH) || uri.startsWith(TEMP_SAVE_ANSWER_PATH)) {
+		if (uri.startsWith(SAVE_ANSWER_PATH)) {
 			return new RateRule("|submit", maxSubmitPerMinute);
+		}
+		if (uri.startsWith(TEMP_SAVE_ANSWER_PATH)) {
+			return new RateRule("|tempsave", maxTempSavePerMinute);
 		}
 		if (uri.startsWith(PROJECT_OUTLINE_PATH) || uri.startsWith(LOAD_PROJECT_PATH)) {
 			return new RateRule("|load", maxLoadPerMinute);

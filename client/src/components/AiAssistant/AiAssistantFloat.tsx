@@ -42,7 +42,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
             ? 'calc(64px + env(safe-area-inset-bottom, 0px) + 16px + var(--sk-batch-bar-offset, 0px))'
             : 28,
           zIndex: 900,
-          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)',
+          boxShadow: 'var(--xuri-shadow-float)',
         }}
       />
     );
@@ -57,7 +57,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.35)',
+            background: 'var(--xuri-bg-mask)',
             zIndex: 899,
           }}
         />
@@ -76,7 +76,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
                 zIndex: 900,
                 border: '1px solid var(--bp-line)',
                 background: 'var(--bp-panel)',
-                boxShadow: '0 10px 32px rgba(0, 0, 0, 0.34)',
+                boxShadow: 'var(--xuri-shadow-float)',
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
@@ -90,7 +90,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
                 zIndex: 900,
                 border: '1px solid var(--bp-line)',
                 background: 'var(--bp-panel)',
-                boxShadow: '0 10px 32px rgba(0, 0, 0, 0.34)',
+                boxShadow: 'var(--xuri-shadow-float)',
                 display: 'flex',
                 flexDirection: 'column',
               }

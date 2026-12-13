@@ -271,8 +271,8 @@ export default function ScheduleWorkspace() {
             flexWrap: 'wrap',
             gap: 10,
             marginBottom: 12,
-            background: 'var(--bp-surface)',
-            border: '1px solid var(--bp-line, #e5e7eb)',
+            background: 'var(--xuri-bg-surface)',
+            border: '1px solid var(--xuri-border-color)',
             borderRadius: 10,
             padding: '8px 12px',
           }}

@@ -68,8 +68,17 @@ function appBuildMeta(): Plugin {
  */
 const isWatchMode = process.argv.includes('--watch') || process.argv.includes('-w');
 
+const extEntry = process.env.XURI_EXT_ENTRY?.trim()
+  ? resolve(process.env.XURI_EXT_ENTRY.trim())
+  : resolve(here, 'src/extensions/ext-entry.stub.ts');
+
 export default defineConfig({
   plugins: [react(), appBuildMeta()],
+  resolve: {
+    alias: {
+      '@xuri-ext-entry': extEntry,
+    },
+  },
   server: {
     // 0.0.0.0：局域网内手机/同事也能用 http://<本机IP> 访问
     host: true,
@@ -87,6 +96,16 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes('tiptap-vendor') &&
+            !dep.includes('katex-vendor') &&
+            !dep.includes('docx-vendor'),
+        );
+      },
+    },
     // vite build --watch 默认只监听 src 下的模块；VERSION / package.json 变了不会重建，
     // 导致常驻的 web-watch 容器升版后仍输出旧 app-version（前后端版本比对就会误报）。
     ...(isWatchMode

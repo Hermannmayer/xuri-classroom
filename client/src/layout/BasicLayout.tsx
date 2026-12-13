@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
 import type { SystemInfo, UserInfo } from '../api';
@@ -21,6 +21,8 @@ import { isStudentRole, isTeacherRole } from '../auth/roles';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { getBrandName } from '../config/brand';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
+import RecentExportsDrawer from '../components/RecentExportsDrawer';
+import ExtensionSlot from '../extensions/ExtensionSlot';
 
 const { Header, Sider, Content } = Layout;
 
@@ -90,6 +92,7 @@ export default function BasicLayout() {
   const [system, setSystem] = useState<SystemInfo>();
   const [collapsed, setCollapsed] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [recentExportsOpen, setRecentExportsOpen] = useState(false);
   const [quickKeyword, setQuickKeyword] = useState('');
   const [loading, setLoading] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -475,6 +478,17 @@ export default function BasicLayout() {
               icon={<QuestionCircleOutlined />}
               onClick={() => setHelpOpen(true)}
             />
+            <ExtensionSlot name="admin.header.actions" />
+            {can(authorities, PERMISSION_CODES.answerExport) && (
+              <Button
+                type="text"
+                size="small"
+                aria-label="最近导出任务"
+                title="最近导出任务"
+                icon={<DownloadOutlined />}
+                onClick={() => setRecentExportsOpen(true)}
+              />
+            )}
             <NoticeBell authorities={authorities} />
             <ZoomControl value={zoom} onChange={changeZoom} hideLabel={isMobile} compact={isMobile} />
             <Button
@@ -587,6 +601,7 @@ export default function BasicLayout() {
         </Content>
       </Layout>
       {isMobile && <MobileTabBar authorities={authorities} />}
+      <RecentExportsDrawer open={recentExportsOpen} onClose={() => setRecentExportsOpen(false)} />
     </Layout>
   );
 }

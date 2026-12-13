@@ -28,8 +28,8 @@ export default function ScheduleMonthGrid({
   return (
     <div
       style={{
-        background: 'var(--bp-surface)',
-        border: '1px solid var(--bp-line, #e5e7eb)',
+        background: 'var(--xuri-bg-surface)',
+        border: '1px solid var(--xuri-border-color)',
         borderRadius: 10,
         overflow: 'hidden',
       }}
@@ -38,8 +38,8 @@ export default function ScheduleMonthGrid({
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-          background: 'var(--bp-surface-2)',
-          borderBottom: '1px solid var(--bp-line, #e5e7eb)',
+          background: 'var(--xuri-bg-surface-soft)',
+          borderBottom: '1px solid var(--xuri-border-color)',
         }}
       >
         {WEEK_HEADERS.map((h, idx) => (
@@ -50,7 +50,7 @@ export default function ScheduleMonthGrid({
               fontSize: 12,
               fontWeight: 600,
               color: 'var(--bp-text-soft)',
-              borderRight: idx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+              borderRight: idx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
             }}
           >
             {h}
@@ -71,12 +71,12 @@ export default function ScheduleMonthGrid({
                 minHeight: 112,
                 padding: 6,
                 background: isToday
-                  ? 'rgba(234, 88, 12, 0.04)'
+                  ? 'var(--xuri-color-primary-weak)'
                   : cell.inCurrentMonth
-                    ? 'var(--bp-surface)'
-                    : 'var(--bp-surface-2)',
-                borderRight: idx % 7 < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
-                borderBottom: idx < cells.length - 7 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                    ? 'var(--xuri-bg-surface)'
+                    : 'var(--xuri-bg-surface-soft)',
+                borderRight: idx % 7 < 6 ? '1px solid var(--xuri-border-color)' : 'none',
+                borderBottom: idx < cells.length - 7 ? '1px solid var(--xuri-border-color)' : 'none',
                 opacity: cell.inCurrentMonth ? 1 : 0.6,
                 display: 'flex',
                 flexDirection: 'column',
@@ -89,8 +89,8 @@ export default function ScheduleMonthGrid({
                   onClick={() => onDrillDownDate?.(cell.date)}
                   style={{
                     border: 'none',
-                    background: isToday ? 'var(--bp-orange, #ea580c)' : 'transparent',
-                    color: isToday ? '#fff' : 'var(--bp-text)',
+                    background: isToday ? 'var(--xuri-color-primary)' : 'transparent',
+                    color: isToday ? 'var(--xuri-text-on-primary)' : 'var(--xuri-text-primary)',
                     fontWeight: isToday ? 700 : 600,
                     fontSize: 12,
                     borderRadius: 6,
@@ -107,7 +107,7 @@ export default function ScheduleMonthGrid({
                     style={{
                       border: 'none',
                       background: 'transparent',
-                      color: 'var(--bp-orange, #ea580c)',
+                      color: 'var(--xuri-color-primary)',
                       fontSize: 13,
                       lineHeight: 1,
                       cursor: 'pointer',
@@ -134,8 +134,8 @@ export default function ScheduleMonthGrid({
                       padding: '2px 6px',
                       borderRadius: 4,
                       cursor: 'pointer',
-                      background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
-                      borderLeft: cancelled ? '2px solid #9ca3af' : `2px solid ${tone.border}`,
+                      background: cancelled ? 'var(--xuri-bg-surface-soft)' : tone.bg,
+                      borderLeft: cancelled ? '2px solid var(--xuri-text-muted)' : `2px solid ${tone.border}`,
                       fontSize: 11,
                       lineHeight: '17px',
                       opacity: cancelled ? 0.6 : 1,
@@ -198,7 +198,7 @@ export default function ScheduleMonthGrid({
                     style={{
                       border: 'none',
                       background: 'transparent',
-                      color: 'var(--bp-orange, #ea580c)',
+                      color: 'var(--xuri-color-primary)',
                       fontSize: 11,
                       textAlign: 'left',
                       padding: '0 4px',

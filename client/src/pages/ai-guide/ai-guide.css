@@ -101,7 +101,7 @@
   width: 6px;
   height: 6px;
   margin-right: 6px;
-  background: #45a36b;
+  background: var(--xuri-color-success);
   vertical-align: middle;
 }
 .ai-status-value.is-warn::before {
@@ -507,7 +507,7 @@
   background: var(--bp-panel);
 }
 .ai-faq .ant-collapse-item {
-  border-bottom-color: var(--bp-line-soft) !important;
+  border-bottom-color: var(--xuri-border-color);
 }
 .ai-faq-q {
   font-size: 13px;

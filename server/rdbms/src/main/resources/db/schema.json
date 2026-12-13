@@ -362,6 +362,18 @@
       "_comment": "2.9.4 稳定 app-build 标识、优化前端刷新与新增可选 SPA 静态资源同步",
       "version": "2.9.4",
       "requires": []
+    },
+    {
+      "_comment": "2.9.5 匿名答题按主体与姓名隔离轮次，新增复合索引并幂等回填 attempt_no",
+      "version": "2.9.5",
+      "requires": [
+        "index:t_answer.idx_answer_proj_anon_attempt"
+      ]
+    },
+    {
+      "_comment": "2.10.0 成绩单与答题明细导出架构升级（无结构变更）",
+      "version": "2.10.0",
+      "requires": []
     }
   ]
 }

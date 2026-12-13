@@ -56,14 +56,25 @@ if systemctl is-active --quiet xuri-classroom 2>/dev/null; then
   warn "服务还在运行。迁移期间最好先停：sudo systemctl stop xuri-classroom"
 fi
 
+MYSQL_CFG="$(mktemp)"
+trap 'rm -f "$MYSQL_CFG"' EXIT
+chmod 600 "$MYSQL_CFG"
+{
+  echo "[client]"
+  echo "host=$DB_HOST"
+  echo "port=$DB_PORT"
+  echo "user=$DB_USER"
+  echo "password=$DB_PASS"
+} > "$MYSQL_CFG"
+
 for f in "${files[@]}"; do
   name="$(basename "$f")"
   say "执行 $name"
-  if ! MYSQL_PWD="$DB_PASS" mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --default-character-set=utf8mb4 "$DB_NAME" < "$f"; then
+  if ! mysql --defaults-extra-file="$MYSQL_CFG" --default-character-set=utf8mb4 "$DB_NAME" < "$f"; then
     die "$name 执行失败。库没有被删改（脚本是增量的），修好后再跑一次即可。"
   fi
 done
 
 say "全部完成。最近的迁移记录："
-MYSQL_PWD="$DB_PASS" mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -B "$DB_NAME" \
+mysql --defaults-extra-file="$MYSQL_CFG" -N -B "$DB_NAME" \
   -e "SELECT version, applied_at, source FROM t_schema_version ORDER BY applied_at DESC LIMIT 5;" 2>/dev/null || true

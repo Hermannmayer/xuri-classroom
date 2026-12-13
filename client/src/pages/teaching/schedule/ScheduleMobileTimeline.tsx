@@ -107,8 +107,8 @@ export default function ScheduleMobileTimeline({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'var(--bp-surface)',
-          border: '1px solid var(--bp-line, #e5e7eb)',
+          background: 'var(--xuri-bg-surface)',
+          border: '1px solid var(--xuri-border-color)',
           borderRadius: 10,
           padding: '6px 8px',
           marginBottom: 8,
@@ -168,9 +168,9 @@ export default function ScheduleMobileTimeline({
               onClick={() => setActiveDate(d.date)}
               style={{
                 flex: 1,
-                border: isToday && !isSelected ? '1px solid var(--bp-orange, #1677ff)' : '1px solid transparent',
-                background: isSelected ? 'var(--bp-orange, #1677ff)' : 'var(--bp-surface)',
-                color: isSelected ? '#fff' : 'var(--bp-text)',
+                border: isToday && !isSelected ? '1px solid var(--xuri-color-primary)' : '1px solid transparent',
+                background: isSelected ? 'var(--xuri-color-primary)' : 'var(--xuri-bg-surface)',
+                color: isSelected ? 'var(--xuri-text-on-primary)' : 'var(--xuri-text-primary)',
                 borderRadius: 10,
                 padding: '6px 2px',
                 display: 'flex',
@@ -187,7 +187,7 @@ export default function ScheduleMobileTimeline({
                   width: 5,
                   height: 5,
                   borderRadius: '50%',
-                  background: hasLessons ? (isSelected ? '#fff' : 'var(--bp-orange, #1677ff)') : 'transparent',
+                  background: hasLessons ? (isSelected ? 'var(--xuri-text-on-primary)' : 'var(--xuri-color-primary)') : 'transparent',
                 }}
               />
             </button>
@@ -198,7 +198,7 @@ export default function ScheduleMobileTimeline({
       {dayItems.length === 0 ? (
         <div
           style={{
-            background: 'var(--bp-surface)',
+            background: 'var(--xuri-bg-surface)',
             borderRadius: 10,
             padding: 28,
             textAlign: 'center',
@@ -216,8 +216,8 @@ export default function ScheduleMobileTimeline({
                 onClick={() => onSelectItem(item)}
                 style={{
                   borderRadius: 10,
-                  background: 'var(--bp-surface)',
-                  border: '1px solid var(--bp-line, #e5e7eb)',
+                  background: 'var(--xuri-bg-surface)',
+                  border: '1px solid var(--xuri-border-color)',
                   padding: 12,
                   display: 'flex',
                   gap: 12,
@@ -227,7 +227,7 @@ export default function ScheduleMobileTimeline({
                 <div
                   style={{
                     minWidth: 54,
-                    borderRight: '2px solid var(--bp-orange, #1677ff)',
+                    borderRight: '2px solid var(--xuri-color-primary)',
                     paddingRight: 8,
                     display: 'flex',
                     flexDirection: 'column',
@@ -297,7 +297,7 @@ export default function ScheduleMobileTimeline({
             right: 16,
             bottom: 'calc(72px + env(safe-area-inset-bottom))',
             zIndex: 90,
-            boxShadow: '0 6px 16px rgba(0,0,0,0.2)',
+            boxShadow: 'var(--xuri-shadow-float)',
           }}
         >
           排课

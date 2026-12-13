@@ -1,7 +1,7 @@
 # 只支持 MySQL 8（H2 已停止支持）。
 spring:
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.mariadb.jdbc.Driver
   sql:
     init:
       continue-on-error: true

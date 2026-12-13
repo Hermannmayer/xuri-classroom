@@ -45,7 +45,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --innodb-buffer-pool-size=256M
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}}
       MYSQL_DATABASE: ${DB_NAME:-surveyking}
       MYSQL_USER: ${DB_USER:-xuri}
       MYSQL_PASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
@@ -82,7 +82,7 @@ services:
       DB_NAME: ${DB_NAME:-surveyking}
       DB_USER: ${DB_USER:-xuri}
       DB_PASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
-      SPRING_DATASOURCE_URL: "jdbc:mysql://db:3306/${DB_NAME:-surveyking}?rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://db:3306/${DB_NAME:-surveyking}?permitMysqlScheme=true&rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-xuri}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
       SK_JWT_SECRET: ${JWT_SECRET:?请在 .env 里设置 JWT_SECRET}

@@ -103,8 +103,8 @@ export default function ScheduleWeekGrid({
   return (
     <div
       style={{
-        background: 'var(--bp-surface)',
-        border: '1px solid var(--bp-line, #e5e7eb)',
+        background: 'var(--xuri-bg-surface)',
+        border: '1px solid var(--xuri-border-color)',
         borderRadius: 10,
         overflowX: 'auto',
       }}
@@ -122,9 +122,9 @@ export default function ScheduleWeekGrid({
             fontSize: 11,
             fontWeight: 600,
             color: 'var(--bp-text-soft)',
-            background: 'var(--bp-surface-2)',
-            borderBottom: '1px solid var(--bp-line, #e5e7eb)',
-            borderRight: '1px solid var(--bp-line, #e5e7eb)',
+            background: 'var(--xuri-bg-surface-soft)',
+            borderBottom: '1px solid var(--xuri-border-color)',
+            borderRight: '1px solid var(--xuri-border-color)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -140,11 +140,11 @@ export default function ScheduleWeekGrid({
               key={day.date}
               style={{
                 padding: '8px 10px',
-                background: isToday ? 'rgba(234, 88, 12, 0.08)' : 'var(--bp-surface-2)',
+                background: isToday ? 'var(--xuri-color-primary-tint)' : 'var(--xuri-bg-surface-soft)',
                 borderBottom: isToday
-                  ? '2px solid var(--bp-orange, #ea580c)'
-                  : '1px solid var(--bp-line, #e5e7eb)',
-                borderRight: idx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                  ? '2px solid var(--xuri-color-primary)'
+                  : '1px solid var(--xuri-border-color)',
+                borderRight: idx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -155,7 +155,7 @@ export default function ScheduleWeekGrid({
                   style={{
                     fontWeight: 600,
                     fontSize: 13,
-                    color: isToday ? 'var(--bp-orange, #ea580c)' : 'var(--bp-text)',
+                    color: isToday ? 'var(--xuri-color-primary)' : 'var(--bp-text)',
                   }}
                 >
                   {day.label}
@@ -166,8 +166,8 @@ export default function ScheduleWeekGrid({
                         fontSize: 10,
                         padding: '1px 5px',
                         borderRadius: 4,
-                        background: 'var(--bp-orange, #ea580c)',
-                        color: '#fff',
+                        background: 'var(--xuri-color-primary)',
+                        color: 'var(--xuri-text-on-primary)',
                       }}
                     >
                       今
@@ -181,8 +181,8 @@ export default function ScheduleWeekGrid({
                   style={{
                     fontSize: 11,
                     color: 'var(--bp-text-soft)',
-                    background: 'var(--bp-surface)',
-                    border: '1px solid var(--bp-line, #e5e7eb)',
+                    background: 'var(--xuri-bg-surface)',
+                    border: '1px solid var(--xuri-border-color)',
                     borderRadius: 10,
                     padding: '0 6px',
                   }}
@@ -199,9 +199,9 @@ export default function ScheduleWeekGrid({
             <div
               style={{
                 padding: '8px 6px',
-                borderRight: '1px solid var(--bp-line, #e5e7eb)',
-                borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
-                background: 'var(--bp-surface-2)',
+                borderRight: '1px solid var(--xuri-border-color)',
+                borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--xuri-border-color)' : 'none',
+                background: 'var(--xuri-bg-surface-soft)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
@@ -229,9 +229,9 @@ export default function ScheduleWeekGrid({
                     minHeight: 74,
                     padding: 4,
                     position: 'relative',
-                    background: isToday ? 'rgba(234, 88, 12, 0.025)' : 'var(--bp-surface)',
-                    borderRight: dayIdx < 6 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
-                    borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--bp-line, #e5e7eb)' : 'none',
+                    background: isToday ? 'var(--xuri-color-primary-weak)' : 'var(--xuri-bg-surface)',
+                    borderRight: dayIdx < 6 ? '1px solid var(--xuri-border-color)' : 'none',
+                    borderBottom: rowIdx < rows.length - 1 ? '1px solid var(--xuri-border-color)' : 'none',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
@@ -251,9 +251,9 @@ export default function ScheduleWeekGrid({
                             padding: '5px 7px',
                             borderRadius: 6,
                             cursor: 'pointer',
-                            background: cancelled ? 'var(--bp-surface-2)' : tone.bg,
+                            background: cancelled ? 'var(--xuri-bg-surface-soft)' : tone.bg,
                             border: isDraft ? `1px dashed ${tone.border}` : '1px solid transparent',
-                            borderLeft: cancelled ? '3px solid #9ca3af' : `3px solid ${tone.border}`,
+                            borderLeft: cancelled ? '3px solid var(--xuri-text-muted)' : `3px solid ${tone.border}`,
                             opacity: cancelled ? 0.6 : 1,
                           }}
                         >
@@ -341,9 +341,9 @@ export default function ScheduleWeekGrid({
                       style={{
                         alignSelf: 'flex-end',
                         marginTop: 'auto',
-                        border: '1px dashed var(--bp-line, #d1d5db)',
-                        background: 'var(--bp-surface-2)',
-                        color: 'var(--bp-orange, #ea580c)',
+                        border: '1px dashed var(--xuri-border-color)',
+                        background: 'var(--xuri-bg-surface-soft)',
+                        color: 'var(--xuri-color-primary)',
                         borderRadius: 4,
                         padding: '0 6px',
                         fontSize: 11,

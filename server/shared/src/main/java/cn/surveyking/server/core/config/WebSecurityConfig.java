@@ -48,12 +48,16 @@ public class WebSecurityConfig {
 
 	private final RateLimitFilter rateLimitFilter;
 
+	private final cn.surveyking.server.core.security.AccessLogFilter accessLogFilter;
+
 	public WebSecurityConfig(JwtTokenFilter jwtTokenFilter, UserService userService,
-			RestAuthenticationEntryPoint authenticationEntryPoint, RateLimitFilter rateLimitFilter) {
+			RestAuthenticationEntryPoint authenticationEntryPoint, RateLimitFilter rateLimitFilter,
+			cn.surveyking.server.core.security.AccessLogFilter accessLogFilter) {
 		this.jwtTokenFilter = jwtTokenFilter;
 		this.userService = userService;
 		this.authenticationEntryPoint = authenticationEntryPoint;
 		this.rateLimitFilter = rateLimitFilter;
+		this.accessLogFilter = accessLogFilter;
 
 		SecurityContextHolder.setStrategyName(SecurityContextHolder.MODE_INHERITABLETHREADLOCAL);
 	}
@@ -89,6 +93,8 @@ public class WebSecurityConfig {
 			.permitAll()
 			.requestMatchers("/api/system/version")
 			.permitAll()
+			.requestMatchers("/api/system/local-reset-admin")
+			.permitAll()
 			.requestMatchers("/captcha/get", "/captcha/check")
 			.permitAll()
 			.requestMatchers("/api/**")
@@ -96,7 +102,7 @@ public class WebSecurityConfig {
 			.anyRequest()
 			.permitAll());
 		http.addFilterBefore(jwtTokenFilter, UsernamePasswordAuthenticationFilter.class);
-
+		http.addFilterAfter(accessLogFilter, JwtTokenFilter.class);
 		http.addFilterAfter(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
 		return http.build();
 	}

@@ -108,7 +108,7 @@ function sheetButtonStyle(state: {
     fontFamily: 'inherit',
     fontSize: 12,
     cursor: 'pointer',
-    borderRadius: 0,
+    borderRadius: 'var(--xuri-radius-md)',
   };
   if (!state.loaded) {
     return { ...base, borderStyle: 'dashed', color: 'var(--bp-hint)', opacity: 0.55 };

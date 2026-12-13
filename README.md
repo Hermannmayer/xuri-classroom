@@ -340,7 +340,7 @@ curl -fsSL https://raw.githubusercontent.com/Hermannmayer/xuri-classroom/main/sc
 
 ## 许可
 
-本项目采用 MIT 协议，详见 [LICENSE](LICENSE)。
+自 `v2.9.5` 起本项目采用 **AGPL-3.0** 协议（历史已按 MIT 发布的版本不受追溯），详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
 
 ---
 

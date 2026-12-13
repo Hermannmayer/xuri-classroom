@@ -10,6 +10,7 @@ import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { COPY_PROTECT_EVENT } from '../../../components/CopyGuard';
 import { WATERMARK_EVENT, type WatermarkMode } from '../../../components/Watermark';
 import { ProtectionRow, SaveBar, type SettingTabProps } from './settingShared';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 
 interface ProtectionSetting {
   watermarkEnabled: boolean;
@@ -252,6 +253,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           />
         </ProtectionRow>
       </div>
+      <ExtensionSlot name="settings.brand.extra" />
     </>
   );
 }

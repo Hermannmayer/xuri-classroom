@@ -218,7 +218,8 @@ const timeOf = (row: ClassAnswerRow): number => {
 };
 
 /** 「同一个人」的判定键 */
-const personKey = (row: ClassAnswerRow): string => row.createBy || `row:${row.id}`;
+const personKey = (row: ClassAnswerRow): string =>
+  row.createBy || `anon:${(row as ClassAnswerRow & { anonymousSubjectId?: string }).anonymousSubjectId || row.id}:${(row.answererName || '').trim()}`;
 
 /** 从签名/上传题的答案里取出 fileId（答案里存的是文件 id） */
 function fileIdsOf(value: unknown): string[] {
@@ -533,6 +534,7 @@ export default function ClassAnswersDrawer({
   const [job, setJob] = useState<AnswerPdfJobView | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
   const [exportPassword, setExportPassword] = useState('');
+  const passwordRef = useRef('');
   const pollTimer = useRef<number | null>(null);
   const polling = useRef(false);
   const jobRef = useRef<AnswerPdfJobView | null>(null);
@@ -801,13 +803,11 @@ export default function ClassAnswersDrawer({
     polling.current = false;
   }, []);
 
-  /** 下载 ZIP：token 是一次性的，下载前重新换一个 */
+  /** 下载 ZIP：任务创建阶段已校验导出密码，此处直接下载产物。 */
   const downloadJob = useCallback(
     async (current: AnswerPdfJobView) => {
-      const tokenRes = await post<{ exportToken?: string }>('/api/answer/export/token', {});
-
       const fallbackName = `${projectName || '考试'}-${deptName || '班级'}-答卷导出.zip`;
-      await downloadAnswerPdfJob(current.jobId, tokenRes?.exportToken, current.fileName || fallbackName);
+      await downloadAnswerPdfJob(current.jobId, undefined, current.fileName || fallbackName);
     },
     [deptName, projectName],
   );
@@ -1558,7 +1558,10 @@ export default function ClassAnswersDrawer({
             <Input.Password
               value={exportPassword}
               disabled={running}
-              onChange={(event) => setExportPassword(event.target.value)}
+              onChange={(event) => {
+                setExportPassword(event.target.value);
+                passwordRef.current = event.target.value;
+              }}
               placeholder="系统未设置导出密码时留空"
               autoComplete="new-password"
             />

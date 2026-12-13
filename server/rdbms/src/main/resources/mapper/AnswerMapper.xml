@@ -93,6 +93,21 @@
         </choose>
     </select>
 
+    <select id="selectMaxAnonymousAttemptNo" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(attempt_no), -1) FROM t_answer
+        WHERE project_id = #{projectId}
+          AND is_anonymous = 1
+          AND anonymous_subject_id = #{anonymousSubjectId}
+        <choose>
+            <when test="answererName != null and answererName != ''">
+                AND TRIM(answerer_name) = #{answererName}
+            </when>
+            <otherwise>
+                AND (answerer_name IS NULL OR TRIM(answerer_name) = '')
+            </otherwise>
+        </choose>
+    </select>
+
     <select id="selectDailyCounts" resultType="java.util.HashMap">
         SELECT DATE_FORMAT(create_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
         FROM t_answer

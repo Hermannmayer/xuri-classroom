@@ -217,6 +217,33 @@ public class SurveyApi {
 		return anonymousIdentityService.claim(SecurityContextUtils.getUserId());
 	}
 
+	/** 清除当前浏览器的匿名答题身份与对应项目结果缓存 Cookie，供同设备换人作答。 */
+	@PostMapping("/resetAnonymousSession")
+	public void resetAnonymousSession(@RequestParam(value = "projectId", required = false) String projectId,
+			HttpServletRequest request, HttpServletResponse response) {
+		clearCookie(response, "sk-anon", "/");
+		if (projectId != null && !projectId.isBlank()) {
+			clearCookie(response, "sk-result-" + projectId.trim(), "/");
+		}
+		if (request != null && request.getCookies() != null) {
+			for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+				String name = cookie.getName();
+				if (name != null && name.startsWith("sk-result-")
+						&& (projectId == null || projectId.isBlank() || name.equals("sk-result-" + projectId.trim()))) {
+					clearCookie(response, name, "/");
+				}
+			}
+		}
+	}
+
+	private static void clearCookie(HttpServletResponse response, String name, String path) {
+		jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie(name, "");
+		cookie.setMaxAge(0);
+		cookie.setPath(path);
+		cookie.setHttpOnly(true);
+		response.addCookie(cookie);
+	}
+
 	/** 未登录且项目不要求登录时，确保浏览器有 sk-anon 主体；已登录不建匿名身份 */
 	private void ensureAnonymousSubject(PublicProjectView projectView, HttpServletRequest request,
 			HttpServletResponse response) {

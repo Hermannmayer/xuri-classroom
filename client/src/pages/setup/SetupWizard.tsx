@@ -109,6 +109,12 @@ export default function SetupWizard() {
       }}
     >
       <div style={{ width: '100%', maxWidth: 560 }}>
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="旭日云课堂为免费开源项目（AGPL-3.0），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。"
+        />
         <div
           style={{
             display: 'flex',

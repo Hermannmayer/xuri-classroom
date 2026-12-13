@@ -60,8 +60,10 @@ import {
 } from './data/filters';
 import {
   EMPTY,
+  answerDurationMs,
   compareText,
   formatAnswer,
+  formatDuration,
   isDataQuestion,
   questionHeader,
 } from './data/format';
@@ -477,10 +479,28 @@ export default function SurveyData() {
         title: '提交时间',
         dataIndex: 'createAt',
         width: 160,
-
-
         sorter: (a: Answer, b: Answer) => (a.createAt ?? '').localeCompare(b.createAt ?? ''),
         render: (v?: string) => <span style={{ fontSize: 12 }}>{v || EMPTY}</span>,
+      },
+      {
+        title: '答题用时',
+        key: 'duration',
+        width: 118,
+        sorter: (a: Answer, b: Answer) =>
+          (answerDurationMs(a as never) ?? 0) - (answerDurationMs(b as never) ?? 0),
+        render: (_: unknown, row: Answer) => {
+          const info = (row.metaInfo as { answerInfo?: { startTime?: number | string; endTime?: number | string } } | undefined)?.answerInfo;
+          const ms = answerDurationMs(row as never);
+          const rangeText =
+            info?.startTime && info?.endTime
+              ? `${dayjs(info.startTime).format('YYYY-MM-DD HH:mm:ss')} ～ ${dayjs(info.endTime).format('YYYY-MM-DD HH:mm:ss')}`
+              : '';
+          return (
+            <span title={rangeText} style={{ fontSize: 12 }}>
+              {formatDuration(ms)}
+            </span>
+          );
+        },
       },
       {
         title: '答卷人',
@@ -1033,6 +1053,7 @@ export default function SurveyData() {
           <Space orientation="vertical" size={14} style={{ width: '100%' }}>
             <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
               提交时间 {detail.createAt || EMPTY}
+              {answerDurationMs(detail as never) ? ` · 用时 ${formatDuration(answerDurationMs(detail as never))}` : ''}
               {detail.answererName || detail.createByName ? ` · ${detail.answererName || detail.createByName}` : ''}
               {scoringEnabled && typeof detail.examScore === 'number'
                 ? ` · 得分 ${detail.examScore}`

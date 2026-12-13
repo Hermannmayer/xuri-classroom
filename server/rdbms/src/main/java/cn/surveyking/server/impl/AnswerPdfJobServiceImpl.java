@@ -307,6 +307,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		Map<String, Object> view = describe(job);
 		view.put("projectId", job.getSpec().getProjectId());
 		view.put("classId", job.getSpec().getClassId());
+		view.put("createdBy", job.getOperatorId());
 		return view;
 	}
 
@@ -367,6 +368,31 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		catch (IOException e) {
 			return 0L;
 		}
+	}
+
+	/** 返回最近 24 小时内的导出任务列表（普通用户仅本人，管理员返回全部）。 */
+	@Override
+	public List<Map<String, Object>> listRecentJobs() {
+		pruneExpired();
+		String currentUserId = SecurityContextUtils.getUserId();
+		boolean isAdmin = SecurityContextUtils.isAdmin();
+		List<ExportJob> visible = new ArrayList<>();
+		for (ExportJob job : JOBS.values()) {
+			if (isAdmin || Objects.equals(currentUserId, job.getOperatorId())) {
+				visible.add(job);
+			}
+		}
+		visible.sort((a, b) -> Long.compare(b.getFinishedAt() > 0 ? b.getFinishedAt() : System.currentTimeMillis(),
+				a.getFinishedAt() > 0 ? a.getFinishedAt() : System.currentTimeMillis()));
+		List<Map<String, Object>> result = new ArrayList<>();
+		for (ExportJob job : visible) {
+			Map<String, Object> view = describe(job);
+			view.put("projectId", job.getSpec().getProjectId());
+			view.put("classId", job.getSpec().getClassId());
+			view.put("createdBy", job.getOperatorId());
+			result.add(view);
+		}
+		return result;
 	}
 
 	/** 转成前端要的字段：{status, done, total, failed, bytes, error, message, fileName, progress} */

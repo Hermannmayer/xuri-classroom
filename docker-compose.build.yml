@@ -34,11 +34,13 @@ services:
       DB_USER: root
       DB_PASSWORD: ${DB_PASSWORD:-123456}
       SK_JWT_SECRET: ${JWT_SECRET:-}
+      SK_WEB_SYNC_DIR: /app/web-dist
       TZ: Asia/Shanghai
     expose:
       - '7007'
     volumes:
       - app-files:/app/files
+      - web-dist:/app/web-dist
     depends_on:
       db:
         condition: service_healthy
@@ -51,6 +53,8 @@ services:
     restart: unless-stopped
     ports:
       - '${APP_PORT:-8080}:80'
+    volumes:
+      - web-dist:/usr/share/nginx/html:ro
     depends_on:
       app:
         condition: service_started
@@ -58,3 +62,4 @@ services:
 volumes:
   db-data:
   app-files:
+  web-dist:

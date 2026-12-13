@@ -166,7 +166,7 @@ export default function ScheduleExamTab({ item, isMobile, onChanged }: Props) {
             marginBottom: 14,
             border: '1px solid var(--bp-border)',
             borderRadius: 8,
-            background: 'var(--bp-surface-2)',
+            background: 'var(--xuri-bg-surface-soft)',
           }}
         >
           <Form form={form} layout="vertical" size="small">
@@ -254,7 +254,7 @@ export default function ScheduleExamTab({ item, isMobile, onChanged }: Props) {
                 <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>
                   触发：{row.triggerAt} · 交卷 {row.submittedCount ?? 0} / {row.totalStudents ?? 0}
                 </div>
-                {row.errorMsg ? <div style={{ fontSize: 12, color: '#cf1322', marginTop: 4 }}>{row.errorMsg}</div> : null}
+                {row.errorMsg ? <div style={{ fontSize: 12, color: 'var(--xuri-color-danger)', marginTop: 4 }}>{row.errorMsg}</div> : null}
                 <div style={{ marginTop: 6 }}>{renderActions(row)}</div>
               </Card>
             );

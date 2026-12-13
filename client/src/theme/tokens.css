@@ -1,0 +1,484 @@
+/* ============================================================================
+ * Xuri Classroom Semantic Design Tokens
+ * ----------------------------------------------------------------------------
+ * Two-dimensional theme architecture for maximum design-language extensibility:
+ *   1) Design Language Preset: <html data-theme="blueprint | modern | ...">
+ *   2) Color Mode:             <html data-mode="light | dark">
+ *
+ * Adding a new design language (e.g., glassmorphism / macOS / brutalism) only
+ * requires adding a [data-theme="<id>"] block here and registering a preset in
+ * `client/src/theme/presets.ts`.
+ * ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+ * 1. Default Theme: Blueprint Light (米白工程图纸，默认零视觉回归)
+ * ---------------------------------------------------------------------------- */
+:root,
+:root[data-theme='blueprint'],
+:root[data-theme='blueprint'][data-mode='light'],
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Background & Canvas */
+  --xuri-bg-canvas: #f7f5f0;
+  --xuri-bg-canvas-deep: #efece4;
+  --xuri-bg-surface: #fffdf8;
+  --xuri-bg-surface-soft: #f4f1e8;
+  --xuri-bg-surface-strong: #f2efe6;
+  --xuri-bg-elevated: #fffdf8;
+  --xuri-bg-header: #fffdf8;
+  --xuri-bg-sider: #fffdf8;
+  --xuri-bg-toolbar: #f4f1e8;
+  --xuri-bg-chrome: #fffdf8;
+  --xuri-bg-mask: rgba(247, 245, 240, 0.86);
+  --xuri-bg-media-overlay: rgba(0, 0, 0, 0.36);
+  --xuri-bg-pattern:
+    linear-gradient(rgba(30, 58, 95, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 58, 95, 0.06) 1px, transparent 1px);
+  --xuri-bg-pattern-size: 20px 20px;
+
+  /* Brand & Accent */
+  --xuri-color-primary: #c2410c;
+  --xuri-color-primary-hover: #e8590c;
+  --xuri-color-primary-tint: rgba(232, 89, 12, 0.1);
+  --xuri-color-primary-weak: rgba(232, 89, 12, 0.08);
+  --xuri-color-accent: #2f5d8c;
+  --xuri-color-accent-weak: rgba(47, 93, 140, 0.12);
+  --xuri-color-accent-strong: rgba(47, 93, 140, 0.22);
+  --xuri-color-danger: #c0392b;
+  --xuri-color-success: #2f7d5c;
+  --xuri-color-warning: #a06a12;
+  --xuri-color-stale-bg: #8a3b12;
+  --xuri-color-stale-text: #ffffff;
+
+  /* Ink & Text */
+  --xuri-color-ink: #1e3a5f;
+  --xuri-text-primary: #1e3a5f;
+  --xuri-text-secondary: #3f4c5c;
+  --xuri-text-muted: rgba(63, 76, 92, 0.82);
+  --xuri-text-on-primary: #fffdf8;
+
+  /* Interactive Primary Button / Control Tokens */
+  --xuri-btn-primary-bg: #1e3a5f;
+  --xuri-btn-primary-bg-hover: #2f5d8c;
+  --xuri-btn-primary-border: #1e3a5f;
+  --xuri-btn-primary-border-hover: #2f5d8c;
+  --xuri-btn-primary-text: #fffdf8;
+  --xuri-btn-primary-text-hover: #fffdf8;
+
+  /* Borders, Radius & Shadows */
+  --xuri-border-color: #9b927f;
+  --xuri-border-strong: #857d6b;
+  --xuri-border-control: #8f8775;
+  --xuri-border-hover: #a89f8c;
+  --xuri-radius-sm: 0px;
+  --xuri-radius-md: 0px;
+  --xuri-radius-lg: 0px;
+  --xuri-shadow-card: none;
+  --xuri-shadow-float: 0 4px 14px rgba(30, 58, 95, 0.16);
+  --xuri-shadow-modal: none;
+
+  /* Material & Design-Language Extension Hooks (Glassmorphism / SaaS ready) */
+  --xuri-backdrop-blur: none;
+  --xuri-corner-accent-display: block;
+  --xuri-btn-text-transform: uppercase;
+  --xuri-btn-letter-spacing: 0.06em;
+  --xuri-card-head-border-style: dashed;
+
+  /* Typography */
+  --xuri-font-sans: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SF Mono', 'Microsoft YaHei', monospace;
+  --xuri-font-display: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SF Mono', 'Microsoft YaHei', monospace;
+  --xuri-font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+
+  /* Fill & State Helpers */
+  --xuri-fill-weak: rgba(30, 58, 95, 0.03);
+  --xuri-fill-soft: rgba(30, 58, 95, 0.06);
+  --xuri-fill-hover: rgba(30, 58, 95, 0.08);
+  --xuri-track-bg: rgba(30, 58, 95, 0.22);
+  --xuri-selection-bg: rgba(232, 89, 12, 0.22);
+  --xuri-selection-text: #1e3a5f;
+  --xuri-scroll-track: rgba(30, 58, 95, 0.05);
+  --xuri-scroll-thumb: rgba(30, 58, 95, 0.2);
+  --xuri-scroll-thumb-hover: rgba(30, 58, 95, 0.32);
+
+  /* Legacy --bp-* Semantic Compatibility Aliases (keeps all 153 files theme-reactive) */
+  --bp-bg: var(--xuri-bg-canvas);
+  --bp-bg-deep: var(--xuri-bg-canvas-deep);
+  --bp-line: var(--xuri-border-strong);
+  --bp-line-soft: var(--xuri-border-color);
+  --bp-border: var(--xuri-border-color);
+  --bp-grid: rgba(30, 58, 95, 0.06);
+  --bp-text: var(--xuri-text-primary);
+  --bp-text-soft: var(--xuri-text-secondary);
+  --bp-text-faint: var(--xuri-text-muted);
+  --bp-muted: var(--xuri-text-muted);
+  --bp-blue: var(--xuri-color-accent);
+  --bp-accent: var(--xuri-color-accent);
+  --bp-orange: var(--xuri-color-primary);
+
+  --bp-panel: var(--xuri-bg-surface);
+  --bp-panel-soft: var(--xuri-bg-surface-soft);
+  --bp-panel-strong: var(--xuri-bg-surface-strong);
+  --bp-surface: var(--xuri-bg-surface);
+  --bp-surface-2: var(--xuri-bg-surface-soft);
+  --bp-modal-bg: var(--xuri-bg-elevated);
+  --bp-toolbar: var(--xuri-bg-toolbar);
+  --bp-nav: var(--xuri-bg-header);
+  --bp-nav-solid: var(--xuri-bg-header);
+  --bp-chrome: var(--xuri-bg-chrome);
+  --bp-phone: var(--xuri-bg-surface);
+  --bp-mask: var(--xuri-bg-mask);
+
+  --bp-blue-weak: var(--xuri-color-accent-weak);
+  --bp-blue-strong: var(--xuri-color-accent-strong);
+  --bp-orange-line: var(--xuri-color-primary);
+  --bp-orange-weak: var(--xuri-color-primary-weak);
+  --bp-orange-tint: var(--xuri-color-primary-tint);
+  --bp-answered-bg: rgba(232, 89, 12, 0.14);
+  --bp-answered-text: var(--xuri-text-primary);
+  --bp-handle-bg: #e8590c;
+  --bp-handle-bg-idle: rgba(232, 89, 12, 0.8);
+
+  --bp-control-border: var(--xuri-border-control);
+  --bp-hover-border: var(--xuri-border-hover);
+  --bp-primary-bg: var(--xuri-btn-primary-bg);
+  --bp-primary-bg-hover: var(--xuri-btn-primary-bg-hover);
+  --bp-selected-bg: rgba(30, 58, 95, 0.1);
+  --bp-selected-text: var(--xuri-text-primary);
+  --bp-primary-border: var(--xuri-btn-primary-border);
+  --bp-primary-text: var(--xuri-btn-primary-text);
+  --bp-primary-hover-border: var(--xuri-btn-primary-border-hover);
+  --bp-primary-hover-text: var(--xuri-btn-primary-text-hover);
+  --bp-on-primary: var(--xuri-text-on-primary);
+
+  --bp-fill-weak: var(--xuri-fill-weak);
+  --bp-fill-soft: var(--xuri-fill-soft);
+  --bp-hint: var(--xuri-text-muted);
+  --bp-track: var(--xuri-track-bg);
+  --bp-option-hover: rgba(232, 89, 12, 0.06);
+  --bp-matrix-inner: var(--xuri-bg-surface);
+  --bp-slider-rail: rgba(30, 58, 95, 0.18);
+  --bp-scroll-track: var(--xuri-scroll-track);
+  --bp-scroll-thumb: var(--xuri-scroll-thumb);
+  --bp-scroll-thumb-hover: var(--xuri-scroll-thumb-hover);
+  --bp-selection-bg: var(--xuri-selection-bg);
+  --bp-selection-text: var(--xuri-selection-text);
+  --bp-option-border: var(--xuri-border-control);
+  --bp-option-selected-bg: #f2c3a4;
+  --bp-option-selected-border: #c2410c;
+  --bp-option-selected-text: #1e3a5f;
+  --bp-option-key-selected-bg: #c2410c;
+  --bp-option-key-selected-text: #fffdf8;
+  --bp-paper: var(--xuri-bg-surface);
+  --bp-paper-ink: var(--xuri-text-primary);
+  --bp-red: var(--xuri-color-danger);
+  --bp-bg-soft: rgba(30, 58, 95, 0.04);
+  --bp-hover: var(--xuri-fill-hover);
+  --bp-mono: var(--xuri-font-mono);
+}
+
+/* ----------------------------------------------------------------------------
+ * 2. Blueprint Dark (深蓝工程图纸)
+ * ---------------------------------------------------------------------------- */
+:root[data-theme='blueprint'][data-mode='dark'],
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --xuri-bg-canvas: #1e3a5f;
+  --xuri-bg-canvas-deep: #152a44;
+  --xuri-bg-surface: rgba(30, 58, 95, 0.55);
+  --xuri-bg-surface-soft: rgba(30, 58, 95, 0.35);
+  --xuri-bg-surface-strong: rgba(21, 42, 68, 0.7);
+  --xuri-bg-elevated: #1b3352;
+  --xuri-bg-header: rgba(21, 42, 68, 0.92);
+  --xuri-bg-sider: rgba(21, 42, 68, 0.92);
+  --xuri-bg-toolbar: rgba(21, 42, 68, 0.85);
+  --xuri-bg-chrome: rgba(21, 42, 68, 0.98);
+  --xuri-bg-mask: rgba(21, 42, 68, 0.6);
+  --xuri-bg-media-overlay: rgba(0, 0, 0, 0.42);
+  --xuri-bg-pattern:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  --xuri-bg-pattern-size: 20px 20px;
+
+  --xuri-color-primary: #ff8a5c;
+  --xuri-color-primary-hover: #ff6b35;
+  --xuri-color-primary-tint: rgba(255, 107, 53, 0.12);
+  --xuri-color-primary-weak: rgba(255, 107, 53, 0.05);
+  --xuri-color-accent: #5fa3e6;
+  --xuri-color-accent-weak: rgba(74, 144, 217, 0.22);
+  --xuri-color-accent-strong: rgba(74, 144, 217, 0.55);
+  --xuri-color-danger: #ff8a5c;
+  --xuri-color-success: #5fbf9a;
+  --xuri-color-warning: #ffb066;
+  --xuri-color-stale-bg: #8a3b12;
+  --xuri-color-stale-text: #ffffff;
+
+  --xuri-color-ink: #ffffff;
+  --xuri-text-primary: #ffffff;
+  --xuri-text-secondary: #cfe2f6;
+  --xuri-text-muted: rgba(207, 226, 246, 0.8);
+  --xuri-text-on-primary: #ffffff;
+
+  --xuri-btn-primary-bg: rgba(74, 144, 217, 0.18);
+  --xuri-btn-primary-bg-hover: rgba(74, 144, 217, 0.3);
+  --xuri-btn-primary-border: #4a90d9;
+  --xuri-btn-primary-border-hover: #ffffff;
+  --xuri-btn-primary-text: #ffffff;
+  --xuri-btn-primary-text-hover: #ffffff;
+
+  --xuri-border-color: rgba(255, 255, 255, 0.38);
+  --xuri-border-strong: rgba(255, 255, 255, 0.45);
+  --xuri-border-control: rgba(255, 255, 255, 0.48);
+  --xuri-border-hover: rgba(255, 255, 255, 0.6);
+  --xuri-radius-sm: 0px;
+  --xuri-radius-md: 0px;
+  --xuri-radius-lg: 0px;
+  --xuri-shadow-card: none;
+  --xuri-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --xuri-shadow-modal: none;
+
+  --xuri-backdrop-blur: none;
+  --xuri-corner-accent-display: block;
+  --xuri-btn-text-transform: uppercase;
+  --xuri-btn-letter-spacing: 0.06em;
+  --xuri-card-head-border-style: dashed;
+
+  --xuri-font-sans: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SF Mono', 'Microsoft YaHei', monospace;
+  --xuri-font-display: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SF Mono', 'Microsoft YaHei', monospace;
+  --xuri-font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --xuri-fill-weak: rgba(255, 255, 255, 0.03);
+  --xuri-fill-soft: rgba(255, 255, 255, 0.06);
+  --xuri-fill-hover: rgba(255, 255, 255, 0.08);
+  --xuri-track-bg: rgba(255, 255, 255, 0.2);
+  --xuri-selection-bg: rgba(74, 144, 217, 0.5);
+  --xuri-selection-text: #ffffff;
+  --xuri-scroll-track: rgba(0, 0, 0, 0.15);
+  --xuri-scroll-thumb: rgba(255, 255, 255, 0.25);
+  --xuri-scroll-thumb-hover: rgba(255, 255, 255, 0.4);
+
+  --bp-grid: rgba(255, 255, 255, 0.05);
+  --bp-nav-solid: rgba(21, 42, 68, 0.96);
+  --bp-phone: rgba(21, 42, 68, 0.9);
+  --bp-orange-line: rgba(255, 107, 53, 0.95);
+  --bp-answered-bg: rgba(74, 144, 217, 0.32);
+  --bp-answered-text: #ffffff;
+  --bp-handle-bg: rgba(74, 144, 217, 0.55);
+  --bp-handle-bg-idle: rgba(74, 144, 217, 0.35);
+  --bp-selected-bg: rgba(74, 144, 217, 0.22);
+  --bp-selected-text: #ffffff;
+  --bp-option-hover: rgba(74, 144, 217, 0.22);
+  --bp-matrix-inner: rgba(21, 42, 68, 0.9);
+  --bp-slider-rail: rgba(255, 255, 255, 0.22);
+  --bp-option-border: rgba(255, 255, 255, 0.45);
+  --bp-option-selected-bg: #33608f;
+  --bp-option-selected-border: #ffb08a;
+  --bp-option-selected-text: #ffffff;
+  --bp-option-key-selected-bg: #ff8a5c;
+  --bp-option-key-selected-text: #152a44;
+  --bp-paper: #24446c;
+  --bp-paper-ink: #ffffff;
+  --bp-bg-soft: rgba(255, 255, 255, 0.04);
+}
+
+/* ----------------------------------------------------------------------------
+ * 3. Modern SaaS Light (现代简约 SaaS 亮色预设)
+ * ---------------------------------------------------------------------------- */
+:root[data-theme='modern'],
+:root[data-theme='modern'][data-mode='light'] {
+  color-scheme: light;
+
+  --xuri-bg-canvas: #f5f7fa;
+  --xuri-bg-canvas-deep: #eef2f6;
+  --xuri-bg-surface: #ffffff;
+  --xuri-bg-surface-soft: #f8fafc;
+  --xuri-bg-surface-strong: #f1f5f9;
+  --xuri-bg-elevated: #ffffff;
+  --xuri-bg-header: #ffffff;
+  --xuri-bg-sider: #ffffff;
+  --xuri-bg-toolbar: #f8fafc;
+  --xuri-bg-chrome: rgba(255, 255, 255, 0.94);
+  --xuri-bg-mask: rgba(15, 23, 42, 0.45);
+  --xuri-bg-media-overlay: rgba(15, 23, 42, 0.42);
+  --xuri-bg-pattern: none;
+  --xuri-bg-pattern-size: auto;
+
+  --xuri-color-primary: #2563eb;
+  --xuri-color-primary-hover: #1d4ed8;
+  --xuri-color-primary-tint: rgba(37, 99, 235, 0.1);
+  --xuri-color-primary-weak: rgba(37, 99, 235, 0.05);
+  --xuri-color-accent: #2563eb;
+  --xuri-color-accent-weak: rgba(37, 99, 235, 0.1);
+  --xuri-color-accent-strong: rgba(37, 99, 235, 0.22);
+  --xuri-color-danger: #dc2626;
+  --xuri-color-success: #16a34a;
+  --xuri-color-warning: #d97706;
+  --xuri-color-stale-bg: #1e293b;
+  --xuri-color-stale-text: #ffffff;
+
+  --xuri-color-ink: #111827;
+  --xuri-text-primary: #111827;
+  --xuri-text-secondary: #4b5563;
+  --xuri-text-muted: #6b7280;
+  --xuri-text-on-primary: #ffffff;
+
+  --xuri-btn-primary-bg: #2563eb;
+  --xuri-btn-primary-bg-hover: #1d4ed8;
+  --xuri-btn-primary-border: #2563eb;
+  --xuri-btn-primary-border-hover: #1d4ed8;
+  --xuri-btn-primary-text: #ffffff;
+  --xuri-btn-primary-text-hover: #ffffff;
+
+  --xuri-border-color: #e5e7eb;
+  --xuri-border-strong: #d1d5db;
+  --xuri-border-control: #d1d5db;
+  --xuri-border-hover: #9ca3af;
+  --xuri-radius-sm: 4px;
+  --xuri-radius-md: 8px;
+  --xuri-radius-lg: 12px;
+  --xuri-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --xuri-shadow-float: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+  --xuri-shadow-modal: 0 20px 40px -12px rgba(15, 23, 42, 0.18);
+
+  --xuri-backdrop-blur: none;
+  --xuri-corner-accent-display: none;
+  --xuri-btn-text-transform: none;
+  --xuri-btn-letter-spacing: 0;
+  --xuri-card-head-border-style: solid;
+
+  --xuri-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --xuri-font-display: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --xuri-font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --xuri-fill-weak: rgba(15, 23, 42, 0.02);
+  --xuri-fill-soft: rgba(15, 23, 42, 0.04);
+  --xuri-fill-hover: rgba(15, 23, 42, 0.06);
+  --xuri-track-bg: #e2e8f0;
+  --xuri-selection-bg: rgba(37, 99, 235, 0.16);
+  --xuri-selection-text: #111827;
+  --xuri-scroll-track: rgba(15, 23, 42, 0.03);
+  --xuri-scroll-thumb: rgba(15, 23, 42, 0.16);
+  --xuri-scroll-thumb-hover: rgba(15, 23, 42, 0.28);
+
+  --bp-grid: transparent;
+  --bp-orange-line: #2563eb;
+  --bp-answered-bg: rgba(37, 99, 235, 0.12);
+  --bp-answered-text: #111827;
+  --bp-handle-bg: #2563eb;
+  --bp-handle-bg-idle: rgba(37, 99, 235, 0.72);
+  --bp-selected-bg: rgba(37, 99, 235, 0.08);
+  --bp-selected-text: #1d4ed8;
+  --bp-option-hover: rgba(37, 99, 235, 0.05);
+  --bp-matrix-inner: #ffffff;
+  --bp-slider-rail: #e2e8f0;
+  --bp-option-border: #d1d5db;
+  --bp-option-selected-bg: #eff6ff;
+  --bp-option-selected-border: #2563eb;
+  --bp-option-selected-text: #1e3a8a;
+  --bp-option-key-selected-bg: #2563eb;
+  --bp-option-key-selected-text: #ffffff;
+  --bp-paper: #ffffff;
+  --bp-paper-ink: #111827;
+  --bp-bg-soft: #f8fafc;
+}
+
+/* ----------------------------------------------------------------------------
+ * 4. Modern SaaS Dark (现代简约 SaaS 暗色预设)
+ * ---------------------------------------------------------------------------- */
+:root[data-theme='modern'][data-mode='dark'] {
+  color-scheme: dark;
+
+  --xuri-bg-canvas: #0f172a;
+  --xuri-bg-canvas-deep: #0b1120;
+  --xuri-bg-surface: #1e293b;
+  --xuri-bg-surface-soft: #172033;
+  --xuri-bg-surface-strong: #263348;
+  --xuri-bg-elevated: #1e293b;
+  --xuri-bg-header: #162032;
+  --xuri-bg-sider: #162032;
+  --xuri-bg-toolbar: #172033;
+  --xuri-bg-chrome: rgba(22, 32, 50, 0.94);
+  --xuri-bg-mask: rgba(2, 6, 23, 0.65);
+  --xuri-bg-media-overlay: rgba(2, 6, 23, 0.5);
+  --xuri-bg-pattern: none;
+  --xuri-bg-pattern-size: auto;
+
+  --xuri-color-primary: #3b82f6;
+  --xuri-color-primary-hover: #60a5fa;
+  --xuri-color-primary-tint: rgba(59, 130, 246, 0.16);
+  --xuri-color-primary-weak: rgba(59, 130, 246, 0.08);
+  --xuri-color-accent: #60a5fa;
+  --xuri-color-accent-weak: rgba(96, 165, 250, 0.16);
+  --xuri-color-accent-strong: rgba(96, 165, 250, 0.3);
+  --xuri-color-danger: #f87171;
+  --xuri-color-success: #4ade80;
+  --xuri-color-warning: #fbbf24;
+  --xuri-color-stale-bg: #1d4ed8;
+  --xuri-color-stale-text: #ffffff;
+
+  --xuri-color-ink: #f8fafc;
+  --xuri-text-primary: #f8fafc;
+  --xuri-text-secondary: #cbd5e1;
+  --xuri-text-muted: #94a3b8;
+  --xuri-text-on-primary: #ffffff;
+
+  --xuri-btn-primary-bg: #3b82f6;
+  --xuri-btn-primary-bg-hover: #2563eb;
+  --xuri-btn-primary-border: #3b82f6;
+  --xuri-btn-primary-border-hover: #60a5fa;
+  --xuri-btn-primary-text: #ffffff;
+  --xuri-btn-primary-text-hover: #ffffff;
+
+  --xuri-border-color: #334155;
+  --xuri-border-strong: #475569;
+  --xuri-border-control: #475569;
+  --xuri-border-hover: #64748b;
+  --xuri-radius-sm: 4px;
+  --xuri-radius-md: 8px;
+  --xuri-radius-lg: 12px;
+  --xuri-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --xuri-shadow-float: 0 12px 28px rgba(0, 0, 0, 0.45);
+  --xuri-shadow-modal: 0 20px 44px rgba(0, 0, 0, 0.55);
+
+  --xuri-backdrop-blur: none;
+  --xuri-corner-accent-display: none;
+  --xuri-btn-text-transform: none;
+  --xuri-btn-letter-spacing: 0;
+  --xuri-card-head-border-style: solid;
+
+  --xuri-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --xuri-font-display: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --xuri-font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --xuri-fill-weak: rgba(255, 255, 255, 0.03);
+  --xuri-fill-soft: rgba(255, 255, 255, 0.06);
+  --xuri-fill-hover: rgba(255, 255, 255, 0.09);
+  --xuri-track-bg: #334155;
+  --xuri-selection-bg: rgba(59, 130, 246, 0.35);
+  --xuri-selection-text: #f8fafc;
+  --xuri-scroll-track: rgba(0, 0, 0, 0.2);
+  --xuri-scroll-thumb: rgba(148, 163, 184, 0.28);
+  --xuri-scroll-thumb-hover: rgba(148, 163, 184, 0.45);
+
+  --bp-grid: transparent;
+  --bp-orange-line: #3b82f6;
+  --bp-answered-bg: rgba(59, 130, 246, 0.24);
+  --bp-answered-text: #f8fafc;
+  --bp-handle-bg: #3b82f6;
+  --bp-handle-bg-idle: rgba(59, 130, 246, 0.72);
+  --bp-selected-bg: rgba(59, 130, 246, 0.2);
+  --bp-selected-text: #f8fafc;
+  --bp-option-hover: rgba(59, 130, 246, 0.14);
+  --bp-matrix-inner: #1e293b;
+  --bp-slider-rail: #334155;
+  --bp-option-border: #475569;
+  --bp-option-selected-bg: rgba(59, 130, 246, 0.22);
+  --bp-option-selected-border: #60a5fa;
+  --bp-option-selected-text: #f8fafc;
+  --bp-option-key-selected-bg: #3b82f6;
+  --bp-option-key-selected-text: #ffffff;
+  --bp-paper: #1e293b;
+  --bp-paper-ink: #f8fafc;
+  --bp-bg-soft: rgba(255, 255, 255, 0.04);
+}

@@ -1,6 +1,7 @@
 /** 答卷导出弹窗：Excel 明细（同步下载）+ 多种「每人一份」产物（异步任务，2 秒轮询进度） */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App, Checkbox, Input, Modal, Progress, Radio, Space, type InputRef } from 'antd';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
+import { Alert, App, Button, Checkbox, Input, Modal, Progress, Radio, Space, type InputRef } from 'antd';
 import {
   cancelAnswerPdfJob,
   createAnswerPdfJob,
@@ -39,22 +40,21 @@ const PDF_FORMATS: { key: PdfOutput; label: string; dir: string }[] = [
 ];
 
 interface ExportOptions {
-
   excel: boolean;
-
+  excelFormat: 'workbook' | 'legacy' | 'csv';
+  dedupMode: 'ALL' | 'BEST_SCORE' | 'LATEST';
   answerPdf: boolean;
   answerSheetPdf: boolean;
   answerImage: boolean;
   confirmSheetPdf: boolean;
-
   scope: ExportScope;
-
   includeAnalysis: boolean;
 }
 
 const DEFAULT_OPTIONS: ExportOptions = {
-
   excel: true,
+  excelFormat: 'workbook',
+  dedupMode: 'ALL',
   answerPdf: true,
   answerSheetPdf: false,
   answerImage: false,
@@ -170,10 +170,8 @@ export default function ExportModal({
         return;
       }
       try {
-        const tokenRes = await issueToken('/api/answer/export/token');
-
         const fallback = `${projectName || '答卷'}-答卷导出.zip`;
-        await downloadAnswerPdfJob(current.jobId, tokenRes?.exportToken, current.fileName || fallback);
+        await downloadAnswerPdfJob(current.jobId, undefined, current.fileName || fallback);
         message.success(current.message ? `${current.message}，已开始下载` : '导出包已生成，开始下载');
         setJob(null);
         onClose();
@@ -185,7 +183,7 @@ export default function ExportModal({
         message.warning(current.message || '部分答卷生成失败，已跳过');
       }
     },
-    [issueToken, message, onClose, projectName, stopPolling],
+    [message, onClose, projectName, stopPolling],
   );
 
   const startPolling = useCallback(
@@ -278,22 +276,24 @@ export default function ExportModal({
     try {
       if (options.excel) {
         try {
-          const tokenRes = await issueToken('/api/repo/export/token');
+          const tokenRes = await issueToken('/api/answer/export/token');
+          const fileExt = options.excelFormat === 'csv' ? 'csv' : 'xlsx';
+          const fileSuffix = options.excelFormat === 'workbook' ? '-成绩册' : '';
           await download(
             '/api/answer/download',
             {
               projectId,
               type: 'answer',
-
+              format: options.excelFormat,
+              dedupMode: options.dedupMode,
               pageSize: -1,
-
               ...(byIds ? {} : filters),
               ids: ids ? ids.join(',') : undefined,
               exportToken: tokenRes?.exportToken,
             },
-            `${projectName || '答卷'}.xlsx`,
+            `${projectName || '答卷'}${fileSuffix}.${fileExt}`,
           );
-          message.success('Excel 明细已开始下载');
+          message.success(options.excelFormat === 'csv' ? 'CSV 已开始下载' : 'Excel 已开始下载');
         } catch (e) {
           if ((e as Error).message.includes('密码')) throw e;
           excelFailed = (e as Error).message;
@@ -398,14 +398,94 @@ export default function ExportModal({
 
         <div>
           <div style={{ marginBottom: 6 }}>导出格式</div>
+          <div style={{ marginBottom: 8 }}>
+            <Space size={6} wrap>
+              <Button
+                size="small"
+                disabled={running}
+                onClick={() =>
+                  setOptions((prev) => ({
+                    ...prev,
+                    excel: true,
+                    answerPdf: false,
+                    answerSheetPdf: false,
+                    answerImage: false,
+                    confirmSheetPdf: true,
+                  }))
+                }
+              >
+                教务归档包
+              </Button>
+              <Button
+                size="small"
+                disabled={running}
+                onClick={() =>
+                  setOptions((prev) => ({
+                    ...prev,
+                    excel: true,
+                    answerPdf: true,
+                    answerSheetPdf: false,
+                    answerImage: false,
+                    confirmSheetPdf: false,
+                  }))
+                }
+              >
+                讲评分析包
+              </Button>
+              <Button
+                size="small"
+                disabled={running}
+                onClick={() =>
+                  setOptions((prev) => ({
+                    ...prev,
+                    excel: false,
+                    answerPdf: true,
+                    answerSheetPdf: true,
+                    answerImage: false,
+                    confirmSheetPdf: false,
+                  }))
+                }
+              >
+                个人发卷包
+              </Button>
+            </Space>
+          </div>
           <Space orientation="vertical" size={4}>
             <Checkbox
               checked={options.excel}
               disabled={running}
               onChange={(e) => setOptions((prev) => ({ ...prev, excel: e.target.checked }))}
             >
-              Excel 明细（.xlsx，每题一列，含分数与提交信息）
+              表格成绩与明细（支持多 Sheet 成绩册 / 传统明细 / CSV）
             </Checkbox>
+            {options.excel && (
+              <div style={{ paddingInlineStart: 24, display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 4 }}>
+                <Radio.Group
+                  size="small"
+                  value={options.excelFormat}
+                  disabled={running}
+                  onChange={(e) =>
+                    setOptions((prev) => ({ ...prev, excelFormat: e.target.value as ExportOptions['excelFormat'] }))
+                  }
+                >
+                  <Radio value="workbook">多 Sheet 专业成绩册（.xlsx）</Radio>
+                  <Radio value="legacy">传统明细（.xlsx）</Radio>
+                  <Radio value="csv">极速 CSV</Radio>
+                </Radio.Group>
+                <Radio.Group
+                  size="small"
+                  value={options.dedupMode}
+                  disabled={running}
+                  onChange={(e) =>
+                    setOptions((prev) => ({ ...prev, dedupMode: e.target.value as ExportOptions['dedupMode'] }))
+                  }
+                >
+                  <Radio value="ALL">全部轮次</Radio>
+                  <Radio value="BEST_SCORE">每人取最高分</Radio>
+                  <Radio value="LATEST">每人取最新一次</Radio>
+                </Radio.Group>
+              </div>
+            )}
             {PDF_FORMATS.map((format) => (
               <Checkbox
                 key={format.key}
@@ -510,6 +590,7 @@ export default function ExportModal({
             每份答卷是逐份渲染的（几十份 × 几种格式要等一会儿），生成期间可以关掉弹窗取消。
           </div>
         )}
+        <ExtensionSlot name="export.modal.extra" slotProps={{ projectId }} />
       </div>
     </Modal>
   );
