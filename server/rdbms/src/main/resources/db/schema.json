@@ -374,6 +374,13 @@
       "_comment": "2.10.0 成绩单与答题明细导出架构升级（无结构变更）",
       "version": "2.10.0",
       "requires": []
+    },
+    {
+      "_comment": "2.10.1 错题本与收藏持久化单题快照",
+      "version": "2.10.1",
+      "requires": [
+        "column:t_user_book.question_snapshot"
+      ]
     }
   ]
 }

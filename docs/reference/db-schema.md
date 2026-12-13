@@ -91,6 +91,7 @@
 - `server/rdbms/src/main/resources/db/migration/V2.9.2__audit_log_status_index.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.9.3__fix_session_default_and_collation.sql`
 - `server/rdbms/src/main/resources/db/migration/V2.9.5__fix_anonymous_attempt_no.sql`
+- `server/rdbms/src/main/resources/db/migration/V2.9.6__user_book_snapshot.sql`
 
 ## 历史运维脚本（只读，不再维护）
 
