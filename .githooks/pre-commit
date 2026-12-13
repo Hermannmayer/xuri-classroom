@@ -1,15 +1,41 @@
 #!/bin/sh
-# 旭日云课堂 pre-commit 守卫：把 VERSION 同步到 client/package.json 与 server/pom.xml。
-#
-# 为什么要有它：版本号有四个落点（VERSION / CHANGELOG / package.json / pom.xml），
-# 只在发版脚本里同步不够——手动改 VERSION 时另外两处会忘，CI 的版本一致性校验就红。
-# 这个钩子在每次提交前统一对齐，让「三处版本号不一致」这件事根本发生不了。
+# 旭日云课堂 pre-commit 守卫：
+# 1. 开源仓防误提交检查（拦截私有模块路径、私密配置或私钥）；
+# 2. 把 VERSION 同步到 client/package.json 与 server/pom.xml。
 #
 # 安装：pwsh scripts/release/install-hooks.ps1
 # 临时绕过：git commit --no-verify
 
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
+# --- 1. 开源仓防误提交守卫 ---
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
+if [ -n "$STAGED_FILES" ]; then
+  if printf '%s\n' "$STAGED_FILES" | grep -Eq '(demo-branding\.json|partner_a|(^|/)pro-server/|extensions/pro/)'; then
+    echo "[pre-commit] BLOCKED: 暂存区包含私有模块或敏感文件路径，禁止提交到开源仓库。" >&2
+    exit 1
+  fi
+
+  ADDED_LINES=$(git diff --cached --unified=0 -- . ':(exclude).githooks/pre-commit' 2>/dev/null | grep -E '^\+[^+]' || true)
+  if printf '%s\n' "$ADDED_LINES" | grep -Eq 'demo-branding\.json|partner_a|BEGIN [A-Z0-9 ]*PRIVATE KEY'; then
+    echo "[pre-commit] BLOCKED: 暂存 diff 包含敏感标记（demo-branding.json / partner_a / PRIVATE KEY），禁止提交。" >&2
+    exit 1
+  fi
+
+  MODULE_LINES=$(git diff --cached --unified=0 -- . \
+    ':(exclude).githooks/pre-commit' \
+    ':(exclude).gitignore' \
+    ':(exclude)client/.gitignore' \
+    ':(exclude)client/vite.config.ts' \
+    ':(exclude)server/settings.gradle' \
+    ':(exclude)server/api/build.gradle' 2>/dev/null | grep -E '^\+[^+]' || true)
+  if printf '%s\n' "$MODULE_LINES" | grep -Eq 'pro-server|extensions/pro/'; then
+    echo "[pre-commit] BLOCKED: 非构建钩子文件中引用了私有模块路径（pro-server / extensions/pro/），禁止提交。" >&2
+    exit 1
+  fi
+fi
+
+# --- 2. 版本号三处同步 ---
 PY=''
 for c in python python3 py; do
   if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
@@ -19,7 +45,6 @@ done
 if ! "$PY" scripts/release/release.py sync >/dev/null 2>&1; then
   exit 0
 fi
-
 
 git add client/package.json server/pom.xml 2>/dev/null || true
 exit 0

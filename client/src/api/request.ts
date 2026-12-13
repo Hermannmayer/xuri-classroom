@@ -1,4 +1,7 @@
+import { message } from 'antd';
 import { getLocale } from '../i18n';
+
+export const DEMO_RESTRICTED_CODE = 40301;
 
 export interface ApiResponse<T = unknown> {
   code: number;
@@ -8,11 +11,27 @@ export interface ApiResponse<T = unknown> {
 
 export class ApiError extends Error {
   code: number;
+  isDemoRestricted: boolean;
   constructor(code: number, msg?: string) {
     super(msg || `请求失败 (${code})`);
     this.name = 'ApiError';
     this.code = code;
+    this.isDemoRestricted = code === DEMO_RESTRICTED_CODE;
   }
+}
+
+export function isDemoRestrictedError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.isDemoRestricted;
+}
+
+/** 统一接口错误提示：演示环境受限（40301）走温和的橙色 warning，其余走 error */
+export function notifyApiError(err: unknown, fallback = '操作失败'): void {
+  const msg = err instanceof Error && err.message ? err.message : fallback;
+  if (isDemoRestrictedError(err)) {
+    message.warning(msg);
+    return;
+  }
+  message.error(msg);
 }
 
 // 未登录跳转由上层注册，避免 request 直接依赖 router
@@ -31,6 +50,9 @@ const INTERNAL_ERROR = /exception|sql|stack\s*trace|caused by|syntaxerror|at\s+[
 
 /** 把后端 code/message 归一成「能直接给用户看」的中文 */
 export function humanizeApiError(code: number, backendMessage?: string): string {
+  if (code === DEMO_RESTRICTED_CODE) {
+    return backendMessage?.trim() || '演示环境已锁定该操作';
+  }
   if (code === 401) return '登录已过期，请重新登录';
   if (code === 403) {
 
@@ -126,6 +148,8 @@ export async function http<T>(method: string, url: string, data?: unknown, optio
       throw new ApiError(401, humanizeApiError(401, json.message));
     case 403:
       throw new ApiError(403, humanizeApiError(403, json.message));
+    case DEMO_RESTRICTED_CODE:
+      throw new ApiError(DEMO_RESTRICTED_CODE, humanizeApiError(DEMO_RESTRICTED_CODE, json.message));
     default:
       throw new ApiError(json.code, humanizeApiError(json.code, json.message));
   }

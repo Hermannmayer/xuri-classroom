@@ -9,6 +9,7 @@ import {
   type AiJobView,
 } from '../../../api/ai';
 import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { formatScore } from '../../../utils/scoring';
 
 
@@ -301,6 +302,7 @@ export default function AiGradeBatchModal({
           这次没有写入分数（或全部被跳过），所以没有可撤销的内容。
         </div>
       )}
+      <ExtensionSlot name="ai.result.footer" slotProps={{ scene: 'grade' }} />
     </>
   );
 

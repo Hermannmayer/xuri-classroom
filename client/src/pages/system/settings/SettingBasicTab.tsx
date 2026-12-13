@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Form, Input, Segmented, Spin, Switch, Upload, message } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { getSystem, post } from '../../../api';
+import { notifyApiError } from '../../../api/request';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { COPY_PROTECT_EVENT } from '../../../components/CopyGuard';
@@ -89,7 +90,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       onDirtyChange(true);
       message.success('Logo 已上传，记得点保存');
     } catch (e) {
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setUploading(false);
     }
@@ -111,7 +112,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       );
     } catch (e) {
       setProtection(prev);
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setSavingProtection(false);
     }
@@ -136,7 +137,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       message.success('基本设置已保存');
       window.dispatchEvent(new CustomEvent('sk-system-updated'));
     } catch (e) {
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setSaving(false);
     }
@@ -152,6 +153,10 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
 
   return (
     <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>基础信息</span>
+        <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'basic' }} />
+      </div>
       <Form
         form={form}
         layout="vertical"
@@ -207,6 +212,10 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       </Form>
 
       <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>内容防护</span>
+        <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'protection' }} />
+      </div>
       <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 14, lineHeight: 1.7 }}>
         以下三项改完即时保存，不需要点「保存」：水印与防复制作用于全站，走独立接口（权限 content:protect）。
       </div>

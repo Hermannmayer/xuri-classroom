@@ -28,6 +28,9 @@ dependencies {
     implementation project(':shared')
     implementation project(':rdbms')
     implementation project(':ai')
+    if (System.getenv('XURI_ENABLE_PRO') == 'true' && findProject(':pro-server') != null) {
+        implementation project(':pro-server')
+    }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 
 

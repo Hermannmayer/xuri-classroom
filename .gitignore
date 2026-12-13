@@ -161,3 +161,6 @@ client/buildcheck/
 
 # MCP 临时回收站目录，不入库
 .mcp-trash/
+
+# 外部扩展挂载目录（不入开源仓）
+client/src/extensions/pro/

@@ -3,6 +3,7 @@ package cn.surveyking.server.core.mvc.advice;
 import cn.surveyking.server.core.common.ApiResponse;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ResponseCode;
+import cn.surveyking.server.core.exception.DemoRestrictedException;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.exception.InternalServerError;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -156,6 +158,26 @@ public class GlobalExceptionHandler {
 				.body(new ApiResponse<>(ResponseCode.FORBIDDEN.code, message));
 	}
 
+	@ExceptionHandler(DemoRestrictedException.class)
+	public ResponseEntity<ApiResponse<String>> handleDemoRestrictedException(HttpServletRequest request,
+			DemoRestrictedException ex) {
+		String message = StringUtils.defaultIfBlank(ex.getMessage(), ErrorCode.DEMO_RESTRICTED.message);
+		log.info("DemoRestrictedException uri={} method={} actor={} message={}", request.getRequestURI(),
+				request.getMethod(), org.slf4j.MDC.get("actor"), message);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.body(new ApiResponse<>(ex.getCode(), message));
+	}
+
+	@ExceptionHandler(ResponseStatusException.class)
+	public ResponseEntity<ApiResponse<String>> handleResponseStatusException(HttpServletRequest request,
+			ResponseStatusException ex) {
+		int statusCode = ex.getStatusCode().value();
+		String message = StringUtils.defaultIfBlank(ex.getReason(), ex.getMessage());
+		log.warn("ResponseStatusException uri={} method={} status={} message={}", request.getRequestURI(),
+				request.getMethod(), statusCode, message);
+		return ResponseEntity.status(ex.getStatusCode()).body(new ApiResponse<>(statusCode, message));
+	}
+
 	@ExceptionHandler(ErrorCodeException.class)
 	public ResponseEntity<ApiResponse<String>> handleErrorCodeException(HttpServletRequest request,
 			ErrorCodeException ex) {
@@ -224,6 +246,7 @@ public class GlobalExceptionHandler {
 	private static HttpStatus statusFor(ErrorCode errorCode) {
 		switch (errorCode) {
 			case PermVerifyFailed:
+			case DEMO_RESTRICTED:
 				return HttpStatus.FORBIDDEN;
 			case UsernameOrPasswordError:
 				return HttpStatus.UNAUTHORIZED;

@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Spin, Switch, message } from 'antd';
 import { get, getAiModels, post } from '../../../api';
+import { notifyApiError } from '../../../api/request';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { getAiStatus, getAiUsageToday, type AiStatus, type AiUsageToday } from '../../../api/ai';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
@@ -136,7 +138,7 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
     } catch (e) {
       const error = (e as Error).message;
       setModelFetchError(error);
-      message.error(error);
+      notifyApiError(e);
     } finally {
       setFetchingModels(false);
     }
@@ -178,7 +180,7 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
       message.success('AI 设置已保存');
       await loadAiOverview();
     } catch (e) {
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setSaving(false);
     }
@@ -203,6 +205,7 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
       <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>模型状态</span>
+          <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'ai' }} />
           <span style={{ fontSize: 12 }}>
             {!canAiUse
               ? '当前账号没有 ai:use 权限，读不到状态'

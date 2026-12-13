@@ -55,6 +55,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 
+import cn.surveyking.server.core.exception.DemoRestrictedException;
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.validation.ValidationException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,6 +79,9 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
 public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements DeptService {
+
+	@Value("${xuri.demo.enabled:false}")
+	private boolean demoMode;
 
 
 	private static final String ROOT_DEPT_PARENT_ID = "0";
@@ -458,6 +463,9 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 			return;
 		}
 		String id = request.getId().trim();
+		if (demoMode && ("1".equals(id) || id.startsWith("demo_class_"))) {
+			throw new DemoRestrictedException("演示环境内置演示班级不可删除，可新建测试班级体验");
+		}
 		Dept dept = requireDept(id);
 		List<Dept> children = list(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, id));
 		if (!children.isEmpty()) {

@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Alert, Button, Card, Checkbox, Input, Modal, Tag, Upload, message } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { download, post } from '../../../api';
+import { notifyApiError } from '../../../api/request';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { formatBytes } from './settingShared';
 
@@ -30,7 +32,7 @@ export default function SettingBackupTab({ canUpdate }: { canUpdate: boolean }) 
       await download('/api/system/backup', undefined, '整站备份.zip');
       message.success('整站备份已开始下载，请查看浏览器下载');
     } catch (e) {
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setBackupBusy(false);
     }
@@ -66,7 +68,7 @@ export default function SettingBackupTab({ canUpdate }: { canUpdate: boolean }) 
       setRestoreKeyword('');
       message.success(res?.restartRequired === false ? '备份已恢复' : '备份已恢复，请重启服务后生效');
     } catch (e) {
-      message.error((e as Error).message);
+      notifyApiError(e);
     } finally {
       setRestoreBusy(false);
     }
@@ -78,7 +80,12 @@ export default function SettingBackupTab({ canUpdate }: { canUpdate: boolean }) 
     <>
       <Card
         className="bp-corners bp-card"
-        title={<span className="bp-title" style={{ fontSize: 12 }}>BACKUP / 整站备份</span>}
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className="bp-title" style={{ fontSize: 12 }}>BACKUP / 整站备份</span>
+            <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'backup' }} />
+          </span>
+        }
         extra={<Tag color="blue">ZIP</Tag>}
       >
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.8, marginBottom: 12 }}>

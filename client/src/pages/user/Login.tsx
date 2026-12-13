@@ -295,6 +295,7 @@ export default function Login() {
               </div>
             </>
           )}
+          <ExtensionSlot name="login.footer" />
         </div>
 
         <WechatQrModal open={Boolean(wechatQr)} title="微信扫码登录" qr={wechatQr} onClose={() => setWechatQr(undefined)} />

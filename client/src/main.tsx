@@ -1,3 +1,4 @@
+import './extensions/bootstrap';
 import '@xuri-ext-entry';
 import ReactDOM from 'react-dom/client';
 import { App as AntApp, ConfigProvider } from 'antd';

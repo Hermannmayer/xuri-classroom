@@ -23,6 +23,7 @@ import {
   type AiTypeRatio,
 } from '../../../api/ai';
 import { useAiJobPoller } from '../../../hooks/useAiJobPoller';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { getComposeStats } from '../../../api/compose';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
@@ -494,6 +495,7 @@ export default function AiPaperModal({ open, projectId, onAdopt, onClose }: AiPa
       <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 8 }}>
         题目、分值、正确答案都是题库原文；点下面的按钮才会追加进画布，之后再点「保存」才落库。
       </div>
+      <ExtensionSlot name="ai.result.footer" slotProps={{ scene: 'paper' }} />
     </>
   );
 

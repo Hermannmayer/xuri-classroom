@@ -151,19 +151,15 @@ export default function SystemSetting() {
                 </Suspense>
               ),
             },
-            ...(updateCheckEnabled
-              ? [
-                  {
-                    key: 'system',
-                    label: '系统与更新',
-                    children: (
-                      <Suspense fallback={tabFallback}>
-                        <SettingSystemTab canUpdate={canUpdate} onDirtyChange={setDirty} />
-                      </Suspense>
-                    ),
-                  },
-                ]
-              : []),
+            {
+              key: 'system',
+              label: updateCheckEnabled ? '系统与更新' : '系统信息',
+              children: (
+                <Suspense fallback={tabFallback}>
+                  <SettingSystemTab canUpdate={canUpdate} onDirtyChange={setDirty} />
+                </Suspense>
+              ),
+            },
             {
               key: 'backup',
               label: '备份',

@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -72,12 +72,18 @@ const extEntry = process.env.XURI_EXT_ENTRY?.trim()
   ? resolve(process.env.XURI_EXT_ENTRY.trim())
   : resolve(here, 'src/extensions/ext-entry.stub.ts');
 
+const extProfile = process.env.VITE_EXTENSION_PROFILE?.trim();
+const profileEntry = extProfile ? resolve(here, `src/extensions/pro/entry-${extProfile}.ts`) : '';
+const bootstrapEntry =
+  profileEntry && existsSync(profileEntry) ? profileEntry : resolve(here, 'src/extensions/bootstrap.ts');
+
 export default defineConfig({
   plugins: [react(), appBuildMeta()],
   resolve: {
-    alias: {
-      '@xuri-ext-entry': extEntry,
-    },
+    alias: [
+      { find: '@xuri-ext-entry', replacement: extEntry },
+      { find: /^\.\/extensions\/bootstrap$/, replacement: bootstrapEntry },
+    ],
   },
   server: {
     // 0.0.0.0：局域网内手机/同事也能用 http://<本机IP> 访问

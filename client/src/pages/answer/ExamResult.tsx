@@ -959,6 +959,7 @@ export default function ExamResult() {
             {fileViews.length > 0 ? ` · 另有 ${fileViews.length} 题资料作答不计分` : ''} · 判定以发布方设置为准
           </div>
         )}
+        <ExtensionSlot name="exam.result.footer" />
         <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="result" />} />
       </div>
     </div>

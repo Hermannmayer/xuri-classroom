@@ -1,0 +1,2 @@
+# External extension packages synced into src/extensions/pro/ must never be committed to the open-source repo.
+src/extensions/pro/
