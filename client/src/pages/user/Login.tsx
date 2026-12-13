@@ -28,6 +28,7 @@ function versionTag(version?: string) {
 
 export default function Login() {
   const [system, setSystem] = useState<SystemInfo>();
+  const [form] = Form.useForm();
   const [registerOptions, setRegisterOptions] = useState<RegisterOptions>();
   const [loading, setLoading] = useState(false);
   const [captchaVerification, setCaptchaVerification] = useState<string>();
@@ -199,7 +200,7 @@ export default function Login() {
 
           <hr className="bp-dim" style={{ margin: '0 0 22px' }} />
 
-          <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
+          <Form form={form} layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
             <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
               <Input prefix={<UserOutlined />} placeholder="请输入用户名" autoComplete="username" />
             </Form.Item>
@@ -242,6 +243,37 @@ export default function Login() {
               忘记密码？请联系管理员在系统管理中重置
             </div>
           </Form>
+
+          {system?.demoMode && (
+            <div
+              style={{
+                marginTop: 16,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--bp-surface-2, rgba(0, 0, 0, 0.03))',
+                border: '1px dashed var(--bp-border, #d9d9d9)',
+              }}
+            >
+              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8, textAlign: 'center' }}>
+                演示体验账号（密码统一为 123456）
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+                {[
+                  { label: '管理员 (demo_admin)', username: 'demo_admin' },
+                  { label: '讲师 (demo_teacher)', username: 'demo_teacher' },
+                  { label: '学员 (demo_student)', username: 'demo_student' },
+                ].map((acc) => (
+                  <Button
+                    key={acc.username}
+                    size="small"
+                    onClick={() => form.setFieldsValue({ username: acc.username, password: '123456' })}
+                  >
+                    {acc.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {availableOAuth.length > 0 && (
             <>

@@ -111,7 +111,9 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 
 
-				.and(w -> w
+				.and(!SecurityContextUtils.isAdmin(), w -> w
+						.eq(Project::getCreateBy, SecurityContextUtils.getUserId())
+						.or()
 						.exists("SELECT 1 FROM t_project_partner t WHERE t.project_id = t_project.id"
 								+ " AND (t.user_id = {0} OR (t.group_id IS NOT NULL AND t.group_id IN ("
 								+ UserDeptScopeService.DEPT_SCOPE_SQL + ")))"

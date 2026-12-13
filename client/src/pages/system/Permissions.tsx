@@ -122,6 +122,11 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
   const [diagResult, setDiagResult] = useState<EffectivePermissionView | null>(null);
 
   const [myAuthorities, setMyAuthorities] = useState<string[]>([]);
+  const screens = Grid.useBreakpoint();
+  const isDesktop = Boolean(screens.xl);
+  const isTablet = Boolean(screens.md) && !screens.xl;
+  const isMobile = !screens.md;
+  const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
   useEffect(() => {
     void loadAuthorities().then(setMyAuthorities);
   }, []);
@@ -553,12 +558,6 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
       </div>
     );
   }
-
-  const screens = Grid.useBreakpoint();
-  const isDesktop = Boolean(screens.xl);
-  const isTablet = Boolean(screens.md) && !screens.xl;
-  const isMobile = !screens.md;
-  const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
 
   return (
     <div style={{ padding: embedded ? 0 : '0 4px' }}>

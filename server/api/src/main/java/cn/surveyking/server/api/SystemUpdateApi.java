@@ -76,6 +76,16 @@ public class SystemUpdateApi {
 	@Value("${file-storage.local.root-path:./files}")
 	private String fileRootPath;
 
+	@Value("${xuri.update-check.enabled:true}")
+	private boolean updateCheckEnabled;
+
+	private void ensureUpdateCheckEnabled() {
+		if (!updateCheckEnabled) {
+			throw new org.springframework.web.server.ResponseStatusException(
+					org.springframework.http.HttpStatus.FORBIDDEN, "当前部署版本已关闭在线更新检查");
+		}
+	}
+
 	private volatile String webBuildCache;
 
 	private volatile UpdateCheckView cachedUpdate;
@@ -142,6 +152,7 @@ public class SystemUpdateApi {
 	@GetMapping("/update/check")
 	@PreAuthorize("isAuthenticated()")
 	public UpdateCheckView checkUpdate(@RequestParam(value = "force", defaultValue = "false") boolean force) {
+		ensureUpdateCheckEnabled();
 		SystemInfo.SystemSetting setting = updateSetting();
 		boolean enabled = setting == null || !Boolean.FALSE.equals(setting.getUpdateCheckEnabled());
 		long intervalHours = setting != null && setting.getUpdateCheckIntervalHours() != null
@@ -234,6 +245,7 @@ public class SystemUpdateApi {
 	@GetMapping("/update/pending")
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	public Map<String, Object> updatePending() {
+		ensureUpdateCheckEnabled();
 		Path dir = Paths.get(fileRootPath, "update").toAbsolutePath().normalize();
 		Path flag = dir.resolve("apply.flag");
 		Path jar = dir.resolve("app.jar");
@@ -264,6 +276,7 @@ public class SystemUpdateApi {
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@PostMapping("/update/download")
 	public UpdateDownloadStatus downloadUpdate() {
+		ensureUpdateCheckEnabled();
 		UpdateCheckView view = checkUpdate(true);
 		Map<String, UpdateCheckView.Asset> assets = view.getAssets();
 		UpdateCheckView.Asset asset = assets == null ? null : assets.get("jar");
@@ -276,12 +289,14 @@ public class SystemUpdateApi {
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@GetMapping("/update/download/status")
 	public UpdateDownloadStatus downloadStatus() {
+		ensureUpdateCheckEnabled();
 		return updateDownloadService.status();
 	}
 
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@GetMapping("/update/downloads")
 	public Map<String, Object> downloadHistory() {
+		ensureUpdateCheckEnabled();
 		List<Map<String, Object>> items = updateDownloadService.history();
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("items", items);
@@ -292,24 +307,28 @@ public class SystemUpdateApi {
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@DeleteMapping("/update/downloads/{version}")
 	public void deleteDownload(@PathVariable String version) {
+		ensureUpdateCheckEnabled();
 		updateDownloadService.delete(version);
 	}
 
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@PostMapping("/update/downloads/delete")
 	public void deleteDownloadPost(@RequestBody Map<String, String> body) {
+		ensureUpdateCheckEnabled();
 		updateDownloadService.delete(body == null ? null : body.get("version"));
 	}
 
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@PostMapping("/update/downloads/clear")
 	public void clearDownloads() {
+		ensureUpdateCheckEnabled();
 		updateDownloadService.clear();
 	}
 
 	@PreAuthorize("hasAuthority('system:setting:update')")
 	@PostMapping("/update/apply")
 	public Map<String, Object> applyUpdate() {
+		ensureUpdateCheckEnabled();
 		return updateDownloadService.apply();
 	}
 

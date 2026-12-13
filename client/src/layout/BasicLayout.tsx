@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
+import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin, Tag } from 'antd';
 import type { MenuProps } from 'antd';
 import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -479,6 +479,11 @@ export default function BasicLayout() {
               onClick={() => setHelpOpen(true)}
             />
             <ExtensionSlot name="admin.header.actions" />
+            {system?.demoMode && (
+              <Tag color="orange" style={{ marginRight: 4 }}>
+                演示环境 · 每日定时重置
+              </Tag>
+            )}
             {can(authorities, PERMISSION_CODES.answerExport) && (
               <Button
                 type="text"

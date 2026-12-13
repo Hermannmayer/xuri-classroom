@@ -43,14 +43,17 @@ export default function UpdateBanner({ authorities }: { authorities: string[] })
       return;
     }
 
-    void get<UpdateInfo>('/api/system/update/check')
-      .then((res) => {
-        try {
-          localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
-        } catch {
-          // localStorage 不可用时只是不节流，不影响展示
-        }
-        if (alive) setInfo(res);
+    void get<{ updateCheckEnabled?: boolean }>('/api/system')
+      .then((sys) => {
+        if (sys?.updateCheckEnabled === false) return;
+        return get<UpdateInfo>('/api/system/update/check').then((res) => {
+          try {
+            localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
+          } catch {
+            // localStorage 不可用时只是不节流，不影响展示
+          }
+          if (alive) setInfo(res);
+        });
       })
       .catch(() => undefined);
 

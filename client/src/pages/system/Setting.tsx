@@ -1,6 +1,7 @@
 /**
  * 系统设置容器页：按 7 个业务域懒加载子页签，独立管理表单与未保存状态。
  */
+import { getSystem } from '../../api';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Card, Modal, Spin, Tabs } from 'antd';
 import { useSearchParams } from 'react-router-dom';
@@ -36,6 +37,15 @@ export default function SystemSetting() {
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile();
   const [dirty, setDirty] = useState(false);
+  const [updateCheckEnabled, setUpdateCheckEnabled] = useState(true);
+
+  useEffect(() => {
+    void getSystem()
+      .then((sys) => {
+        if (sys?.updateCheckEnabled === false) setUpdateCheckEnabled(false);
+      })
+      .catch(() => undefined);
+  }, []);
   const [authorities, setAuthorities] = useState<string[]>([]);
   const canUpdate = can(authorities, PERMISSION_CODES.systemSettingUpdate);
   const activeTab = normalizeTab(searchParams.get('tab') ?? '');
@@ -141,15 +151,19 @@ export default function SystemSetting() {
                 </Suspense>
               ),
             },
-            {
-              key: 'system',
-              label: '系统与更新',
-              children: (
-                <Suspense fallback={tabFallback}>
-                  <SettingSystemTab canUpdate={canUpdate} onDirtyChange={setDirty} />
-                </Suspense>
-              ),
-            },
+            ...(updateCheckEnabled
+              ? [
+                  {
+                    key: 'system',
+                    label: '系统与更新',
+                    children: (
+                      <Suspense fallback={tabFallback}>
+                        <SettingSystemTab canUpdate={canUpdate} onDirtyChange={setDirty} />
+                      </Suspense>
+                    ),
+                  },
+                ]
+              : []),
             {
               key: 'backup',
               label: '备份',

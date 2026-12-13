@@ -9,6 +9,8 @@ export interface SystemInfo {
   version?: string;
   publicKey?: string;
   aiEnabled?: boolean;
+  updateCheckEnabled?: boolean;
+  demoMode?: boolean;
   registerInfo?: {
     registerEnabled?: boolean;
     roles?: string[];

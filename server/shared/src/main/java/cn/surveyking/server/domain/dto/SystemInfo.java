@@ -52,6 +52,10 @@ public class SystemInfo {
 
 	private Boolean aiEnabled;
 
+	private Boolean updateCheckEnabled;
+
+	private Boolean demoMode;
+
 	private OAuthProviderAvailability oauthProviders;
 
 	@Data

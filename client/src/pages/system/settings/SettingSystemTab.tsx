@@ -58,6 +58,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
   const [saving, setSaving] = useState(false);
   const [authorities, setAuthorities] = useState<string[]>([]);
   const [currentVersion, setCurrentVersion] = useState<string>();
+  const [serverUpdateCheckEnabled, setServerUpdateCheckEnabled] = useState(true);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo>();
   const [updateLoading, setUpdateLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -139,6 +140,8 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
     Promise.all([
       getSystem().then((sys) => {
         if (!alive) return;
+        const enabled = sys?.updateCheckEnabled !== false;
+        setServerUpdateCheckEnabled(enabled);
         setCurrentVersion(sys?.version);
         form.setFieldsValue({
           updateCheckEnabled: sys?.setting?.updateCheckEnabled !== false,
@@ -148,6 +151,12 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           updateCheckIntervalHours: sys?.setting?.updateCheckIntervalHours ?? 24,
         });
         onDirtyChange(false);
+        if (enabled) {
+          void loadPendingUpdate();
+          void loadUpdateInfo();
+          void loadDownloadStatus();
+          void loadDownloadHistory();
+        }
       }),
       get<typeof schemaInfo>('/api/system/version').then((v) => {
         if (alive) setSchemaInfo(v);
@@ -159,11 +168,6 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
       .finally(() => {
         if (alive) setLoading(false);
       });
-
-    void loadPendingUpdate();
-    void loadUpdateInfo();
-    void loadDownloadStatus();
-    void loadDownloadHistory();
 
     return () => {
       alive = false;
@@ -381,6 +385,8 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           </span>
         </div>
 
+        {serverUpdateCheckEnabled ? (
+          <>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <Button loading={checkingUpdate} onClick={() => void checkUpdateNow()}>
             立即检查
@@ -501,8 +507,13 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
             }
           />
         )}
+          </>
+        ) : (
+          <Alert type="info" showIcon message="当前部署版本已关闭在线更新检查" style={{ marginTop: 12 }} />
+        )}
       </Card>
 
+      {serverUpdateCheckEnabled && (
       <Form
         form={form}
         layout="vertical"
@@ -579,6 +590,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
 
         {canUpdate && <SaveBar loading={saving} onSave={() => void save()} />}
       </Form>
+      )}
 
       <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
       <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>

@@ -78,15 +78,18 @@ export default function NoticeBell({ authorities }: { authorities: string[] }) {
       last = 0;
     }
     if (Number.isFinite(last) && last > 0 && Date.now() - last < UPDATE_MIN_INTERVAL_MS) return;
-    void get<{ hasUpdate?: boolean }>('/api/system/update/check')
-      .then(() => {
-        try {
-          localStorage.setItem(UPDATE_LAST_CHECK_KEY, String(Date.now()));
-        } catch {
-          // localStorage 不可用时只是不节流，下次进页面再查一遍
-        }
+    void get<{ updateCheckEnabled?: boolean }>('/api/system')
+      .then((sys) => {
+        if (sys?.updateCheckEnabled === false) return;
+        return get<{ hasUpdate?: boolean }>('/api/system/update/check').then(() => {
+          try {
+            localStorage.setItem(UPDATE_LAST_CHECK_KEY, String(Date.now()));
+          } catch {
+            // localStorage 不可用时只是不节流，下次进页面再查一遍
+          }
 
-        notifyNoticeUnreadChanged();
+          notifyNoticeUnreadChanged();
+        });
       })
       .catch(() => undefined);
   }, [canCheckUpdate]);
