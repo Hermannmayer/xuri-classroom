@@ -104,8 +104,20 @@ public class SystemInfo {
 
 		private String recordNum;
 
+		private Boolean footerEnabled;
 
+		private String footerTagline;
 
+		private List<FooterLink> footerLinks;
+
+		@Data
+		public static class FooterLink {
+
+			private String label;
+
+			private String url;
+
+		}
 
 		private String favicon;
 

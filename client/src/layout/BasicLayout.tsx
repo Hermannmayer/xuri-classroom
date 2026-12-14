@@ -22,6 +22,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { getBrandName } from '../config/brand';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
+import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
 import DemoTopBar from '../modules/demo/DemoTopBar';
 import DemoTourDrawer from '../modules/demo/DemoTourDrawer';
@@ -607,6 +608,7 @@ export default function BasicLayout() {
 
 
           <Outlet context={{ user, system }} />
+          <BrandFooter variant="admin" />
         </Content>
       </Layout>
       {isMobile && <MobileTabBar authorities={authorities} />}

@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Alert, Button, Form, Input, Segmented, Spin, Switch, Upload, message } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { getSystem, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import { can, loadAuthorities } from '../../../auth/permissions';
@@ -59,6 +59,9 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           avatar: sys?.avatar,
           copyright: sys?.setting?.copyright,
           recordNum: sys?.setting?.recordNum,
+          footerEnabled: sys?.setting?.footerEnabled !== false,
+          footerTagline: sys?.setting?.footerTagline,
+          footerLinks: sys?.setting?.footerLinks ?? [],
           favicon: sys?.setting?.favicon,
         });
         setProtection({
@@ -132,7 +135,14 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
         name: v.name,
         description: v.description,
         avatar: v.avatar,
-        setting: { copyright: v.copyright, recordNum: v.recordNum, favicon: v.favicon },
+        setting: {
+          copyright: v.copyright,
+          recordNum: v.recordNum,
+          footerEnabled: v.footerEnabled !== false,
+          footerTagline: v.footerTagline,
+          footerLinks: v.footerLinks ?? [],
+          favicon: v.favicon,
+        },
       });
       onDirtyChange(false);
       message.success('基本设置已保存');
@@ -208,6 +218,56 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
         </Form.Item>
         <Form.Item name="favicon" label="Favicon" extra="浏览器标签页图标 URL，留空则用 Logo">
           <Input placeholder="https://…/favicon.ico" allowClear />
+        </Form.Item>
+        <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>
+            底栏（页脚）
+          </span>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 14, lineHeight: 1.7 }}>
+          显示在登录、答题、成绩单与登录后页面底部。底栏会使用上述系统名称与 Logo，并显示版权信息、备案号、标语与自定义链接。
+        </div>
+        <Form.Item name="footerEnabled" label="显示底栏" valuePropName="checked">
+          <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+        </Form.Item>
+        <Form.Item name="footerTagline" label="底栏标语（可选）" extra="留空时使用系统简称">
+          <Input maxLength={120} allowClear placeholder="例如：专注职业技能培训与人才评价" />
+        </Form.Item>
+        <Form.Item label="底栏链接（最多 4 个）">
+          <Form.List name="footerLinks">
+            {(fields, { add, remove }) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {fields.map((field) => (
+                  <div key={field.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Form.Item name={[field.name, 'label']} style={{ margin: 0, width: 180 }}>
+                      <Input maxLength={24} placeholder="链接名称" />
+                    </Form.Item>
+                    <Form.Item name={[field.name, 'url']} style={{ margin: 0, flex: 1 }}>
+                      <Input maxLength={500} placeholder="https://… 或 /path" />
+                    </Form.Item>
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      aria-label="删除链接"
+                      onClick={() => remove(field.name)}
+                    />
+                  </div>
+                ))}
+                <div>
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    disabled={!canUpdate || fields.length >= 4}
+                    onClick={() => add({ label: '', url: '' })}
+                  >
+                    添加链接
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Form.List>
         </Form.Item>
         {canUpdate && (
           <DemoGuard action="system.setting" tip="演示环境已锁定系统基础配置，正式部署可自由修改">

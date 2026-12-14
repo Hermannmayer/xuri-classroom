@@ -1,0 +1,114 @@
+/* 站点底栏样式：颜色走主题 token，自动适配亮色与暗色模式。 */
+.xuri-footer {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 18px auto 0;
+  padding: 16px 18px 14px;
+  border-top: 1px solid var(--bp-line-soft, var(--bp-line));
+  color: var(--bp-text-soft);
+  font-size: 12px;
+  line-height: 1.7;
+  background: transparent;
+}
+
+.xuri-footer--admin {
+  margin-top: 8px;
+}
+
+.xuri-footer__main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+
+.xuri-footer__brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.xuri-footer__logo {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  border: 1px solid var(--bp-line);
+  border-radius: 4px;
+  background: var(--bp-panel);
+}
+
+.xuri-footer__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 1px solid var(--bp-line);
+  border-radius: 4px;
+  color: var(--bp-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.xuri-footer__name {
+  color: var(--bp-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.xuri-footer__tagline {
+  margin-top: 2px;
+  color: var(--bp-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.xuri-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.xuri-footer__link,
+.xuri-footer__record {
+  color: var(--bp-text-soft);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.xuri-footer__link:hover,
+.xuri-footer__record:hover {
+  color: var(--bp-blue);
+  text-decoration: underline;
+}
+
+.xuri-footer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--bp-line);
+  color: var(--bp-hint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .xuri-footer {
+    margin-top: 12px;
+    padding: 14px 4px 10px;
+  }
+
+  .xuri-footer__main {
+    flex-direction: column;
+    gap: 10px;
+  }
+}

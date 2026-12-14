@@ -152,8 +152,8 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-12-01
-verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
+last_verified: 2026-12-14
+verified_against: ead6c7dfadbdee761ccee4139cddeda5084dbd54
 ---
 
 # 权限、角色与用户组
@@ -527,3 +527,10 @@ docker exec -i mysql mysql -uroot -p"$DB_PASSWORD" surveyking -e "
 - 迁移 `V2.3.4__repo_report_perm.sql`（幂等 UPDATE，只补内置 admin/teacher）。
 - 接口 `GET /api/repo/report` 只校验 `repo:report`，因此**服务层必须再调 `assertReadableRepo`**，否则越权（已补）。
 - 手机端底栏「系统」统一指向 `/system` 系统首页（`SystemHome`）：按权限显示系统设置、权限配置、用户管理、用户组、公告管理和操作日志；不再按权限单选一个深链。
+
+## 5.4 系统设置：底栏（页脚）（2026-12-14）
+
+1. 字段：`SystemInfo.SystemSetting` 增加 `footerEnabled`、`footerTagline`、`footerLinks`（`label` + `url`，最多 4 条）；`SystemServiceImpl#mergeSysInfo` 复制这三个字段并规范化（标语最多 120 字、label 最多 24 字、url 只允许 `http(s)://` 或站内 `/` 路径）。字段存在 `t_sys_info.setting` JSON 列，不需要改表结构。
+2. 入口：系统设置 → 基本 → 「底栏（页脚）」区；`footerEnabled`、`footerTagline` 与 `footerLinks` 随基础设置表单走 `POST /api/system/update` 保存（权限 `system:setting:update`）。版权信息、备案号沿用原有 `copyright` / `recordNum` 字段。
+3. 展示：`client/src/components/BrandFooter.tsx` 读取 `/api/system`，在登录、公开答题、成绩单作为 `brand.footer` fallback；`BasicLayout.tsx` 在登录后 Content 末尾追加管理端底栏。颜色走 `--bp-*` 主题 token，亮/暗模式自动适配。
+4. `footerEnabled=false` 时不渲染底栏；版权为空时前端回退 `© <当前年> <站点名>`；备案号链接到工信部备案系统。

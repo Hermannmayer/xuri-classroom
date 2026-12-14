@@ -32,6 +32,9 @@ export interface SystemInfo {
     exportPasswordEnabled?: boolean | null;
     copyright?: string;
     recordNum?: string;
+    footerEnabled?: boolean;
+    footerTagline?: string;
+    footerLinks?: Array<{ label?: string; url?: string }>;
     favicon?: string;
     amapKey?: string;
     amapSecurityJsCode?: string;

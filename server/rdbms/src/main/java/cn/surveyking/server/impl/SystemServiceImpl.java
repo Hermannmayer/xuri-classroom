@@ -1041,6 +1041,15 @@ public class SystemServiceImpl implements SystemService {
 			if (source.getRecordNum() != null) {
 				setting.setRecordNum(source.getRecordNum());
 			}
+			if (source.getFooterEnabled() != null) {
+				setting.setFooterEnabled(source.getFooterEnabled());
+			}
+			if (source.getFooterTagline() != null) {
+				setting.setFooterTagline(normalizeFooterTagline(source.getFooterTagline()));
+			}
+			if (source.getFooterLinks() != null) {
+				setting.setFooterLinks(normalizeFooterLinks(source.getFooterLinks()));
+			}
 			if (source.getFavicon() != null) {
 				setting.setFavicon(source.getFavicon());
 			}
@@ -1179,6 +1188,43 @@ public class SystemServiceImpl implements SystemService {
 						Integer.valueOf(Math.max(1, Math.min(600, source.getRateLimitPerMinute().intValue()))));
 			}
 		}
+	}
+
+	private String normalizeFooterTagline(String value) {
+		String text = value == null ? "" : value.trim();
+		return text.length() <= 120 ? text : text.substring(0, 120).trim();
+	}
+
+	private List<SystemInfo.SystemSetting.FooterLink> normalizeFooterLinks(
+			List<SystemInfo.SystemSetting.FooterLink> links) {
+		List<SystemInfo.SystemSetting.FooterLink> result = new ArrayList<>();
+		for (SystemInfo.SystemSetting.FooterLink link : links) {
+			if (result.size() >= 4) {
+				break;
+			}
+			if (link == null) {
+				continue;
+			}
+			String label = link.getLabel() == null ? "" : link.getLabel().trim();
+			String url = link.getUrl() == null ? "" : link.getUrl().trim();
+			if (!isNotBlank(label) || !isSafeFooterUrl(url)) {
+				continue;
+			}
+			String safeLabel = label.length() <= 24 ? label : label.substring(0, 24).trim();
+			String safeUrl = url.length() <= 500 ? url : url.substring(0, 500);
+			SystemInfo.SystemSetting.FooterLink item = new SystemInfo.SystemSetting.FooterLink();
+			item.setLabel(safeLabel);
+			item.setUrl(safeUrl);
+			result.add(item);
+		}
+		return result;
+	}
+
+	private boolean isSafeFooterUrl(String url) {
+		if (url.startsWith("/")) {
+			return !url.startsWith("//");
+		}
+		return url.startsWith("https://") || url.startsWith("http://");
 	}
 
 }
