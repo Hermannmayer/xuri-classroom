@@ -381,6 +381,11 @@
       "requires": [
         "column:t_user_book.question_snapshot"
       ]
+    },
+    {
+      "_comment": "2.10.2 底栏配置使用 t_sys_info.setting JSON 字段（无结构变更）",
+      "version": "2.10.2",
+      "requires": []
     }
   ]
 }
