@@ -597,20 +597,17 @@ export default function BasicLayout() {
           style={
             isMobile
               ? {
-                  margin: '12px 12px 0',
-                  paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px) + 12px)',
+                  margin: '12px 12px 12px',
+                  flex: '1 0 auto',
                 }
-              : { margin: 16, paddingBottom: 8 }
+              : { margin: 16, flex: '1 0 auto' }
           }
         >
-
-
-
-
-
           <Outlet context={{ user, system }} />
-          <BrandFooter variant="admin" />
         </Content>
+        <div style={isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))' } : undefined}>
+          <BrandFooter variant="admin" />
+        </div>
       </Layout>
       {isMobile && <MobileTabBar authorities={authorities} />}
       <RecentExportsDrawer open={recentExportsOpen} onClose={() => setRecentExportsOpen(false)} />

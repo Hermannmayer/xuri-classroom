@@ -480,6 +480,13 @@ npm run docs:check
 - **纯客观卷也能提交批改**：不再要求「必须先有主观题」，`submit` 时只要题有分值即可；纯客观卷提交后 `grade_status` 置 `graded`（`评估结果 allGraded || manualQuestions.isEmpty()`）。
 - **用时**：提交时前端上报 `metaInfo.answerInfo.startTime`（服务端 `AnswerTimer#clientStartedAt` 校验：不晚于当前、不早于 24 小时、不早于开考时间），首次交卷就能显示「用时」；缺失或非法才回退到服务端时间（此时 start≈end，不显示）。
 
+## 2026-12-15 层级显隐与交卷前校验
+
+- 公开大纲 `PublicQuestionOutline` 带 `parentId`、`visibleRule`；`PublicProjectLoader` 收集题组/说明/分割线/文件资料及其父题组 ID。逐题加载的 shell 也补回 `visibleRule`（`structureSchemaFromOutline` / `materialSchemaFromOutline`）。
+- `PublicAnswer` 的 `flowNodes` 全部带 `parentId`，显隐改走 `schema/rules/visibility.ts` 的 `evaluateHierarchyVisible`：祖先题组隐藏则后代隐藏，题组下作答题全隐藏时题组标头自动隐藏；`Remark`/`SplitLine`/非作答 `File` 资料也按同一结果显示。规则仍只在浏览器求值，服务端不二次裁决。
+- `doSubmit` 在弹出确认框前遍历当前可见题，调用 `validateQuestionAnswer` 校验填空题格式（手机号、身份证号、邮箱、数字）与 `textLimit` 字数上下限；失败时提示并跳到对应题。`FillBlank` 的 `date`/`dateTime`/`time` 改渲染日期/时间选择器；`Address` 改为省市区级联选择并可选详细地址（值仍为空格拼接字符串，兼容旧数据）。
+- 答题页底栏移入题目内容末尾；`BrandFooter variant="answer"` 为极简单行、不含外链，避免考试中误触外链切屏（显示哪些场景由 `footerScopes` 决定，见 [permissions](./permissions.md)）。
+
 ## 相关文档
 
 - [考试与问卷（项目）](./project.md)

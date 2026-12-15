@@ -248,23 +248,62 @@ export interface InputRule {
   validate?: (value: string) => string | undefined;
 }
 
+const CHINA_PROVINCE_CODES = new Set([
+  '11', '12', '13', '14', '15',
+  '21', '22', '23',
+  '31', '32', '33', '34', '35', '36', '37',
+  '41', '42', '43', '44', '45', '46',
+  '50', '51', '52', '53', '54',
+  '61', '62', '63', '64', '65',
+  '71', '81', '82', '91',
+]);
+
+const ID_CARD_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+const ID_CARD_CHECKS = '10X98765432';
+
+/** 校验 18 位中国大陆居民身份证号（GB 11643-1999：省级代码 + 真实出生日期 + 第 18 位加权校验码） */
+export function isValidChinaIdCard(raw: string): boolean {
+  const code = raw.trim().toUpperCase();
+  if (!/^\d{17}[\dX]$/.test(code)) return false;
+  if (!CHINA_PROVINCE_CODES.has(code.slice(0, 2))) return false;
+  const year = Number(code.slice(6, 10));
+  const month = Number(code.slice(10, 12));
+  const day = Number(code.slice(12, 14));
+  const maxYear = new Date().getFullYear() + 1;
+  if (year < 1900 || year > maxYear || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(year, month - 1, day);
+  if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) return false;
+  let sum = 0;
+  for (let i = 0; i < 17; i += 1) sum += Number(code[i]) * ID_CARD_WEIGHTS[i];
+  return ID_CARD_CHECKS[sum % 11] === code[17];
+}
+
+export function isValidChinaMobile(raw: string): boolean {
+  return /^1[3-9]\d{9}$/.test(raw.trim());
+}
+
 export function inputRule(dataType?: string, textLimit?: string): InputRule {
   const limit = textLimitMax(textLimit);
   switch (dataType) {
     case 'number':
-      return { inputMode: 'decimal', maxLength: limit, filter: (s) => s.replace(/[^\d.-]/g, '') };
+      return {
+        inputMode: 'decimal',
+        maxLength: limit,
+        filter: (s) => s.replace(/[^\d.-]/g, ''),
+        validate: (v) => (v && !/^-?\d+(\.\d+)?$/.test(v.trim()) ? '请输入有效的数字' : undefined),
+      };
     case 'mobile':
       return {
         inputMode: 'tel',
         maxLength: 11,
         filter: (s) => s.replace(/\D/g, ''),
-        validate: (v) => (v && !/^1\d{10}$/.test(v) ? '请输入 11 位手机号' : undefined),
+        validate: (v) => (v && !isValidChinaMobile(v) ? '请输入正确的 11 位手机号' : undefined),
       };
     case 'idCard':
       return {
         maxLength: 18,
         filter: (s) => s.replace(/[^\dXx]/g, '').toUpperCase(),
-        validate: (v) => (v && !/^\d{17}[\dX]$/.test(v) ? '请输入 18 位身份证号' : undefined),
+        validate: (v) => (v && !isValidChinaIdCard(v) ? '请输入有效的 18 位身份证号' : undefined),
       };
     case 'email':
       return {
@@ -281,4 +320,25 @@ export function inputRule(dataType?: string, textLimit?: string): InputRule {
     default:
       return { maxLength: limit };
   }
+}
+
+/** 交卷前统一格式校验（目前覆盖填空题的手机号/身份证号/邮箱/数字及字数限制） */
+export function validateQuestionAnswer(schema: SurveySchema, value: AnswerValue): string | undefined {
+  if (schema.type !== 'FillBlank') return undefined;
+  const text = blankText(value, blankId(schema)).trim();
+  if (!text) return undefined;
+  const rule = inputRule(schema.attribute?.dataType, schema.attribute?.textLimit);
+  const err = rule.validate?.(text);
+  if (err) return err;
+  const limitRaw = schema.attribute?.textLimit;
+  if (limitRaw) {
+    const m = /[([]\s*(\d*)\s*,\s*(\d*)\s*[)\]]/.exec(limitRaw);
+    if (m) {
+      const min = m[1] ? Number(m[1]) : undefined;
+      const max = m[2] ? Number(m[2]) : undefined;
+      if (min !== undefined && Number.isFinite(min) && text.length < min) return `至少输入 ${min} 个字`;
+      if (max !== undefined && Number.isFinite(max) && text.length > max) return `最多输入 ${max} 个字`;
+    }
+  }
+  return undefined;
 }

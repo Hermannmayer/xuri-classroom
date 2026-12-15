@@ -1,4 +1,4 @@
-/* 站点底栏样式：颜色走主题 token，自动适配亮色与暗色模式。 */
+/* 站点底栏样式：颜色走主题 token，自动适配亮色与暗色模式，并按场景分级呈现。 */
 .xuri-footer {
   width: 100%;
   box-sizing: border-box;
@@ -12,7 +12,51 @@
 }
 
 .xuri-footer--admin {
-  margin-top: 8px;
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  margin: 0;
+  padding: 10px 20px;
+  border-top: 1px solid var(--bp-line);
+  background: var(--bp-nav-solid, var(--bp-panel-strong));
+  font-size: 11px;
+}
+
+.xuri-footer__admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+
+.xuri-footer__admin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--bp-hint);
+}
+
+.xuri-footer--answer {
+  margin: 8px auto 0;
+  padding: 12px 12px 24px;
+  border-top: 1px dashed var(--bp-line-soft, var(--bp-line));
+  color: var(--bp-hint);
+  font-size: 11px;
+  text-align: center;
+}
+
+.xuri-footer__answer-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.xuri-footer__answer-item {
+  overflow-wrap: anywhere;
 }
 
 .xuri-footer__main {
@@ -88,6 +132,10 @@
   text-decoration: underline;
 }
 
+.xuri-footer__note {
+  color: var(--bp-hint);
+}
+
 .xuri-footer__meta {
   display: flex;
   flex-wrap: wrap;
@@ -101,10 +149,33 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 768px) {
+  .xuri-footer--admin {
+    position: static;
+    padding: 12px 14px;
+  }
+
+  .xuri-footer__admin-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
 @media (max-width: 640px) {
   .xuri-footer {
     margin-top: 12px;
     padding: 14px 4px 10px;
+  }
+
+  .xuri-footer--admin {
+    margin-top: 0;
+    padding: 12px 14px;
+  }
+
+  .xuri-footer--answer {
+    margin-top: 6px;
+    padding: 10px 8px 20px;
   }
 
   .xuri-footer__main {

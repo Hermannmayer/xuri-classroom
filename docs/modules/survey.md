@@ -107,7 +107,7 @@ verified_against: 8f0a860f83e46a71a4e6dca9a4b4f43464e05715
    - **离开自动保存**：返回、设置、统计、打印统一走 `leaveTo`，有未保存改动时先写库再跳转；`beforeunload` 也会拦截刷新/关页。
    - **返回**：`components/BackButton.tsx` 优先 `navigate(-1)`，没有站内历史才回 fallback；概述页只保留一个「返回上一级」，不再重复「项目列表」。
    - **题型分值**：概述页显示每种题型的题数、每题分值、题型小计，以及整卷题数/总分/平均每题；可按整套总分 + 题型比例分配每题分值，再「按题型应用」。
-3. **题型盘点**：设计器面板 `QUESTION_META` 共 **20 项**：选择类 8 项（单选、多选、下拉、NPS、矩阵单选/多选、级联、判断），填写类 9 项（填空、多空填空、多行文本、矩阵填空、地址、富文本、评分、签名、上传），结构类 3 项（题组、说明、分割线）。渲染器实际注册 **17 个组件**；后端 `SurveySchema.QuestionType` 有 31 个枚举值，其中 `dataType()` 24 个、`examType()` 7 个。签名/上传是文件类题：属性面板的 `fileAccept`/`maxFileSize`/`maxFileCount` 管允许的类型、单文件 MB 上限与数量，答案形如 `{题目id: {空位id: fileId}}`，空位 id 必须是 `children[0].id`。README 说的"18 种"是面板早期口径（当时 17 项 + 未进面板的 `Pagination` 容器，README 自己列出的名字也只有 17 个），`docs/scope.md` 的"14 种"是更早的旧口径。
+3. **题型盘点**：设计器面板 `QUESTION_META` 共 **25 项**：选择类 8 项（单选、多选、判断、下拉、级联、NPS、矩阵单选/多选），填写类 8 项（填空、多空填空、多行文本、矩阵填空、富文本、评分、签名、上传），常用信息 5 项（手机号、身份证号、地址、日期、邮箱预设，底层复用 `FillBlank`/`Address`），结构类 4 项（题组、说明、分割线、文件资料）。渲染器实际注册 **17 个组件**；后端 `SurveySchema.QuestionType` 有 31 个枚举值，其中 `dataType()` 24 个、`examType()` 7 个。签名/上传是文件类题：属性面板的 `fileAccept`/`maxFileSize`/`maxFileCount` 管允许的类型、单文件 MB 上限与数量，答案形如 `{题目id: {空位id: fileId}}`，空位 id 必须是 `children[0].id`。README 说的"18 种"是面板早期口径（当时 17 项 + 未进面板的 `Pagination` 容器，README 自己列出的名字也只有 17 个），`docs/scope.md` 的"14 种"是更早的旧口径。
 4. **规则**：显隐/必填（`visibleRule` / `requiredRule`）仍是 JSON 条件，内容形如 `{ conditionLogic: 'AND', conditionItem: [...] }`；`buildExpression` 把它拼成 `AND(#{q1.o1} ,NOT(#{+q2}))`（分隔符是空格+逗号，不能改成纯逗号），`engine.evaluateRule` 求值。
    - **跳转（`jumpRule`）**：`{"targetType":"question","targetQuestionId":"…","conditionLogic":"AND","conditionItem":[...]}`；`targetType=end` 表示提前结束；`conditionItem` 为空 = 始终跳转。目标只能选当前题之后的题，条件可以引用当前题及之前的题。
    - **计算（`calculate`）**：`{"operation":"sum|avg|product|max|min|count","questionIds":[...],"coefficient":1,"precision":0}`；答题页在来源题变化时重算并回填本题。
@@ -146,6 +146,15 @@ verified_against: 8f0a860f83e46a71a4e6dca9a4b4f43464e05715
 - 三个入口都按 `ai:use` 门控：没权限时**不渲染**（不是灰掉），权限列表没回来之前也不渲染。
 - `/survey/:id/edit?ai=pick|check|rewrite` 可直达对应面板（对话里的「打开工具」就靠它）；参数只认一次，面板关闭时用 `replace` 摘掉，刷新不会再弹。
 - 能力清单、限额，以及「AI 不写库 / 采纳后才写」的边界见 [ai](./ai.md)。
+
+### 层级显隐、试卷体检与快捷编辑（2026-12-15）
+
+- **层级显隐**：`client/src/schema/rules/visibility.ts` 的 `collectVisibilityNodes` / `evaluateHierarchyVisible` 把题组、说明、分割线、文件资料和作答题都纳入求值；祖先题组隐藏时后代继承隐藏，题组下全部作答题被隐藏时自动收起题组标头。编辑器画布、预览与 `PublicAnswer` 都改走这套求值，不再只对数据题单独调用 `evaluateVisible`；规则仍只在浏览器求值。
+- **公开大纲与结构节点**：`PublicProjectLoader` 的 `PublicQuestionOutline` 增加 `parentId`、`visibleRule`。`PublicAnswer` 的 `flowNodes` 带 `parentId`，说明/分割线/题组/文件资料也按 `displays` 显隐；逐题加载的 shell 会补回 `visibleRule`。答卷侧口径见 [answer](./answer.md)。
+- **编辑器**：顶栏新增非阻断「体检」（`EditorDiagnostics.tsx`：空题组、缺分值/正确答案、显隐或跳转引用已删题）；大纲显示必填/显隐/跳转/分值徽标并提供批量入口；`BatchVisibilityModal.tsx` 可对多个题目或题组批量写入/清空同一显隐规则；属性面板可按同系列题型快捷切换（单选/多选/下拉、单行/多行填空）并复制其他题/题组的显隐规则。
+- **题型与属性**：题型栏新增「常用信息」组（手机号、身份证号、地址、日期、邮箱预设），`createQuestionFromMeta` 合并预设 `attribute`；选项编辑器支持每行一个批量粘贴（替换/追加，最多 30 项）；级联题用 `CascaderEditor.tsx` 两空格缩进编辑多级树；`attributeSchema.ts` 的字段带 `types` 白名单，属性面板增加区间控件与已配置项计数，结构节点仅保留显隐规则等适用字段。
+- **作答控件与校验**：`FillBlank` 的 `date`/`dateTime`/`time` 直接渲染 `DatePicker`/`TimePicker`；`Address` 用内置 `chinaArea.json` 的省/市/区 `Cascader` 并可选详细地址（`attribute.addressDetail !== false` 时显示，存值仍为空格拼接的 `省 市 区 详细地址`，兼容旧值）；`answers.ts` 的 `inputRule` 对手机号（`1[3-9]` 开头 11 位）和 18 位身份证号（省码 + 出生日期 + 校验码）做严格校验，`validateQuestionAnswer` 在交卷前统一拦截填空题格式错误与字数限制。
+- **题组画布**：`SchemaRenderer` 在编辑态显示题组子项数与「条件显隐」标记，支持折叠/展开与空题组引导；折叠只影响编辑画布，答题页不受影响。
 
 ## 修改指南
 

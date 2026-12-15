@@ -57,9 +57,9 @@ export type AnswerOutlineItem = PublicQuestionOutline & {
 };
 
 export type AnswerFlowNode =
-  | { kind: 'question'; question: FlatQuestion }
-  | { kind: 'material'; schema: SurveySchema }
-  | { kind: 'structure'; schema: SurveySchema };
+  | { kind: 'question'; question: FlatQuestion; parentId?: string }
+  | { kind: 'material'; schema: SurveySchema; parentId?: string }
+  | { kind: 'structure'; schema: SurveySchema; parentId?: string };
 
 export function fileAnswerable(answerMode?: string): boolean {
   return answerMode === 'upload' || answerMode === 'text' || answerMode === 'choice';
@@ -75,7 +75,10 @@ export function structureSchemaFromOutline(item: AnswerOutlineItem): SurveySchem
     id: item.id,
     title: item.title ?? '',
     type: item.type,
-    attribute: item.type === 'Remark' ? { content: item.content ?? '' } : {},
+    attribute: {
+      ...(item.type === 'Remark' ? { content: item.content ?? '' } : {}),
+      ...(item.visibleRule ? { visibleRule: item.visibleRule } : {}),
+    },
   };
 }
 
@@ -93,6 +96,7 @@ export function materialSchemaFromOutline(item: AnswerOutlineItem): SurveySchema
       maxFileCount: item.maxFileCount,
       maxFileSize: item.maxFileSize,
       rows: item.rows,
+      ...(item.visibleRule ? { visibleRule: item.visibleRule } : {}),
     },
     dataSource: item.dataSource,
   };

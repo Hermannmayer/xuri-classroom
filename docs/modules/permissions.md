@@ -530,7 +530,7 @@ docker exec -i mysql mysql -uroot -p"$DB_PASSWORD" surveyking -e "
 
 ## 5.4 系统设置：底栏（页脚）（2026-12-14）
 
-1. 字段：`SystemInfo.SystemSetting` 增加 `footerEnabled`、`footerTagline`、`footerLinks`（`label` + `url`，最多 4 条）；`SystemServiceImpl#mergeSysInfo` 复制这三个字段并规范化（标语最多 120 字、label 最多 24 字、url 只允许 `http(s)://` 或站内 `/` 路径）。字段存在 `t_sys_info.setting` JSON 列，不需要改表结构。
-2. 入口：系统设置 → 基本 → 「底栏（页脚）」区；`footerEnabled`、`footerTagline` 与 `footerLinks` 随基础设置表单走 `POST /api/system/update` 保存（权限 `system:setting:update`）。版权信息、备案号沿用原有 `copyright` / `recordNum` 字段。
-3. 展示：`client/src/components/BrandFooter.tsx` 读取 `/api/system`，在登录、公开答题、成绩单作为 `brand.footer` fallback；`BasicLayout.tsx` 在登录后 Content 末尾追加管理端底栏。颜色走 `--bp-*` 主题 token，亮/暗模式自动适配。
-4. `footerEnabled=false` 时不渲染底栏；版权为空时前端回退 `© <当前年> <站点名>`；备案号链接到工信部备案系统。
+1. 字段：`SystemInfo.SystemSetting` 有 `footerEnabled`、`footerTagline`、`footerLinks`（`label` + `url`，最多 4 条）；2026-12-15 增加 `footerScopes`（`app` 登录 / `admin` 后台 / `answer` 答题 / `result` 成绩单）、`policeRecordNum`（公安备案号）、`footerNote`（底栏补充说明）。`SystemServiceImpl#mergeSysInfo` 复制并规范化这些字段（标语最多 120 字、label 最多 24 字、url 只允许 `http(s)://` 或站内 `/` 路径），字段存在 `t_sys_info.setting` JSON 列，不需要改表结构。
+2. 入口：系统设置 → 基本 → 「底栏（页脚）」区；`footerEnabled`、`footerScopes`、`footerTagline`、`footerLinks`、`policeRecordNum`、`footerNote` 随基础设置表单走 `POST /api/system/update` 保存（权限 `system:setting:update`）。版权信息、备案号沿用原有 `copyright` / `recordNum` 字段。
+3. 展示：`client/src/components/BrandFooter.tsx` 读取 `/api/system`，按场景分级渲染：`app`（登录）与 `result`（成绩单）是完整品牌底栏；`admin`（后台）是紧凑单行底栏，桌面端贴底吸底、移动端静态，由 `BasicLayout.tsx` 挂在 Content 之外并随内容撑开；`answer`（答题页）是极简单行，只显示版权/站点名、`footerNote`、`recordNum`、`policeRecordNum`，不展示 Logo、标语和外部链接，避免考试中误触离开导致切屏。颜色走 `--bp-*` 主题 token，亮/暗模式自动适配。
+4. `footerEnabled=false` 时不渲染底栏；`footerScopes` 为数组且不含当前场景时不渲染，为空/缺省时四个场景全显示。版权为空时前端回退 `© <当前年> <站点名>`；工信部备案号链接到 `beian.miit.gov.cn`，公安备案号链接到 `beian.mps.gov.cn`。登录页/成绩单页仍通过 `brand.footer` 扩展槽渲染，Pro 运行时品牌覆盖不变。

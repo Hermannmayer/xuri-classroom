@@ -212,6 +212,8 @@ export interface Attribute {
   cornerText?: string;
   exclusiveFillBlankInMatrix?: boolean;
   cascaderLevel?: number;
+  /** 地址题是否显示详细地址输入框（默认 true） */
+  addressDetail?: boolean;
   dictCode?: string;
   unique?: boolean;
   uniqueText?: string;

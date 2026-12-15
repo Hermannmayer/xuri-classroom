@@ -2,8 +2,8 @@
  * 试卷/问卷编辑器大纲面板与题型统计辅助函数。
  */
 import { useMemo, useState } from 'react';
-import { Popconfirm } from 'antd';
-import { DeleteOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
+import { Button, Popconfirm, Tooltip } from 'antd';
+import { DeleteOutlined, DownOutlined, EyeOutlined, UpOutlined } from '@ant-design/icons';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -83,6 +83,11 @@ function OutlineRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const label = item.node.title || TYPE_LABEL[item.node.type] || item.node.type;
   const selected = selectedId === item.id;
+  const attr = item.node.attribute;
+  const isRequired = Boolean(attr?.required);
+  const hasVisibleRule = Boolean(attr?.visibleRule);
+  const hasJumpRule = Boolean(attr?.jumpRule);
+  const score = typeof attr?.examScore === 'number' && attr.examScore > 0 ? attr.examScore : undefined;
 
   return (
     <div
@@ -96,9 +101,9 @@ function OutlineRow({
         opacity: isDragging ? 0.4 : 1,
         display: 'flex',
         alignItems: 'center',
-        gap: 6,
-        padding: '4px 8px',
-        paddingLeft: 8 + item.depth * 14,
+        gap: 4,
+        padding: '4px 6px',
+        paddingLeft: 6 + item.depth * 14,
         cursor: 'grab',
         fontSize: 12,
         borderLeft: selected ? '2px solid var(--bp-orange)' : '2px solid transparent',
@@ -112,27 +117,50 @@ function OutlineRow({
           e.stopPropagation();
           if (hasChildren) onToggle();
         }}
-        style={{ width: 16, fontSize: 11, cursor: hasChildren ? 'pointer' : 'default', color: 'var(--bp-text-soft)' }}
+        style={{ width: 14, fontSize: 11, cursor: hasChildren ? 'pointer' : 'default', color: 'var(--bp-text-soft)', flexShrink: 0 }}
       >
         {hasChildren ? (collapsed ? '▸' : '▾') : ''}
       </span>
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
       <span
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, flexShrink: 0 }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {isRequired && (
+          <Tooltip title="必填">
+            <span style={{ color: 'var(--bp-orange)', fontWeight: 700 }}>*</span>
+          </Tooltip>
+        )}
+        {hasVisibleRule && (
+          <Tooltip title="已配置显隐规则">
+            <EyeOutlined style={{ color: 'var(--bp-blue)', fontSize: 11 }} />
+          </Tooltip>
+        )}
+        {hasJumpRule && (
+          <Tooltip title="已配置跳转规则">
+            <span style={{ color: 'var(--bp-blue)', fontWeight: 600 }}>↗</span>
+          </Tooltip>
+        )}
+        {score !== undefined && (
+          <span style={{ color: 'var(--bp-hint)' }}>{score}分</span>
+        )}
+      </span>
+      <span
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        style={{ display: 'inline-flex', gap: 2, cursor: 'pointer', alignItems: 'center' }}
+        style={{ display: 'inline-flex', gap: 1, cursor: 'pointer', alignItems: 'center', flexShrink: 0 }}
       >
-        <UpOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, -1)} />
-        <DownOutlined style={{ fontSize: 11, padding: '4px 5px' }} onClick={() => onMove(item.id, 1)} />
+        <UpOutlined style={{ fontSize: 10, padding: '3px 4px' }} onClick={() => onMove(item.id, -1)} />
+        <DownOutlined style={{ fontSize: 10, padding: '3px 4px' }} onClick={() => onMove(item.id, 1)} />
         <Popconfirm title="确认删除该节点？" okText="删除" cancelText="取消" onConfirm={() => onRemove(item.id)}>
-          <DeleteOutlined style={{ fontSize: 11, padding: '4px 5px' }} />
+          <DeleteOutlined style={{ fontSize: 10, padding: '3px 4px' }} />
         </Popconfirm>
       </span>
     </div>
   );
 }
 
-/** 大纲：扁平列表 + dnd-kit 同级排序 */
+/** 大纲：扁平列表 + dnd-kit 同级排序 + 状态徽标 + 批量显隐入口 */
 export function OutlineList({
   root,
   selectedId,
@@ -140,6 +168,7 @@ export function OutlineList({
   onRemove,
   onMove,
   onReorder,
+  onOpenBatchVisibility,
 }: {
   root: SurveySchema;
   selectedId?: string;
@@ -147,6 +176,7 @@ export function OutlineList({
   onRemove: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   onReorder: (parentId: string | undefined, from: number, to: number) => void;
+  onOpenBatchVisibility?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const allItems = useMemo(() => flattenOutline(root), [root]);
@@ -174,22 +204,31 @@ export function OutlineList({
   };
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        {items.map((item) => (
-          <OutlineRow
-            key={item.id}
-            item={item}
-            selectedId={selectedId}
-            collapsed={collapsed.has(item.id)}
-            hasChildren={Boolean(item.node.children?.length)}
-            onToggle={() => toggle(item.id)}
-            onSelect={onSelect}
-            onRemove={onRemove}
-            onMove={onMove}
-          />
-        ))}
-      </SortableContext>
-    </DndContext>
+    <div>
+      {onOpenBatchVisibility && (
+        <div style={{ marginBottom: 8 }}>
+          <Button size="small" block icon={<EyeOutlined />} onClick={onOpenBatchVisibility}>
+            批量设置显隐
+          </Button>
+        </div>
+      )}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+          {items.map((item) => (
+            <OutlineRow
+              key={item.id}
+              item={item}
+              selectedId={selectedId}
+              collapsed={collapsed.has(item.id)}
+              hasChildren={Boolean(item.node.children?.length)}
+              onToggle={() => toggle(item.id)}
+              onSelect={onSelect}
+              onRemove={onRemove}
+              onMove={onMove}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+    </div>
   );
 }

@@ -116,25 +116,29 @@ export default function CopyGuard() {
   if (!enabled) return null;
 
   return (
-    <div
-      aria-hidden="true"
-      style={{
-        position: 'fixed',
-        right: 12,
-
-        bottom: 64,
-        zIndex: 901,
-        pointerEvents: 'none',
-        padding: '3px 8px',
-        fontSize: 10,
-        letterSpacing: '0.12em',
-        color: 'var(--bp-text-soft)',
-        border: '1px dashed var(--bp-line-soft)',
-        background: 'var(--bp-panel)',
-        userSelect: 'none',
-      }}
-    >
-      本页内容受保护
-    </div>
+    <>
+      <style>{'@media (max-width: 960px) { .sk-copy-guard-badge { display: none !important; } }'}</style>
+      <div
+        className="sk-copy-guard-badge"
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          right: 14,
+          bottom: 72,
+          zIndex: 18,
+          pointerEvents: 'none',
+          padding: '3px 8px',
+          fontSize: 10,
+          letterSpacing: '0.12em',
+          color: 'var(--bp-text-soft)',
+          border: '1px dashed var(--bp-line-soft)',
+          background: 'var(--bp-panel)',
+          opacity: 0.72,
+          userSelect: 'none',
+        }}
+      >
+        本页内容受保护
+      </div>
+    </>
   );
 }

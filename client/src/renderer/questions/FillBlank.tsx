@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import { Input } from 'antd';
+import { DatePicker, Input, TimePicker } from 'antd';
+import dayjs from 'dayjs';
 import type { QuestionComponentProps } from '../types';
 import { QuestionFrame, questionA11yIds, useAnswerState } from './shared';
 import { blankAnswer, blankId, blankText, inputRule } from './answers';
 
-/** 填空：answer = { [空位id]: 文本 } 输入过滤在 onChange / onCompositionEnd / onPaste 三处都做一遍， */
+/** 填空：answer = { [空位id]: 文本 }；日期/时间类型直接渲染选择器，文本类型在输入/粘贴/失焦三处做过滤与校验 */
 export default function FillBlank(props: QuestionComponentProps) {
   const { schema, mode, disabled, number } = props;
   const [answer, setAnswer] = useAnswerState(props);
   const [error, setError] = useState<string>();
   const id = blankId(schema);
   const text = blankText(answer, id);
-  const rule = inputRule(schema.attribute?.dataType, schema.attribute?.textLimit);
+  const dataType = schema.attribute?.dataType;
+  const rule = inputRule(dataType, schema.attribute?.textLimit);
   const readOnly = mode === 'edit' || Boolean(disabled);
 
   const { labelId, descId } = questionA11yIds(schema);
@@ -23,6 +25,47 @@ export default function FillBlank(props: QuestionComponentProps) {
     if (error) setError(undefined);
     return clean;
   };
+
+  if (dataType === 'date' || dataType === 'dateTime') {
+    const isDateTime = dataType === 'dateTime';
+    const format = isDateTime ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD';
+    const parsed = text && dayjs(text).isValid() ? dayjs(text) : null;
+    return (
+      <QuestionFrame schema={schema} number={number}>
+        <DatePicker
+          style={{ width: '100%', maxWidth: 280 }}
+          showTime={isDateTime ? { format: 'HH:mm' } : false}
+          format={format}
+          value={parsed}
+          disabled={readOnly}
+          allowClear
+          placeholder={schema.attribute?.placeholder || (isDateTime ? '请选择日期时间' : '请选择日期')}
+          onChange={(d) => setAnswer(blankAnswer(id, d ? d.format(format) : ''))}
+        />
+      </QuestionFrame>
+    );
+  }
+
+  if (dataType === 'time') {
+    const parsed = text && dayjs(text, 'HH:mm:ss', true).isValid()
+      ? dayjs(text, 'HH:mm:ss')
+      : text && dayjs(text, 'HH:mm', true).isValid()
+        ? dayjs(text, 'HH:mm')
+        : null;
+    return (
+      <QuestionFrame schema={schema} number={number}>
+        <TimePicker
+          style={{ width: '100%', maxWidth: 220 }}
+          format="HH:mm"
+          value={parsed}
+          disabled={readOnly}
+          allowClear
+          placeholder={schema.attribute?.placeholder || '请选择时间'}
+          onChange={(d) => setAnswer(blankAnswer(id, d ? d.format('HH:mm') : ''))}
+        />
+      </QuestionFrame>
+    );
+  }
 
   return (
     <QuestionFrame schema={schema} number={number}>

@@ -6,7 +6,8 @@ import { Alert, Button, Input } from 'antd';
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { DATA_TYPES, type SurveySchema } from '../../../schema/types';
 import type { FlatQuestion } from '../../../schema/flatten';
-import AttributePanel from '../../../designer/AttributePanel';
+import AttributePanel, { type RuleCopySource } from '../../../designer/AttributePanel';
+import { questionTypeInfo } from '../../../designer/defaults';
 import RichTextEditor from '../../../components/RichTextEditor';
 import FileQuestionEditor from './FileQuestionEditor';
 
@@ -19,6 +20,7 @@ interface QuestionPropsPanelProps {
   candidateQuestions: FlatQuestion[];
   followingQuestions: FlatQuestion[];
   flatQuestions: FlatQuestion[];
+  visibleRuleSources?: RuleCopySource[];
   onPatchNode: (patch: Partial<SurveySchema>) => void;
   onPatchAttribute: (patch: Record<string, unknown>) => void;
   onPatchFileIds: (update: (ids: string[]) => string[]) => void;
@@ -35,6 +37,7 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
   candidateQuestions,
   followingQuestions,
   flatQuestions,
+  visibleRuleSources,
   onPatchNode,
   onPatchAttribute,
   onPatchFileIds,
@@ -88,10 +91,12 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
   if (!selected) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'var(--bp-text-soft)', fontSize: 12 }}>
-        选中一道题查看属性
+        选中一道题或题组查看属性
       </div>
     );
   }
+
+  const typeInfo = questionTypeInfo(selected);
 
   return (
     <>
@@ -101,11 +106,14 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          marginBottom: 8,
+          marginBottom: 4,
         }}
       >
-        <div style={{ fontSize: 10, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>
-          PROPERTIES / 属性 · {selected.type}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span className="bp-title" style={{ fontSize: 13 }}>
+            {typeInfo.label}
+          </span>
+          <span className="bp-tag">{selected.type}</span>
         </div>
         {canAi && DATA_TYPES.has(selected.type) && (
           <Button size="small" type="text" icon={<ThunderboltOutlined />} onClick={() => onOpenAiRewrite(selected.id)}>
@@ -113,6 +121,13 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
           </Button>
         )}
       </div>
+      {typeInfo.hint && (
+        <div style={{ fontSize: 11, color: 'var(--bp-hint)', lineHeight: 1.5, marginBottom: 8 }}>
+          {typeInfo.hint}
+        </div>
+      )}
+      <hr className="bp-dim" style={{ margin: '0 0 10px' }} />
+
       {aiBeforeSnapshot && (
         <Alert
           type="info"
@@ -143,11 +158,13 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
         </>
       ) : selected.type === 'SplitLine' ? (
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-          分割线没有文字内容，可拖动调整位置。
+          分割线没有文字内容，可拖动调整位置，或在下方配置显隐规则。
         </div>
       ) : (
         <>
-          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>标题</div>
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>
+            {selected.type === 'QuestionSet' ? '题组标头' : '标题'}
+          </div>
           {selected.attribute?.richTitle ? (
             <RichTextEditor
               value={selected.title}
@@ -170,7 +187,7 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
           <RichTextEditor
             value={selected.description ?? ''}
             onChange={(html) => onPatchNode({ description: html })}
-            placeholder="输入题目描述，可插入图片"
+            placeholder={selected.type === 'QuestionSet' ? '输入本大题作答说明（可选）' : '输入题目描述，可插入图片'}
             ownerType="project"
             ownerId={projectId}
             questionId={selected.id}
@@ -192,6 +209,7 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
         questions={candidateQuestions}
         questionsAfter={followingQuestions}
         questionsAll={flatQuestions}
+        visibleRuleSources={visibleRuleSources}
         onPatchNode={onPatchNode}
         ownerType="project"
         ownerId={projectId}

@@ -110,6 +110,15 @@ public class SystemInfo {
 
 		private List<FooterLink> footerLinks;
 
+		/** 允许显示底栏的场景集合：app(登录)、admin(后台)、answer(答题)、result(成绩单)；为空时默认全显示 */
+		private List<String> footerScopes;
+
+		/** 公安备案号（可选） */
+		private String policeRecordNum;
+
+		/** 底栏自定义补充说明（可选） */
+		private String footerNote;
+
 		@Data
 		public static class FooterLink {
 

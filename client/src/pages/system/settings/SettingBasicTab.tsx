@@ -2,7 +2,7 @@
  * 系统设置「基本」页签：站点基础信息、Logo 与全站水印/防复制策略。
  */
 import { useEffect, useState } from 'react';
-import { Alert, Button, Form, Input, Segmented, Spin, Switch, Upload, message } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, Segmented, Spin, Switch, Upload, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { getSystem, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
@@ -60,7 +60,12 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           copyright: sys?.setting?.copyright,
           recordNum: sys?.setting?.recordNum,
           footerEnabled: sys?.setting?.footerEnabled !== false,
+          footerScopes: Array.isArray(sys?.setting?.footerScopes)
+            ? sys.setting.footerScopes
+            : ['app', 'admin', 'answer', 'result'],
           footerTagline: sys?.setting?.footerTagline,
+          policeRecordNum: sys?.setting?.policeRecordNum,
+          footerNote: sys?.setting?.footerNote,
           footerLinks: sys?.setting?.footerLinks ?? [],
           favicon: sys?.setting?.favicon,
         });
@@ -139,7 +144,10 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           copyright: v.copyright,
           recordNum: v.recordNum,
           footerEnabled: v.footerEnabled !== false,
+          footerScopes: Array.isArray(v.footerScopes) ? v.footerScopes : ['app', 'admin', 'answer', 'result'],
           footerTagline: v.footerTagline,
+          policeRecordNum: v.policeRecordNum,
+          footerNote: v.footerNote,
           footerLinks: v.footerLinks ?? [],
           favicon: v.favicon,
         },
@@ -231,8 +239,28 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
         <Form.Item name="footerEnabled" label="显示底栏" valuePropName="checked">
           <Switch checkedChildren="开启" unCheckedChildren="关闭" />
         </Form.Item>
-        <Form.Item name="footerTagline" label="底栏标语（可选）" extra="留空时使用系统简称">
+        <Form.Item
+          name="footerScopes"
+          label="展示场景"
+          extra="答题页自动以极简无外链模式展示，防止考试中误点跳出；后台采用紧凑单行模式。"
+        >
+          <Checkbox.Group
+            options={[
+              { label: '登录页', value: 'app' },
+              { label: '后台工作台', value: 'admin' },
+              { label: '答题页', value: 'answer' },
+              { label: '成绩结果页', value: 'result' },
+            ]}
+          />
+        </Form.Item>
+        <Form.Item name="footerTagline" label="底栏标语（可选）" extra="留空时使用系统简称（仅登录页与结果页展示）">
           <Input maxLength={120} allowClear placeholder="例如：专注职业技能培训与人才评价" />
+        </Form.Item>
+        <Form.Item name="policeRecordNum" label="公安备案号（可选）">
+          <Input maxLength={64} allowClear placeholder="例如：京公网安备 11010502000000号" />
+        </Form.Item>
+        <Form.Item name="footerNote" label="底栏补充说明（可选）">
+          <Input maxLength={120} allowClear placeholder="例如：技术支持电话或内部使用说明" />
         </Form.Item>
         <Form.Item label="底栏链接（最多 4 个）">
           <Form.List name="footerLinks">

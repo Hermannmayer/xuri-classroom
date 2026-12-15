@@ -24,7 +24,8 @@ import {
 } from '../../renderer/questions/shared';
 import { isEmptyAnswer } from '../../schema/empty';
 import { flattenSchema, type FlatQuestion } from '../../schema/flatten';
-import { evaluateVisible } from '../../schema/rules/engine';
+import { evaluateHierarchyVisible, type VisibilityNode } from '../../schema/rules/visibility';
+import { validateQuestionAnswer } from '../../renderer/questions/answers';
 import { evaluateJump, parseJumpRule, type JumpRuleConfig } from '../../schema/rules/jump';
 import {
   CALCULATE_TARGET_TYPES,
@@ -553,12 +554,13 @@ export default function PublicAnswer() {
       const nodes: AnswerFlowNode[] = [];
       let number = 0;
       let index = 0;
-      const walk = (node: SurveySchema) => {
+      const walk = (node: SurveySchema, parentSetId?: string) => {
         for (const child of node.children ?? []) {
           if (DATA_TYPES.has(child.type)) {
             number += 1;
             nodes.push({
               kind: 'question',
+              parentId: parentSetId,
               question: { id: child.id, title: child.title, type: child.type, schema: child, index, number },
             });
             index += 1;
@@ -566,16 +568,18 @@ export default function PublicAnswer() {
             if (fileAnswerable(child.attribute?.answerMode)) {
               nodes.push({
                 kind: 'question',
+                parentId: parentSetId,
                 question: { id: child.id, title: child.title, type: child.type, schema: child, index },
               });
               index += 1;
             } else {
-              nodes.push({ kind: 'material', schema: child });
+              nodes.push({ kind: 'material', parentId: parentSetId, schema: child });
             }
           } else if (child.type === 'Remark' || child.type === 'SplitLine' || child.type === 'QuestionSet') {
-            nodes.push({ kind: 'structure', schema: structureNodeForCanvas(child) });
+            nodes.push({ kind: 'structure', parentId: parentSetId, schema: structureNodeForCanvas(child) });
           }
-          if (child.children?.length) walk(child);
+          const nextParent = child.type === 'QuestionSet' ? child.id : parentSetId;
+          if (child.children?.length) walk(child, nextParent);
         }
       };
       walk(project.survey);
@@ -583,35 +587,47 @@ export default function PublicAnswer() {
     }
     return (project?.outline ?? []).map<AnswerFlowNode>((item: AnswerOutlineItem, index) => {
       if (item.type === 'Remark' || item.type === 'SplitLine' || item.type === 'QuestionSet') {
-        return { kind: 'structure', schema: structureSchemaFromOutline(item) };
+        return { kind: 'structure', parentId: item.parentId, schema: structureSchemaFromOutline(item) };
       }
       if (item.type === 'File') {
         const cached = questionCache[item.id];
         if (!cached && !fileAnswerable(item.answerMode)) {
-          return { kind: 'material', schema: materialSchemaFromOutline(item) };
+          return { kind: 'material', parentId: item.parentId, schema: materialSchemaFromOutline(item) };
         }
         const base = cached ?? materialSchemaFromOutline(item);
         const schema: SurveySchema = cached
           ? cached
-          : { ...base, attribute: { ...base.attribute, required: item.required } };
+          : {
+              ...base,
+              attribute: {
+                ...base.attribute,
+                required: item.required,
+                ...(item.visibleRule ? { visibleRule: item.visibleRule } : {}),
+              },
+            };
         if (fileAnswerable(schema.attribute?.answerMode)) {
           return {
             kind: 'question',
+            parentId: item.parentId,
             question: { id: item.id, title: schema.title || '文件资料', type: item.type, schema, index },
           };
         }
-        return { kind: 'material', schema };
+        return { kind: 'material', parentId: item.parentId, schema };
       }
       const schema: SurveySchema =
         questionCache[item.id] ?? {
           id: item.id,
           title: `第 ${item.number} 题`,
           type: item.type,
-          attribute: { required: item.required },
+          attribute: {
+            required: item.required,
+            ...(item.visibleRule ? { visibleRule: item.visibleRule } : {}),
+          },
           children: [],
         };
       return {
         kind: 'question',
+        parentId: item.parentId,
         question: {
           id: item.id,
           title: schema.title || `第 ${item.number} 题`,
@@ -732,11 +748,11 @@ export default function PublicAnswer() {
     const schemas: SurveySchema[] = [];
     for (const node of flowNodes) {
       if (node.kind === 'material') {
-        schemas.push(node.schema);
+        if (displays[node.schema.id] !== false) schemas.push(node.schema);
         continue;
       }
       if (node.kind === 'structure') {
-        schemas.push(node.schema);
+        if (displays[node.schema.id] !== false) schemas.push(node.schema);
         continue;
       }
       if (visibleIds.has(node.question.id)) {
@@ -746,30 +762,31 @@ export default function PublicAnswer() {
       if (jumpCutId && node.question.id === jumpCutId) break;
     }
     return schemas;
-  }, [flowNodes, jumpCutId, questionCache, visibleQuestions]);
+  }, [displays, flowNodes, jumpCutId, questionCache, visibleQuestions]);
 
   const materialsForCurrent = useMemo<SurveySchema[]>(() => {
     if (!onePage || !currentQuestion) return [];
     const materials: SurveySchema[] = [];
     for (const node of flowNodes) {
       if (node.kind === 'material' || node.kind === 'structure') {
-        materials.push(node.schema);
+        if (displays[node.schema.id] !== false) materials.push(node.schema);
         continue;
       }
       if (node.question.id === currentQuestion.id) break;
       materials.length = 0;
     }
     return materials;
-  }, [currentQuestion, flowNodes, onePage]);
+  }, [currentQuestion, displays, flowNodes, onePage]);
 
   const trailingMaterials = useMemo<SurveySchema[]>(() => {
     const materials: SurveySchema[] = [];
     for (const node of flowNodes) {
-      if (node.kind === 'material' || node.kind === 'structure') materials.push(node.schema);
-      else materials.length = 0;
+      if (node.kind === 'material' || node.kind === 'structure') {
+        if (displays[node.schema.id] !== false) materials.push(node.schema);
+      } else materials.length = 0;
     }
     return materials;
-  }, [flowNodes]);
+  }, [displays, flowNodes]);
 
   const orderOf = useMemo(() => new Map(flatQuestions.map((q, index) => [q.id, index])), [flatQuestions]);
 
@@ -901,14 +918,27 @@ export default function PublicAnswer() {
 
 
   useEffect(() => {
-    const rules: Record<string, string | undefined> = {};
-    const titles: Record<string, string> = {};
-    for (const q of flatQuestions) {
-      titles[q.id] = q.title;
-      if (q.schema.attribute?.visibleRule) rules[q.id] = q.schema.attribute.visibleRule;
-    }
-    setDisplays(evaluateVisible(rules, { values, titles }));
-  }, [flatQuestions, values]);
+    const nodes: VisibilityNode[] = flowNodes.map((node) =>
+      node.kind === 'question'
+        ? {
+            id: node.question.id,
+            type: node.question.type,
+            parentId: node.parentId,
+            visibleRule: node.question.schema.attribute?.visibleRule,
+            title: node.question.title,
+            isQuestion: true,
+          }
+        : {
+            id: node.schema.id,
+            type: node.schema.type,
+            parentId: node.parentId,
+            visibleRule: node.schema.attribute?.visibleRule,
+            title: node.schema.title,
+            isQuestion: false,
+          },
+    );
+    setDisplays(evaluateHierarchyVisible(nodes, values));
+  }, [flowNodes, values]);
 
   /** 来源题变化时重算：先算 next，只有目标值真的变了才写回，来源全为空时清空 */
   useEffect(() => {
@@ -1233,6 +1263,18 @@ export default function PublicAnswer() {
       });
       goToQuestion(first.id);
       return;
+    }
+    for (let i = 0; i < visibleQuestions.length; i += 1) {
+      const q = visibleQuestions[i];
+      const formatErr = validateQuestionAnswer(q.schema, values[q.id]);
+      if (formatErr) {
+        message.error({
+          content: `第 ${i + 1} 题「${q.title || q.type}」${formatErr}`,
+          duration: 3,
+        });
+        goToQuestion(q.id);
+        return;
+      }
     }
     confirmModalRef.current?.destroy();
     confirmModalRef.current = modal.confirm({
@@ -2143,10 +2185,13 @@ export default function PublicAnswer() {
           )}
 
           {!onePage && (
-            <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--bp-hint)', fontSize: 11 }}>
+            <div style={{ paddingTop: 24, paddingBottom: 8, textAlign: 'center', color: 'var(--bp-hint)', fontSize: 11 }}>
               到底了 · 检查无误后再提交
             </div>
           )}
+          <div style={{ paddingBottom: onePage ? 16 : 84 }}>
+            <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="answer" />} />
+          </div>
         </div>
       </div>
 
@@ -2189,7 +2234,6 @@ export default function PublicAnswer() {
           </div>
         </div>
       )}
-      <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="answer" />} />
     </div>
   );
 }

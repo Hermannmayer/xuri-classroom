@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Button, Collapse, Form, Input, InputNumber, Select, Switch } from 'antd';
-import type { Attribute, SurveySchema } from '../schema/types';
+import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Switch, Tag } from 'antd';
+import { DATA_TYPES, type Attribute, type QuestionType, type SurveySchema } from '../schema/types';
 import type { FlatQuestion } from '../schema/flatten';
 import { CALCULATE_TARGET_TYPES } from '../schema/rules/calculate';
 import { ATTRIBUTE_GROUPS, attributeSchema, type AttributeField } from './attributeSchema';
@@ -8,50 +8,84 @@ import RuleEditor from './RuleEditor';
 import JumpRuleEditor from './JumpRuleEditor';
 import CalculateRuleEditor from './CalculateRuleEditor';
 import OptionEditor from './OptionEditor';
+import CascaderEditor from './CascaderEditor';
 import { optionPlainText } from '../renderer/questions/answers';
+
+export interface RuleCopySource {
+  id: string;
+  label: string;
+  rule: string;
+}
 
 export interface AttributePanelProps {
   schema: SurveySchema;
-
   onChange: (patch: Partial<Attribute>) => void;
-
   questions?: FlatQuestion[];
-
   questionsAfter?: FlatQuestion[];
-
   questionsAll?: FlatQuestion[];
-
+  /** 已有显隐规则的其他题目/题组，用于一键复制显隐规则 */
+  visibleRuleSources?: RuleCopySource[];
   onPatchNode?: (patch: Partial<SurveySchema>) => void;
-
   ownerType?: 'project' | 'repo';
-
   ownerId?: string;
-
   scoring?: boolean;
 }
 
 const ITEM_STYLE = { marginBottom: 12 };
+const MATRIX_TYPES = new Set<QuestionType>(['MatrixRadio', 'MatrixCheckbox', 'MatrixFillBlank', 'MatrixScore', 'MatrixNps']);
 
-/** 数据驱动的属性面板：字段全部来自 attributeSchema，按 group 折叠 */
+const SWITCH_FAMILIES: Array<Array<{ type: QuestionType; label: string }>> = [
+  [
+    { type: 'Radio', label: '单选' },
+    { type: 'Checkbox', label: '多选' },
+    { type: 'Select', label: '下拉' },
+  ],
+  [
+    { type: 'FillBlank', label: '单行填空' },
+    { type: 'Textarea', label: '多行文本' },
+  ],
+];
+
+function parseRange(raw?: string): [number | undefined, number | undefined] {
+  if (!raw) return [undefined, undefined];
+  const m = /[([]\s*(-?\d*\.?\d*)\s*,\s*(-?\d*\.?\d*)\s*[)\]]/.exec(raw);
+  if (!m) return [undefined, undefined];
+  const min = m[1] !== '' && Number.isFinite(Number(m[1])) ? Number(m[1]) : undefined;
+  const max = m[2] !== '' && Number.isFinite(Number(m[2])) ? Number(m[2]) : undefined;
+  return [min, max];
+}
+
+function formatRange(min?: number, max?: number): string | undefined {
+  if (min === undefined && max === undefined) return undefined;
+  return `[${min ?? ''},${max ?? ''}]`;
+}
+
+/** 数据驱动的属性面板：按题型白名单过滤字段、支持结构节点裁剪、可视化区间与规则复制 */
 export function AttributePanel({
   schema,
   onChange,
   questions,
   questionsAfter,
   questionsAll,
+  visibleRuleSources,
   onPatchNode,
   ownerType,
   ownerId,
   scoring = true,
 }: AttributePanelProps) {
   const attribute: Attribute = schema.attribute ?? {};
-  const choiceTypes = new Set(['Radio', 'Checkbox', 'Judge', 'Select']);
+  const isDataNode = DATA_TYPES.has(schema.type);
+  const isStructureNode =
+    schema.type === 'QuestionSet' || schema.type === 'Remark' || schema.type === 'SplitLine';
+  const choiceTypes = new Set<QuestionType>(['Radio', 'Checkbox', 'Judge', 'Select']);
   const isChoice = choiceTypes.has(schema.type);
   const isMultiChoice = schema.type === 'Checkbox';
   const isMultipleBlank = schema.type === 'MultipleBlank';
+  const showQuickExam = scoring && isDataNode;
+
   const optionNodes = (schema.children ?? []).filter((child) => child.type === 'Option' || !child.type);
   const answerOptions = optionNodes.map((child, index) => {
-    const letter = String.fromCharCode(65 + index);
+    const letter = index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
     return {
       value: child.id,
       label:
@@ -63,6 +97,7 @@ export function AttributePanel({
   const correctIds = optionNodes
     .filter((child) => Boolean(child.attribute?.examCorrectAnswer))
     .map((child) => child.id);
+
   const patchChoiceAnswer = (ids: string[]) => {
     if (!onPatchNode) return;
     onPatchNode({
@@ -72,10 +107,12 @@ export function AttributePanel({
       })),
     });
   };
+
   const answerText =
     (attribute.examCorrectAnswer as string | undefined) ??
     (schema.children?.[0]?.attribute?.examCorrectAnswer as string | undefined) ??
     '';
+
   const patchTextAnswer = (value: string, index = 0) => {
     if (isMultipleBlank && schema.children?.[index]) {
       if (!onPatchNode) return;
@@ -101,13 +138,18 @@ export function AttributePanel({
     onChange({ [key]: value } as Partial<Attribute>);
   };
 
+  const switchFamily = useMemo(
+    () => SWITCH_FAMILIES.find((family) => family.some((item) => item.type === schema.type)),
+    [schema.type],
+  );
+
   const renderControl = (field: AttributeField) => {
     const value = attribute[field.key];
     switch (field.control) {
-      case 'switch':
-        return (
-          <Switch checked={Boolean(value)} onChange={(checked) => set(field.key, checked)} />
-        );
+      case 'switch': {
+        const checked = field.key === 'addressDetail' ? value !== false : Boolean(value);
+        return <Switch checked={checked} onChange={(next) => set(field.key, next)} />;
+      }
       case 'number':
         return (
           <InputNumber
@@ -116,6 +158,27 @@ export function AttributePanel({
             onChange={(v) => set(field.key, v ?? undefined)}
           />
         );
+      case 'range': {
+        const [minVal, maxVal] = parseRange(value as string | undefined);
+        const [minLabel, maxLabel] = field.rangeLabels ?? ['最小', '最大'];
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <InputNumber
+              style={{ flex: 1 }}
+              placeholder={minLabel}
+              value={minVal}
+              onChange={(v) => set(field.key, formatRange(v ?? undefined, maxVal))}
+            />
+            <span style={{ color: 'var(--bp-hint)', fontSize: 11 }}>~</span>
+            <InputNumber
+              style={{ flex: 1 }}
+              placeholder={maxLabel}
+              value={maxVal}
+              onChange={(v) => set(field.key, formatRange(minVal, v ?? undefined))}
+            />
+          </div>
+        );
+      }
       case 'select':
         return (
           <Select
@@ -180,7 +243,12 @@ export function AttributePanel({
     [questionsAll, questions, schema.id],
   );
 
-  /** 规则分组：显隐/必填、跳转、计算都在属性面板内联编辑，不再弹窗 */
+  const copyCandidates = useMemo(
+    () => (visibleRuleSources ?? []).filter((s) => s.id !== schema.id && s.rule),
+    [visibleRuleSources, schema.id],
+  );
+
+  /** 规则分组：显隐/必填、跳转、计算都在属性面板内联编辑 */
   const renderRuleGroup = (field: AttributeField) => {
     if (field.key === 'jumpRule') {
       return (
@@ -214,7 +282,33 @@ export function AttributePanel({
     }
     return (
       <div key={field.key} style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12, marginBottom: 6, color: 'var(--bp-text)' }}>{field.label}</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+          <span style={{ fontSize: 12, color: 'var(--bp-text)' }}>{field.label}</span>
+          {field.key === 'visibleRule' && copyCandidates.length > 0 && (
+            <Select
+              size="small"
+              placeholder="复制已有规则"
+              style={{ width: 132 }}
+              value={undefined}
+              options={copyCandidates.map((item) => ({ value: item.rule, label: item.label }))}
+              onChange={(rule) => {
+                if (rule) set('visibleRule', rule);
+              }}
+            />
+          )}
+        </div>
+        {field.key === 'visibleRule' && schema.type === 'QuestionSet' && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 8, padding: '6px 10px' }}
+            title={
+              <span style={{ fontSize: 11, lineHeight: 1.5 }}>
+                题组显隐生效后，组内全部题目与说明默认跟随一起显隐；如需对单题追加条件，选中该子题单独配置即可。
+              </span>
+            }
+          />
+        )}
         <RuleEditor
           value={attribute[field.key] as string | undefined}
           questions={questions ?? []}
@@ -224,46 +318,71 @@ export function AttributePanel({
     );
   };
 
-  const items = ATTRIBUTE_GROUPS.filter((group) => scoring || group !== '考试').map((group) => ({
-    key: group,
-    label: group,
-    children: (
-      <div>
-        {attributeSchema
-          .filter((f) => f.group === group)
-          .filter((f) => !['required', 'examScore', 'examAnalysis'].includes(String(f.key)))
-          .map((field) => (group === '规则' ? renderRuleGroup(field) : renderField(field)))}
-      </div>
-    ),
-  }));
+  const countConfigured = (fields: AttributeField[]) =>
+    fields.filter((f) => {
+      const v = attribute[f.key];
+      if (f.key === 'addressDetail') return v === false;
+      if (typeof v === 'boolean') return v;
+      if (typeof v === 'number') return true;
+      return typeof v === 'string' && v.trim().length > 0;
+    }).length;
+
+  const items = ATTRIBUTE_GROUPS.filter((group) => scoring || group !== '考试')
+    .map((group) => {
+      const groupFields = attributeSchema
+        .filter((f) => f.group === group)
+        .filter((f) => !['required', 'examScore', 'examAnalysis'].includes(String(f.key)))
+        .filter((f) => !f.types || f.types.includes(schema.type));
+      if (groupFields.length === 0) return null;
+      const count = countConfigured(groupFields);
+      return {
+        key: group,
+        label: (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span>{group}</span>
+            {count > 0 && (
+              <Tag color="orange" style={{ margin: 0, fontSize: 10, lineHeight: '16px', paddingInline: 5 }}>
+                {count}
+              </Tag>
+            )}
+          </span>
+        ),
+        children: (
+          <div>
+            {groupFields.map((field) => (group === '规则' ? renderRuleGroup(field) : renderField(field)))}
+          </div>
+        ),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   return (
     <div className="attribute-panel">
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          marginBottom: 8,
-        }}
-      >
-        <span
-          className="bp-title"
+      {onPatchNode && switchFamily && (
+        <div
           style={{
-            fontSize: 12,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 10,
+            padding: '6px 8px',
+            background: 'var(--bp-panel)',
+            border: '1px solid var(--bp-line-soft)',
           }}
         >
-          {schema.title || schema.id}
-        </span>
-        <span className="bp-tag">{schema.type}</span>
-      </div>
-      <hr className="bp-dim" style={{ margin: '0 0 10px' }} />
+          <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>快捷切换题型</span>
+          <Select
+            size="small"
+            style={{ width: 120 }}
+            value={schema.type}
+            options={switchFamily.map((item) => ({ value: item.type, label: item.label }))}
+            onChange={(nextType) => onPatchNode({ type: nextType })}
+          />
+        </div>
+      )}
 
-      {onPatchNode && (
+      {onPatchNode && isDataNode && (
         <OptionEditor
           schema={schema}
           onPatch={onPatchNode}
@@ -272,10 +391,11 @@ export function AttributePanel({
           questionId={schema.id}
         />
       )}
+      {onPatchNode && schema.type === 'Cascader' && <CascaderEditor schema={schema} onPatch={onPatchNode} />}
       {onPatchNode && MATRIX_TYPES.has(schema.type) && <MatrixEditor schema={schema} onPatch={onPatchNode} />}
 
       <Form layout="vertical" size="small" requiredMark={false}>
-        {scoring && isChoice ? (
+        {showQuickExam && isChoice ? (
           <Form.Item label="正确答案" extra="选择题答案存在选项节点上，选中后画布/打印/判分都按它来" style={ITEM_STYLE}>
             <Select
               mode={isMultiChoice ? 'multiple' : undefined}
@@ -288,7 +408,7 @@ export function AttributePanel({
               options={answerOptions}
             />
           </Form.Item>
-        ) : scoring && isMultipleBlank ? (
+        ) : showQuickExam && isMultipleBlank ? (
           <Form.Item label="正确答案（逐空）" style={ITEM_STYLE}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {(schema.children ?? []).map((child, index) => (
@@ -301,7 +421,7 @@ export function AttributePanel({
               ))}
             </div>
           </Form.Item>
-        ) : scoring ? (
+        ) : showQuickExam && ['FillBlank', 'Textarea', 'RichText'].includes(schema.type) ? (
           <Form.Item label="正确答案" style={ITEM_STYLE}>
             <Input
               value={answerText}
@@ -311,23 +431,26 @@ export function AttributePanel({
           </Form.Item>
         ) : null}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Form.Item label="必填" style={{ marginBottom: 12 }}>
-            <Switch checked={Boolean(attribute.required)} onChange={(checked) => set('required', checked)} />
-          </Form.Item>
-          {scoring && (
-            <Form.Item label="分值" style={{ marginBottom: 12 }}>
-              <InputNumber
-                style={{ width: '100%' }}
-                min={0}
-                step={0.5}
-                value={typeof attribute.examScore === 'number' ? attribute.examScore : undefined}
-                onChange={(value) => set('examScore', value ?? undefined)}
-              />
+        {isDataNode && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Form.Item label="必填" style={{ marginBottom: 12 }}>
+              <Switch checked={Boolean(attribute.required)} onChange={(checked) => set('required', checked)} />
             </Form.Item>
-          )}
-        </div>
-        {scoring && (
+            {showQuickExam && (
+              <Form.Item label="分值" style={{ marginBottom: 12 }}>
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0}
+                  step={0.5}
+                  value={typeof attribute.examScore === 'number' ? attribute.examScore : undefined}
+                  onChange={(value) => set('examScore', value ?? undefined)}
+                />
+              </Form.Item>
+            )}
+          </div>
+        )}
+
+        {showQuickExam && (
           <Form.Item label="答案解析" style={{ marginBottom: 12 }}>
             <Input.TextArea
               autoSize={{ minRows: 2, maxRows: 6 }}
@@ -336,14 +459,19 @@ export function AttributePanel({
             />
           </Form.Item>
         )}
-        <Collapse size="small" defaultActiveKey={[]} items={items} />
+
+        {items.length > 0 && (
+          <Collapse
+            key={schema.id}
+            size="small"
+            defaultActiveKey={isStructureNode ? ['规则'] : []}
+            items={items}
+          />
+        )}
       </Form>
     </div>
   );
 }
-
-const MATRIX_TYPES = new Set(['MatrixRadio', 'MatrixCheckbox', 'MatrixFillBlank', 'MatrixScore', 'MatrixNps']);
-
 
 function MatrixEditor({
   schema,

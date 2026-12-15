@@ -332,23 +332,37 @@ public class PublicProjectLoader {
 	}
 
 	/** 公开答题要下发的节点：数据题 + 结构题（File 属于 voidType，flatSurveySchema 取不到它） */
+	private static class PublicNodeEntry {
+		final SurveySchema schema;
+		final String parentId;
+		PublicNodeEntry(SurveySchema schema, String parentId) {
+			this.schema = schema;
+			this.parentId = parentId;
+		}
+	}
+
 	private List<SurveySchema> flatPublicQuestions(SurveySchema schema) {
-		List<SurveySchema> collected = new ArrayList<>();
-		collectPublicQuestions(schema, collected);
+		return flatPublicQuestionEntries(schema).stream().map(e -> e.schema).collect(Collectors.toList());
+	}
+
+	private List<PublicNodeEntry> flatPublicQuestionEntries(SurveySchema schema) {
+		List<PublicNodeEntry> collected = new ArrayList<>();
+		collectPublicQuestions(schema, null, collected);
 		return collected;
 	}
 
-	private void collectPublicQuestions(SurveySchema schema, List<SurveySchema> out) {
+	private void collectPublicQuestions(SurveySchema schema, String parentId, List<PublicNodeEntry> out) {
 		if (schema == null) {
 			return;
 		}
 		if (SurveySchema.QuestionType.dataType().contains(schema.getType())
 				|| SurveySchema.QuestionType.File.equals(schema.getType())
 				|| isStructureNode(schema.getType())) {
-			out.add(schema);
+			out.add(new PublicNodeEntry(schema, parentId));
 		}
+		String nextParentId = SurveySchema.QuestionType.QuestionSet.equals(schema.getType()) ? schema.getId() : parentId;
 		if (schema.getChildren() != null) {
-			schema.getChildren().forEach(child -> collectPublicQuestions(child, out));
+			schema.getChildren().forEach(child -> collectPublicQuestions(child, nextParentId, out));
 		}
 	}
 
@@ -365,11 +379,16 @@ public class PublicProjectLoader {
 		}
 		SurveySchema survey = view.getSurvey();
 		List<PublicQuestionOutline> outline = new ArrayList<>();
-		List<SurveySchema> questions = flatPublicQuestions(survey);
+		List<PublicNodeEntry> entries = flatPublicQuestionEntries(survey);
 		int number = 0;
-		for (SurveySchema question : questions) {
+		for (PublicNodeEntry entry : entries) {
+			SurveySchema question = entry.schema;
 			PublicQuestionOutline item = new PublicQuestionOutline();
 			item.setId(question.getId());
+			item.setParentId(entry.parentId);
+			if (question.getAttribute() != null && StringUtils.isNotBlank(question.getAttribute().getVisibleRule())) {
+				item.setVisibleRule(question.getAttribute().getVisibleRule());
+			}
 			item.setType(question.getType());
 			if (SurveySchema.QuestionType.dataType().contains(question.getType())) {
 				item.setNumber(++number);

@@ -27,11 +27,12 @@ import { get, post, updateProject } from '../../api';
 import type { Project, ProjectSetting } from '../../schema/project';
 import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
-import { evaluateVisible } from '../../schema/rules/engine';
+import { collectVisibilityNodes, evaluateHierarchyVisible } from '../../schema/rules/visibility';
 import SchemaRenderer from '../../renderer/SchemaRenderer';
 import type { AnswerValue } from '../../renderer/types';
 import PhonePreview, { DEVICE_H, DEVICE_W } from '../../designer/PhonePreview';
-import { GROUP_LABEL, QUESTION_META, createQuestion, createSurvey, newId, normalizeSchema } from '../../designer/defaults';
+import { GROUP_LABEL, QUESTION_META, createQuestion, createQuestionFromMeta, createSurvey, newId, normalizeSchema, type QuestionMeta } from '../../designer/defaults';
+import type { RuleCopySource } from '../../designer/AttributePanel';
 import { cloneNode, findNode, findParent, insertNode, moveBefore, moveNode, removeNode, reorderChildren, updateNode } from '../../designer/tree';
 import { useHistoryState } from '../../designer/useHistory';
 import ImportWizard, { type ImportSubmitPayload } from '../../features/import/ImportWizard';
@@ -45,6 +46,8 @@ import { PERMISSION_CODES } from '../../auth/permission-codes';
 import type { ImportFormat } from '../../api/import';
 import { collectScoreGroups, OutlineList, PALETTE_TYPES } from './editor/OutlinePanel';
 import QuestionPropsPanel from './editor/QuestionPropsPanel';
+import EditorDiagnostics from './editor/EditorDiagnostics';
+import BatchVisibilityModal from './editor/BatchVisibilityModal';
 import EditorThemeDrawer from './editor/EditorThemeDrawer';
 
 const CONTAINER: Set<QuestionType> = new Set(['Survey', 'QuestionSet', 'Pagination']);
@@ -73,6 +76,8 @@ export default function SurveyEditor() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragFromRef = useRef<string | undefined>(undefined);
   const dragTypeRef = useRef<QuestionType | undefined>(undefined);
+  const dragMetaRef = useRef<QuestionMeta | undefined>(undefined);
+  const [batchVisibleOpen, setBatchVisibleOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [jsonText, setJsonText] = useState('');
@@ -439,19 +444,57 @@ export default function SurveyEditor() {
   }, [flatQuestions, selectedId]);
 
 
-  const displays = useMemo(() => {
-    const rules: Record<string, string | undefined> = {};
-    const titles: Record<string, string> = {};
-    for (const q of flatQuestions) {
-      titles[q.id] = q.title;
-      if (q.schema.attribute?.visibleRule) rules[q.id] = q.schema.attribute.visibleRule;
-    }
-    return evaluateVisible(rules, { values, titles });
-  }, [flatQuestions, values]);
+  const displays = useMemo(
+    () => evaluateHierarchyVisible(collectVisibilityNodes(survey), values),
+    [survey, values],
+  );
+
+  const visibleRuleSources = useMemo<RuleCopySource[]>(() => {
+    const sources: RuleCopySource[] = [];
+    const walk = (nodes?: SurveySchema[]) => {
+      for (const n of nodes ?? []) {
+        if (n.attribute?.visibleRule) {
+          const prefix = n.type === 'QuestionSet' ? '[题组] ' : '';
+          sources.push({
+            id: n.id,
+            label: `${prefix}${n.title?.trim() || n.type}`,
+            rule: n.attribute.visibleRule,
+          });
+        }
+        if (n.children?.length && !['Radio', 'Checkbox', 'Judge', 'Select'].includes(n.type)) {
+          walk(n.children);
+        }
+      }
+    };
+    walk(survey.children);
+    return sources;
+  }, [survey]);
+
+  const applyBatchVisibleRule = useCallback(
+    (targetIds: string[], visibleRule: string | undefined) => {
+      const idSet = new Set(targetIds);
+      const walk = (node: SurveySchema): SurveySchema => {
+        let next = node;
+        if (idSet.has(node.id)) {
+          const attr = { ...(node.attribute ?? {}) };
+          if (visibleRule) attr.visibleRule = visibleRule;
+          else delete attr.visibleRule;
+          next = { ...next, attribute: attr };
+        }
+        if (next.children?.length) {
+          next = { ...next, children: next.children.map(walk) };
+        }
+        return next;
+      };
+      setSurvey(walk(survey));
+      message.success(visibleRule ? `已为 ${targetIds.length} 项应用显隐规则` : `已清空 ${targetIds.length} 项的显隐规则`);
+    },
+    [survey, setSurvey, message],
+  );
 
   const addQuestion = useCallback(
-    (type: QuestionType) => {
-      const node = createQuestion(type);
+    (typeOrMeta: QuestionType | QuestionMeta) => {
+      const node = typeof typeOrMeta === 'string' ? createQuestion(typeOrMeta) : createQuestionFromMeta(typeOrMeta);
 
       let parentId: string | undefined;
       if (selectedId) {
@@ -835,7 +878,7 @@ export default function SurveyEditor() {
     );
   }
 
-  const grouped = ['choice', 'input', 'structure'] as const;
+  const grouped = ['choice', 'input', 'common', 'structure'] as const;
 
   return (
 
@@ -982,6 +1025,14 @@ export default function SurveyEditor() {
         <Tooltip title="重做 (Ctrl+Y)">
           <Button icon={<RedoOutlined />} disabled={!canRedo} onClick={redo} />
         </Tooltip>
+        <EditorDiagnostics
+          survey={survey}
+          scoringEnabled={scoringEnabled}
+          onSelect={(nodeId) => {
+            setSelectedId(nodeId);
+            setRightTab('question');
+          }}
+        />
         <Button icon={<EyeOutlined />} onClick={() => void openAnswerPreview()}>
           预览
         </Button>
@@ -1130,26 +1181,29 @@ export default function SurveyEditor() {
                         </div>
                         <Space wrap size={4}>
                           {QUESTION_META.filter((m) => m.group === group).map((m) => (
-                            <Button
-                              key={m.type}
-                              size="small"
-                              draggable
-                              onDragStart={(e) => {
-                                dragTypeRef.current = m.type;
-                                e.dataTransfer.effectAllowed = 'copy';
-                                try {
-                                  e.dataTransfer.setData('text/plain', m.type);
-                                } catch {
-                                  /* 某些浏览器限制 setData，忽略 */
-                                }
-                              }}
-                              onDragEnd={() => {
-                                dragTypeRef.current = undefined;
-                              }}
-                              onClick={() => addQuestion(m.type)}
-                            >
-                              {m.label}
-                            </Button>
+                            <Tooltip key={m.key ?? m.type} title={m.hint} placement="right" mouseEnterDelay={0.35}>
+                              <Button
+                                size="small"
+                                draggable
+                                onDragStart={(e) => {
+                                  dragTypeRef.current = m.type;
+                                  dragMetaRef.current = m;
+                                  e.dataTransfer.effectAllowed = 'copy';
+                                  try {
+                                    e.dataTransfer.setData('text/plain', m.type);
+                                  } catch {
+                                    /* 某些浏览器限制 setData，忽略 */
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  dragTypeRef.current = undefined;
+                                  dragMetaRef.current = undefined;
+                                }}
+                                onClick={() => addQuestion(m)}
+                              >
+                                {m.label}
+                              </Button>
+                            </Tooltip>
                           ))}
                         </Space>
                       </div>
@@ -1168,6 +1222,7 @@ export default function SurveyEditor() {
                     onRemove={handleRemove}
                     onMove={handleMove}
                     onReorder={(parentId, from, to) => setSurvey(reorderChildren(survey, parentId, from, to))}
+                    onOpenBatchVisibility={() => setBatchVisibleOpen(true)}
                   />
                 ),
               },
@@ -1318,6 +1373,7 @@ export default function SurveyEditor() {
               } catch {
                 /* 忽略受限浏览器的 getData */
               }
+              const droppedMeta = dragMetaRef.current;
               const droppedType =
                 dragTypeRef.current ??
                 (PALETTE_TYPES.has(raw as QuestionType) ? (raw as QuestionType) : undefined);
@@ -1326,9 +1382,10 @@ export default function SurveyEditor() {
               const from = dragFromRef.current;
               dragFromRef.current = undefined;
               dragTypeRef.current = undefined;
+              dragMetaRef.current = undefined;
 
               if (droppedType) {
-                const node = createQuestion(droppedType);
+                const node = droppedMeta ? createQuestionFromMeta(droppedMeta) : createQuestion(droppedType);
                 if (to) {
                   const parent = findParent(survey, to);
                   const index = parent?.children?.findIndex((child) => child.id === to) ?? -1;
@@ -1465,6 +1522,9 @@ export default function SurveyEditor() {
                       <Button block onClick={openRequireModal}>
                         批量设置必填
                       </Button>
+                      <Button block onClick={() => setBatchVisibleOpen(true)}>
+                        批量设置显隐
+                      </Button>
                       <Button block onClick={() => void leaveTo('/survey/' + id)}>
                         查看全部设置
                       </Button>
@@ -1488,6 +1548,7 @@ export default function SurveyEditor() {
                     candidateQuestions={candidateQuestions}
                     followingQuestions={followingQuestions}
                     flatQuestions={flatQuestions}
+                    visibleRuleSources={visibleRuleSources}
                     onPatchNode={patchNode}
                     onPatchAttribute={patchAttribute}
                     onPatchFileIds={patchFileIds}
@@ -1502,6 +1563,14 @@ export default function SurveyEditor() {
         )}
       </div>
 
+
+      <BatchVisibilityModal
+        open={batchVisibleOpen}
+        survey={survey}
+        flatQuestions={flatQuestions}
+        onClose={() => setBatchVisibleOpen(false)}
+        onApply={applyBatchVisibleRule}
+      />
 
       <Modal
         title="Schema JSON"

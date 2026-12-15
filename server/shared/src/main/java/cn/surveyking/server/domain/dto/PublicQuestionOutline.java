@@ -8,6 +8,12 @@ public class PublicQuestionOutline {
 
 	private String id;
 
+	/** 所属父题组 ID（顶层节点为 null），供前端继承题组显隐 */
+	private String parentId;
+
+	/** 节点自身显隐规则（JSON 字符串），供结构节点与逐题加载求值 */
+	private String visibleRule;
+
 	private SurveySchema.QuestionType type;
 
 	private Integer number;

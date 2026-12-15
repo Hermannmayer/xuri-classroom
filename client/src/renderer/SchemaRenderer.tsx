@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import RichTextContent from '../components/RichTextContent';
 import { flattenSchema } from '../schema/flatten';
 import { DATA_TYPES, type SurveySchema } from '../schema/types';
@@ -101,6 +101,9 @@ const QuestionNode = memo(function QuestionNode({ node, value, onChange, mode, n
 });
 
 export function SchemaRenderer({ schema, values, onChange, mode, displays, numberOffset = 0 }: SchemaRendererProps) {
+  const [collapsedSets, setCollapsedSets] = useState<Record<string, boolean>>({});
+  const toggleSetCollapse = (setId: string) =>
+    setCollapsedSets((prev) => ({ ...prev, [setId]: !prev[setId] }));
   const numbers = useMemo(() => {
     const map = new Map<string, number>();
     for (const q of flattenSchema(schema)) {
@@ -118,17 +121,89 @@ export function SchemaRenderer({ schema, values, onChange, mode, displays, numbe
 
     if (!DATA_TYPES.has(node.type)) {
       switch (node.type) {
-        case 'QuestionSet':
+        case 'QuestionSet': {
+          const isEdit = mode === 'edit';
+          const collapsed = isEdit && Boolean(collapsedSets[node.id]);
+          const childCount = node.children?.length ?? 0;
+          const hasVisibleRule = Boolean(node.attribute?.visibleRule);
           return (
             <section key={node.id} style={styles.group} data-node-id={node.id} data-qid={node.id} data-type={node.type}>
-              {node.title ? (
-                <div style={styles.groupTitle}>
-                  <TitleContent schema={node} />
+              {(node.title || isEdit) ? (
+                <div
+                  style={{
+                    ...styles.groupTitle,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {node.title ? <TitleContent schema={node} /> : <span style={{ color: 'var(--bp-hint)' }}>未命名题组</span>}
+                  </div>
+                  {isEdit && (
+                    <div
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 400 }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {hasVisibleRule && (
+                        <span
+                          style={{
+                            padding: '1px 6px',
+                            border: '1px solid var(--bp-blue)',
+                            color: 'var(--bp-blue)',
+                            fontSize: 10,
+                          }}
+                        >
+                          条件显隐
+                        </span>
+                      )}
+                      <span style={{ color: 'var(--bp-hint)' }}>共 {childCount} 项</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSetCollapse(node.id)}
+                        style={{
+                          border: '1px solid var(--bp-line)',
+                          background: 'var(--bp-panel)',
+                          color: 'var(--bp-text-soft)',
+                          padding: '1px 8px',
+                          fontSize: 11,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {collapsed ? '展开' : '折叠'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : null}
-              {renderNodes(node.children)}
+              {collapsed ? (
+                <div style={{ padding: '6px 4px', fontSize: 11, color: 'var(--bp-hint)' }}>
+                  已折叠 {childCount} 个子项，点击右上角「展开」查看或编辑
+                </div>
+              ) : childCount === 0 && isEdit ? (
+                <div
+                  style={{
+                    padding: '14px 12px',
+                    border: '1px dashed var(--bp-line-soft)',
+                    color: 'var(--bp-hint)',
+                    fontSize: 12,
+                    textAlign: 'center',
+                    lineHeight: 1.7,
+                  }}
+                >
+                  空题组：保持本题组选中后，点击左侧题型即可直接向组内加题；
+                  <br />
+                  在右侧「规则 → 显隐规则」可控制整组及组内题目一起显隐。
+                </div>
+              ) : (
+                renderNodes(node.children)
+              )}
             </section>
           );
+        }
         case 'Remark':
           return (
             <div key={node.id} data-qid={node.id} data-type={node.type}>

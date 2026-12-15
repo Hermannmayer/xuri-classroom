@@ -35,6 +35,9 @@ export interface SystemInfo {
     footerEnabled?: boolean;
     footerTagline?: string;
     footerLinks?: Array<{ label?: string; url?: string }>;
+    footerScopes?: Array<'app' | 'admin' | 'answer' | 'result'>;
+    policeRecordNum?: string;
+    footerNote?: string;
     favicon?: string;
     amapKey?: string;
     amapSecurityJsCode?: string;

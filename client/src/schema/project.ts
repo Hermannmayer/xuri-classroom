@@ -150,6 +150,10 @@ export interface Answer {  id: string;
 
 export interface PublicQuestionOutline {
   id: string;
+  /** 所属父题组 ID（顶层节点为 undefined） */
+  parentId?: string;
+  /** 节点自身显隐规则（JSON 字符串） */
+  visibleRule?: string;
   type: import('./types').QuestionType;
   number: number;
   required: boolean;
