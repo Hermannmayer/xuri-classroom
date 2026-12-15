@@ -134,9 +134,10 @@ tests:
   - client:npm run check
   - docs:npm run docs:check
   - nas:python scripts/nas/smoke-test.py
-last_verified: 2026-12-01
-verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
+last_verified: 2026-12-15
+verified_against: 8a1ae620eec667f751b67d89f64dba1623c55908
 ---
+
 
 # 答卷、判分与报表
 

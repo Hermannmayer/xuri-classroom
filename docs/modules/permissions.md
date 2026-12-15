@@ -152,9 +152,10 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-last_verified: 2026-12-14
-verified_against: ead6c7dfadbdee761ccee4139cddeda5084dbd54
+last_verified: 2026-12-15
+verified_against: 8a1ae620eec667f751b67d89f64dba1623c55908
 ---
+
 
 # 权限、角色与用户组
 
