@@ -86,7 +86,7 @@ source_globs:
 entrypoints:
   - client/src/pages/answer/PublicAnswer.tsx
   - client/src/pages/answer/AnonymousAnswersDrawer.tsx
-  - client/src/pages/answer/ExamResult.tsx
+  - client/src/features/exam/ExamResult.tsx
   - client/src/pages/answer/PublicQuery.tsx
   - client/src/pages/survey/Data.tsx
   - client/src/pages/survey/Report.tsx
@@ -161,12 +161,12 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 | 匿名答卷抽屉 | `client/src/pages/answer/AnonymousAnswersDrawer.tsx` | `GET /public/anonymous/answers` 列本设备/本人答卷；登录后 `POST /public/anonymous/claim` 认领 |
 | 匿名身份 | `server/rdbms/src/main/java/cn/surveyking/server/impl/AnonymousIdentityServiceImpl.java` | `sk-anon` cookie、SHA-256 主体、ensure/current/claim/purge；匿名答卷不写 `create_by` |
 | 匿名清理 | `server/rdbms/src/main/java/cn/surveyking/server/impl/AnonymousCleanupService.java` | `purgeOlderThan(days)`：只删 `is_anonymous=1` 且过期答卷（逻辑删），主体无剩余匿名答卷时物理删；每日 03:30 + 手动 `/system/anonymous/cleanup` |
-| 成绩单/解析 | `client/src/pages/answer/ExamResult.tsx` | `/api/public/loadExamResult`；逐题对错只是前端预览；选项标签先用 `normalizeOptionLabel` 归一化（纯文本换行 / 富文本 `<br>` 与块级标签 / U+2028）再渲染，逐字一行才会合并 |
+| 成绩单/解析 | `client/src/features/exam/ExamResult.tsx` | `/api/public/loadExamResult`；逐题对错只是前端预览；选项标签先用 `normalizeOptionLabel` 归一化（纯文本换行 / 富文本 `<br>` 与块级标签 / U+2028）再渲染，逐字一行才会合并 |
 | 公开查询 | `client/src/pages/answer/PublicQuery.tsx` | 按条件查询/修改答卷，走 `/api/public/loadQuery` / `getQueryResult` |
 | 数据页 | `client/src/pages/survey/Data.tsx` | 全量答卷表格、筛选/排序、详情、补录/编辑、导入、导出、回收站入口；手机端卡片勾选后用底部批量栏（全选当前筛选结果、导出勾选、删除） |
 | 答卷回收站 | `client/src/pages/survey/data/TrashDrawer.tsx` | `answer:list` + `answer:restore`/`answer:delete` |
 | 报表页 | `client/src/pages/survey/Report.tsx`、`pages/survey/report/QuestionBlock.tsx` | 每日趋势、逐题选项分布、数值统计；手机端统计卡片两列、逐题/排行/题型表格改卡片列表，选项分布与图表不再被固定列宽挤压 |
-| 数据格式化 | `client/src/pages/survey/data/format.ts` | 答案值 → 表格单元格文本（空值统一 `—`） |
+| 数据格式化 | `client/src/utils/answerFormat.ts` | 答案值 → 表格单元格文本（空值统一 `—`） |
 | 答卷接口 | `server/api/src/main/java/cn/surveyking/server/api/AnswerApi.java` | 管理侧 CRUD、导入导出、回收站；`/download` 带 `classId` 走按班导出；`/export/token` 换一次性 token |
 | 公开匿名接口 | `server/api/src/main/java/cn/surveyking/server/api/SurveyApi.java` | `loadProject` 在未登录且不要求登录时建匿名主体；`GET /anonymous/answers`、`POST /anonymous/claim` |
 | 按班报表接口 | `server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java` | `GET /api/teaching/classes/answers`：班级可见即可看本班答卷（见 [teaching](./teaching.md)） |

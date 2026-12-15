@@ -166,7 +166,7 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
 | 答卷侧 | `server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerExporter.java` | 导出时打 zip（整卷 Excel / 单份附件 / 批量附件）、按 `AttachmentNameVariableEnum` 命名 |
 | 文件页左栏 | `client/src/pages/file/FileManager.tsx`、`client/src/components/LeftRail.tsx` | 左栏统一用共享的 `LeftRail`（宽度 `clamp(232px,18vw,320px)`、sticky、整栏底色、超出视口内部滚动）+`RailSection` 分区，不再是固定 240px 的裸容器；长名称折行不截断 |
 | 文件页缩略图 | `client/src/pages/file/FileManager.tsx`、`client/src/api/file.ts` | 网格里图片走 `GET /api/file?id=<id>@&dispositionType=inline`（后端按 `id` 里的 `@` 读 `thumb_file_path`），缺失时回退原图再回退类型图标；非图片按类型显示图标；表格视图首列同样是 32×32 小图或类型图标 |
-| 目录树渲染 | `client/src/pages/file/FolderTree.tsx` | 只接受目录节点（缺 id 的一律丢弃）；考试目录名末尾的「（短码）」剥成 11px 灰色等宽小字、完整名进 Tooltip；抽屉层（`level<=2`）加粗、考试目录用次级色；图标内联在标题行内（不用 Tree 的 `showIcon`，窄栏会把标题挤到第二行） |
+| 目录树渲染 | `client/src/components/FolderTree.tsx` | 只接受目录节点（缺 id 的一律丢弃）；考试目录名末尾的「（短码）」剥成 11px 灰色等宽小字、完整名进 Tooltip；抽屉层（`level<=2`）加粗、考试目录用次级色；图标内联在标题行内（不用 Tree 的 `showIcon`，窄栏会把标题挤到第二行） |
 | 前端上传 | `client/src/pages/system/Setting.tsx` | 系统 Logo：`FormData` → `/api/file/create` → 存 `/api/public/preview/<id>` |
 | 前端下载 | `client/src/api/request.ts`（`download`） | 先看 `content-type`，是 JSON 就按 `code/message` 抛中文错误，只有二进制才落盘 |
 | 导入模板文件 | `server/api/src/main/resources/template/` | `旭日云课堂用户导入模板.xlsx`、`学员导入模板.xlsx`、`旭日云课堂题库导入模板.xlsx`、`字典导入模板.xlsx`、`白名单导入模板.xlsx`、`旭日云课堂试卷导入模板.docx` |
@@ -535,7 +535,7 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
    | `试卷导入模板` | `旭日云课堂试卷导入模板.docx` |
 
 3. 其它 name、空 name、资源不存在都抛 `ErrorCodeException(ErrorCode.FileNotExists)` → HTTP 404（不会 200 返回空 Resource，也不会 500）。`name` 只用于查表，**绝不拼进 classpath 路径**。
-4. 当前前端调用：用户导入 `client/src/pages/system/User.tsx`（`name=用户导入模板`）；题库导入 `client/src/pages/repo/Questions.tsx`（`name=题库导入模板`）；试卷导入 `client/src/pages/import/ImportWizard.tsx`（word 分支传 `name=试卷导入模板`，保存名 `试卷导入模板.docx`）；学员导入走 `GET /api/teaching/classes/member/template`（`ImportMembersModal.tsx`），不经过 `/api/file/downloadTemplate`。
+4. 当前前端调用：用户导入 `client/src/pages/system/User.tsx`（`name=用户导入模板`）；题库导入 `client/src/pages/repo/Questions.tsx`（`name=题库导入模板`）；试卷导入 `client/src/features/import/ImportWizard.tsx`（word 分支传 `name=试卷导入模板`，保存名 `试卷导入模板.docx`）；学员导入走 `GET /api/teaching/classes/member/template`（`ImportMembersModal.tsx`），不经过 `/api/file/downloadTemplate`。
 
 ### 7. 学员导入模板与批量导入
 

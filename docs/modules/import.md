@@ -21,7 +21,7 @@ keywords:
   - 多模态
   - 图片题
 source_globs:
-  - client/src/pages/import/**
+  - client/src/features/import/**
   - client/src/api/import.ts
   - server/api/src/main/java/cn/surveyking/server/api/ImportApi.java
   - server/shared/src/main/java/cn/surveyking/server/core/importer/**
@@ -39,8 +39,8 @@ source_globs:
   - server/api/src/main/resources/template/旭日云课堂题库导入模板.xlsx
   - server/api/src/main/resources/template/旭日云课堂试卷导入模板.docx
 entrypoints:
-  - client/src/pages/import/ImportWizard.tsx
-  - client/src/pages/project/List.tsx
+  - client/src/features/import/ImportWizard.tsx
+  - client/src/features/project/ProjectListView.tsx
   - client/src/pages/survey/Editor.tsx
   - client/src/pages/repo/Questions.tsx
   - server/api/src/main/java/cn/surveyking/server/api/ImportApi.java
@@ -113,10 +113,10 @@ AI 智能识别是**兜底来源**：上传 .docx / .pdf / .xlsx / .xls / .txt /
 | 题库落地 | server/rdbms/src/main/java/cn/surveyking/server/impl/RepoServiceImpl.java | kind=text 改走文本解析；Excel 调 RepoTemplateExcelParseHelper + 按选项列/行挂内嵌图片 |
 | 选项/行图片索引 | server/shared/src/main/java/cn/surveyking/server/core/importer/ExcelRowImages.java | POI 读内嵌图片，按锚点左上角行 + 列索引（试卷导入与题库导入共用） |
 | 图片挂题干/选项 | server/shared/src/main/java/cn/surveyking/server/core/importer/QuestionImageUploader.java | 图片上传成 QUESTION_IMAGE（publicRead）并追加 `<img>`；选项图同时更新 dataSource.label 与 richTitle |
-| 前端向导 | client/src/pages/import/ImportWizard.tsx | 三步 + 统计 + 警告 + 去向 |
-| 题型说明 | client/src/pages/import/ImportHelp.tsx | 「支持哪些题型」折叠说明（向导与题库页共用）+ 预览里的题型标签、warnings 分级、图片计数；纯展示，不发请求 |
+| 前端向导 | client/src/features/import/ImportWizard.tsx | 三步 + 统计 + 警告 + 去向 |
+| 题型说明 | client/src/features/import/ImportHelp.tsx | 「支持哪些题型」折叠说明（向导与题库页共用）+ 预览里的题型标签、warnings 分级、图片计数；纯展示，不发请求 |
 | 前端接口 | client/src/api/import.ts | parseImport、parseAiImport、importRepoQuestions、recordPaperImport |
-| 列表入口 | client/src/pages/project/List.tsx | 新建 → 导入试卷（唯一入口；AI 页签在最后） |
+| 列表入口 | client/src/features/project/ProjectListView.tsx | 新建 → 导入试卷（唯一入口；AI 页签在最后） |
 | 编辑器入口 | client/src/pages/survey/Editor.tsx | 顶部「导入」+ 空卷引导；AI 智能导入单开 |
 | 题库入口 | client/src/pages/repo/Questions.tsx | 导入下拉（Excel / 文本 / Word / AI） |
 

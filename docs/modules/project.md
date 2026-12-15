@@ -77,14 +77,14 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ProjectQuery.java
 entrypoints:
   - client/src/pages/project/Entry.tsx
-  - client/src/pages/project/List.tsx
-  - client/src/pages/project/FolderAuthModal.tsx
-  - client/src/pages/project/ProjectTree.tsx
+  - client/src/features/project/ProjectListView.tsx
+  - client/src/features/project/FolderAuthModal.tsx
+  - client/src/features/project/ProjectTree.tsx
   - client/src/pages/survey/Overview.tsx
-  - client/src/pages/survey/PartnerPanel.tsx
-  - client/src/pages/project/ProjectCategoryTree.tsx
-  - client/src/pages/project/BatchSettingModal.tsx
-  - client/src/pages/project/ProjectExportModal.tsx
+  - client/src/features/project/PartnerPanel.tsx
+  - client/src/features/project/ProjectCategoryTree.tsx
+  - client/src/features/project/BatchSettingModal.tsx
+  - client/src/features/project/ProjectExportModal.tsx
   - client/src/components/HelpCenter.tsx
   - client/src/pages/project/Trash.tsx
   - server/api/src/main/java/cn/surveyking/server/api/ProjectApi.java
@@ -150,22 +150,22 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 
 | 层 | 入口 | 说明 |
 |---|---|---|
-| 项目列表 | `client/src/pages/project/List.tsx` | 管理视图与学员视图二选一；管理视图 = 左「项目分类 + 文件夹」双树 + 右侧**列表或网格**（工具栏切换）；创建/改名/发布/删除/批量/回收站；手机端卡片勾选后用底部批量栏（全选当前筛选、批量设置、批量删除）保留，移动端不显示视图切换器；`embedded` 时隐藏自己的页头，保留工具条 |
+| 项目列表 | `client/src/features/project/ProjectListView.tsx` | 管理视图与学员视图二选一；管理视图 = 左「项目分类 + 文件夹」双树 + 右侧**列表或网格**（工具栏切换）；创建/改名/发布/删除/批量/回收站；手机端卡片勾选后用底部批量栏（全选当前筛选、批量设置、批量删除）保留，移动端不显示视图切换器；`embedded` 时隐藏自己的页头，保留工具条 |
 | 列表左栏 | `client/src/components/LeftRail.tsx` | 两个树共用的容器：宽度 `clamp(232px,18vw,320px)` 随视口自适应、sticky 顶部吸附、整栏统一底色 + 1px 边框、超出视口内部滚动；`RailSection` 提供「标题 + 虚线分隔 + 右上 action」的分区，两棵树不再各自套带边框的 Card |
 | 网格视图 | `client/src/components/ListGrid.tsx` | `useViewMode('exam-list')` 记在 localStorage；`ListGrid` 自适应列（最小 260px）；`GridCell` 提供左上角复选与选中高亮；`GridCellTitle/GridCellMeta/GridCellActions` 组成卡片内容 |
-| 项目分类树 | `client/src/pages/project/ProjectCategoryTree.tsx` | `GET /api/project/categories`；根「全部分类」+ 各分类 count；节点标题走 `RAIL_ROW/RAIL_LABEL/RAIL_COUNT`，**长分类名折行不截断**、不加图标；选中分类与文件夹互斥，右侧列表按 `category` 过滤；窗口 focus/visibilitychange 静默刷新（1s 节流） |
-| 文件夹树 | `client/src/pages/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染 `mode=folder` 的节点与 count；文件夹节点标题**内联** `<FolderOutlined/>`（不用 `Tree` 的 `showIcon`，232px 栏里会把标题挤到第二行），「全部」根节点不带图标；名称折行；组件只产出「分类 / 文件夹」两个 `RailSection`，外层滚动由 `LeftRail` 统一负责；选中文件夹清空分类；标题右侧「新建文件夹」（`project:create`）→ `createProject({name,mode:'folder',parentId})` |
+| 项目分类树 | `client/src/features/project/ProjectCategoryTree.tsx` | `GET /api/project/categories`；根「全部分类」+ 各分类 count；节点标题走 `RAIL_ROW/RAIL_LABEL/RAIL_COUNT`，**长分类名折行不截断**、不加图标；选中分类与文件夹互斥，右侧列表按 `category` 过滤；窗口 focus/visibilitychange 静默刷新（1s 节流） |
+| 文件夹树 | `client/src/features/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染 `mode=folder` 的节点与 count；文件夹节点标题**内联** `<FolderOutlined/>`（不用 `Tree` 的 `showIcon`，232px 栏里会把标题挤到第二行），「全部」根节点不带图标；名称折行；组件只产出「分类 / 文件夹」两个 `RailSection`，外层滚动由 `LeftRail` 统一负责；选中文件夹清空分类；标题右侧「新建文件夹」（`project:create`）→ `createProject({name,mode:'folder',parentId})` |
 | `/project` 入口 | `client/src/pages/project/Entry.tsx` | 有 portal:teacher + project:list → `/teaching?tab=exam`；其余账号（学员/无门户权限的只读）→ 原 ProjectList |
-| 协作者面板 | `client/src/pages/survey/PartnerPanel.tsx` | 项目所有者/可授权协作者维护教师组/协作者/班级授权；显示并调整 access_level（1 查看/2 编辑/3 授权） |
-| 文件夹授权弹窗 | `client/src/pages/project/FolderAuthModal.tsx` | 文件夹行「授权」打开 Modal，内嵌 `PartnerPanel(projectId=folderId)`；不再跳 `/survey/:id`；非文件夹仍进项目概述 |
+| 协作者面板 | `client/src/features/project/PartnerPanel.tsx` | 项目所有者/可授权协作者维护教师组/协作者/班级授权；显示并调整 access_level（1 查看/2 编辑/3 授权） |
+| 文件夹授权弹窗 | `client/src/features/project/FolderAuthModal.tsx` | 文件夹行「授权」打开 Modal，内嵌 `PartnerPanel(projectId=folderId)`；不再跳 `/survey/:id`；非文件夹仍进项目概述 |
 | 试卷设置页 | `client/src/pages/survey/Overview.tsx` | `/survey/:id` 概述；基本信息卡编辑名称/分类/所属文件夹（Folder TreeSelect），保存 `updateProject({id,name,category,parentId,setting})`；卡片重排见 P9/P13 |
-| 组卷入口 | `client/src/pages/project/List.tsx` → 组卷抽屉 | 组卷中心见 [compose 模块](compose.md) 与 [repo-compose](../flows/repo-compose.md) |
-| 批量设置 | `client/src/pages/project/BatchSettingModal.tsx` | 逐个项目读 setting、合并勾选项后调 `/project/update`；顶部可批量改文件夹（parentId）与分类（category） |
+| 组卷入口 | `client/src/features/project/ProjectListView.tsx` → 组卷抽屉 | 组卷中心见 [compose 模块](compose.md) 与 [repo-compose](../flows/repo-compose.md) |
+| 批量设置 | `client/src/features/project/BatchSettingModal.tsx` | 逐个项目读 setting、合并勾选项后调 `/project/update`；顶部可批量改文件夹（parentId）与分类（category） |
 | 回收站 | `client/src/pages/project/Trash.tsx` | 只读数组结果；恢复/彻底删除两个动作分别鉴权 |
 | 前端请求 | `client/src/api/index.ts` | `listProjects` / `createProject` / `updateProject` / `updateProjectStatus` / `deleteProject` |
 | 项目接口 | `server/api/src/main/java/cn/surveyking/server/api/ProjectApi.java` | `@PreAuthorize` + `@EnableDataPerm`；发布开关独立；`/tree`、`/categories` 走 `project:list`；`/partner/update` 调级别 |
 | 本体导出 | `server/api/src/main/java/cn/surveyking/server/api/ProjectExportApi.java` | `/project/export/token` + `/project/{id}/export/json|docx`；权限 `project:detail`，导出密码走 `ExportGuardService`；JSON 含 name/mode/setting/survey |
-| 导出弹窗 | `client/src/pages/project/ProjectExportModal.tsx` | 列表行与编辑器共用；格式 JSON 备份 / Word 文档；系统设置导出密码时要求输入 |
+| 导出弹窗 | `client/src/features/project/ProjectExportModal.tsx` | 列表行与编辑器共用；格式 JSON 备份 / Word 文档；系统设置导出密码时要求输入 |
 | 帮助中心 | `client/src/components/HelpCenter.tsx`、`client/src/help/helpContent.ts` | 右上角问号打开的 Drawer；按角色/权限过滤主题，标题/关键词/正文全文搜索；内容为前端静态帮助，不读业务数据 |
 | Word 导出器 | `server/shared/src/main/java/cn/surveyking/server/core/export/PaperDocxExporter.java` | 按 ProjectView 生成可打印 docx；`answers=false`、`card=false` 不导出答卷 |
 | 生命周期 | `server/rdbms/src/main/java/cn/surveyking/server/impl/ProjectServiceImpl.java` | `addProject` / `updateProject` / `updateProjectStatus` / `deleteProject` / `getDeleted` / `restoreProject`；`tree()` 组文件夹树；`listCategories()` 统计分类；写操作先 `assertCanEditProject`（level>=2） |

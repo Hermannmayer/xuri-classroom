@@ -6,9 +6,11 @@ import {
 } from './lib.mjs'
 
 const checkOnly = process.argv.includes('--check')
+const docsOnly = process.argv.includes('--docs-only')
 const outputs = []
 
 function add(relPath, content) {
+  if (docsOnly && !relPath.startsWith('docs/')) return
   outputs.push({ file: path.join(root, relPath), content })
 }
 
@@ -449,14 +451,15 @@ function main() {
   add('client/src/help/helpContent.ts', helpContentTs())
   add('docs/reference/db-schema.md', dbDoc())
   add('docs/status.md', moduleStatus())
-  add('docs/public/llms.txt', llmsDoc())
+  add('docs/public/llms.txt', '')
 
   let changed = 0
   for (const item of outputs) {
     const relPath = rel(item.file)
     if (checkOnly && relPath.startsWith('docs/ai/')) continue
     fs.mkdirSync(path.dirname(item.file), { recursive: true })
-    const result = writeIfChanged(item.file, item.content, checkOnly)
+    const content = relPath === 'docs/public/llms.txt' ? llmsDoc() : item.content
+    const result = writeIfChanged(item.file, content, checkOnly)
     if (result.changed) {
       changed += 1
       console.log((checkOnly ? 'STALE ' : 'WRITE ') + rel(item.file))

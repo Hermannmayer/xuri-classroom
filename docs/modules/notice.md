@@ -29,7 +29,7 @@ source_globs:
 entrypoints:
   - client/src/pages/notice/NoticeCenter.tsx
   - client/src/pages/notice/NoticeEditor.tsx
-  - client/src/pages/notice/NoticeBell.tsx
+  - client/src/components/NoticeBell.tsx
   - server/api/src/main/java/cn/surveyking/server/api/NoticeApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/NoticeServiceImpl.java
 apis:
@@ -76,7 +76,7 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 | 页面 | `client/src/pages/notice/NoticeCenter.tsx` | 一份组件两种模式：`mode='read'`（`/notice`，顶栏铃铛进入）只有全部/系统更新/未读 + 详情 + 标已读；`mode='manage'`（`/system/notice`）多出草稿/已归档分类与全部写入口 |
 | 页面 | `client/src/pages/notice/NoticeAdmin.tsx` | 公告管理台薄壳：渲染 `<NoticeCenter mode="manage" />`，入口在 系统管理 → 公告管理 |
 | 页面 | `client/src/pages/notice/NoticeEditor.tsx` | 写公告抽屉：标题、富文本、受众（按权限收敛：管理员 all/admin/teacher/student/class，老师只能 class）、选班、置顶、过期；顶部「AI 起草」把几句要点补成草稿（只填不发布） |
-| 顶栏 | `client/src/pages/notice/NoticeBell.tsx` | 未读数 badge：60 秒轮询 + 窗口 focus 立即刷；顺带触发登录后的自动检查更新 |
+| 顶栏 | `client/src/components/NoticeBell.tsx` | 未读数 badge：60 秒轮询 + 窗口 focus 立即刷；顺带触发登录后的自动检查更新 |
 | 后端接口 | `server/api/.../api/NoticeApi.java` | `@PreAuthorize` 只做粗筛，真正的判定在 Service |
 | 业务实现 | `server/rdbms/.../impl/NoticeServiceImpl.java` | 受众过滤 + 班级可见性 + 富文本消毒 + 系统更新去重 |
 | 数据表 | `t_notice` / `t_notice_read` | 见 `V2.2.2__notice.sql` |

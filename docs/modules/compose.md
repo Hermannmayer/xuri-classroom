@@ -12,7 +12,7 @@ keywords:
   - 答题卡
   - 抽题
 source_globs:
-  - client/src/pages/compose/**
+  - client/src/features/compose/**
   - client/src/pages/survey/BankPickModal.tsx
   - client/src/pages/survey/Print.tsx
   - client/src/api/compose.ts
@@ -23,7 +23,7 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/core/export/PaperDocxExporter.java
   - server/api/src/main/java/cn/surveyking/server/api/PaperExportApi.java
 entrypoints:
-  - client/src/pages/compose/ComposePage.tsx
+  - client/src/features/compose/ComposePage.tsx
   - client/src/pages/survey/Print.tsx
 apis:
   - GET /api/compose/stats
@@ -57,7 +57,7 @@ verified_against: f706863fe7da50062717e799e16ad7931cfa49b6
 
 | 层 | 文件 |
 |---|---|
-| 组卷抽屉（列表页内嵌） | client/src/pages/compose/ComposePage.tsx |
+| 组卷抽屉（列表页内嵌） | client/src/features/compose/ComposePage.tsx |
 | 卷内选题 | client/src/pages/survey/BankPickModal.tsx |
 | 打印 | client/src/pages/survey/Print.tsx |
 | 前端 API | client/src/api/compose.ts |

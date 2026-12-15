@@ -26,7 +26,7 @@ source_globs:
 entrypoints:
   - client/src/pages/tasks/TaskCenter.tsx
   - client/src/pages/tasks/MyReport.tsx
-  - client/src/pages/exercise/List.tsx
+  - client/src/features/exercise/ExerciseListView.tsx
   - client/src/pages/exercise/Practice.tsx
   - client/src/pages/repo/Book.tsx
   - client/src/pages/repo/BookPractice.tsx
@@ -81,7 +81,7 @@ verified_against: 191b87cc5504cdc6038f533ed5c331bd9af6d3a3
 |---|---|---|
 | 我的任务 | `client/src/pages/tasks/TaskCenter.tsx` | 三个 Tab：考试安排 / 练习记录 / 我的成绩，按权限动态出现 |
 | 我的成绩 | `client/src/pages/tasks/MyReport.tsx` | `GET /api/my-report/list`，表格展示次数/最高分/最近交卷 |
-| 练习记录 | `client/src/pages/exercise/List.tsx` | `GET /api/exercise/list`，状态筛选、进入练习、删除记录 |
+| 练习记录 | `client/src/features/exercise/ExerciseListView.tsx` | `GET /api/exercise/list`，状态筛选、进入练习、删除记录 |
 | 练习作答 | `client/src/pages/exercise/Practice.tsx` | 顺序/随机/继续上次；分页加载、瀑布流、本地进度、提交 |
 | 错题本列表 | `client/src/pages/repo/Book.tsx` | `/api/repo/book/list`，筛选、笔记、重点/已掌握、批量删除、开始练习 |
 | 错题本练习 | `client/src/pages/repo/BookPractice.tsx` | 逐题取完整 schema、前端判分、本地进度、标记已掌握 |

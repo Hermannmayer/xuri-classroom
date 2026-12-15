@@ -27,8 +27,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - name: Verify generated reference is current
-        run: npm run docs:gen -- --check
+      - name: Generate reference docs on the fly
+        run: npm run docs:gen -- --docs-only
       - name: Check docs (frontmatter/paths/links/coverage)
         run: npm run docs:check
       - name: Check module docs were updated (PR only)

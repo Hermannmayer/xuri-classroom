@@ -30,13 +30,13 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/ApiTokenRequest.java
   - client/src/api/apiToken.ts
   - client/src/pages/system/ApiTokenPanel.tsx
-  - client/src/pages/ai-guide/**
+  - client/src/features/ai-guide/**
 entrypoints:
   - server/api/src/main/java/cn/surveyking/server/mcp/McpApi.java
   - server/api/src/main/java/cn/surveyking/server/mcp/McpServer.java
   - server/api/src/main/java/cn/surveyking/server/mcp/McpTools.java
   - server/api/src/main/java/cn/surveyking/server/api/ApiTokenApi.java
-  - client/src/pages/ai-guide/McpGuide.tsx
+  - client/src/features/ai-guide/McpGuide.tsx
 apis:
   - POST /mcp
   - POST /api/system/api-token
@@ -80,7 +80,7 @@ verified_against: a2d304a31f0d64d28a8502fdcda02ef55c9a55de
 | 鉴权 | `mcp/McpTokenResolver.java` | Bearer → SHA-256 比对 `t_api_token` → 载入用户塞进 SecurityContext（复用 `@PreAuthorize`） |
 | 幂等 | `t_api_idempotency` | 写工具命中已有 `(user_id, key_value)` 直接返回上次结果 |
 | 令牌管理 | `api/ApiTokenApi.java` + `ApiTokenPanel.tsx` | 系统设置「MCP / API 令牌」页：签发（明文只显示一次）、列表、撤销 |
-| 接入引导 | `client/src/pages/ai-guide/McpGuide.tsx` | `/ai` 页的「MCP 接入」：选客户端 → 建令牌 → 复制配置片段（通用 / Cursor / VS Code / Codex），附工具清单、curl 验证与安全说明 |
+| 接入引导 | `client/src/features/ai-guide/McpGuide.tsx` | `/ai` 页的「MCP 接入」：选客户端 → 建令牌 → 复制配置片段（通用 / Cursor / VS Code / Codex），附工具清单、curl 验证与安全说明 |
 
 ## 工具清单
 

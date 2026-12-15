@@ -164,3 +164,12 @@ client/buildcheck/
 
 # 外部扩展挂载目录（不入开源仓）
 client/src/extensions/pro/
+
+# 由 npm run docs:gen 在 CI 构建文档站时现场生成，不入库以避免文档漂移
+docs/ai/modules.yaml
+docs/reference/routes.md
+docs/reference/api.md
+docs/reference/permissions.md
+docs/reference/db-schema.md
+docs/status.md
+docs/public/llms.txt

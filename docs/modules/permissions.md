@@ -77,7 +77,7 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/domain/dto/AnswerQuery.java
   - client/src/pages/teaching/ClassAnswersDrawer.tsx
   - client/src/pages/answer/AnonymousAnswersDrawer.tsx
-  - client/src/pages/survey/PartnerPanel.tsx
+  - client/src/features/project/PartnerPanel.tsx
   - client/src/pages/repo/GrantModal.tsx
   - server/rdbms/src/main/java/cn/surveyking/server/service/UserDeptScopeService.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/**
@@ -100,7 +100,7 @@ entrypoints:
   - server/rdbms/src/main/java/cn/surveyking/server/impl/UserServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/AuditAspect.java
   - server/rdbms/src/main/java/cn/surveyking/server/core/audit/AuditTargetResolver.java
-  - client/src/pages/survey/PartnerPanel.tsx
+  - client/src/features/project/PartnerPanel.tsx
   - client/src/pages/repo/GrantModal.tsx
 apis:
   - GET /api/currentUser

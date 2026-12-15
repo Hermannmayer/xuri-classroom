@@ -32,8 +32,8 @@ keywords:
   - t_class_resource
 source_globs:
   - client/src/pages/teaching/**
-  - client/src/pages/project/List.tsx
-  - client/src/pages/project/ProjectTree.tsx
+  - client/src/features/project/ProjectListView.tsx
+  - client/src/features/project/ProjectTree.tsx
   - client/src/pages/project/Entry.tsx
   - client/src/router.tsx
   - client/src/layout/BasicLayout.tsx
@@ -71,9 +71,9 @@ entrypoints:
   - client/src/pages/teaching/ClassSettingsModal.tsx
   - client/src/pages/teaching/ClassResourcesPanel.tsx
   - client/src/pages/teaching/ImportMembersModal.tsx
-  - client/src/pages/teaching/DeleteDeptDialog.tsx
-  - client/src/pages/project/List.tsx
-  - client/src/pages/project/ProjectTree.tsx
+  - client/src/features/teaching/DeleteDeptDialog.tsx
+  - client/src/features/project/ProjectListView.tsx
+  - client/src/features/project/ProjectTree.tsx
   - client/src/pages/project/Entry.tsx
   - server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/ClassServiceImpl.java
@@ -153,12 +153,12 @@ verified_against: b7db6289343c14116f2cd6fc04dfece57d709cc8
 | 待审核学员 | `client/src/pages/teaching/Classes.tsx` | 班级管理页头弹窗：按可见班级列 `status=0` 学员，可换班并通过；数量 Badge |
 | 班级资源面板 | `client/src/pages/teaching/ClassResourcesPanel.tsx` | 给本班分配考试/问卷、设置班级窗口与开关；考试候选走 `/api/project/tree` 递归取全量项目（文件夹里的也能选），不再用根级列表；只有 `manageable=true` 的班才渲染 |
 | 学员导入 | `client/src/pages/teaching/ImportMembersModal.tsx` | 下载 `学员导入模板.xlsx`、上传 xlsx 批量建号；逐行报错 |
-| 统一删除弹窗 | `client/src/pages/teaching/DeleteDeptDialog.tsx` | 三个入口共用：先 `delete-check`，有成员时二选一 MOVE / UNASSIGN |
+| 统一删除弹窗 | `client/src/features/teaching/DeleteDeptDialog.tsx` | 三个入口共用：先 `delete-check`，有成员时二选一 MOVE / UNASSIGN |
 | 用户组页 | `client/src/pages/system/Group.tsx` | 只维护 `dept_type=org` 的教职工组；入口在 系统管理 → 用户与权限 → 用户组（`/system/access?tab=group`） |
 | 班级答卷抽屉 | `client/src/pages/teaching/ClassAnswersDrawer.tsx` | 顶部统计条（应考/已交/未交/平均/最高/最低/及格率）+ 学员/账号/轮次/交卷时间/用时/分数/批改状态/附件/状态列；筛选（姓名、状态、时间、作答轮次）；Tabs「答卷列表 / 未交名单」；手机端抽屉近全屏，筛选纵向堆叠，答卷与未交名单改为卡片（学员/轮次/交卷时间/得分/批改状态 + 查看答卷/去批改）」；导出五种格式（Excel、成绩单 PDF、答题卷 PDF、长图 PNG、成绩确认单=整班一张表格），非 Excel 合并成一次 pdf-job（`outputs`） |
 | 未交卷名单 | `GET /api/teaching/classes/unsubmitted` | 按「班级成员 − 有正式答卷的 create_by」算，不按 `answer.class_id`（换班/兼报会让按班比对漏人）；容器班直接拒绝 |
-| 考试/问卷 Tab | `client/src/pages/project/List.tsx`（`embedded`） | 复用 ProjectList 管理视图；嵌入时隐藏页头，保留分类树/搜索/新建/回收站/批量工具条；手机端「成员」页签支持勾选 + 底部批量栏（启用/停用/转移/添加/删除），「考试/问卷」卡片补齐数据分析/查看答卷/批改/班级链接/编辑/删除，批量设置/移除走底部批量栏 |
-| 考试分类树 | `client/src/pages/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染文件夹，选中后右侧列表按 `parentId` 过滤（见 [project](./project.md)） |
+| 考试/问卷 Tab | `client/src/features/project/ProjectListView.tsx`（`embedded`） | 复用 ProjectList 管理视图；嵌入时隐藏页头，保留分类树/搜索/新建/回收站/批量工具条；手机端「成员」页签支持勾选 + 底部批量栏（启用/停用/转移/添加/删除），「考试/问卷」卡片补齐数据分析/查看答卷/批改/班级链接/编辑/删除，批量设置/移除走底部批量栏 |
+| 考试分类树 | `client/src/features/project/ProjectTree.tsx` | `GET /api/project/tree`；只渲染文件夹，选中后右侧列表按 `parentId` 过滤（见 [project](./project.md)） |
 | `/project` 入口 | `client/src/pages/project/Entry.tsx` | 有 portal:teacher + project:list 的账号重定向 `/teaching?tab=exam`；其余账号渲染原 ProjectList |
 | 班级接口 | `server/api/src/main/java/cn/surveyking/server/api/TeachingApi.java` | 树、建班/改班、成员、导入、老师授权、班级资源、按班答卷 `/classes/answers`；每方法都有 `@PreAuthorize` |
 | 班级实现 | `server/rdbms/src/main/java/cn/surveyking/server/impl/ClassServiceImpl.java` | 可见范围、树组装、建班/改班、成员/老师授权、`assertClassManage` |
