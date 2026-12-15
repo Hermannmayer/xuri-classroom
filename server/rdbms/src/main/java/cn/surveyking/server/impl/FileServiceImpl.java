@@ -192,7 +192,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final ProjectService projectService;
 
-	private final SurveyService surveyService;
+	private final ObjectProvider<SurveyService> surveyServiceProvider;
 
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private cn.surveyking.server.mapper.ClassResourceMapper classResourceMapper;
@@ -1057,7 +1057,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new ErrorCodeException(FileUploadError);
 			}
 			ProjectView projectView = projectService.getProject(request.getProjectId());
-			surveyService.validateProject(projectView);
+			surveyServiceProvider.getObject().validateProject(projectView);
 			uploadSchema = findUploadSchema(projectView.getSurvey(), request.getQuestionId());
 			if (uploadSchema == null) {
 				throw new ErrorCodeException(FileUploadError);
