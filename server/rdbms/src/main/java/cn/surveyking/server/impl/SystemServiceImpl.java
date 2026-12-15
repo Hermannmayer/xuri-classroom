@@ -27,6 +27,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -88,7 +89,7 @@ public class SystemServiceImpl implements SystemService {
 
 	private final UserDeptMembershipService userDeptMembershipService;
 
-	private final UserPermissionGuard userPermissionGuard;
+	private final ObjectProvider<UserPermissionGuard> userPermissionGuardProvider;
 
 
 	@Value("${version:dev}")
@@ -282,13 +283,13 @@ public class SystemServiceImpl implements SystemService {
 		assertRoleMutationAllowed(role, request);
 		assertBuiltinAdminAuthorityKept(role, request);
 		if (!CollectionUtils.isEmpty(request.getUserIds())) {
-			userPermissionGuard.assertGrantableRoles(Collections.singletonList(request.getId()));
-			userPermissionGuard.assertRoleGrantScope(Collections.singletonList(request.getId()));
+			userPermissionGuardProvider.getObject().assertGrantableRoles(Collections.singletonList(request.getId()));
+			userPermissionGuardProvider.getObject().assertRoleGrantScope(Collections.singletonList(request.getId()));
 			for (String userId : request.getUserIds()) {
 				if (!isNotBlank(userId)) {
 					continue;
 				}
-				userPermissionGuard.assertManageableUser(userId);
+				userPermissionGuardProvider.getObject().assertManageableUser(userId);
 				boolean exists = userRoleMapper.selectCount(Wrappers.<UserRole>lambdaQuery()
 						.eq(UserRole::getUserId, userId).eq(UserRole::getRoleId, request.getId())) > 0;
 				if (exists) {
@@ -1070,7 +1071,7 @@ public class SystemServiceImpl implements SystemService {
 		if (roleIds == null || roleIds.isEmpty()) {
 			return;
 		}
-		userPermissionGuard.assertGrantableRoles(roleIds);
+		userPermissionGuardProvider.getObject().assertGrantableRoles(roleIds);
 		List<String> normalizedIds = roleIds.stream().filter(org.springframework.util.StringUtils::hasText).distinct()
 				.collect(Collectors.toList());
 		if (normalizedIds.isEmpty()) {
