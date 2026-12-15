@@ -1,8 +1,9 @@
+import { appMessage as message, appModal } from '../../../utils/antdFeedback';
 /**
  * 系统设置「登录与注册」页签：验证码、开放注册总闸、默认角色与匿名答卷清理策略。
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Form, InputNumber, Modal, Select, Spin, Switch, message } from 'antd';
+import { Alert, Button, Form, InputNumber, Select, Spin, Switch } from 'antd';
 import dayjs from 'dayjs';
 import { get, getSystem, post, type RegisterOptions } from '../../../api';
 import { SaveBar, type SettingTabProps } from './settingShared';
@@ -78,7 +79,7 @@ export default function SettingAccessTab({ canUpdate, onDirtyChange }: SettingTa
 
   const confirmCleanup = () => {
     const days = Number(form.getFieldValue('anonymousRetentionDays') ?? 30);
-    Modal.confirm({
+    appModal.confirm({
       title: '立即清理匿名答卷？',
       content: `将把 ${days} 天前的未登录访客答卷移入回收站，登录用户答卷不受影响。`,
       okText: '清理',

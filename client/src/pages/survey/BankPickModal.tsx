@@ -1,21 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Empty,
-  Input,
-  InputNumber,
-  List,
-  message,
-  Modal,
-  Radio,
-  Select,
-  Space,
-  Table,
-  Tabs,
-  Tag,
-} from 'antd';
+import { Alert, Button, Checkbox, Empty, Input, InputNumber, List, Modal, Radio, Select, Space, Table, Tabs, Tag } from 'antd';
 import { getWithPagination } from '../../api';
 import {
   COMPOSE_TYPES,

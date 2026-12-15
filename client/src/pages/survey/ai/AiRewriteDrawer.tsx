@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Drawer, Empty, Radio, Space, Spin, Tag, message } from 'antd';
+import { Alert, Button, Drawer, Empty, Radio, Space, Spin, Tag } from 'antd';
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { rewriteAiQuestion, type AiRewriteStyle, type AiRewriteSuggestion } from '../../../api/ai';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';

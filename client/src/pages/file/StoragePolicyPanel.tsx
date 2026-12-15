@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 文件页的「存储与限制」抽屉：上半是空间占用（只看不删），下半是三档上传策略（个人/老师/课程）
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Form, InputNumber, Progress, Select, Spin, Table, Tabs, message } from 'antd';
+import { Button, Empty, Form, InputNumber, Progress, Select, Spin, Table, Tabs } from 'antd';
 import { get, post } from '../../api/request';
 
 interface StatRow {

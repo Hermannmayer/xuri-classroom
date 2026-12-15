@@ -1,21 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 /** 考试场次面板：一份试卷的多个场次（各自的分发链接、时间窗、班级与答卷数） */
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  ConfigProvider,
-  DatePicker,
-  Empty,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  message,
-} from 'antd';
+import { Alert, Button, ConfigProvider, DatePicker, Empty, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';

@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 编辑器内「文件资料题」属性编辑子组件。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Input, InputNumber, message, Select, Space, Switch, Upload, type UploadProps } from 'antd';
+import { Button, Input, InputNumber, Select, Space, Switch, Upload, type UploadProps } from 'antd';
 import { DeleteOutlined, FolderOpenOutlined, UploadOutlined } from '@ant-design/icons';
 import { uploadQuestionFile } from '../../../api/file';
 import type { DataSource, SurveySchema } from '../../../schema/types';

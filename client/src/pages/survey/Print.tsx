@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, Checkbox, Drawer, Input, Segmented, Select, Spin, Typography, message } from 'antd';
+import { Button, Checkbox, Drawer, Input, Segmented, Select, Spin, Typography } from 'antd';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { download, getProject, post, updateProject } from '../../api';

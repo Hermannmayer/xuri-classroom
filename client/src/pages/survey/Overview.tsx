@@ -1,25 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import BackButton from '../../components/BackButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  AutoComplete,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  DatePicker,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Row,
-  Select,
-  Space,
-  Spin,
-  Switch,
-  Tag,
-  TreeSelect,
-} from 'antd';
+import { Alert, AutoComplete, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Spin, Switch, Tag, TreeSelect } from 'antd';
 import {
   CopyOutlined,
   DownloadOutlined,

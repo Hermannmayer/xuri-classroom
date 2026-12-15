@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { Alert, App, Button, Drawer, Input, message, Spin } from 'antd';
+import { Alert, App, Button, Drawer, Input, Spin } from 'antd';
 import { ArrowLeftOutlined, FileTextOutlined, FlagFilled, FlagOutlined, FullscreenExitOutlined, FullscreenOutlined, MenuOutlined, MoonOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';

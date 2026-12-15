@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, message, Pagination, Popconfirm, Progress, Select, Space, Spin, Table, Tag } from 'antd';
+import { Button, Empty, Pagination, Popconfirm, Progress, Select, Space, Spin, Table, Tag } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';

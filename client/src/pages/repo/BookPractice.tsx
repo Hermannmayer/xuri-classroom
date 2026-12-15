@@ -1,5 +1,6 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Empty, message, Modal, Segmented, Spin, Tag } from 'antd';
+import { Button, Empty, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
 import { ArrowLeftOutlined, LeftOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -567,7 +568,7 @@ export default function BookPractice() {
     };
     const unanswered = flat.length - answeredCount;
     if (unanswered > 0) {
-      Modal.confirm({
+      appModal.confirm({
         title: `还有 ${unanswered} 道题没作答`,
         content: '现在结束练习并查看结果吗？未作答的题会计入结果。',
         okText: '结束练习',

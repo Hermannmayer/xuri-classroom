@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 文件引用抽屉：列出文件被哪些考试 / 题库 / 答卷引用，并标出来源是否还在
 import { useEffect, useState } from 'react';
-import { Drawer, Empty, message, Table, Tag, Typography } from 'antd';
+import { Drawer, Empty, Table, Tag, Typography } from 'antd';
 import { listFileRefs } from '../../api/file';
 import type { FileRefItem } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';

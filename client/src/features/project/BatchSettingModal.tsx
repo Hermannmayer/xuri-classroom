@@ -1,17 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
-import {
-  AutoComplete,
-  Checkbox,
-  DatePicker,
-  InputNumber,
-  message,
-  Modal,
-  Segmented,
-  Select,
-  Switch,
-  Tabs,
-  TreeSelect,
-} from 'antd';
+import { AutoComplete, Checkbox, DatePicker, InputNumber, Modal, Segmented, Select, Switch, Tabs, TreeSelect } from 'antd';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { Dayjs } from 'dayjs';
 import { get, post } from '../../api';

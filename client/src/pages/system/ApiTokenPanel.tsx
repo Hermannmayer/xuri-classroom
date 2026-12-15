@@ -1,18 +1,7 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
 import ActionGuard from '../../extensions/ActionGuard';
-import {
-  Alert,
-  Button,
-  DatePicker,
-  Empty,
-  Form,
-  Input,
-  message,
-  Modal,
-  Select,
-  Table,
-  Tag,
-} from 'antd';
+import { Alert, Button, DatePicker, Empty, Form, Input, Modal, Select, Table, Tag } from 'antd';
 import { CopyOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import TableScrollRegion from '../../components/TableScrollRegion';
@@ -170,7 +159,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
 
   /** 撤销不可恢复，二次确认；确认框里写清「立刻 401、要重建」 */
   const confirmRevoke = (row: ApiTokenView) => {
-    Modal.confirm({
+    appModal.confirm({
       title: `撤销令牌「${row.name || row.id}」？`,
       content: '撤销后正在使用这个令牌的客户端会立刻收到 401，且无法恢复；要继续用只能重新签发一个新令牌。',
       okText: '确认撤销',
@@ -371,7 +360,7 @@ export default function ApiTokenPanel({ canManage }: { canManage: boolean }) {
         okText={copied ? '我已保存，关闭' : '未复制，仍要关闭'}
         onOk={() => {
           if (plain && !copied) {
-            Modal.confirm({
+            appModal.confirm({
               title: '尚未复制令牌明文',
               content: '关闭后将无法再次查看明文，确定已妥善保存并关闭吗？',
               okText: '确认关闭',

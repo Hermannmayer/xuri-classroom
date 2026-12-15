@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Col, Empty, InputNumber, message, Modal, Row, Select, Space, Spin, Tag } from 'antd';
+import { Button, Card, Col, Empty, InputNumber, Modal, Row, Select, Space, Spin, Tag } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../../components/BackButton';
 import { getWithPagination } from '../../api';

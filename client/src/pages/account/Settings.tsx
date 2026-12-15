@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import BackButton from '../../components/BackButton';
 import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Avatar, Button, Card, Form, Input, message, Popconfirm, Select, Space, Spin, Tag, Upload } from 'antd';
+import { Avatar, Button, Card, Form, Input, Popconfirm, Select, Space, Spin, Tag, Upload } from 'antd';
 import { LinkOutlined, LogoutOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons';
 import { get, getCurrentUser, logout, post } from '../../api';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';

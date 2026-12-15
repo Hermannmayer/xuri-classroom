@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 系统设置「备份」页签：整站 ZIP 备份下载与备份上传恢复。
  */
 import { useState } from 'react';
-import { Alert, Button, Card, Checkbox, Input, Modal, Tag, Upload, message } from 'antd';
+import { Alert, Button, Card, Checkbox, Input, Modal, Tag, Upload } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { download, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';

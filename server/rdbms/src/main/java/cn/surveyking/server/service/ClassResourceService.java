@@ -15,7 +15,10 @@ import cn.surveyking.server.domain.dto.ExerciseProjectTemplate;
 import cn.surveyking.server.domain.dto.ProjectSetting;
 import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.domain.dto.ScheduleItemConfig;
 import cn.surveyking.server.domain.model.ClassResource;
+import cn.surveyking.server.domain.model.ClassSchedule;
+import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.Project;
@@ -24,6 +27,8 @@ import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.domain.model.UserDept;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
+import cn.surveyking.server.mapper.ClassScheduleMapper;
+import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
@@ -42,6 +47,7 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import jakarta.validation.ValidationException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -108,6 +114,10 @@ public class ClassResourceService {
 	private final AnswerMapper answerMapper;
 
 	private final UserMapper userMapper;
+
+	private final ClassScheduleMapper classScheduleMapper;
+
+	private final ScheduleItemMapper scheduleItemMapper;
 
 	private final UserDeptMapper userDeptMapper;
 
@@ -566,7 +576,8 @@ public class ClassResourceService {
 		if (!StringUtils.hasText(repoId)) {
 			return null;
 		}
-		Repo repo = repoMapper.selectById(repoId.trim());
+		String targetRepoId = repoId.trim();
+		Repo repo = repoMapper.selectById(targetRepoId);
 		if (repo == null) {
 			return null;
 		}
@@ -578,9 +589,33 @@ public class ClassResourceService {
 		if (classIds.isEmpty()) {
 			return null;
 		}
-		for (ClassResource row : loadAssignments(RESOURCE_TYPE_REPO, repoId.trim(), classIds)) {
-			if (invalidRepoReason(row, repo) == null) {
+		List<ClassResource> rows = loadAssignments(RESOURCE_TYPE_REPO, targetRepoId, classIds);
+		Set<String> explicitClassIds = new LinkedHashSet<>();
+		LocalDate today = LocalDate.now();
+		for (ClassResource row : rows) {
+			explicitClassIds.add(row.getClassId());
+			ClassResourceSetting setting = parseSettings(row.getSettings());
+			if (invalidRepoReason(row, repo) != null) {
+				continue;
+			}
+			if ("SCHEDULE".equals(setting.getSource())) {
+				if (evaluateScheduleRepoAccess(row.getClassId(), targetRepoId, today).accessible) {
+					return row.getClassId();
+				}
+			}
+			else {
 				return row.getClassId();
+			}
+		}
+		// 兼容未生成 t_class_resource 记录的历史已发布课表
+		if (isWithinRepoGlobalWindow(repo)) {
+			for (String cid : classIds) {
+				if (explicitClassIds.contains(cid)) {
+					continue;
+				}
+				if (evaluateScheduleRepoAccess(cid, targetRepoId, today).accessible) {
+					return cid;
+				}
 			}
 		}
 		return null;
@@ -591,7 +626,7 @@ public class ClassResourceService {
 		return resolveForStudentRepo(repoId, SecurityContextUtils.getUserId()) != null;
 	}
 
-	/** 题库练习入口用：学生只能访问分配给自己班的题库 */
+	/** 题库练习入口用：学生只能访问分配给自己班（或已发布课表开放期内）的题库 */
 	public void assertStudentCanAccessRepo(String repoId) {
 		if (!StringUtils.hasText(repoId)) {
 			return;
@@ -600,24 +635,158 @@ public class ClassResourceService {
 		if (student == null) {
 			return;
 		}
-		Repo repo = repoMapper.selectById(repoId.trim());
+		String targetRepoId = repoId.trim();
+		Repo repo = repoMapper.selectById(targetRepoId);
 		List<String> classIds = studentClassIds(student);
 		List<ClassResource> rows = classIds.isEmpty() || repo == null ? new ArrayList<>()
-				: loadAssignments(RESOURCE_TYPE_REPO, repoId.trim(), classIds);
+				: loadAssignments(RESOURCE_TYPE_REPO, targetRepoId, classIds);
+		LocalDate today = LocalDate.now();
+		Set<String> explicitClassIds = new LinkedHashSet<>();
+		ErrorCode reason = null;
+		String scheduleDenyTip = null;
+		for (ClassResource row : rows) {
+			explicitClassIds.add(row.getClassId());
+			ErrorCode invalid = invalidRepoReason(row, repo);
+			if (invalid != null) {
+				if (reason == null) {
+					reason = invalid;
+				}
+				continue;
+			}
+			ClassResourceSetting setting = parseSettings(row.getSettings());
+			if ("SCHEDULE".equals(setting.getSource())) {
+				ScheduleRepoAccessResult check = evaluateScheduleRepoAccess(row.getClassId(), targetRepoId, today);
+				if (check.accessible) {
+					return;
+				}
+				if (scheduleDenyTip == null && StringUtils.hasText(check.tip)) {
+					scheduleDenyTip = check.tip;
+				}
+			}
+			else {
+				return;
+			}
+		}
+		if (repo != null && isWithinRepoGlobalWindow(repo)) {
+			for (String cid : classIds) {
+				if (explicitClassIds.contains(cid)) {
+					continue;
+				}
+				ScheduleRepoAccessResult check = evaluateScheduleRepoAccess(cid, targetRepoId, today);
+				if (check.accessible) {
+					return;
+				}
+				if (scheduleDenyTip == null && StringUtils.hasText(check.tip)) {
+					scheduleDenyTip = check.tip;
+				}
+			}
+		}
+		if (StringUtils.hasText(scheduleDenyTip)) {
+			throw new AccessDeniedException(scheduleDenyTip);
+		}
 		if (rows.isEmpty()) {
 			throw new AccessDeniedException("无权限访问该题库");
 		}
-		ErrorCode reason = null;
-		for (ClassResource row : rows) {
-			ErrorCode invalid = invalidRepoReason(row, repo);
-			if (invalid == null) {
-				return;
+		throw new ErrorCodeException(reason == null ? ErrorCode.SurveySuspend : reason);
+	}
+
+	public static class ScheduleRepoAccessResult {
+
+		public final boolean accessible;
+
+		public final String accessMode;
+
+		public final String tip;
+
+		public ScheduleRepoAccessResult(boolean accessible, String accessMode, String tip) {
+			this.accessible = accessible;
+			this.accessMode = accessMode;
+			this.tip = tip;
+		}
+
+	}
+
+	public ScheduleRepoAccessResult evaluateScheduleRepoAccess(String classId, String repoId, LocalDate today) {
+		if (!StringUtils.hasText(classId) || !StringUtils.hasText(repoId)) {
+			return new ScheduleRepoAccessResult(false, null, null);
+		}
+		List<ClassSchedule> published = classScheduleMapper.selectList(Wrappers.<ClassSchedule>lambdaQuery()
+				.eq(ClassSchedule::getClassId, classId).eq(ClassSchedule::getStatus, "PUBLISHED"));
+		if (published.isEmpty()) {
+			return new ScheduleRepoAccessResult(false, null, null);
+		}
+		Set<String> scheduleIds = published.stream().map(ClassSchedule::getId).collect(Collectors.toSet());
+		List<ScheduleItem> items = scheduleItemMapper.selectList(Wrappers.<ScheduleItem>lambdaQuery()
+				.eq(ScheduleItem::getClassId, classId).in(ScheduleItem::getScheduleId, scheduleIds)
+				.ne(ScheduleItem::getStatus, "CANCELLED"));
+		String firstMode = null;
+		String firstDenyTip = null;
+		for (ScheduleItem item : items) {
+			ScheduleItemConfig cfg = parseScheduleConfig(item.getConfigJson());
+			if (cfg.getRepoIds() == null || !cfg.getRepoIds().contains(repoId)) {
+				continue;
 			}
-			if (reason == null) {
-				reason = invalid;
+			ScheduleRepoAccessResult single = evaluateSingleLessonRepoAccess(item.getLessonDate(),
+					cfg.getRepoAccessMode(), today);
+			if (firstMode == null) {
+				firstMode = single.accessMode;
+			}
+			if (single.accessible) {
+				return single;
+			}
+			if (firstDenyTip == null) {
+				firstDenyTip = single.tip;
 			}
 		}
-		throw new ErrorCodeException(reason == null ? ErrorCode.SurveySuspend : reason);
+		return new ScheduleRepoAccessResult(false, firstMode, firstDenyTip);
+	}
+
+	public static ScheduleRepoAccessResult evaluateSingleLessonRepoAccess(LocalDate lessonDate, String rawMode,
+			LocalDate today) {
+		String mode = StringUtils.hasText(rawMode) ? rawMode.trim().toUpperCase(Locale.ROOT) : "LESSON_DAY";
+		if (!"LESSON_DAY".equals(mode) && !"FROM_LESSON_DAY".equals(mode) && !"SCHEDULE".equals(mode)) {
+			mode = "LESSON_DAY";
+		}
+		LocalDate current = today != null ? today : LocalDate.now();
+		if ("SCHEDULE".equals(mode)) {
+			return new ScheduleRepoAccessResult(true, mode, "已发布课表全周期开放");
+		}
+		if (lessonDate == null) {
+			return new ScheduleRepoAccessResult(false, mode, "未配置上课日期，暂不可练习");
+		}
+		if ("FROM_LESSON_DAY".equals(mode)) {
+			boolean ok = !current.isBefore(lessonDate);
+			String tip = ok ? (lessonDate + " 起开放练习") : ("将在 " + lessonDate + " 上课当天开放练习");
+			return new ScheduleRepoAccessResult(ok, mode, tip);
+		}
+		boolean ok = current.equals(lessonDate);
+		String tip = ok ? ("仅 " + lessonDate + " 当天开放练习") : ("该课表配套题库仅在上课当天（" + lessonDate + "）开放练习");
+		return new ScheduleRepoAccessResult(ok, mode, tip);
+	}
+
+	private boolean isWithinRepoGlobalWindow(Repo repo) {
+		long now = System.currentTimeMillis();
+		Long globalStart = safeTime(repo.getOpenStartAt());
+		Long globalEnd = safeTime(repo.getOpenEndAt());
+		if (globalStart != null && now < globalStart) {
+			return false;
+		}
+		if (globalEnd != null && now > globalEnd) {
+			return false;
+		}
+		return true;
+	}
+
+	private ScheduleItemConfig parseScheduleConfig(String json) {
+		if (!StringUtils.hasText(json)) {
+			return new ScheduleItemConfig();
+		}
+		try {
+			return objectMapper.readValue(json, ScheduleItemConfig.class);
+		}
+		catch (Exception e) {
+			return new ScheduleItemConfig();
+		}
 	}
 
 	// ------ 内部

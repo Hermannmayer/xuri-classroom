@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
-import { Button, Form, Input, message } from 'antd';
+import { Button, Form, Input } from 'antd';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';

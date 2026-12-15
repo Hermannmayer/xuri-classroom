@@ -1,4 +1,4 @@
-import { message } from 'antd';
+import { appMessage as message } from '../utils/antdFeedback';
 import { getLocale } from '../i18n';
 
 export const RESTRICTED_OPERATION_CODE = 40301;

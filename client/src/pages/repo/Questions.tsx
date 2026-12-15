@@ -1,24 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Dropdown,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Modal,
-  Pagination,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-} from 'antd';
+import { Alert, Button, Checkbox, Dropdown, Empty, Form, Input, InputNumber, Modal, Pagination, Popconfirm, Select, Space, Spin, Table, Tag } from 'antd';
 import {
   ArrowLeftOutlined,
   DeleteOutlined,

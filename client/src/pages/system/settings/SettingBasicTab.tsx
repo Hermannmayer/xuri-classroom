@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 系统设置「基本」页签：站点基础信息、Logo 与全站水印/防复制策略。
  */
 import { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Form, Input, Segmented, Spin, Switch, Upload, message } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, Segmented, Spin, Switch, Upload } from 'antd';
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { getSystem, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';

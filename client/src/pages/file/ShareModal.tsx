@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 /** 文件分享弹窗：查看有效分享链接、支持自定义有效期与下载次数上限，支持复制与撤销 */
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, Input, InputNumber, message, Modal, Segmented, Space, Spin, Tag, Typography } from 'antd';
+import { Button, Empty, Input, InputNumber, Modal, Segmented, Space, Spin, Tag, Typography } from 'antd';
 import { listFileShares, revokeShare, shareFile } from '../../api/file';
 
 interface ShareInfo {

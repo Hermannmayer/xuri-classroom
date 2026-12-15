@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 考试/问卷左栏的「分类」分区：分类树筛选入口，节点名称最多两行不撑破栏目
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Empty, Spin, Tree, message } from 'antd';
+import { ConfigProvider, Empty, Spin, Tree } from 'antd';
 import type { ThemeConfig, TreeDataNode } from 'antd';
 import {
   RailSection,

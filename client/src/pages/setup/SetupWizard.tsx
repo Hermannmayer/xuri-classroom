@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Descriptions, Form, Input, message, Result, Space, Spin, Steps, Switch } from 'antd';
+import { Alert, Button, Card, Descriptions, Form, Input, Result, Space, Spin, Steps, Switch } from 'antd';
 import { get, post } from '../../api';
 import { encryptPassword } from '../../utils/crypto';
 import { DEFAULT_BRAND_NAME } from '../../config/brand';

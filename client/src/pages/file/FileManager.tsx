@@ -1,27 +1,7 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Breadcrumb,
-  Button,
-  Card,
-  Checkbox,
-  DatePicker,
-  Drawer,
-  Empty,
-  Input,
-  InputNumber,
-  Modal,
-  Pagination,
-  Popconfirm,
-  Popover,
-  Progress,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Upload,
-  message,
-} from 'antd';
+import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Progress, Space, Spin, Table, Tag, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
@@ -394,7 +374,7 @@ export default function FileManager() {
   };
 
   const confirmDeleteFolder = (folder: FileFolderItem) => {
-    Modal.confirm({
+    appModal.confirm({
       title: '删除目录「' + (folder.name || UNNAMED_FOLDER) + '」？',
       content:
         folder.ownerType === 'biz' || folder.ownerType === 'system'
@@ -617,7 +597,7 @@ export default function FileManager() {
       key: 'ops',
       width: 200,
       render: (_: unknown, row: ListRow) => (
-        <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+        <Space size={12} wrap>
           {row.kind === 'folder' ? (
             <>
               <LinkAction onClick={() => selectFolder(row.folder.id)}>打开</LinkAction>

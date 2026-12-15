@@ -1,8 +1,9 @@
+import { appMessage as message, appModal } from '../../../utils/antdFeedback';
 /**
  * 系统设置「内容与导出」页签：导出密码与 PDF 渲染并发策略。
  */
 import { useEffect, useState } from 'react';
-import { Button, Form, Input, InputNumber, Modal, Spin, Switch, message } from 'antd';
+import { Button, Form, Input, InputNumber, Spin, Switch } from 'antd';
 import { getSystem, post } from '../../../api';
 import { ProtectionRow, SaveBar, type SettingTabProps } from './settingShared';
 import ActionGuard from '../../../extensions/ActionGuard';
@@ -48,7 +49,7 @@ export default function SettingContentTab({ canUpdate, onDirtyChange }: SettingT
     const value = exportPassword.trim();
     if (!value && hasExportPassword) {
       const confirmed = await new Promise<boolean>((resolve) => {
-        Modal.confirm({
+        appModal.confirm({
           title: '清空导出密码？',
           content: '清空后导出题库与答卷不再需要密码，任何人都能直接导出。',
           okText: '清空并关闭保护',

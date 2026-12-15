@@ -1,20 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import {
-  App,
-  Button,
-  Card,
-  Drawer,
-  Empty,
-  message,
-  Popconfirm,
-  Segmented,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-} from 'antd';
+import { App, Button, Card, Drawer, Empty, Popconfirm, Segmented, Select, Space, Spin, Table, Tag } from 'antd';
 import { formatScore, isManualGraded } from '../../utils/scoring';
 import type { ColumnsType } from 'antd/es/table';
 import {

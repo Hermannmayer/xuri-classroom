@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Button, Card, Col, Input, message, Radio, Row, Space, Spin } from 'antd';
+import { Button, Card, Col, Input, Radio, Row, Space, Spin } from 'antd';
 import { CopyOutlined, DownloadOutlined } from '@ant-design/icons';
 import QRCode from 'qrcode';
 import BackButton from '../../components/BackButton';

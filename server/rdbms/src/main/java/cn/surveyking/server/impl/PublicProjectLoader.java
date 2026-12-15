@@ -120,8 +120,11 @@ public class PublicProjectLoader {
 		SurveySchema loginFormSchema = null;
 
 		if (query.getRepoId() != null) {
+			classResourceService.assertStudentCanAccessRepo(query.getRepoId());
 			RepoView repo = repoService.getRpo(query.getRepoId());
-			if (repo == null || !Boolean.TRUE.equals(repo.getIsPractice())) {
+			boolean classOrScheduleAuthorized = classResourceService
+					.resolveForStudentRepo(query.getRepoId(), SecurityContextUtils.getUserId()) != null;
+			if (repo == null || (!Boolean.TRUE.equals(repo.getIsPractice()) && !classOrScheduleAuthorized)) {
 				throw new AccessDeniedException("无权限访问该题库练习");
 			}
 			if (!repoPartnerService.hasPracticePermission(query.getRepoId(), SecurityContextUtils.getUserId())) {

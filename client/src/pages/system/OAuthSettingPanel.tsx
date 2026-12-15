@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 /** 系统设置中的第三方登录配置面板：管理微信、企业微信、钉钉、QQ、飞书的接入凭证、配置教程与平台直达链接 */
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Collapse, Form, Input, message, Space, Spin, Switch, Tag } from 'antd';
+import { Alert, Button, Checkbox, Collapse, Form, Input, Space, Spin, Switch, Tag } from 'antd';
 import { BookOutlined, CheckCircleOutlined, CopyOutlined, ExportOutlined, LinkOutlined, SaveOutlined } from '@ant-design/icons';
 import { getOAuthSetting, saveOAuthSetting, testOAuthSetting, type OAuthSettingRequest, type OAuthSettingView } from '../../api/oauth';
 import { OAUTH_CHANNEL_GUIDES, type OAuthChannelGuide } from './oauthGuides';

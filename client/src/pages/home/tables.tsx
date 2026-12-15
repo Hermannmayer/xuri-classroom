@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
-import { Empty, message, Popconfirm, Table, Tag } from 'antd';
+import { Empty, Popconfirm, Table, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';

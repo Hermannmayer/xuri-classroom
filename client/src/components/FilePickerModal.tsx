@@ -1,6 +1,7 @@
+import { appMessage as message } from '../utils/antdFeedback';
 // 文件库选择器：左侧目录树过滤、右侧分页表格勾选，供试卷资料题与富文本插入复用
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Checkbox, Empty, Input, Modal, Table, Tag, message } from 'antd';
+import { Checkbox, Empty, Input, Modal, Table, Tag } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import FolderTree from './FolderTree';
 import TableScrollRegion from './TableScrollRegion';

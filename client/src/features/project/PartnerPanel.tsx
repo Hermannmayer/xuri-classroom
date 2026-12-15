@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, message, Modal, Popconfirm, Segmented, Select, Table, Tag, TreeSelect } from 'antd';
+import { Button, Empty, Modal, Popconfirm, Segmented, Select, Table, Tag, TreeSelect } from 'antd';
 import { PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import { get, getWithPagination, post } from '../../api';

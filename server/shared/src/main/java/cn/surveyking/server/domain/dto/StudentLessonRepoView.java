@@ -10,4 +10,10 @@ public class StudentLessonRepoView {
 
 	private String name;
 
+	private Boolean accessible;
+
+	private String accessMode;
+
+	private String accessTip;
+
 }

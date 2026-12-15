@@ -1,20 +1,7 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Drawer,
-  Empty,
-  InputNumber,
-  Progress,
-  Radio,
-  Segmented,
-  Space,
-  Switch,
-  Tag,
-  message,
-} from 'antd';
+import { Alert, Button, Checkbox, Drawer, Empty, InputNumber, Progress, Radio, Segmented, Space, Switch, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { post } from '../../../api';
 import {

@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 预览弹窗：按后端返回的 mode 分派到图片/音视频/iframe/表格 HTML/docx 渲染，其它格式回退下载
 import { useEffect, useRef, useState } from 'react';
-import { Button, Empty, Modal, Spin, Typography, message } from 'antd';
+import { Button, Empty, Modal, Spin, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { renderAsync } from 'docx-preview';
 import { fileUrl, inlineFileUrl, previewHtmlUrl, previewInfo } from '../../api/file';

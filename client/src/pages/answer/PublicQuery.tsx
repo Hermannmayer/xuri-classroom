@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Empty, Input, message, Spin, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Empty, Input, Spin, Tabs, Tag } from 'antd';
 import { useLocation, useParams } from 'react-router-dom';
 import { post } from '../../api';
 import SchemaRenderer from '../../renderer/SchemaRenderer';

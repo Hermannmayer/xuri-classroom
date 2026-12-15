@@ -18,6 +18,7 @@ import './styles/global.css';
 import './styles/answer.css';
 import { applyStoredZoom } from './utils/uiZoom';
 import { setUnauthorizedHandler } from './api';
+import { AntdAppBridge } from './utils/antdFeedback';
 
 dayjs.locale('zh-cn');
 
@@ -154,6 +155,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ExtensionRoot>
       <ThemeProvider>
         <AntApp>
+          <AntdAppBridge />
 
           <ErrorBoundary>
             <RouterProvider router={router} />

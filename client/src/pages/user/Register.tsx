@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Alert, Button, Card, Form, Input, message, Select, Spin, Tag } from 'antd';
+import { Alert, Button, Card, Form, Input, Select, Spin, Tag } from 'antd';
 import { ArrowLeftOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { get, post } from '../../api';

@@ -1,7 +1,8 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 编辑器主题与逻辑总览抽屉。
  */
-import { Button, Drawer, Input, message, Space, Tabs, Upload } from 'antd';
+import { Button, Drawer, Input, Space, Tabs, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import type { SurveySchema } from '../../../schema/types';
 import type { FlatQuestion } from '../../../schema/flatten';

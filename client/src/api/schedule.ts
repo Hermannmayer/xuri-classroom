@@ -58,9 +58,12 @@ export interface ClassScheduleView {
   canManage?: boolean;
 }
 
+export type RepoAccessMode = 'LESSON_DAY' | 'FROM_LESSON_DAY' | 'SCHEDULE';
+
 export interface ScheduleItemConfig {
   fileIds?: string[];
   repoIds?: string[];
+  repoAccessMode?: RepoAccessMode;
   summary?: string;
   allowTeacherOverlap?: boolean;
 }
@@ -298,7 +301,7 @@ export interface StudentScheduleItemDetailView extends StudentScheduleItemView {
   courseDescription?: string;
   summary?: string;
   materials: CourseMaterialView[];
-  repos: { id: string; name: string }[];
+  repos: { id: string; name: string; accessible?: boolean; accessMode?: RepoAccessMode; accessTip?: string }[];
 }
 
 export const getStudentScheduleWeek = (startDate: string, endDate: string) =>

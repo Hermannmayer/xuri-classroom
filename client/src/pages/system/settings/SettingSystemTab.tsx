@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 系统设置「系统与更新」页签：版本检查、在线下载安装、更新源配置、数据库结构升级与诊断日志导出。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, Progress, Spin, Switch, Tag, message } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, Progress, Spin, Switch, Tag } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';

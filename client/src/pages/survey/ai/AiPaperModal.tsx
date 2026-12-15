@@ -1,18 +1,6 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Input,
-  InputNumber,
-  Modal,
-  Progress,
-  Select,
-  Space,
-  Switch,
-  Tag,
-  message,
-} from 'antd';
+import { Alert, Button, Checkbox, Input, InputNumber, Modal, Progress, Select, Space, Switch, Tag } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import { getWithPagination } from '../../../api';
 import {

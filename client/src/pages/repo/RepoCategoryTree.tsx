@@ -1,7 +1,8 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 // 题库左侧分类树：分类文件夹树 + 右键新建子分类/重命名/移动/删除，桌面可拖动调整层级，长名称两行折行不撑破栏目
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Button, ConfigProvider, Dropdown, Empty, Input, Modal, Spin, Tree, TreeSelect, message } from 'antd';
+import { Button, ConfigProvider, Dropdown, Empty, Input, Modal, Spin, Tree, TreeSelect } from 'antd';
 import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
 import { DragOutlined, FolderAddOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import { post } from '../../api';
@@ -163,7 +164,7 @@ export default function RepoCategoryTree({
     (category: RepoCategory) => {
       const path = normalizeCategoryPath(category.path ?? category.name);
       if (!path) return;
-      Modal.confirm({
+      appModal.confirm({
         title: `删除分类「${category.name || path}」？`,
         content: '子分类会一起删除；分类或子分类下还有题库时会被拒绝，请先移走题库。',
         okText: '删除',

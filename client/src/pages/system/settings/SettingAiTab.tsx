@@ -1,8 +1,9 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 系统设置「AI」页签：模型状态、今日用量、供应商与密钥配置、模型目录、限额与 API/MCP 令牌。
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Spin, Switch, message } from 'antd';
+import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Spin, Switch } from 'antd';
 import { get, getAiModels, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';

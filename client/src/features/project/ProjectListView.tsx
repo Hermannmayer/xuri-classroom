@@ -1,5 +1,6 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Spin, Table, Tag, message } from 'antd';
+import { Alert, AutoComplete, Breadcrumb, Button, Checkbox, Dropdown, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Spin, Table, Tag } from 'antd';
 import { DeleteOutlined, FolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LeftRail from '../../components/LeftRail';
@@ -1206,7 +1207,7 @@ function ManagerProjectList({
                                   if (key === 'auth') navigate(`/survey/${row.id}`);
                                   if (key === 'status') void setStatus(row, row.status === 1 ? 0 : 1);
                                   if (key === 'delete') {
-                                    Modal.confirm({
+                                    appModal.confirm({
                                       title: `删除「${row.name || ''}」？`,
                                       content: '删除后可在回收站找回。',
                                       okText: '删除',
@@ -1364,7 +1365,7 @@ function ManagerProjectList({
             title: '操作',
             width: 460,
             render: (_: unknown, row) => (
-              <Space size={10} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+              <Space size={10} wrap>
                 {row.mode === 'folder' && <LinkAction onClick={() => enterFolder(row)}>进入</LinkAction>}
                 {row.mode !== 'folder' && (
                   <>

@@ -28,6 +28,8 @@ public class ClassResource extends BaseModel {
 
 	public static final String TYPE_FILE = "file";
 
+	public static final String TYPE_REPO = "repo";
+
 
 	private String classId;
 

@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 /** 交卷后的成绩单 / 逐题解析页 */
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Spin, Switch, message } from 'antd';
+import { Button, Empty, Spin, Switch } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeftOutlined, DownloadOutlined } from '@ant-design/icons';
 import { post } from '../../api';

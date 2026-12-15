@@ -1,5 +1,6 @@
+import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Checkbox, Dropdown, Input, InputNumber, message, Modal, Radio, Segmented, Space, Spin, Switch, Tabs, Tooltip } from 'antd';
+import { Button, Card, Checkbox, Dropdown, Input, InputNumber, Modal, Radio, Segmented, Space, Spin, Switch, Tabs, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
   AuditOutlined,
@@ -384,7 +385,7 @@ export default function SurveyEditor() {
 
   const publish = () => {
     if (setting.status === 1) {
-      Modal.confirm({
+      appModal.confirm({
         title: setting.mode === 'survey' ? '暂停发布问卷？' : '暂停发布考试？',
         content: '暂停后外部答题链接将暂时无法访问，随时可重新发布。',
         okText: '暂停发布',
@@ -555,7 +556,7 @@ export default function SurveyEditor() {
       return;
     }
     if (key === 'delete') {
-      Modal.confirm({
+      appModal.confirm({
         title: '删除这道题？',
         content: '删除后不可恢复。',
         okText: '删除',
@@ -798,7 +799,7 @@ export default function SurveyEditor() {
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
-    Modal.confirm({
+    appModal.confirm({
       title: '有未保存的修改',
       content: '离开前是否保存当前问卷/试卷的改动？',
       okText: '保存并离开',

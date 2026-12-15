@@ -1,21 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Empty,
-  Input,
-  Modal,
-  Radio,
-  Select,
-  Space,
-  Spin,
-  Steps,
-  Tabs,
-  Tag,
-  Upload,
-  message,
-} from 'antd';
+import { Alert, Button, Checkbox, Empty, Input, Modal, Radio, Select, Space, Spin, Steps, Tabs, Tag, Upload } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
 import type { SurveySchema } from '../../schema/types';
 import { getAiStatus, type AiStatus } from '../../api/ai';

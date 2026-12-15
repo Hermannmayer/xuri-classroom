@@ -185,7 +185,7 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
       key: 'ops',
       width: manageable ? 210 : 130,
       render: (_: unknown, row: ClassFileResource) => (
-        <Space size={9} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+        <Space size={9} wrap>
           {!isMissing(row) && <LinkAction onClick={() => setPreviewRow(row)}>预览</LinkAction>}
           {!isMissing(row) && <LinkAction onClick={() => void downloadRow(row)}>下载</LinkAction>}
           {manageable && (

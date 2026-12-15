@@ -84,33 +84,35 @@ export function toTreeData(nodes: ClassNode[]): TreeDataNode[] {
     title: (
       <span
         style={{
-          display: 'inline-flex',
-          alignItems: 'baseline',
-          gap: 6,
-          maxWidth: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          width: '100%',
+          minWidth: 0,
+          overflow: 'hidden',
           color: node.accessible === false ? 'var(--bp-text-soft)' : undefined,
         }}
       >
         <span
-          style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          style={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
           title={node.name || '(未命名班级)'}
         >
           {node.name || '(未命名班级)'}
         </span>
-        <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)' }}>
+        <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap' }}>
           {node.accessible === false ? '（上级）' : `${node.memberCount ?? 0} 人`}
         </span>
         {node.classKind === 'group' ? (
-          <Tag color="default" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
+          <Tag color="default" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
             容器
           </Tag>
         ) : (
-          <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
+          <Tag color="blue" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
             教学班
           </Tag>
         )}
         {node.allowRegister && node.classKind !== 'group' && (
-          <Tag color="green" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
+          <Tag color="green" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
             开放注册
           </Tag>
         )}

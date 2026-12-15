@@ -1,23 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import {
-  Button,
-  Card,
-  Empty,
-  Form,
-  Input,
-  message,
-  Modal,
-  Pagination,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Tree,
-  Upload,
-} from 'antd';
+import { Button, Card, Empty, Form, Input, Modal, Pagination, Popconfirm, Select, Space, Spin, Table, Tag, Tree, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DownloadOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';

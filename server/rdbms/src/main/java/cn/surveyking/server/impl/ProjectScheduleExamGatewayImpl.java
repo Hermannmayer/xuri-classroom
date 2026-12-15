@@ -9,7 +9,9 @@ import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.ScheduleSelectableExamView;
 import cn.surveyking.server.domain.dto.StudentExamProgressView;
 import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.domain.dto.ClassResourceSetting;
 import cn.surveyking.server.domain.model.ClassResource;
+import tools.jackson.databind.ObjectMapper;
 import cn.surveyking.server.domain.model.Course;
 import cn.surveyking.server.domain.model.Notice;
 import cn.surveyking.server.domain.model.Project;
@@ -56,6 +58,8 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 	private final ProjectSessionMapper projectSessionMapper;
 
 	private final NoticeMapper noticeMapper;
+
+	private final ObjectMapper objectMapper;
 
 	private final ScheduleExamBindingMapper scheduleExamBindingMapper;
 
@@ -139,6 +143,18 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 			resource.setStartAt(startAt);
 			resource.setEndAt(endAt);
 			resource.setAssignedBy(operatorId);
+			ClassResourceSetting setting = new ClassResourceSetting();
+			setting.setSource("SCHEDULE");
+			setting.setScheduleItemId(binding.getScheduleItemId());
+			setting.setScheduleTitle(StringUtils.trimToNull(binding.getSessionName()));
+			if (item != null && item.getLessonDate() != null) {
+				setting.setLessonDate(item.getLessonDate().toString());
+			}
+			try {
+				resource.setSettings(objectMapper.writeValueAsString(setting));
+			}
+			catch (Exception ignored) {
+			}
 			classResourceMapper.insert(resource);
 		}
 		else {
@@ -200,10 +216,22 @@ public class ProjectScheduleExamGatewayImpl implements ScheduleExamGateway {
 				.eq(ScheduleExamBinding::getDispatchStatus, "DISPATCHED")
 				.ne(ScheduleExamBinding::getId, binding.getId()));
 			if (otherActive == 0) {
-				classResourceMapper.update(null,
-						Wrappers.<ClassResource>lambdaUpdate()
-							.eq(ClassResource::getId, binding.getClassResourceId())
-							.set(ClassResource::getStatus, 0));
+				ClassResource existing = classResourceMapper.selectById(binding.getClassResourceId());
+				boolean isScheduleOnly = false;
+				if (existing != null && StringUtils.isNotBlank(existing.getSettings())) {
+					try {
+						ClassResourceSetting s = objectMapper.readValue(existing.getSettings(), ClassResourceSetting.class);
+						isScheduleOnly = "SCHEDULE".equals(s.getSource());
+					}
+					catch (Exception ignored) {
+					}
+				}
+				if (isScheduleOnly) {
+					classResourceMapper.update(null,
+							Wrappers.<ClassResource>lambdaUpdate()
+								.eq(ClassResource::getId, binding.getClassResourceId())
+								.set(ClassResource::getStatus, 0));
+				}
 			}
 		}
 		if (StringUtils.isNotBlank(binding.getSessionId())) {

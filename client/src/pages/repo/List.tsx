@@ -1,28 +1,8 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { CSSProperties } from 'react';
-import {
-  AutoComplete,
-  Breadcrumb,
-  Button,
-  Checkbox,
-  DatePicker,
-  Drawer,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Modal,
-  Pagination,
-  Popconfirm,
-  Segmented,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-} from 'antd';
+import { AutoComplete, Breadcrumb, Button, Checkbox, DatePicker, Drawer, Empty, Form, Input, InputNumber, Modal, Pagination, Popconfirm, Segmented, Select, Space, Spin, Table, Tag } from 'antd';
 import { DatabaseOutlined, DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TagsOutlined, TeamOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';

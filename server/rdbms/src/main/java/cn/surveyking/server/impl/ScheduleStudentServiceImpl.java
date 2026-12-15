@@ -32,6 +32,7 @@ import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.UserMapper;
+import cn.surveyking.server.service.ClassResourceService;
 import cn.surveyking.server.service.CourseFileService;
 import cn.surveyking.server.service.ScheduleExamGateway;
 import cn.surveyking.server.service.ScheduleStudentService;
@@ -81,6 +82,8 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 	private final ScheduleExamBindingMapper bindingMapper;
 
 	private final CourseFileService courseFileService;
+
+	private final ClassResourceService classResourceService;
 
 	private final ScheduleExamGateway examGateway;
 
@@ -159,10 +162,17 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 
 		if (!base.getRepoIds().isEmpty()) {
 			List<Repo> repos = repoMapper.selectByIds(base.getRepoIds());
+			ClassResourceService.ScheduleRepoAccessResult lessonWindow = ClassResourceService
+					.evaluateSingleLessonRepoAccess(item.getLessonDate(), cfg.getRepoAccessMode(),
+							java.time.LocalDate.now());
 			detail.setRepos(repos.stream().map(r -> {
 				StudentLessonRepoView rv = new StudentLessonRepoView();
 				rv.setId(r.getId());
 				rv.setName(r.getName());
+				boolean manualOrActive = classResourceService.resolveForStudentRepo(r.getId(), userId) != null;
+				rv.setAccessible(manualOrActive || lessonWindow.accessible);
+				rv.setAccessMode(lessonWindow.accessMode);
+				rv.setAccessTip(manualOrActive && !lessonWindow.accessible ? "班级已单独开放练习" : lessonWindow.tip);
 				return rv;
 			}).collect(Collectors.toList()));
 		}

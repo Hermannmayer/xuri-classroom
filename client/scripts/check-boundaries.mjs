@@ -11,6 +11,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(__dirname, '../src');
 const IMP_RE = /(?:from|import)\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]/g;
 const FORBIDDEN_RE = /(?:modules\/demo|@xuri-ext-entry)/;
+const STATIC_MODAL_RE = /\bModal\.(?:confirm|info|warning|error|success)\s*\(/;
+const STATIC_ANTD_FEEDBACK_IMPORT_RE = /import\s*\{[^}]*\b(?:message|notification)\b[^}]*\}\s*from\s*['"]antd['"]/;
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -47,6 +49,12 @@ for (const fp of files) {
 
   if (FORBIDDEN_RE.test(txt)) {
     errors.push(`[FORBIDDEN] ${rel} 包含已移除的演示/废弃扩展引用`);
+  }
+  if (STATIC_MODAL_RE.test(txt)) {
+    errors.push(`[THEME-SAFE] ${rel} 禁止调用静态 Modal.confirm/info/warning/error/success，请改用 App.useApp() 或 appModal`);
+  }
+  if (rel !== 'utils/antdFeedback.ts' && STATIC_ANTD_FEEDBACK_IMPORT_RE.test(txt)) {
+    errors.push(`[THEME-SAFE] ${rel} 禁止直接从 antd 导入静态 message/notification，请改用 App.useApp() 或 utils/antdFeedback`);
   }
 
   for (const m of txt.matchAll(IMP_RE)) {

@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 考试/问卷左栏的「分类 + 文件夹」两个筛选分区：文件夹树由列表页统一拉取，节点名称最多两行不撑破栏目
 import { useMemo, useState } from 'react';
-import { Button, ConfigProvider, Empty, Input, Modal, Spin, Tree, message } from 'antd';
+import { Button, ConfigProvider, Empty, Input, Modal, Spin, Tree } from 'antd';
 import type { ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined, PlusOutlined } from '@ant-design/icons';
 import {

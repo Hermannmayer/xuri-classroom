@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Empty, message, Popconfirm, Space, Table, Tag } from 'antd';
+import { Button, Card, Empty, Popconfirm, Space, Table, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import BackButton from '../../components/BackButton';
 import LinkAction from '../../components/LinkAction';
@@ -118,7 +119,7 @@ export default function ProjectTrash() {
                     key: 'ops',
                     width: canRestore && canDestroy ? 180 : 110,
                     render: (_: unknown, row: Project) => (
-                      <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+                      <Space size={12} wrap>
                         {canRestore && <LinkAction onClick={() => restore(row)}>恢复</LinkAction>}
                         {canDestroy && (
                           <Popconfirm

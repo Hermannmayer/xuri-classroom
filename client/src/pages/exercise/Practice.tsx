@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, Empty, message, Segmented, Spin, Tag } from 'antd';
+import { Button, Empty, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
 import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MoonOutlined, RightOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';

@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 /** 文件回收站抽屉：按进回收站时间筛选，列表与网格共用同一份选择，可单条或批量还原、彻底删除 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Drawer, Empty, message, Pagination, Popconfirm, Space, Spin, Table, Tabs, Tag } from 'antd';
+import { Button, DatePicker, Drawer, Empty, Pagination, Popconfirm, Space, Spin, Table, Tabs, Tag } from 'antd';
 import type { Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
 import {
@@ -411,7 +412,7 @@ export default function TrashPanel({
                   key: 'ops',
                   width: 150,
                   render: (_: unknown, row: FileItem) => (
-                    <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+                    <Space size={12} wrap>
                       <LinkAction onClick={() => void restore(row)}>还原</LinkAction>
                       <Popconfirm
                         title="彻底删除后无法恢复，确认？"
@@ -466,7 +467,7 @@ export default function TrashPanel({
                 key: 'ops',
                 width: 150,
                 render: (_: unknown, row: FolderTrashItem) => (
-                  <Space size={12} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+                  <Space size={12} wrap>
                     <LinkAction onClick={() => void restoreFolderRow(row)}>还原</LinkAction>
                     <Popconfirm
                       title={'彻底删除目录「' + (row.name || '未命名目录') + '」？'}

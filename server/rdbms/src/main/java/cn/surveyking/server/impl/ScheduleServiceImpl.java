@@ -3,6 +3,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.core.uitls.NanoIdUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.ClassSchedulePublishRequest;
 import cn.surveyking.server.domain.dto.ClassScheduleSaveRequest;
@@ -18,7 +19,9 @@ import cn.surveyking.server.domain.dto.ScheduleItemSaveRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemSaveResultView;
 import cn.surveyking.server.domain.dto.ScheduleItemStatusRequest;
 import cn.surveyking.server.domain.dto.ScheduleItemView;
+import cn.surveyking.server.domain.dto.ClassResourceSetting;
 import cn.surveyking.server.domain.model.ClassPartner;
+import cn.surveyking.server.domain.model.ClassResource;
 import cn.surveyking.server.domain.model.ClassSchedule;
 import cn.surveyking.server.domain.model.Course;
 import cn.surveyking.server.domain.model.File;
@@ -27,6 +30,7 @@ import cn.surveyking.server.domain.model.ScheduleExamBinding;
 import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.mapper.ClassPartnerMapper;
+import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.ClassScheduleMapper;
 import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.DeptMapper;
@@ -34,6 +38,7 @@ import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.UserMapper;
+import cn.surveyking.server.service.RepoService;
 import cn.surveyking.server.service.ScheduleExamGateway;
 import cn.surveyking.server.service.ScheduleService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -85,6 +90,10 @@ public class ScheduleServiceImpl implements ScheduleService {
 	private final FileMapper fileMapper;
 
 	private final FilePermissionEvaluator filePermissionEvaluator;
+
+	private final ClassResourceMapper classResourceMapper;
+
+	private final RepoService repoService;
 
 	private final SchedulePermissionEvaluator permissionEvaluator;
 
@@ -182,6 +191,8 @@ public class ScheduleServiceImpl implements ScheduleService {
 							.in(ScheduleExamBinding::getScheduleItemId, itemIds)
 							.set(ScheduleExamBinding::getClassId, targetClassId));
 				}
+				syncScheduleClassRepos(previousClassId, userId);
+				syncScheduleClassRepos(targetClassId, userId);
 			}
 		}
 		else {
@@ -213,6 +224,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 			entity.setPublishedBy(userId);
 		}
 		classScheduleMapper.updateById(entity);
+		syncScheduleClassRepos(entity.getClassId(), userId);
 		Dept dept = deptMapper.selectById(entity.getClassId());
 		ClassScheduleView view = new ClassScheduleView();
 		BeanUtils.copyProperties(entity, view);
@@ -333,6 +345,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 			throw new AccessDeniedException("禁止跨课表或跨班级修改课次");
 		}
 		assertReadableConfigFiles(request.getConfig());
+		assertManageableConfigRepos(request.getConfig());
 		if (request.getStartAt().compareTo(request.getEndAt()) >= 0) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "上课开始时间必须早于下课结束时间");
 		}
@@ -409,6 +422,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 			existing = target;
 		}
 
+		syncScheduleClassRepos(schedule.getClassId(), userId);
 		ScheduleItemSaveResultView result = new ScheduleItemSaveResultView();
 		result.setItem(toItemViews(Collections.singletonList(existing), userId).get(0));
 		result.setRescheduledExamCount(rescheduledCount);
@@ -454,6 +468,10 @@ public class ScheduleServiceImpl implements ScheduleService {
 		boolean skipConflicts = Boolean.TRUE.equals(request.getSkipConflicts());
 		ScheduleItemConfig baseConfig = new ScheduleItemConfig();
 		baseConfig.setAllowTeacherOverlap(allowOverlap);
+		if (StringUtils.isNotBlank(course.getDefaultRepoId())) {
+			baseConfig.setRepoIds(Collections.singletonList(course.getDefaultRepoId()));
+			baseConfig.setRepoAccessMode("LESSON_DAY");
+		}
 		String configJson = serializeConfig(baseConfig);
 
 		int seq = 0;
@@ -494,6 +512,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 		if (result.getCreatedCount() > 0 && teacherId != null) {
 			ensureTeacherReadOnlyClassPartner(schedule.getClassId(), teacherId);
 		}
+		syncScheduleClassRepos(schedule.getClassId(), userId);
 		return result;
 	}
 
@@ -521,6 +540,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 			dispatchedWarning = count == null ? 0 : count.intValue();
 		}
 
+		syncScheduleClassRepos(item.getClassId(), userId);
 		ScheduleItemSaveResultView result = new ScheduleItemSaveResultView();
 		result.setItem(toItemViews(Collections.singletonList(item), userId).get(0));
 		result.setDispatchedExamWarningCount(dispatchedWarning);
@@ -546,6 +566,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 		bindingMapper.delete(
 				Wrappers.<ScheduleExamBinding>lambdaQuery().eq(ScheduleExamBinding::getScheduleItemId, item.getId()));
 		scheduleItemMapper.deleteById(item.getId());
+		syncScheduleClassRepos(item.getClassId(), userId);
 	}
 
 	@Override
@@ -811,6 +832,123 @@ public class ScheduleServiceImpl implements ScheduleService {
 			File file = byId.get(fileId);
 			if (file == null || !filePermissionEvaluator.canRead(file)) {
 				throw new AccessDeniedException("无权引用或访问指定的课程资料文件");
+			}
+		}
+	}
+
+	private void assertManageableConfigRepos(ScheduleItemConfig config) {
+		if (config == null || org.springframework.util.CollectionUtils.isEmpty(config.getRepoIds())) {
+			return;
+		}
+		List<String> repoIds = config.getRepoIds().stream().filter(StringUtils::isNotBlank).distinct()
+				.collect(Collectors.toList());
+		for (String repoId : repoIds) {
+			try {
+				if (repoService.getRpo(repoId) == null) {
+					throw new AccessDeniedException("无权引用或分配指定的题库");
+				}
+			}
+			catch (AccessDeniedException e) {
+				throw new AccessDeniedException("无权引用或分配指定的题库");
+			}
+		}
+	}
+
+	/** 将班级已发布课表中的配套题库聚合同步到 t_class_resource（保留 MANUAL 手动分配不变） */
+	private void syncScheduleClassRepos(String classId, String operatorId) {
+		if (StringUtils.isBlank(classId)) {
+			return;
+		}
+		List<ClassSchedule> published = classScheduleMapper.selectList(Wrappers.<ClassSchedule>lambdaQuery()
+				.eq(ClassSchedule::getClassId, classId).eq(ClassSchedule::getStatus, "PUBLISHED"));
+		Map<String, ScheduleItem> activeRepoItemMap = new HashMap<>();
+		Map<String, String> activeRepoModeMap = new HashMap<>();
+		if (!published.isEmpty()) {
+			Set<String> scheduleIds = published.stream().map(ClassSchedule::getId).collect(Collectors.toSet());
+			List<ScheduleItem> items = scheduleItemMapper.selectList(Wrappers.<ScheduleItem>lambdaQuery()
+					.eq(ScheduleItem::getClassId, classId).in(ScheduleItem::getScheduleId, scheduleIds)
+					.ne(ScheduleItem::getStatus, "CANCELLED"));
+			for (ScheduleItem item : items) {
+				ScheduleItemConfig cfg = parseConfig(item.getConfigJson());
+				if (cfg.getRepoIds() == null) {
+					continue;
+				}
+				String mode = StringUtils.isNotBlank(cfg.getRepoAccessMode()) ? cfg.getRepoAccessMode().trim()
+						: "LESSON_DAY";
+				for (String rid : cfg.getRepoIds()) {
+					if (StringUtils.isBlank(rid)) {
+						continue;
+					}
+					activeRepoItemMap.putIfAbsent(rid.trim(), item);
+					activeRepoModeMap.putIfAbsent(rid.trim(), mode);
+				}
+			}
+		}
+		List<ClassResource> existingRows = classResourceMapper.selectList(Wrappers.<ClassResource>lambdaQuery()
+				.eq(ClassResource::getClassId, classId).eq(ClassResource::getResourceType, ClassResource.TYPE_REPO));
+		Map<String, ClassResource> existingByRepo = existingRows.stream()
+				.collect(Collectors.toMap(ClassResource::getResourceId, r -> r, (a, b) -> a));
+
+		for (Map.Entry<String, ScheduleItem> entry : activeRepoItemMap.entrySet()) {
+			String repoId = entry.getKey();
+			ScheduleItem item = entry.getValue();
+			String mode = activeRepoModeMap.getOrDefault(repoId, "LESSON_DAY");
+			ClassResource row = existingByRepo.get(repoId);
+			ClassResourceSetting setting = new ClassResourceSetting();
+			if (row != null && StringUtils.isNotBlank(row.getSettings())) {
+				try {
+					setting = objectMapper.readValue(row.getSettings(), ClassResourceSetting.class);
+				}
+				catch (Exception ignored) {
+				}
+			}
+			if (row != null && !"SCHEDULE".equals(setting.getSource())) {
+				continue;
+			}
+			setting.setSource("SCHEDULE");
+			setting.setScheduleAccessMode(mode);
+			setting.setScheduleItemId(item.getId());
+			setting.setScheduleTitle(StringUtils.isNotBlank(item.getLessonTitle()) ? item.getLessonTitle() : "课表配套");
+			setting.setLessonDate(item.getLessonDate() != null ? item.getLessonDate().toString() : null);
+			String settingsJson = null;
+			try {
+				settingsJson = objectMapper.writeValueAsString(setting);
+			}
+			catch (Exception ignored) {
+			}
+			if (row == null) {
+				ClassResource created = new ClassResource();
+				created.setClassId(classId);
+				created.setResourceType(ClassResource.TYPE_REPO);
+				created.setResourceId(repoId);
+				created.setShareToken(NanoIdUtils.randomNanoId(10));
+				created.setStatus(1);
+				created.setAssignedBy(operatorId);
+				created.setSettings(settingsJson);
+				classResourceMapper.insert(created);
+			}
+			else {
+				row.setStatus(1);
+				row.setSettings(settingsJson);
+				classResourceMapper.updateById(row);
+			}
+		}
+
+		for (ClassResource row : existingRows) {
+			if (activeRepoItemMap.containsKey(row.getResourceId())) {
+				continue;
+			}
+			ClassResourceSetting setting = new ClassResourceSetting();
+			if (StringUtils.isNotBlank(row.getSettings())) {
+				try {
+					setting = objectMapper.readValue(row.getSettings(), ClassResourceSetting.class);
+				}
+				catch (Exception ignored) {
+				}
+			}
+			if ("SCHEDULE".equals(setting.getSource()) && Integer.valueOf(1).equals(row.getStatus())) {
+				row.setStatus(0);
+				classResourceMapper.updateById(row);
 			}
 		}
 	}

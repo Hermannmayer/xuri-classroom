@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Drawer, Empty, Input, Select, Spin, Table, Tag, message } from 'antd';
+import { Alert, Button, Card, DatePicker, Drawer, Empty, Input, Select, Spin, Table, Tag } from 'antd';
 import { ReadOutlined, ReloadOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { useParams, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';

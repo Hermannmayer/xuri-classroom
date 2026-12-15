@@ -1,9 +1,10 @@
+import { appModal } from '../../utils/antdFeedback';
 /**
  * 系统设置容器页：按 7 个业务域懒加载子页签，独立管理表单与未保存状态。
  */
 import { getSystem } from '../../api';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Card, Modal, Spin, Tabs } from 'antd';
+import { Card, Spin, Tabs } from 'antd';
 import { useSearchParams } from 'react-router-dom';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -66,7 +67,7 @@ export default function SystemSetting() {
       apply();
       return;
     }
-    Modal.confirm({
+    appModal.confirm({
       title: '当前标签页有未保存修改',
       content: '切换标签页不会自动保存表单内容，确认放弃修改并切换吗？',
       okText: '切换',

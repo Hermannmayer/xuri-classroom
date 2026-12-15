@@ -1,12 +1,4 @@
-import { message } from 'antd';
-
-
-
-
-
-
-
-
+import { appMessage as message } from './antdFeedback';
 const lastShown = new Map<string, number>();
 
 export function notifyErrorOnce(text: string, key?: string, windowMs = 3000): void {

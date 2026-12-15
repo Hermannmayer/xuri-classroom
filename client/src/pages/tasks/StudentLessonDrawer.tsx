@@ -1,6 +1,6 @@
 // 学员课次学习抽屉组件（课件资料预览、配套题库练习、随堂考试入口）。
 import { useEffect, useState } from 'react';
-import { Button, Card, Divider, Drawer, Empty, List, Space, Spin, Tag } from 'antd';
+import { Button, Card, Divider, Drawer, Empty, List, Space, Spin, Tag , Tooltip } from 'antd';
 import { BookOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -96,18 +96,23 @@ export default function StudentLessonDrawer({ open, itemId, isMobile, onClose }:
             </Divider>
             {detail.repos?.length ? (
               <Space wrap style={{ marginBottom: 12 }}>
-                {detail.repos.map((r) => (
-                  <Button
-                    key={r.id}
-                    icon={<PlayCircleOutlined />}
-                    onClick={() => {
-                      onClose();
-                      navigate(`/repo/${r.id}/practice`);
-                    }}
-                  >
-                    {r.name} · 开始练习
-                  </Button>
-                ))}
+                {detail.repos.map((r) => {
+                  const canPractice = r.accessible !== false;
+                  return (
+                    <Tooltip key={r.id} title={r.accessTip || (canPractice ? '点击进入练习' : '当前不在开放时间')}>
+                      <Button
+                        icon={<PlayCircleOutlined />}
+                        disabled={!canPractice}
+                        onClick={() => {
+                          onClose();
+                          navigate(`/repo/${r.id}/practice`);
+                        }}
+                      >
+                        {r.name} · {canPractice ? '开始练习' : (r.accessTip || '暂未开放')}
+                      </Button>
+                    </Tooltip>
+                  );
+                })}
               </Space>
             ) : (
               <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>暂无配套题库</div>

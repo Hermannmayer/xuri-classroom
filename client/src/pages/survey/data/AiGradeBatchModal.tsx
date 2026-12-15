@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, InputNumber, Modal, Popconfirm, Progress, Table, Tag, message } from 'antd';
+import { Alert, Button, InputNumber, Modal, Popconfirm, Progress, Table, Tag } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import {
   batchGradeAi,

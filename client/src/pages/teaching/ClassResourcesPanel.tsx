@@ -83,6 +83,11 @@ interface ClassResourceSetting {
   extraAttempts?: number | null;
   answerAnalysis?: boolean | null;
   practiceEnabled?: boolean | null;
+  source?: 'MANUAL' | 'SCHEDULE';
+  scheduleAccessMode?: string;
+  scheduleItemId?: string;
+  scheduleTitle?: string;
+  lessonDate?: string;
 }
 
 interface WindowValues {
@@ -91,6 +96,10 @@ interface WindowValues {
   extraAttempts?: number | null;
   answerAnalysis?: 'inherit' | 'yes' | 'no';
   practiceEnabled?: boolean;
+  source?: 'MANUAL' | 'SCHEDULE';
+  scheduleAccessMode?: string;
+  scheduleTitle?: string;
+  lessonDate?: string;
 }
 
 interface AssignValues extends WindowValues {
@@ -512,9 +521,16 @@ export default function ClassResourcesPanel({
 
         if (kind === 'repo' || !row.resourceId) return text;
         return (
-          <LinkAction title="查看试卷速览" onClick={() => setBriefRow(row)}>
-            {text}
-          </LinkAction>
+          <Space size={6} wrap>
+            <LinkAction title="查看试卷速览" onClick={() => setBriefRow(row)}>
+              {text}
+            </LinkAction>
+            {row.settings?.source === 'SCHEDULE' && (
+              <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                课表联动{row.settings.lessonDate ? ` · ${row.settings.lessonDate}` : ''}
+              </Tag>
+            )}
+          </Space>
         );
       },
     },
@@ -562,7 +578,7 @@ export default function ClassResourcesPanel({
             key: 'ops',
             width: 310,
             render: (_: unknown, row: ClassResource) => (
-              <Space size={9} wrap={false} style={{ whiteSpace: 'nowrap' }}>
+              <Space size={9} wrap>
                 {kind === 'project' && (
                   <LinkAction
                     onClick={() =>

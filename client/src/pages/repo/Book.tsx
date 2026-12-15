@@ -1,25 +1,9 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import BackButton from '../../components/BackButton';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react';
-import {
-  Button,
-  Checkbox,
-  DatePicker,
-  Empty,
-  Form,
-  Input,
-  message,
-  Modal,
-  Pagination,
-  Popconfirm,
-  Segmented,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Button, Checkbox, DatePicker, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import {
   DeleteOutlined,
   PlayCircleOutlined,

@@ -1,19 +1,6 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Button,
-  ConfigProvider,
-  Empty,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Upload,
-  message,
-} from 'antd';
+import { Alert, Button, ConfigProvider, Empty, Input, Modal, Popconfirm, Select, Space, Table, Tag, Upload } from 'antd';
 import type { TableProps } from 'antd';
 import { TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';

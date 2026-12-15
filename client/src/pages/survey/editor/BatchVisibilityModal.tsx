@@ -1,5 +1,6 @@
+import { appMessage as message } from '../../../utils/antdFeedback';
 import { useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Modal, Space, Tag, message } from 'antd';
+import { Alert, Button, Checkbox, Modal, Space, Tag } from 'antd';
 import type { SurveySchema } from '../../../schema/types';
 import type { FlatQuestion } from '../../../schema/flatten';
 import { flattenOutline } from '../../../designer/tree';

@@ -1,6 +1,7 @@
+import { appMessage as message } from '../../utils/antdFeedback';
 // 题库标签管理：查看全部标签、审核 AI 新建的待确认标签、合并相近标签与改名
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Empty, Input, Popconfirm, Progress, Segmented, Space, Spin, Tag, message } from 'antd';
+import { Alert, Button, Empty, Input, Popconfirm, Progress, Segmented, Space, Spin, Tag } from 'antd';
 import { MergeCellsOutlined, RobotOutlined } from '@ant-design/icons';
 import RepoTagOrganizeModal, { type OrganizePlan } from './RepoTagOrganizeModal';
 import { get, post } from '../../api';

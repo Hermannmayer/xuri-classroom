@@ -103,6 +103,7 @@ export default function ScheduleItemDrawer({
         summary: item.config?.summary,
         fileIds: item.config?.fileIds || [],
         repoIds: item.config?.repoIds || [],
+        repoAccessMode: item.config?.repoAccessMode || 'LESSON_DAY',
         allowTeacherOverlap: Boolean(item.config?.allowTeacherOverlap),
       });
     } else {
@@ -116,6 +117,7 @@ export default function ScheduleItemDrawer({
         allowTeacherOverlap: false,
         fileIds: [],
         repoIds: [],
+        repoAccessMode: 'LESSON_DAY',
       });
     }
   }, [open, item, defaultDate, defaultPeriodNo, periods, form]);
@@ -176,6 +178,7 @@ export default function ScheduleItemDrawer({
           summary: values.summary,
           fileIds: values.fileIds || [],
           repoIds: values.repoIds || [],
+          repoAccessMode: values.repoAccessMode || 'LESSON_DAY',
           allowTeacherOverlap: Boolean(values.allowTeacherOverlap),
         },
       });
@@ -357,6 +360,21 @@ export default function ScheduleItemDrawer({
           optionFilterProp="label"
           placeholder="选择配套练习题库"
           options={repos.map((r) => ({ value: r.id, label: r.name }))}
+        />
+      </Form.Item>
+
+      <Form.Item
+        name="repoAccessMode"
+        label="题库开放周期"
+        tooltip="控制学员何时可通过本节配套题库进入练习；若班级资源已单独长期开放，则以班级资源为准。"
+      >
+        <Select
+          disabled={!canEditContentFields}
+          options={[
+            { value: 'LESSON_DAY', label: '仅上课当天开放（默认）' },
+            { value: 'FROM_LESSON_DAY', label: '上课当天及之后开放' },
+            { value: 'SCHEDULE', label: '随已发布课表全周期开放' },
+          ]}
         />
       </Form.Item>
 

@@ -14,11 +14,13 @@ import cn.surveyking.server.domain.dto.ScheduleItemSaveResultView;
 import cn.surveyking.server.domain.model.Account;
 import cn.surveyking.server.domain.model.ClassSchedule;
 import cn.surveyking.server.domain.model.Course;
+import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.domain.model.SchedulePeriod;
 import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.mapper.AccountMapper;
 import cn.surveyking.server.mapper.ClassScheduleMapper;
 import cn.surveyking.server.mapper.CourseMapper;
+import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.SchedulePeriodMapper;
 import cn.surveyking.server.mapper.UserMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -71,6 +73,8 @@ public class ScheduleImportService {
 
 	private final SchedulePeriodMapper periodMapper;
 
+	private final RepoMapper repoMapper;
+
 	private final CourseMapper courseMapper;
 
 	private final UserMapper userMapper;
@@ -94,7 +98,7 @@ public class ScheduleImportService {
 		try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 			Workbook wb = new Workbook(out, "xuri-schedule", "1.0");
 			Worksheet s1 = wb.newWorksheet("课表导入");
-			String[] headers = { "上课日期*", "节次或时间段*", "课程名称*", "授课老师", "本节主题", "教室/地点", "备注/摘要" };
+			String[] headers = { "上课日期*", "节次或时间段*", "课程名称*", "授课老师", "本节主题", "教室/地点", "备注/摘要", "配套题库", "题库开放周期" };
 			for (int c = 0; c < headers.length; c++) {
 				s1.value(0, c, headers[c]);
 				s1.style(0, c).bold().fillColor("F3F4F6").set();
@@ -111,6 +115,8 @@ public class ScheduleImportService {
 			s1.value(1, 4, "第1讲 理论精讲");
 			s1.value(1, 5, "实训楼 201");
 			s1.value(1, 6, "请提前预习讲义");
+			s1.value(1, 7, "");
+			s1.value(1, 8, "仅上课当天");
 
 			s1.value(2, 0, LocalDate.now().plusDays(2).toString());
 			s1.value(2, 1, "14:00-15:30");
@@ -119,6 +125,8 @@ public class ScheduleImportService {
 			s1.value(2, 4, "第2讲 实操演练");
 			s1.value(2, 5, "电工实训室 B");
 			s1.value(2, 6, "");
+			s1.value(2, 7, "");
+			s1.value(2, 8, "上课当日起");
 
 			s1.width(0, 15);
 			s1.width(1, 16);
@@ -127,6 +135,8 @@ public class ScheduleImportService {
 			s1.width(4, 24);
 			s1.width(5, 16);
 			s1.width(6, 24);
+			s1.width(7, 24);
+			s1.width(8, 16);
 
 			Worksheet s2 = wb.newWorksheet("填表说明与系统参考");
 			s2.value(0, 0, "填表说明");
@@ -135,6 +145,7 @@ public class ScheduleImportService {
 			s2.value(2, 0, "2. 节次或时间段支持填节次号（如 1 或 第1节），也支持直接填时间段（如 08:30-09:15）。");
 			s2.value(3, 0, "3. 课程名称须与系统课程一致（或在导入弹窗勾选“不存在时自动新建课程”）。");
 			s2.value(4, 0, "4. 授课老师可填老师姓名或登录账号，留空表示暂不指派。");
+			s2.value(5, 0, "5. 配套题库可填题库名称（多个用逗号分隔），留空则自动继承课程默认题库；题库开放周期可选：仅上课当天、上课当日起、全周期（默认仅上课当天）。");
 
 			s2.value(6, 0, "系统节次号");
 			s2.value(6, 1, "节次名称");
@@ -227,6 +238,12 @@ public class ScheduleImportService {
 		}
 
 		TeacherLookup teacherLookup = buildTeacherLookup();
+		List<Repo> allRepos = repoMapper.selectList(Wrappers.<Repo>lambdaQuery().select(Repo::getId, Repo::getName));
+		Map<String, Repo> repoByName = allRepos.stream()
+				.filter(r -> StringUtils.isNotBlank(r.getName()))
+				.collect(Collectors.toMap(r -> r.getName().trim(), r -> r, (a, b) -> a));
+		Map<String, Repo> repoById = allRepos.stream()
+				.collect(Collectors.toMap(Repo::getId, r -> r, (a, b) -> a));
 		ScheduleImportResultView result = new ScheduleImportResultView();
 		ExcelImportSecurity.RowGuard rowGuard = ExcelImportSecurity.newRowGuard();
 
@@ -241,7 +258,7 @@ public class ScheduleImportService {
 					}
 					try {
 						ScheduleItemSaveRequest req = parseRow(row, schedule.getId(), periodByNo, periodByName,
-								courseMap, teacherLookup, canAssignTeacher, autoCreateCourse);
+								courseMap, teacherLookup, canAssignTeacher, autoCreateCourse, repoByName, repoById);
 						saveAction.apply(req);
 						result.setImportedCount(result.getImportedCount() + 1);
 					}
@@ -268,7 +285,8 @@ public class ScheduleImportService {
 
 	private ScheduleItemSaveRequest parseRow(Row row, String scheduleId, Map<Integer, SchedulePeriod> periodByNo,
 			Map<String, SchedulePeriod> periodByName, Map<String, Course> courseMap, TeacherLookup teacherLookup,
-			boolean canAssignTeacher, boolean autoCreateCourse) {
+			boolean canAssignTeacher, boolean autoCreateCourse, Map<String, Repo> repoByName,
+			Map<String, Repo> repoById) {
 		LocalDate lessonDate = parseDateCell(row, 0);
 		if (lessonDate == null) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "上课日期格式无效（应为 YYYY-MM-DD）");
@@ -311,6 +329,8 @@ public class ScheduleImportService {
 		String lessonTitle = getCellText(row, 4);
 		String location = getCellText(row, 5);
 		String summary = getCellText(row, 6);
+		String repoRaw = getCellText(row, 7);
+		String accessModeRaw = getCellText(row, 8);
 
 		ScheduleItemSaveRequest req = new ScheduleItemSaveRequest();
 		req.setScheduleId(scheduleId);
@@ -322,12 +342,48 @@ public class ScheduleImportService {
 		req.setStartAt(Date.from(LocalDateTime.of(lessonDate, slot.startTime).atZone(ZoneId.systemDefault()).toInstant()));
 		req.setEndAt(Date.from(LocalDateTime.of(lessonDate, slot.endTime).atZone(ZoneId.systemDefault()).toInstant()));
 		req.setLocation(location);
-		if (StringUtils.isNotBlank(summary)) {
-			ScheduleItemConfig cfg = new ScheduleItemConfig();
-			cfg.setSummary(summary);
-			req.setConfig(cfg);
+		ScheduleItemConfig cfg = new ScheduleItemConfig();
+		cfg.setSummary(StringUtils.trimToNull(summary));
+		List<String> parsedRepoIds = new ArrayList<>();
+		if (StringUtils.isNotBlank(repoRaw)) {
+			for (String token : repoRaw.split("[,，、;；]")) {
+				String key = StringUtils.trimToNull(token);
+				if (key == null) {
+					continue;
+				}
+				Repo matched = repoByName.get(key);
+				if (matched == null) {
+					matched = repoById.get(key);
+				}
+				if (matched == null) {
+					throw new ErrorCodeException(ErrorCode.ValidationError, "配套题库「" + key + "」不存在");
+				}
+				if (!parsedRepoIds.contains(matched.getId())) {
+					parsedRepoIds.add(matched.getId());
+				}
+			}
 		}
+		else if (StringUtils.isNotBlank(course.getDefaultRepoId())) {
+			parsedRepoIds.add(course.getDefaultRepoId());
+		}
+		cfg.setRepoIds(parsedRepoIds);
+		cfg.setRepoAccessMode(parseRepoAccessMode(accessModeRaw));
+		req.setConfig(cfg);
 		return req;
+	}
+
+	private String parseRepoAccessMode(String raw) {
+		if (StringUtils.isBlank(raw)) {
+			return "LESSON_DAY";
+		}
+		String v = raw.trim().toUpperCase();
+		if ("FROM_LESSON_DAY".equals(v) || v.contains("当日起") || v.contains("之后")) {
+			return "FROM_LESSON_DAY";
+		}
+		if ("SCHEDULE".equals(v) || v.contains("全周期")) {
+			return "SCHEDULE";
+		}
+		return "LESSON_DAY";
 	}
 
 	private ParsedSlot parseSlot(String raw, Map<Integer, SchedulePeriod> periodByNo,
