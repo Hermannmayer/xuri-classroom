@@ -93,16 +93,21 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 
 	@Override
 	public PaginationResponse<ProjectPartnerView> listProjectPartner(ProjectPartnerQuery query) {
+		boolean hasUserNameFilter = org.apache.commons.lang3.StringUtils.isNotBlank(query.getUserName());
+		boolean includesImpUser = query.getTypes() == null
+				|| query.getTypes().contains(ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType());
+		boolean onlyImpUser = query.getTypes() != null && query.getTypes().size() == 1
+				&& query.getTypes().contains(ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType());
 		Page<ProjectPartner> page = pageByQuery(query,
 				Wrappers.<ProjectPartner>lambdaQuery().eq(ProjectPartner::getProjectId, query.getProjectId())
 						.in(query.getTypes() != null, ProjectPartner::getType, query.getTypes())
-						.eq(query.getStatus() != null, ProjectPartner::getStatus, query.getStatus()).like(
-								query.getUserName() != null
-										&& query.getTypes() != null
-										&& query.getTypes()
-												.contains(ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType()),
-								ProjectPartner::getUserName, query.getUserName())
-						.apply(query.getUserName() != null,
+						.eq(query.getStatus() != null, ProjectPartner::getStatus, query.getStatus())
+						.like(hasUserNameFilter && onlyImpUser, ProjectPartner::getUserName, query.getUserName())
+						.and(hasUserNameFilter && !onlyImpUser && includesImpUser,
+								w -> w.like(ProjectPartner::getUserName, query.getUserName()).or().apply(
+										"EXISTS (SELECT 1 FROM t_user WHERE t_user.name = {0} AND t_user.id = t_project_partner.user_id)",
+										query.getUserName()))
+						.apply(hasUserNameFilter && !includesImpUser,
 								"EXISTS (SELECT 1 FROM t_user WHERE t_user.name = {0} AND t_user.id = t_project_partner.user_id)",
 								query.getUserName())
 						.orderByAsc(ProjectPartner::getCreateAt));
@@ -175,23 +180,31 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 				.eq(ProjectPartner::getType, type)
 				.eq(ProjectPartner::getProjectId, request.getProjectId()));
 		if (ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType() == type) {
-			saveBatch(request.getUserNames().stream().filter(username -> {
-				if (existUserIds.stream().anyMatch(partner -> partner.getUserName().equals(username))) {
-					return false;
-				}
-				return true;
-			}).map(userName -> {
-				ProjectPartner partner = new ProjectPartner();
-				partner.setProjectId(request.getProjectId());
-				partner.setUserName(userName);
-				partner.setType(type);
-				partner.setAccessLevel(ACCESS_LEVEL_VIEW);
-				return partner;
-			}).collect(Collectors.toList()));
+			if (CollectionUtils.isEmpty(request.getUserNames())) {
+				return;
+			}
+			List<ProjectPartner> impPartners = request.getUserNames().stream()
+					.filter(org.apache.commons.lang3.StringUtils::isNotBlank)
+					.filter(username -> existUserIds.stream()
+							.noneMatch(partner -> Objects.equals(partner.getUserName(), username)))
+					.map(userName -> {
+						ProjectPartner partner = new ProjectPartner();
+						partner.setProjectId(request.getProjectId());
+						partner.setUserName(userName);
+						partner.setType(type);
+						partner.setAccessLevel(ACCESS_LEVEL_VIEW);
+						return partner;
+					}).collect(Collectors.toList());
+			if (!impPartners.isEmpty()) {
+				saveBatch(impPartners);
+			}
 			return;
 		}
-		List<ProjectPartner> newPartners = request.getUserIds().stream().filter(userId -> {
-			if (existUserIds.stream().anyMatch(partner -> partner.getUserId().equals(userId))) {
+		if (CollectionUtils.isEmpty(request.getUserIds())) {
+			return;
+		}
+		List<ProjectPartner> newPartners = request.getUserIds().stream().filter(Objects::nonNull).filter(userId -> {
+			if (existUserIds.stream().anyMatch(partner -> Objects.equals(partner.getUserId(), userId))) {
 				return false;
 			}
 			return true;
@@ -520,8 +533,8 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 		List<ProjectPartnerView> result = listProjectPartner(query).getList();
 		List<List<Object>> rows = result.stream().map(r -> {
 			List<Object> row = new ArrayList<>();
-			if (r.getType() == ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType()) {
-				row.add(r.getUser().getName());
+			if (Objects.equals(r.getType(), ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType())) {
+				row.add(r.getUser() != null ? r.getUser().getName() : r.getUserName());
 			}
 			else {
 				row.add(r.getUserName());

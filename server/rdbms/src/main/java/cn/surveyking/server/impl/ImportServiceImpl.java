@@ -20,17 +20,21 @@ import cn.surveyking.server.service.ExportGuardService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ImportService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 
 
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ImportServiceImpl implements ImportService {
@@ -80,6 +84,7 @@ public class ImportServiceImpl implements ImportService {
 			return;
 		}
 		Map<String, String> urls = new HashMap<>();
+		int failedImages = 0;
 		for (Map.Entry<String, byte[]> entry : attachments.entrySet()) {
 			String ext = QuestionImageUploader.guessImageExtension(entry.getValue());
 			if (ext == null) {
@@ -97,8 +102,16 @@ public class ImportServiceImpl implements ImportService {
 				}
 			}
 			catch (Exception ex) {
-
+				failedImages++;
+				log.warn("导入题目图片上传失败 token={}: {}", entry.getKey(), ex.getMessage(), ex);
 			}
+		}
+		if (failedImages > 0) {
+			List<ImportPreview.Warning> warnings = preview.getWarnings() == null ? new ArrayList<>()
+					: new ArrayList<>(preview.getWarnings());
+			warnings.add(ImportPreview.Warning.builder().level("warn").code("IMAGE_UPLOAD_FAILED")
+					.message("有 " + failedImages + " 张题目图片上传失败，请检查文件存储或导入后重新上传").build());
+			preview.setWarnings(warnings);
 		}
 		if (!urls.isEmpty()) {
 			replaceImageRefs(preview.getTree(), urls);

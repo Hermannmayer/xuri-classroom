@@ -2,6 +2,7 @@ package cn.surveyking.server.core.importer;
 
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.core.uitls.ExcelImportSecurity;
 import cn.surveyking.server.core.uitls.NanoIdUtils;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import org.apache.poi.xwpf.usermodel.IBodyElement;
@@ -52,6 +53,7 @@ public class WordQuestionParser {
 		if (file == null || file.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "请上传 Word 文件");
 		}
+		ExcelImportSecurity.validateFile(file);
 		List<String> lines = new ArrayList<>();
 		Map<String, byte[]> attachments = new LinkedHashMap<>();
 		int[] imageSeq = { 0 };

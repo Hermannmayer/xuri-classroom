@@ -20,7 +20,8 @@ export default function FillBlank(props: QuestionComponentProps) {
 
   const sanitize = (raw: string) => (rule.filter ? rule.filter(raw) : raw);
   const commit = (raw: string) => {
-    const clean = sanitize(raw);
+    let clean = sanitize(raw);
+    if (rule.maxLength !== undefined) clean = clean.slice(0, rule.maxLength);
     setAnswer(blankAnswer(id, clean));
     if (error) setError(undefined);
     return clean;
@@ -67,9 +68,17 @@ export default function FillBlank(props: QuestionComponentProps) {
     );
   }
 
+  const InputComp = dataType === 'password' ? Input.Password : Input;
+  const inputType =
+    dataType === 'password'
+      ? undefined
+      : rule.inputMode === 'tel' || rule.inputMode === 'numeric' || rule.inputMode === 'decimal'
+        ? 'tel'
+        : 'text';
+
   return (
     <QuestionFrame schema={schema} number={number}>
-      <Input
+      <InputComp
         style={{ maxWidth: 380 }}
         aria-labelledby={labelId}
         aria-describedby={descId}
@@ -79,7 +88,7 @@ export default function FillBlank(props: QuestionComponentProps) {
         disabled={readOnly}
         maxLength={rule.maxLength}
         inputMode={rule.inputMode}
-        type={rule.inputMode === 'tel' || rule.inputMode === 'numeric' || rule.inputMode === 'decimal' ? 'tel' : 'text'}
+        {...(inputType ? { type: inputType } : {})}
         status={error ? 'error' : undefined}
         onChange={(e) => {
           const clean = commit(e.target.value);
@@ -94,9 +103,14 @@ export default function FillBlank(props: QuestionComponentProps) {
         onPaste={(e) => {
           const pasted = e.clipboardData.getData('text');
           const clean = sanitize(pasted);
-          if (clean !== pasted) {
+          const el = e.currentTarget;
+          const start = el.selectionStart ?? text.length;
+          const end = el.selectionEnd ?? text.length;
+          const nextRaw = `${text.slice(0, start)}${clean}${text.slice(end)}`;
+          const nextCapped = rule.maxLength !== undefined ? nextRaw.slice(0, rule.maxLength) : nextRaw;
+          if (clean !== pasted || nextCapped !== nextRaw) {
             e.preventDefault();
-            commit(`${text}${clean}`);
+            commit(nextCapped);
           }
         }}
         onBlur={() => !readOnly && setError(rule.validate?.(text))}

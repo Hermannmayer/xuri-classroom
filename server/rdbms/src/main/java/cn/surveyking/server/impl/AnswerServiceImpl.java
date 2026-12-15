@@ -213,11 +213,19 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		if (projectId == null || likeValues == null || likeValues.isEmpty()) {
 			return Collections.emptyList();
 		}
-		List<Answer> answers = list(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, projectId).and(wrapper -> {
-			for (String likeValue : likeValues) {
-				wrapper.like(Answer::getAnswer, likeValue);
-			}
-		}));
+		List<String> validConditions = likeValues.stream().filter(StringUtils::hasText).collect(Collectors.toList());
+		if (validConditions.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<Answer> answers = list(Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, projectId)
+			.eq(Answer::getTempSave, 1)
+			.isNotNull(Answer::getAnswer)
+			.and(wrapper -> {
+				for (String likeValue : validConditions) {
+					String escaped = likeValue.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+					wrapper.apply("answer LIKE {0}", "%" + escaped + "%");
+				}
+			}));
 		return answerViewMapper.toView(answers);
 	}
 
@@ -403,6 +411,37 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		}
 	}
 
+	/** 为随机抽题创建暂存草稿：保留服务端生成的抽题快照，且 tempSave=0 不消耗正式作答次数 */
+	AnswerView createRandomDraft(String projectId, SurveySchema randomSchema) {
+		Answer answer = new Answer();
+		answer.setId(UUID.randomUUID().toString());
+		answer.setProjectId(projectId);
+		answer.setSurvey(randomSchema == null ? null : randomSchema.deepCopy());
+		answer.setTempSave(0);
+		answer.setCreateAt(new Date());
+		answer.setMetaInfo(answerMetaEnricher.enrichMetaInfo(null));
+
+		boolean anonymous = false;
+		String anonymousSubjectId = null;
+		if (!SecurityContextUtils.isAuthenticated() && !isLoginRequired(projectId)) {
+			HttpServletRequest httpRequest = ContextHelper.getCurrentHttpRequest();
+			HttpServletResponse httpResponse = ContextHelper.getCurrentHttpResponse();
+			if (httpRequest != null && httpResponse != null) {
+				anonymousSubjectId = anonymousIdentityService.ensureSubject(httpRequest, httpResponse);
+				anonymous = StringUtils.hasText(anonymousSubjectId);
+			}
+		}
+		String actor = anonymous ? null : SecurityContextUtils.getUserId();
+		answer.setCreateBy(actor);
+		answer.setAnonymousSubjectId(anonymous ? anonymousSubjectId : null);
+		answer.setIsAnonymous(anonymous);
+		answer.setAttemptNo(answerAttemptAllocator.next(projectId, actor, answer.getAnonymousSubjectId(), null));
+		ProjectSessionView session = projectSessionService.resolveForAnswer(projectId, null);
+		answer.setSessionId(session == null ? null : session.getId());
+		save(answer);
+		return answerViewMapper.toView(answer);
+	}
+
 	private AnswerView createAnswer(AnswerRequest request) {
 		Answer answer = answerViewMapper.fromRequest(request);
 
@@ -562,6 +601,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 	public long count(AnswerQuery query) {
 		return count(Wrappers.<Answer>lambdaQuery()
 			.eq(Answer::getProjectId, query.getProjectId())
+			.eq(Answer::getTempSave, 1)
+			.isNotNull(Answer::getAnswer)
 			.ge(query.getStartTime() != null, Answer::getCreateAt, query.getStartTime())
 			.lt(query.getEndTime() != null, Answer::getCreateAt, query.getEndTime())
 			.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
@@ -623,8 +664,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	@Override
 	public void deleteAnswer(AnswerRequest request) {
+		if (request == null || request.getIds() == null || request.getIds().isEmpty()) {
+			return;
+		}
 		answerAccessGuard.assertAnswersAccess(request.getIds());
 		super.removeByIds(request.getIds());
+		answerItemMapper.delete(Wrappers.<AnswerItem>lambdaQuery().in(AnswerItem::getAnswerId, request.getIds()));
 	}
 
 	@Override
@@ -779,6 +824,9 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerAccessGuard.assertAnswersAccess(request.getIds());
 		List<String> ids = request.getIds();
 		this.getBaseMapper().batchDestroy(ids);
+		if (ids != null && !ids.isEmpty()) {
+			answerItemMapper.delete(Wrappers.<AnswerItem>lambdaQuery().in(AnswerItem::getAnswerId, ids));
+		}
 
 		runAfterCommit(() -> fileService.deleteByAnswers(ids));
 	}

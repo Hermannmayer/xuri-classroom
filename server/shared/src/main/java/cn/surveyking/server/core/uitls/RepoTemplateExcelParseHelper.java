@@ -601,8 +601,19 @@ public class RepoTemplateExcelParseHelper {
 		if (isBlank(rightAnswer)) {
 			return false;
 		}
-		for (int i = 0; i < rightAnswer.length(); i++) {
-			if (rightAnswer.toUpperCase().codePointAt(i) - 65 == currentIndex) {
+		String trimmed = rightAnswer.trim();
+		if ("true".equalsIgnoreCase(trimmed) || "对".equals(trimmed) || "正确".equals(trimmed)
+				|| "√".equals(trimmed) || "是".equals(trimmed)) {
+			return currentIndex == 0;
+		}
+		if ("false".equalsIgnoreCase(trimmed) || "错".equals(trimmed) || "错误".equals(trimmed)
+				|| "×".equals(trimmed) || "否".equals(trimmed)) {
+			return currentIndex == 1;
+		}
+		String upper = trimmed.toUpperCase(Locale.ROOT);
+		for (int i = 0; i < upper.length(); i++) {
+			char ch = upper.charAt(i);
+			if (ch >= 'A' && ch <= 'Z' && (ch - 'A') == currentIndex) {
 				return true;
 			}
 		}

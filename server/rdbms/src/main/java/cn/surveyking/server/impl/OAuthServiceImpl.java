@@ -142,6 +142,8 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private final UserService userService;
 
+	private final UserDeptMembershipService userDeptMembershipService;
+
 	private final CacheManager cacheManager;
 
 	private final RestTemplate restTemplate;
@@ -151,13 +153,15 @@ public class OAuthServiceImpl implements OAuthService {
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	public OAuthServiceImpl(SystemService systemService, AccountMapper accountMapper, UserMapper userMapper,
-			ProjectService projectService, UserService userService, CacheManager cacheManager,
+			ProjectService projectService, UserService userService,
+			UserDeptMembershipService userDeptMembershipService, CacheManager cacheManager,
 			RestTemplateBuilder restTemplateBuilder, ObjectMapper objectMapper) {
 		this.systemService = systemService;
 		this.accountMapper = accountMapper;
 		this.userMapper = userMapper;
 		this.projectService = projectService;
 		this.userService = userService;
+		this.userDeptMembershipService = userDeptMembershipService;
 		this.cacheManager = cacheManager;
 		this.objectMapper = objectMapper;
 
@@ -309,6 +313,12 @@ public class OAuthServiceImpl implements OAuthService {
 				if (user == null || user.getStatus() == null || user.getStatus() != AppConsts.USER_STATUS.VALID) {
 					return failure(transaction, "user_disabled");
 				}
+				try {
+					userDeptMembershipService.assertDeptValid(user.getId());
+				}
+				catch (org.springframework.security.access.AccessDeniedException ex) {
+					return failure(transaction, "user_disabled");
+				}
 				if (identity.fallbackAccount != null) {
 					bindIdentity(user.getId(), identity);
 				}
@@ -355,9 +365,11 @@ public class OAuthServiceImpl implements OAuthService {
 		}
 
 		userService.register(request);
+		String authAccount = StringUtils.isNotBlank(request.getPhone()) ? request.getPhone().trim()
+				: StringUtils.isNotBlank(request.getUsername()) ? request.getUsername().trim() : "";
 		Account passwordAccount = accountMapper.selectOne(Wrappers.<Account>lambdaQuery()
 				.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name())
-				.eq(Account::getAuthAccount, request.getUsername()));
+				.eq(Account::getAuthAccount, authAccount));
 		if (passwordAccount == null || !StringUtils.isNotBlank(passwordAccount.getUserId())) {
 			throw new ValidationException("注册失败，请重试");
 		}
@@ -866,7 +878,10 @@ public class OAuthServiceImpl implements OAuthService {
 			try {
 				Map<String, Object> userInfo = getWechatJson(userInfoUri);
 				if (userInfo != null && !userInfo.containsKey("errcode")) {
-					unionId = stringValue(userInfo, "unionid");
+					String userInfoUnionId = stringValue(userInfo, "unionid");
+					if (StringUtils.isNotBlank(userInfoUnionId)) {
+						unionId = userInfoUnionId;
+					}
 					nickname = stringValue(userInfo, "nickname");
 					avatarUrl = stringValue(userInfo, "headimgurl");
 				}

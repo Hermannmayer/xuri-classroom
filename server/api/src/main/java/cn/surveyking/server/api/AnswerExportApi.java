@@ -122,14 +122,9 @@ public class AnswerExportApi {
 		if (query == null || !StringUtils.hasText(query.getProjectId())) {
 			throw new ValidationException("导出答卷需要项目 id");
 		}
+		answerAccessGuard.assertProjectAccess(query.getProjectId());
 		if (StringUtils.hasText(query.getClassId())) {
-
 			classService.assertVisible(query.getClassId());
-		}
-		else {
-
-
-			answerAccessGuard.assertProjectAccess(query.getProjectId());
 		}
 		String jobId = answerPdfJobService.createJob(query);
 		Map<String, Object> result = new LinkedHashMap<>();
@@ -161,6 +156,10 @@ public class AnswerExportApi {
 	@PreAuthorize("hasAuthority('answer:export')")
 	public FileView archivePdfJob(@PathVariable("id") String id) {
 		Map<String, Object> job = answerPdfJobService.describeJob(id);
+		String projectId = job.get("projectId") == null ? null : String.valueOf(job.get("projectId"));
+		if (StringUtils.hasText(projectId)) {
+			answerAccessGuard.assertProjectAccess(projectId);
+		}
 		String classId = job.get("classId") == null ? null : String.valueOf(job.get("classId"));
 		if (StringUtils.hasText(classId)) {
 			classService.assertVisible(classId);
@@ -169,7 +168,6 @@ public class AnswerExportApi {
 			throw new ErrorCodeException(ErrorCode.FileNotExists, "导出文件还没有生成完成，或已被清理，请重新导出");
 		}
 		String fileName = job.get("fileName") == null ? "导出产物.zip" : String.valueOf(job.get("fileName"));
-		String projectId = job.get("projectId") == null ? null : String.valueOf(job.get("projectId"));
 		try (java.io.InputStream stream = answerPdfJobService.openArtifact(id)) {
 			return fileService.archiveExport(fileName, stream, answerPdfJobService.artifactSize(id), projectId);
 		}
@@ -190,17 +188,16 @@ public class AnswerExportApi {
 	public ResponseEntity<Resource> downloadPdfJob(@PathVariable("id") String id,
 			@RequestParam(value = "exportToken", required = false) String exportToken,
 			@RequestParam(value = "exportPassword", required = false) String exportPassword) {
+		assertExportAllowed(exportToken, exportPassword);
 		Map<String, Object> job = answerPdfJobService.describeJob(id);
+		Object projectIdObj = job.get("projectId");
+		String pid = projectIdObj == null ? null : String.valueOf(projectIdObj);
+		if (StringUtils.hasText(pid)) {
+			answerAccessGuard.assertProjectAccess(pid);
+		}
 		String classId = job.get("classId") == null ? null : String.valueOf(job.get("classId"));
 		if (StringUtils.hasText(classId)) {
 			classService.assertVisible(classId);
-		}
-		else {
-			Object projectIdObj = job.get("projectId");
-			String pid = projectIdObj == null ? null : String.valueOf(projectIdObj);
-			if (StringUtils.hasText(pid)) {
-				answerAccessGuard.assertProjectAccess(pid);
-			}
 		}
 		if (!answerPdfJobService.isArtifactReady(id)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists, "导出文件还没有生成完成，或已被清理，请重新导出");

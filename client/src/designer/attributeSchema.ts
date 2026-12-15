@@ -53,6 +53,11 @@ const EXAM_MODE_OPTIONS: AttributeOption[] = [
   { label: '不计分', value: 'none' },
 ];
 
+const EXAM_MATCH_RULE_OPTIONS: AttributeOption[] = [
+  { label: '完全一致', value: 'completeSame' },
+  { label: '包含关键词', value: 'contain' },
+];
+
 const ALL_DATA_TYPES: QuestionType[] = [
   'Radio',
   'Checkbox',
@@ -201,6 +206,15 @@ export const attributeSchema: AttributeField[] = [
     group: '考试',
     options: EXAM_MODE_OPTIONS,
     types: ['Radio', 'Checkbox', 'Judge', 'Select', 'FillBlank', 'MultipleBlank', 'Textarea', 'RichText'],
+  },
+  {
+    key: 'examMatchRule',
+    label: '填空匹配规则',
+    control: 'select',
+    group: '考试',
+    options: EXAM_MATCH_RULE_OPTIONS,
+    types: ['FillBlank', 'MultipleBlank'],
+    hint: '默认完全一致；多组等价答案可换行分隔',
   },
   { key: 'examAnalysis', label: '答案解析', control: 'textarea', group: '考试', types: ALL_DATA_TYPES },
 

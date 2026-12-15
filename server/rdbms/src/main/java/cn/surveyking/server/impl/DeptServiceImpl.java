@@ -12,6 +12,9 @@ import cn.surveyking.server.domain.dto.SelectDeptRequest;
 import cn.surveyking.server.domain.mapper.DeptDtoMapper;
 import cn.surveyking.server.domain.model.ClassPartner;
 import cn.surveyking.server.domain.model.ClassResource;
+import cn.surveyking.server.domain.model.ClassSchedule;
+import cn.surveyking.server.domain.model.ScheduleExamBinding;
+import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.DeptRole;
 import cn.surveyking.server.domain.model.File;
@@ -24,6 +27,9 @@ import cn.surveyking.server.domain.model.UserDept;
 import cn.surveyking.server.domain.model.UserPosition;
 import cn.surveyking.server.mapper.ClassPartnerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
+import cn.surveyking.server.mapper.ClassScheduleMapper;
+import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
+import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.DeptRoleMapper;
 import cn.surveyking.server.mapper.FileFolderMapper;
@@ -122,6 +128,12 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 	private final ClassResourceMapper classResourceMapper;
 
+	private final ClassScheduleMapper classScheduleMapper;
+
+	private final ScheduleItemMapper scheduleItemMapper;
+
+	private final ScheduleExamBindingMapper scheduleExamBindingMapper;
+
 	private final FileFolderMapper fileFolderMapper;
 
 	private final FileMapper fileMapper;
@@ -195,6 +207,9 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 
 		String parentId = StringUtils.isEmpty(request.getParentId()) ? ROOT_DEPT_PARENT_ID : request.getParentId();
+		if (!ROOT_DEPT_PARENT_ID.equals(parentId)) {
+			assertGrantableDeptChain(parentId, loadDeptMap(), "不能把用户组挂到这个上级组下：上级链上绑定的角色");
+		}
 		dept.setParentId(parentId);
 
 		if (StringUtils.isEmpty(dept.getShortName())) {
@@ -495,6 +510,10 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		classPartnerMapper.delete(Wrappers.<ClassPartner>lambdaQuery().eq(ClassPartner::getDeptId, id));
 
 		classResourceMapper.hardDeleteByClassId(id);
+		scheduleExamBindingMapper
+				.delete(Wrappers.<ScheduleExamBinding>lambdaQuery().eq(ScheduleExamBinding::getClassId, id));
+		scheduleItemMapper.delete(Wrappers.<ScheduleItem>lambdaQuery().eq(ScheduleItem::getClassId, id));
+		classScheduleMapper.delete(Wrappers.<ClassSchedule>lambdaQuery().eq(ClassSchedule::getClassId, id));
 		if (Dept.TYPE_CLASS.equals(deptTypeOf(dept))) {
 			archiveClassFolder(dept, Boolean.TRUE.equals(request.getDeleteFiles()));
 		}
@@ -687,6 +706,10 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		if (sourceDept != null && targetDept != null
 				&& !Objects.equals(deptTypeOf(sourceDept), deptTypeOf(targetDept))) {
 			throw new ValidationException("只能迁移到同类型的用户组/班级");
+		}
+		if (targetDept != null && Dept.TYPE_CLASS.equals(deptTypeOf(targetDept))
+				&& !Dept.CLASS_KIND_TEACHING.equals(classKindOf(targetDept))) {
+			throw new ValidationException("只能迁移到教学班，不能迁移到容器班");
 		}
 		Set<String> visited = new HashSet<>();
 		String cursor = targetDeptId;

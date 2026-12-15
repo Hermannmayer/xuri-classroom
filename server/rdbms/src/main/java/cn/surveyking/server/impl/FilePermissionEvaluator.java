@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -147,13 +148,21 @@ public class FilePermissionEvaluator {
 		return answer != null && Objects.equals(answer.getCreateBy(), userId);
 	}
 
-	/** 老师读学员答卷附件：必须同时具备 answer:grade 与该项目（含班级分配）的读权限，学员没有 answer:grade 所以进不来 */
+	/** 老师读学员答卷附件：必须同时具备 answer:grade 与该答卷（含项目/班级隔离）的访问权限，学员没有 answer:grade 所以进不来 */
 	private boolean canGradeAnswerAttachment(File file, Answer answer) {
 		if (answer == null || !SecurityContextUtils.hasAuthority(ANSWER_GRADE)) {
 			return false;
 		}
-		String projectId = StringUtils.isNotBlank(answer.getProjectId()) ? answer.getProjectId() : file.getProjectId();
-		return answerAccessGuard.canReadProject(projectId);
+		if (StringUtils.isBlank(answer.getProjectId()) && StringUtils.isNotBlank(file.getProjectId())) {
+			answer.setProjectId(file.getProjectId());
+		}
+		try {
+			answerAccessGuard.assertAnswerAccess(answer);
+			return true;
+		}
+		catch (AccessDeniedException ex) {
+			return false;
+		}
 	}
 
 	private boolean matchesAcl(File file, String userId) {

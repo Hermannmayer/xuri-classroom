@@ -17,6 +17,7 @@ import lombok.SneakyThrows;
 import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.dhatim.fastexcel.reader.Row;
 import org.dhatim.fastexcel.reader.Sheet;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
@@ -49,8 +50,8 @@ public class AnswerUploadParser {
 
 	@SneakyThrows
 	public AnswerUploadView upload(AnswerUploadRequest request, Consumer<List<Answer>> batchSaver) {
-		if (request.getProjectId() != null) {
-			answerAccessGuard.assertProjectAccess(request.getProjectId());
+		if (request.getProjectId() != null && !answerAccessGuard.canManageProject(request.getProjectId())) {
+			throw new AccessDeniedException("无权限向该项目批量导入答案");
 		}
 		ExcelImportSecurity.validateFile(request.getFile());
 		ExcelImportSecurity.RowGuard rowGuard = ExcelImportSecurity.newRowGuard();

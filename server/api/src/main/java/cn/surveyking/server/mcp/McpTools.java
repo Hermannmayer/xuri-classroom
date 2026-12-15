@@ -295,14 +295,9 @@ public class McpTools {
 
 
 
+		answerAccessGuard.assertProjectAccess(query.getProjectId());
 		if (StringUtils.hasText(query.getClassId())) {
-
 			classService.assertVisible(query.getClassId());
-		}
-		else {
-
-
-			answerAccessGuard.assertProjectAccess(query.getProjectId());
 		}
 		if (query.getType() == null) {
 			query.setType(DownloadQuery.DownloadType.answerPdf);
@@ -335,6 +330,7 @@ public class McpTools {
 
 	/** view=exam：按「答卷得分」聚合（提交数、已判分数、平均分、最高最低、及格率、整卷满分） */
 	private void fillExamView(Map<String, Object> result, String projectId) {
+		answerAccessGuard.assertProjectAccess(projectId);
 		ProjectView project = projectService.getProject(projectId);
 		double scoreTotal = project == null ? 0D : sumExamScore(project.getSurvey());
 		AnswerQuery query = new AnswerQuery();

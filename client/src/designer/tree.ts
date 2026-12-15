@@ -1,5 +1,5 @@
 import { DATA_TYPES, VOID_TYPES } from '../schema/types';
-import type { SurveySchema } from '../schema/types';
+import type { DataSource, SurveySchema } from '../schema/types';
 
 /** 不可变树操作：所有函数返回新树，不修改入参 */
 
@@ -73,12 +73,49 @@ export function moveNode(root: SurveySchema, id: string, direction: -1 | 1): Sur
   return updateNode(root, parent.id, { children: next });
 }
 
-/** 复制节点（含子树），重新生成所有 id */
+function remapDataSource(
+  list: DataSource[],
+  idMap: Map<string, string>,
+  fallbackNewId?: () => string,
+): DataSource[] {
+  return list.map((item) => {
+    let nextValue = idMap.get(item.value);
+    if (!nextValue && fallbackNewId) {
+      nextValue = fallbackNewId();
+      idMap.set(item.value, nextValue);
+    }
+    return {
+      ...item,
+      value: nextValue ?? item.value,
+      ...(item.children ? { children: remapDataSource(item.children, idMap, fallbackNewId) } : {}),
+    };
+  });
+}
+
+/** 复制节点（含子树），重新生成所有 id 并同步重映射 dataSource / row 中的选项引用 */
 export function cloneNode(node: SurveySchema, newId: () => string): SurveySchema {
+  const idMap = new Map<string, string>();
+  const clonedChildren = node.children?.map((c) => {
+    const cloned = cloneNode(c, newId);
+    idMap.set(c.id, cloned.id);
+    return cloned;
+  });
+  const clonedRow = node.row?.map((r) => {
+    const nextRowId = newId();
+    idMap.set(r.id, nextRowId);
+    return { ...r, id: nextRowId };
+  });
+  const clonedDataSource = node.dataSource
+    ? remapDataSource(node.dataSource, idMap, node.type === 'Cascader' ? newId : undefined)
+    : undefined;
+
   return {
     ...node,
     id: newId(),
-    children: node.children?.map((c) => cloneNode(c, newId)),
+    attribute: node.attribute ? { ...node.attribute } : {},
+    ...(clonedChildren !== undefined ? { children: clonedChildren } : {}),
+    ...(clonedDataSource !== undefined ? { dataSource: clonedDataSource } : {}),
+    ...(clonedRow !== undefined ? { row: clonedRow } : {}),
   };
 }
 

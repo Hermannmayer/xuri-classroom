@@ -1072,7 +1072,7 @@ public class ClassResourceService {
 		return user;
 	}
 
-	/** 学员所属班级：主组在前（主班优先），附加组按绑定时间在后，去重 */
+	/** 学员所属有效班级：主组在前（主班优先），附加组按绑定时间在后，去重并排除已停用/未生效/已过期的班级 */
 	private List<String> studentClassIds(User student) {
 		Set<String> classIds = new LinkedHashSet<>();
 		if (student == null) {
@@ -1089,7 +1089,28 @@ public class ClassResourceService {
 				classIds.add(binding.getDeptId().trim());
 			}
 		}
-		return new ArrayList<>(classIds);
+		if (classIds.isEmpty()) {
+			return new ArrayList<>();
+		}
+		Map<String, Dept> deptMap = deptMapper.selectBatchIds(classIds).stream()
+				.filter(d -> d != null && StringUtils.hasText(d.getId()))
+				.collect(Collectors.toMap(Dept::getId, d -> d, (a, b) -> a));
+		Date now = new Date();
+		List<String> activeClassIds = new ArrayList<>();
+		for (String classId : classIds) {
+			Dept dept = deptMap.get(classId);
+			if (dept == null || Dept.STATUS_DISABLED.equals(dept.getStatus())) {
+				continue;
+			}
+			if (dept.getValidFrom() != null && now.before(dept.getValidFrom())) {
+				continue;
+			}
+			if (dept.getValidTo() != null && now.after(dept.getValidTo())) {
+				continue;
+			}
+			activeClassIds.add(classId);
+		}
+		return activeClassIds;
 	}
 
 	/** 学生班级上、某个资源的全部分配行（主班在前；含 status=0 的行，用来区分「关闭」与「未分配」） */

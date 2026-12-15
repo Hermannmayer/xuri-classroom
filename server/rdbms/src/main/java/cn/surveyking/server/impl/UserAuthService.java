@@ -80,7 +80,7 @@ public class UserAuthService {
 		if (existAccount == null) {
 			throw new UsernameNotFoundException(i18n("user.service.notFound", username));
 		}
-		if (existAccount.getStatus() != AppConsts.USER_STATUS.VALID) {
+		if (!Objects.equals(existAccount.getStatus(), AppConsts.USER_STATUS.VALID)) {
 			throw new AccessDeniedException(i18n("user.service.disabled", username));
 		}
 

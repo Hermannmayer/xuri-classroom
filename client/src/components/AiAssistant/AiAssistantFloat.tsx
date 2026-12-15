@@ -39,7 +39,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
           position: 'fixed',
           right: isMobile ? 16 : 24,
           bottom: isMobile
-            ? 'calc(64px + env(safe-area-inset-bottom, 0px) + 16px + var(--sk-batch-bar-offset, 0px))'
+            ? 'calc(56px + env(safe-area-inset-bottom, 0px) + 16px + var(--sk-batch-bar-offset, 0px))'
             : 28,
           zIndex: 900,
           boxShadow: 'var(--xuri-shadow-float)',
@@ -58,7 +58,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
             position: 'fixed',
             inset: 0,
             background: 'var(--xuri-bg-mask)',
-            zIndex: 899,
+            zIndex: 949,
           }}
         />
       )}
@@ -73,7 +73,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
                 right: 12,
                 bottom: 'calc(56px + env(safe-area-inset-bottom, 0px) + 12px)',
                 height: 'min(520px, calc(100dvh - 160px))',
-                zIndex: 900,
+                zIndex: 950,
                 border: '1px solid var(--bp-line)',
                 background: 'var(--bp-panel)',
                 boxShadow: 'var(--xuri-shadow-float)',

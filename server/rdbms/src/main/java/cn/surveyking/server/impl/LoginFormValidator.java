@@ -118,7 +118,7 @@ public class LoginFormValidator {
 					boolean currentHasPerm = projectPartnerMapper.selectCount(
 							Wrappers.<ProjectPartner>lambdaQuery().eq(ProjectPartner::getProjectId, project.getId())
 									.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType())
-									.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId())) == 1;
+									.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId())) >= 1;
 					if (!currentHasPerm) {
 						throw new ErrorCodeException(ErrorCode.PermVerifyFailed);
 					}
@@ -152,7 +152,7 @@ public class LoginFormValidator {
 								Wrappers.<ProjectPartner>lambdaQuery().eq(ProjectPartner::getProjectId, project.getId())
 										.eq(ProjectPartner::getType,
 												ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType())
-										.eq(ProjectPartner::getUserId, user.getUserId())) == 1;
+										.eq(ProjectPartner::getUserId, user.getUserId())) >= 1;
 						if (!currentHasPerm) {
 							throw new ErrorCodeException(ErrorCode.PermVerifyFailed);
 						}
@@ -179,7 +179,8 @@ public class LoginFormValidator {
 					}
 					boolean currentHasPerm = projectPartnerMapper.selectCount(
 							Wrappers.<ProjectPartner>lambdaQuery().eq(ProjectPartner::getProjectId, project.getId())
-									.eq(ProjectPartner::getUserName, whitelistName)) == 1;
+									.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType())
+									.eq(ProjectPartner::getUserName, whitelistName)) >= 1;
 					if (!currentHasPerm) {
 						throw new ErrorCodeException(ErrorCode.PermVerifyFailed);
 					}
@@ -203,17 +204,20 @@ public class LoginFormValidator {
 
 
 		if (updatePartnerVisited) {
+			projectPartnerQuery.last("limit 1");
 			ProjectPartner projectPartner = projectPartnerMapper.selectOne(projectPartnerQuery);
-			if (projectPartner != null && projectPartner.getStatus() == AppConsts.ProjectPartnerStatus.UNVISITED) {
-				projectPartner.setStatus(AppConsts.ProjectPartnerStatus.VISITED);
-				projectPartnerMapper.updateById(projectPartner);
-			}
+			if (projectPartner != null) {
+				if (Integer.valueOf(AppConsts.ProjectPartnerStatus.UNVISITED).equals(projectPartner.getStatus())) {
+					projectPartner.setStatus(AppConsts.ProjectPartnerStatus.VISITED);
+					projectPartnerMapper.updateById(projectPartner);
+				}
 
-			if (projectPartner.getUserName() != null) {
-				ContextHelper.getCurrentHttpRequest().setAttribute("createBy", projectPartner.getId());
-			}
-			else if (projectPartner.getUserId() != null) {
-				ContextHelper.getCurrentHttpRequest().setAttribute("createBy", SecurityContextUtils.getUserId());
+				if (projectPartner.getUserName() != null) {
+					ContextHelper.getCurrentHttpRequest().setAttribute("createBy", projectPartner.getId());
+				}
+				else if (projectPartner.getUserId() != null) {
+					ContextHelper.getCurrentHttpRequest().setAttribute("createBy", SecurityContextUtils.getUserId());
+				}
 			}
 		}
 

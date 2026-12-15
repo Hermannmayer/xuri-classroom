@@ -56,7 +56,8 @@ public class ExerciseAnswerService {
 			view.setExamExerciseType(x.getExamExerciseType());
 			view.setAnswerId(x.getId());
 			SurveySchema schema = x.getSurvey();
-			view.setProjectName(schema.getTitle());
+			view.setProjectName(schema != null && StringUtils.hasText(schema.getTitle()) ? schema.getTitle()
+					: x.getProjectId());
 			view.setRepoId(x.getRepoId());
 			view.setPercent(0L);
 
@@ -64,7 +65,8 @@ public class ExerciseAnswerService {
 				return view;
 			}
 			int totalQuestions = x.getSurvey().getChildren().size();
-			java.util.Map<String, Object> answerMap = x.getTempSave() == 1 ? x.getAnswer() : x.getTempAnswer();
+			java.util.Map<String, Object> answerMap = Integer.valueOf(1).equals(x.getTempSave()) ? x.getAnswer()
+					: x.getTempAnswer();
 			int answeredQuestions = answerMap == null ? 0 : answerMap.size();
 
 			double percent = totalQuestions == 0 ? 0 : ((double) answeredQuestions / totalQuestions) * 100;

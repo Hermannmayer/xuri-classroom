@@ -58,12 +58,20 @@ export function parseRef(expression: string): ParsedRef | undefined {
   return { raw: expression.trim(), prefix, qId, oId, subId, defaultValue };
 }
 
+function unescapeCompare(raw: string): string {
+  return raw.replace(/\\([,()\\])/g, '$1');
+}
+
 function splitTopLevel(body: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
   for (let i = 0; i < body.length; i++) {
     const ch = body[i];
+    if (ch === '\\' && i + 1 < body.length) {
+      i += 1;
+      continue;
+    }
     if (ch === '(') depth++;
     else if (ch === ')') depth--;
     else if (ch === ',' && depth === 0) {
@@ -83,6 +91,10 @@ function parse(src: string): Node {
     let depth = 0;
     let end = -1;
     for (let i = open; i < s.length; i++) {
+      if (s[i] === '\\' && i + 1 < s.length) {
+        i += 1;
+        continue;
+      }
       if (s[i] === '(') depth++;
       else if (s[i] === ')') {
         depth--;
@@ -99,7 +111,7 @@ function parse(src: string): Node {
 
   const cmp = /^(#\{[^}]*\})\s*(==|>|<)\s*(.+)$/.exec(s);
   if (cmp) {
-    return { kind: 'cmp', ref: cmp[1], op: cmp[2] as '==' | '>' | '<', value: cmp[3].trim() };
+    return { kind: 'cmp', ref: cmp[1], op: cmp[2] as '==' | '>' | '<', value: unescapeCompare(cmp[3].trim()) };
   }
   if (/^#\{[^}]*\}$/.test(s)) return { kind: 'ref', raw: s };
   throw new Error(`无法解析表达式: ${s}`);
@@ -122,7 +134,7 @@ export function resolveRef(ref: ParsedRef, ctx: EvalContext): unknown {
   const { prefix, qId, oId, subId, defaultValue } = ref;
   const value = ctx.values[qId];
 
-  if (prefix === '+') return !isEmptyAnswer(value);
+  if (prefix === '+') return !isEmptyAnswer(value, true);
   if (prefix === '-') return (ctx.displays?.[qId] ?? 'visible') === 'visible';
   if (prefix === '$') return ctx.scores?.[qId] ?? 0;
   if (prefix === '_') return ctx.titles?.[qId] ?? '';
@@ -172,7 +184,7 @@ function compare(left: unknown, op: '==' | '>' | '<', right: string): boolean {
 function evalNode(node: Node, ctx: EvalContext): unknown {
   if (node.kind === 'fn') {
     const args = node.args.map((a) => evalNode(a, ctx));
-    if (node.name === 'AND') return args.every(truthy);
+    if (node.name === 'AND') return args.length > 0 && args.every(truthy);
     if (node.name === 'OR') return args.some(truthy);
     return !truthy(args[0]);
   }

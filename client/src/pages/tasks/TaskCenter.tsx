@@ -9,7 +9,7 @@ import MyReport from './MyReport';
 import StudentSchedule from './StudentSchedule';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
-/** 我的任务：把原来左侧「我的考试」和「我的练习」两个入口合并成一个 */
+/** 我的任务：纯学员视角统一收敛课表、考试、问卷、练习与成绩 */
 export default function TaskCenter() {
   const [params, setParams] = useSearchParams();
   const [authorities, setAuthorities] = useState<string[]>([]);
@@ -21,8 +21,6 @@ export default function TaskCenter() {
       setReady(true);
     });
   }, []);
-
-
 
   const teachingView = can(authorities, PERMISSION_CODES.portalTeacher) && can(authorities, PERMISSION_CODES.projectReport);
   if (teachingView || can(authorities, PERMISSION_CODES.portalAdmin)) {
@@ -39,12 +37,12 @@ export default function TaskCenter() {
       tabs.push({ key: 'schedule', label: '我的课表', children: <StudentSchedule /> });
     }
     if (canExam) {
-      tabs.push({ key: 'exam', label: '考试安排', children: <ProjectList /> });
+      tabs.push({ key: 'exam', label: '考试', children: <ProjectList mode="exam" embedded /> });
+      tabs.push({ key: 'survey', label: '问卷', children: <ProjectList mode="survey" embedded /> });
     }
     if (canPractice) {
       tabs.push({ key: 'practice', label: '练习记录', children: <ExerciseList /> });
     }
-
     if (canReport) {
       tabs.push({ key: 'report', label: '我的成绩', children: <MyReport /> });
     }

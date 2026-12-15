@@ -95,7 +95,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
 
   const { isGuardActive, isProtectedAccount } = useRuntimeGuard();
   const [editing, setEditing] = useState<SysUser | null>(null);
-  const editingProtectedDemo = Boolean(isGuardActive && isProtectedAccount(editing));
+  const editingProtectedAccount = Boolean(isGuardActive && isProtectedAccount(editing));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -307,7 +307,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
           <ActionGuard
             action="account.password"
             when={isProtectedAccount(row)}
-            tip="演示体验账号不可删除，可新建测试用户体验"
+            tip="受保护账号不可删除"
           >
             <Popconfirm
               title={`删除「${row.name || row.username}」？`}
@@ -480,7 +480,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
                           <ActionGuard
                             action="account.password"
                             when={isProtectedAccount(row)}
-                            tip="演示体验账号不可删除，可新建测试用户体验"
+                            tip="受保护账号不可删除"
                           >
                             <Popconfirm
                               title={`删除「${row.name || row.username}」？`}
@@ -613,11 +613,11 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             name="password"
             label={editing ? '重置密码（留空不改）' : '密码'}
             rules={[{ required: !editing, message: '请输入密码' }]}
-            extra={editingProtectedDemo ? '演示体验账号密码已锁定，不可重置' : undefined}
+            extra={editingProtectedAccount ? '受保护账号密码已锁定，不可重置' : undefined}
           >
             <Input.Password
-              disabled={editingProtectedDemo}
-              placeholder={editingProtectedDemo ? '演示体验账号密码已锁定' : editing ? '留空表示不修改' : '默认 12345678'}
+              disabled={editingProtectedAccount}
+              placeholder={editingProtectedAccount ? '受保护账号密码已锁定' : editing ? '留空表示不修改' : '默认 12345678'}
               autoComplete="new-password"
             />
           </Form.Item>
@@ -673,10 +673,10 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             name="status"
             label="状态"
             initialValue={1}
-            extra={editingProtectedDemo ? '演示体验账号状态已锁定，不可停用' : undefined}
+            extra={editingProtectedAccount ? '受保护账号状态已锁定，不可停用' : undefined}
           >
             <Select
-              disabled={editingProtectedDemo}
+              disabled={editingProtectedAccount}
               options={[
                 { value: 1, label: '正常' },
                 { value: 2, label: '停用' },

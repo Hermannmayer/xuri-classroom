@@ -5,13 +5,19 @@ import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.ApiTokenRequest;
 import cn.surveyking.server.domain.dto.ApiTokenView;
 import cn.surveyking.server.domain.model.ApiToken;
+import cn.surveyking.server.domain.model.Role;
 import cn.surveyking.server.domain.model.User;
+import cn.surveyking.server.domain.model.UserRole;
 import cn.surveyking.server.mapper.ApiTokenMapper;
+import cn.surveyking.server.mapper.RoleMapper;
 import cn.surveyking.server.mapper.UserMapper;
+import cn.surveyking.server.mapper.UserRoleMapper;
+import org.springframework.security.access.AccessDeniedException;
 import cn.surveyking.server.service.ApiTokenService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -22,6 +28,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -71,6 +78,12 @@ public class ApiTokenServiceImpl implements ApiTokenService {
 
 	private final UserMapper userMapper;
 
+	@Autowired(required = false)
+	private RoleMapper roleMapper;
+
+	@Autowired(required = false)
+	private UserRoleMapper userRoleMapper;
+
 	@Override
 	public ApiTokenView issue(ApiTokenRequest request) {
 		String name = request == null || request.getName() == null ? null : request.getName().trim();
@@ -110,6 +123,16 @@ public class ApiTokenServiceImpl implements ApiTokenService {
 		if (rows.isEmpty()) {
 			return new ArrayList<>();
 		}
+		if (!SecurityContextUtils.isAdmin()) {
+			Set<String> adminUserIds = loadAdminUserIds();
+			if (!adminUserIds.isEmpty()) {
+				rows = rows.stream().filter(row -> !adminUserIds.contains(row.getUserId()))
+						.collect(Collectors.toList());
+			}
+			if (rows.isEmpty()) {
+				return new ArrayList<>();
+			}
+		}
 		Map<String, String> names = userNamesOf(rows);
 		List<ApiTokenView> views = new ArrayList<>(rows.size());
 		for (ApiToken row : rows) {
@@ -127,6 +150,9 @@ public class ApiTokenServiceImpl implements ApiTokenService {
 		if (token == null) {
 			throw new ValidationException("令牌不存在");
 		}
+		if (!SecurityContextUtils.isAdmin() && loadAdminUserIds().contains(token.getUserId())) {
+			throw new AccessDeniedException("无权撤销超级管理员的 API 令牌");
+		}
 		if (Boolean.TRUE.equals(token.getRevoked())) {
 
 			return;
@@ -135,6 +161,19 @@ public class ApiTokenServiceImpl implements ApiTokenService {
 		patch.setId(id);
 		patch.setRevoked(Boolean.TRUE);
 		apiTokenMapper.updateById(patch);
+	}
+
+	private Set<String> loadAdminUserIds() {
+		if (roleMapper == null || userRoleMapper == null) {
+			return Collections.emptySet();
+		}
+		Role adminRole = roleMapper
+				.selectOne(Wrappers.<Role>lambdaQuery().eq(Role::getCode, "admin").last("LIMIT 1"));
+		if (adminRole == null || !StringUtils.hasText(adminRole.getId())) {
+			return Collections.emptySet();
+		}
+		return userRoleMapper.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getRoleId, adminRole.getId()))
+				.stream().map(UserRole::getUserId).filter(StringUtils::hasText).collect(Collectors.toSet());
 	}
 
 	@Override

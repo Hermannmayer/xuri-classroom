@@ -2,13 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Result, Spin } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { can, loadAuthorities } from '../auth/permissions';
+import { isTeacherRole } from '../auth/roles';
 
 /** 页面级权限守卫：没有权限直接给 403，而不是让用户进去看一堆 403 toast */
 export default function RequirePerm({
   perm,
+  requireTeacher = false,
   children,
 }: {
   perm: string | string[];
+  requireTeacher?: boolean;
   children: ReactNode;
 }) {
   const perms = Array.isArray(perm) ? perm : [perm];
@@ -19,12 +22,16 @@ export default function RequirePerm({
   useEffect(() => {
     let alive = true;
     void loadAuthorities().then((authorities) => {
-      if (alive) setState(perms.some((item) => can(authorities, item)) ? 'ok' : 'denied');
+      if (!alive) return;
+      const allowed =
+        perms.some((item) => can(authorities, item)) &&
+        (!requireTeacher || isTeacherRole(authorities));
+      setState(allowed ? 'ok' : 'denied');
     });
     return () => {
       alive = false;
     };
-  }, [permKey]);
+  }, [permKey, requireTeacher]);
 
   if (state === 'loading') {
     return (

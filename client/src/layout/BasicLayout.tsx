@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Spin } from 'antd';
+import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Result, Spin } from 'antd';
 import type { MenuProps } from 'antd';
 import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
+import { ApiError } from '../api/request';
 import type { SystemInfo, UserInfo } from '../api';
 import { AUTH_CHANGED_KEY, can, notifyAuthChanged } from '../auth/permissions';
 import ZoomControl from '../components/ZoomControl';
@@ -96,6 +97,8 @@ export default function BasicLayout() {
   const [recentExportsOpen, setRecentExportsOpen] = useState(false);
   const [quickKeyword, setQuickKeyword] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -125,8 +128,12 @@ export default function BasicLayout() {
   }, [zoom]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     Promise.all([getCurrentUser(), getSystem().catch(() => undefined)])
       .then(([u, s]) => {
+        if (cancelled) return;
         setUser(u);
         setSystem(s);
         if (u?.uiZoom != null && Number.isFinite(Number(u.uiZoom))) {
@@ -138,12 +145,22 @@ export default function BasicLayout() {
         }
         document.title = getBrandName(s);
       })
-      .catch(() => {
-        const redirect = encodeURIComponent(location.pathname + location.search);
-        navigate(`/user/login?redirect=${redirect}`, { replace: true });
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === 401) {
+          const redirect = encodeURIComponent(location.pathname + location.search);
+          navigate(`/user/login?redirect=${redirect}`, { replace: true });
+          return;
+        }
+        setLoadError(err instanceof Error && err.message ? err.message : '服务暂时不可用，请稍后重试');
       })
-      .finally(() => setLoading(false));
-  }, [navigate]);
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, reloadTick]);
 
 
 
@@ -205,7 +222,7 @@ export default function BasicLayout() {
       }
     }
 
-    if (allow(PERMISSION_CODES.projectList)) {
+    if (allow(PERMISSION_CODES.projectList) && !studentOnly) {
       menu.push({ key: '/survey/list', icon: <FileTextOutlined />, label: '问卷' });
     }
 
@@ -309,6 +326,23 @@ export default function BasicLayout() {
     );
   }
 
+  if (loadError && !user) {
+    return (
+      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <Result
+          status="error"
+          title="无法加载用户信息"
+          subTitle={loadError}
+          extra={
+            <Button type="primary" onClick={() => setReloadTick((v) => v + 1)}>
+              重试
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   const siderWidth = 208;
 
 
@@ -398,9 +432,9 @@ export default function BasicLayout() {
       {canUseAi && (
         <AiAssistantProvider>
           {aiEnabled && <AiAssistantFloat isMobile={isMobile} />}
-          <ExtensionSlot name="layout.overlay" slotProps={{ currentUserId: user?.userId, authorities }} />
         </AiAssistantProvider>
       )}
+      <ExtensionSlot name="layout.overlay" slotProps={{ currentUserId: user?.userId, authorities, isMobile }} />
 
       <Layout style={{ background: 'transparent' }}>
         <Header

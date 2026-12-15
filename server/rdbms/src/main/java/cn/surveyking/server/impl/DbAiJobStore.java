@@ -48,7 +48,22 @@ public class DbAiJobStore implements AiJobStore {
 
 	@Override
 	public void updateJob(JobRecord record) {
-		aiJobMapper.updateById(toEntity(record));
+		if (record == null || !StringUtils.hasText(record.getId())) {
+			return;
+		}
+		aiJobMapper.update(null, Wrappers.<AiJobEntity>lambdaUpdate()
+				.eq(AiJobEntity::getId, record.getId())
+				.set(AiJobEntity::getStatus, record.getStatus())
+				.set(AiJobEntity::getProgress, Integer.valueOf(record.getProgress()))
+				.set(AiJobEntity::getTotalItems, Integer.valueOf(record.getTotalItems()))
+				.set(AiJobEntity::getDoneItems, Integer.valueOf(record.getDoneItems()))
+				.set(AiJobEntity::getFailedItems, Integer.valueOf(record.getFailedItems()))
+				.set(AiJobEntity::getParamsJson, record.getParamsJson())
+				.set(AiJobEntity::getResultJson, record.getResultJson())
+				.set(AiJobEntity::getErrorCode, truncate(record.getErrorCode(), 32))
+				.set(AiJobEntity::getErrorMessage, truncate(record.getErrorMessage(), 500))
+				.set(AiJobEntity::getFinishedAt,
+						record.getFinishedAt() != null ? new Date(record.getFinishedAt().longValue()) : null));
 	}
 
 	@Override
@@ -140,7 +155,19 @@ public class DbAiJobStore implements AiJobStore {
 	}
 
 	@Override
+	@org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
 	public int resetFailedItems(String jobId) {
+		int transitioned = aiJobMapper.update(null, Wrappers.<AiJobEntity>lambdaUpdate()
+				.eq(AiJobEntity::getId, jobId)
+				.notIn(AiJobEntity::getStatus, List.of("queued", "running"))
+				.set(AiJobEntity::getStatus, "queued")
+				.set(AiJobEntity::getCancelFlag, Boolean.FALSE)
+				.set(AiJobEntity::getErrorCode, null)
+				.set(AiJobEntity::getErrorMessage, null)
+				.set(AiJobEntity::getFinishedAt, null));
+		if (transitioned == 0) {
+			return -1;
+		}
 		return aiJobItemMapper.update(null, Wrappers.<AiJobItemEntity>lambdaUpdate()
 				.set(AiJobItemEntity::getStatus, "pending")
 				.set(AiJobItemEntity::getErrorCode, null)

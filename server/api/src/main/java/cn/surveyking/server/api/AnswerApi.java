@@ -5,6 +5,7 @@ import cn.surveyking.server.core.annotation.EnableDataPerm;
 import cn.surveyking.server.core.uitls.HTTPUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
+import cn.surveyking.server.impl.AnswerAccessGuard;
 import cn.surveyking.server.service.AnswerService;
 import cn.surveyking.server.service.ClassService;
 import cn.surveyking.server.service.ProjectPartnerService;
@@ -41,6 +42,8 @@ public class AnswerApi {
 
 
 	private final ProjectPartnerService projectPartnerService;
+
+	private final AnswerAccessGuard answerAccessGuard;
 
 
 
@@ -151,8 +154,7 @@ public class AnswerApi {
 		try {
 			ResponseEntity<Resource> response;
 			if (StringUtils.hasText(query.getClassId())) {
-
-
+				answerAccessGuard.assertProjectAccess(query.getProjectId());
 				classService.assertVisible(query.getClassId());
 				response = toResourceResponse(answerService.downloadByClass(query));
 			}

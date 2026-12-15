@@ -97,11 +97,11 @@ public class PublicSurveyExtrasService {
 
 		if (Boolean.TRUE.equals(submittedSetting.getAnswerAnalysis()) && examControlService.examFinished(examSetting)) {
 			result.setAnswer(answerView.getAnswer());
-			result.setSchema(project.getSurvey());
+			SurveySchema analysisSchema = answerView.getSurvey() != null && containsCorrectAnswer(answerView.getSurvey())
+					? answerView.getSurvey() : project.getSurvey();
+			result.setSchema(analysisSchema);
 			result.setExamInfo(answerView.getExamInfo());
 		}
-
-
 
 		if (Boolean.TRUE.equals(submittedSetting.getTranscriptVisible())
 				&& !AnswerGradeServiceImpl.GRADE_PENDING.equals(answerView.getGradeStatus())) {
@@ -110,15 +110,6 @@ public class PublicSurveyExtrasService {
 
 		if (Boolean.TRUE.equals(submittedSetting.getRankVisible())) {
 			result.setRank(answerView.getRank());
-		}
-
-		if (answerView.getSurvey() != null) {
-
-
-
-			if (containsCorrectAnswer(answerView.getSurvey())) {
-				result.setSchema(answerView.getSurvey());
-			}
 		}
 		result.setMetaInfo(answerView.getMetaInfo());
 		result.setExerciseMode(project.getSetting() != null && project.getSetting().getExamSetting() != null

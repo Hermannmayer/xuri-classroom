@@ -410,9 +410,11 @@ export const STUDENT_CAPABILITY_SWITCHES: readonly StudentSwitchDef[] = [
     codes: [
       PERMISSION_CODES.projectList,
       PERMISSION_CODES.projectDetail,
+      PERMISSION_CODES.projectReport,
       PERMISSION_CODES.projectAnswer,
-      PERMISSION_CODES.answerCreate,
+      PERMISSION_CODES.answerList,
       PERMISSION_CODES.answerDetail,
+      PERMISSION_CODES.answerUpload,
     ],
   },
   {
@@ -422,7 +424,6 @@ export const STUDENT_CAPABILITY_SWITCHES: readonly StudentSwitchDef[] = [
     defaultEnabled: true,
     codes: [
       PERMISSION_CODES.repoList,
-      PERMISSION_CODES.repoDetail,
       PERMISSION_CODES.repoQuestionsRead,
       PERMISSION_CODES.repoPractice,
       PERMISSION_CODES.exerciseList,
@@ -438,12 +439,11 @@ export const STUDENT_CAPABILITY_SWITCHES: readonly StudentSwitchDef[] = [
   {
     id: 'studentClassResource',
     title: '查看班级与课程资料',
-    summary: '查看所在班级信息、课程资料下载与班级公告',
+    summary: '查看课程表、课程资料下载与班级公告',
     defaultEnabled: true,
     codes: [
-      PERMISSION_CODES.classList,
-      PERMISSION_CODES.classDetail,
       PERMISSION_CODES.courseResourceRead,
+      PERMISSION_CODES.fileList,
       PERMISSION_CODES.fileDetail,
       PERMISSION_CODES.noticeList,
       PERMISSION_CODES.scheduleStudentView,
@@ -492,6 +492,7 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 3,
         class: 3,
+        schedule: 3,
         file: 2,
         notice: 3,
         ai: 1,
@@ -515,6 +516,7 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 2,
         class: 2,
+        schedule: 2,
         file: 2,
         notice: 2,
         ai: 1,
@@ -538,6 +540,7 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 1,
         class: 1,
+        schedule: 1,
         file: 1,
         notice: 1,
         ai: 1,
@@ -561,6 +564,7 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 0,
         repo: 2,
         class: 0,
+        schedule: 0,
         file: 2,
         notice: 1,
         ai: 1,
@@ -770,7 +774,7 @@ export function previewSidebarMenus(
     }
   }
 
-  if (allow(PERMISSION_CODES.projectList)) {
+  if (allow(PERMISSION_CODES.projectList) && !studentOnly) {
     menu.push({ key: '/survey/list', label: '问卷' });
   }
 

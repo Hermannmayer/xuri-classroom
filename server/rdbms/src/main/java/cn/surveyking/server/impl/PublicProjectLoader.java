@@ -323,12 +323,12 @@ public class PublicProjectLoader {
 		}
 		Long existingStart = view.getMetaInfo() != null && view.getMetaInfo().getAnswerInfo() != null
 				? view.getMetaInfo().getAnswerInfo().getStartTime() : null;
-		if (existingStart != null && existingStart > 0 && !(query != null && Boolean.TRUE.equals(query.getFreshAttempt()))) {
+		if (existingStart != null && existingStart > 0) {
 			view.setExamStartedAt(existingStart);
 			return;
 		}
-		view.setExamStartedAt(examControlService.recordOrGetExamStartTime(view.getId(),
-				query != null && Boolean.TRUE.equals(query.getFreshAttempt())));
+		// 不允许通过 ?freshAttempt=true 重置进行中的开考计时，只有正式交卷后才由服务端清理计时
+		view.setExamStartedAt(examControlService.recordOrGetExamStartTime(view.getId(), false));
 	}
 
 	/** 公开答题要下发的节点：数据题 + 结构题（File 属于 voidType，flatSurveySchema 取不到它） */

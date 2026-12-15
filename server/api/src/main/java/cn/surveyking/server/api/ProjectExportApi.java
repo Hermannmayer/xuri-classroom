@@ -142,7 +142,7 @@ public class ProjectExportApi {
 				response = fileService.loadPublicFile(query);
 			}
 			catch (Exception ex) {
-				response = fileService.loadFile(query);
+				response = fileService.loadUserFile(query);
 			}
 			Resource resource = response == null ? null : response.getBody();
 			if (resource == null) {

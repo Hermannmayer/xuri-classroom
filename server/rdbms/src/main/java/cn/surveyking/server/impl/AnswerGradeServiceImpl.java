@@ -1,6 +1,7 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.common.PaginationResponse;
+import cn.surveyking.server.core.extension.event.AfterAnswerGradedEvent;
 import cn.surveyking.server.core.uitls.AnswerScoreEvaluator;
 import cn.surveyking.server.core.uitls.SchemaHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -28,6 +29,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -79,6 +81,8 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 
 	public static final String GRADE_GRADED = "graded";
 
+	public static final String GRADE_AI_GRADED = "ai_graded";
+
 	private final AnswerMapper answerMapper;
 
 	private final ProjectMapper projectMapper;
@@ -92,6 +96,8 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 	private final UserMapper userMapper;
 
 	private final AnswerAccessGuard answerAccessGuard;
+
+	private final ApplicationEventPublisher eventPublisher;
 
 	@Override
 	public PaginationResponse<AnswerView> listPending(AnswerQuery query) {
@@ -138,7 +144,7 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 	public AnswerGradeView detail(String answerId, boolean includeCorrectAnswer) {
 		Answer answer = loadAnswer(answerId);
 
-		answerAccessGuard.assertAnswerAccess(answer);
+		answerAccessGuard.assertGradeAccess(answer);
 		SurveySchema schema = includeCorrectAnswer ? resolveSchemaWithAnswers(answer) : resolveSchema(answer);
 		Map<String, AnswerGrade> grades = loadGrades(answer.getId());
 		List<SurveySchema> questions = schema == null ? Collections.emptyList() : SchemaHelper.flatSurveySchema(schema);
@@ -182,7 +188,7 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 			throw new ValidationException("缺少答卷 id");
 		}
 		Answer answer = loadAnswer(request.getAnswerId());
-		answerAccessGuard.assertAnswerAccess(answer);
+		answerAccessGuard.assertGradeAccess(answer);
 		if (!Integer.valueOf(1).equals(answer.getTempSave())) {
 			throw new ValidationException("暂存卷不能批改，等学员正式交卷后再批改");
 		}
@@ -194,9 +200,13 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 		Map<String, SurveySchema> manualQuestions = manualQuestions(schema);
 		Map<String, SurveySchema> scorableQuestions = scorableQuestions(schema);
 		Map<String, AnswerGradeRequest.Item> items = indexItems(request.getItems());
-		if (items.isEmpty()) {
+		boolean confirmingAiReview = items.isEmpty() && Boolean.TRUE.equals(request.getSubmit())
+				&& GRADE_AI_GRADED.equals(answer.getGradeStatus());
+		if (items.isEmpty() && !confirmingAiReview) {
 			throw new ValidationException("没有需要保存的分数");
 		}
+		boolean isAiSubmission = !items.isEmpty()
+				&& items.values().stream().allMatch(item -> "ai".equalsIgnoreCase(item.getSource()));
 		Map<String, AnswerGrade> existing = loadGrades(answer.getId());
 		String grader = SecurityContextUtils.getUserId();
 		Date now = new Date();
@@ -215,23 +225,65 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 			}
 			saveGrade(item, answer, existing.get(item.getQuestionId()), grader, now);
 		}
+		if (!isAiSubmission && Boolean.TRUE.equals(request.getSubmit())) {
+			answerGradeMapper.update(null, Wrappers.<AnswerGrade>lambdaUpdate()
+					.eq(AnswerGrade::getAnswerId, answer.getId())
+					.eq(AnswerGrade::getSource, "ai")
+					.set(AnswerGrade::getSource, "manual")
+					.set(AnswerGrade::getGrader, grader)
+					.set(AnswerGrade::getUpdateAt, now));
+		}
 
 		Map<String, AnswerGrade> grades = loadGrades(answer.getId());
 		ScoreView score = evaluate(answer, schema, grades);
 
 		boolean graded = Boolean.TRUE.equals(request.getSubmit()) && (score.allGraded || manualQuestions.isEmpty());
-		String status = graded ? GRADE_GRADED : GRADE_PENDING;
+		boolean hasAiUnreviewed = grades.values().stream().anyMatch(grade -> "ai".equalsIgnoreCase(grade.getSource()));
+		String status = graded ? (hasAiUnreviewed ? GRADE_AI_GRADED : GRADE_GRADED) : GRADE_PENDING;
 		persistScore(answer, score, status, grader, now);
 
 		Set<String> touched = new LinkedHashSet<>(manualQuestions.keySet());
 		touched.addAll(grades.keySet());
 		syncItemScores(answer.getId(), grades, touched);
+		eventPublisher.publishEvent(new AfterAnswerGradedEvent(answer.getProjectId(), answer.getId(), score.total,
+				grader, GRADE_AI_GRADED.equals(status)));
+	}
+
+	/** 人工确认 AI 批改结果：将 source='ai' 转为 manual 并标记为最终已批改 */
+	public void confirmAiGrade(String answerId) {
+		Answer answer = loadAnswer(answerId);
+		answerAccessGuard.assertGradeAccess(answer);
+		if (!Integer.valueOf(1).equals(answer.getTempSave())) {
+			throw new ValidationException("暂存卷不能确认批改");
+		}
+		SurveySchema schema = resolveSchema(answer);
+		if (schema == null) {
+			throw new ValidationException("这份答卷没有题目快照，无法确认批改");
+		}
+		String grader = SecurityContextUtils.getUserId();
+		Date now = new Date();
+		answerGradeMapper.update(null, Wrappers.<AnswerGrade>lambdaUpdate()
+				.eq(AnswerGrade::getAnswerId, answer.getId())
+				.eq(AnswerGrade::getSource, "ai")
+				.set(AnswerGrade::getSource, "manual")
+				.set(AnswerGrade::getGrader, grader)
+				.set(AnswerGrade::getUpdateAt, now));
+		Map<String, SurveySchema> manualQuestions = manualQuestions(schema);
+		Map<String, AnswerGrade> grades = loadGrades(answer.getId());
+		ScoreView score = evaluate(answer, schema, grades);
+		String status = (score.allGraded || manualQuestions.isEmpty()) ? GRADE_GRADED : GRADE_PENDING;
+		persistScore(answer, score, status, grader, now);
+		Set<String> touched = new LinkedHashSet<>(manualQuestions.keySet());
+		touched.addAll(grades.keySet());
+		syncItemScores(answer.getId(), grades, touched);
+		eventPublisher.publishEvent(new AfterAnswerGradedEvent(answer.getProjectId(), answer.getId(), score.total,
+				grader, false));
 	}
 
 	@Override
 	public void reset(String answerId, List<String> questionIds) {
 		Answer answer = loadAnswer(answerId);
-		answerAccessGuard.assertAnswerAccess(answer);
+		answerAccessGuard.assertGradeAccess(answer);
 		SurveySchema schema = resolveSchema(answer);
 		if (schema == null) {
 			return;
@@ -245,12 +297,27 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 		}
 		answerGradeMapper.delete(wrapper);
 
+		Map<String, SurveySchema> manualQuestions = manualQuestions(schema);
 		Map<String, AnswerGrade> grades = loadGrades(answer.getId());
 		ScoreView score = evaluate(answer, schema, grades);
 
-		String status = score.allGraded && !grades.isEmpty() ? GRADE_GRADED : GRADE_PENDING;
-		persistScore(answer, score, status, SecurityContextUtils.getUserId(), new Date());
-		syncItemScores(answer.getId(), grades, manualQuestions(schema).keySet());
+		String status;
+		if (manualQuestions.isEmpty()) {
+			status = GRADE_GRADED;
+		}
+		else if (score.allGraded && !grades.isEmpty()) {
+			boolean hasAiUnreviewed = grades.values().stream()
+					.anyMatch(grade -> "ai".equalsIgnoreCase(grade.getSource()));
+			status = hasAiUnreviewed ? GRADE_AI_GRADED : GRADE_GRADED;
+		}
+		else {
+			status = GRADE_PENDING;
+		}
+		String grader = SecurityContextUtils.getUserId();
+		persistScore(answer, score, status, grader, new Date());
+		syncItemScores(answer.getId(), grades, manualQuestions.keySet());
+		eventPublisher.publishEvent(new AfterAnswerGradedEvent(answer.getProjectId(), answer.getId(), score.total,
+				grader, GRADE_AI_GRADED.equals(status)));
 	}
 
 	@Override
@@ -261,6 +328,11 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 
 		if (!Integer.valueOf(1).equals(answer.getTempSave())) {
 			return;
+		}
+		Answer existing = answerMapper.selectById(answer.getId());
+		if (existing != null
+				&& (GRADE_GRADED.equals(existing.getGradeStatus()) || GRADE_AI_GRADED.equals(existing.getGradeStatus()))) {
+			throw new ValidationException("该答卷已完成批改，无法再修改提交");
 		}
 		boolean hasManual = schema != null && !manualQuestions(schema).isEmpty();
 		String status = hasManual ? GRADE_PENDING : GRADE_NONE;

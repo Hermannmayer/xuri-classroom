@@ -64,7 +64,7 @@ public class PublicQueryService {
 
 	@SneakyThrows
 	public PublicQueryVerifyView loadQuery(PublicQueryRequest request) {
-		Tuple2<ProjectView, ProjectSetting.PublicQuery> projectAndQuery = getProjectAndQueryThenValidate(request);
+		Tuple2<ProjectView, ProjectSetting.PublicQuery> projectAndQuery = getProjectAndQueryThenValidate(request, false);
 
 		wechatAccessGuard.requireWechatAccess(projectAndQuery.getFirst());
 		SurveySchema schema = buildQueryFormSchema(projectAndQuery.getFirst(), projectAndQuery.getSecond());
@@ -74,7 +74,7 @@ public class PublicQueryService {
 	}
 
 	public PublicQueryView getQueryResult(PublicQueryRequest request) {
-		Tuple2<ProjectView, ProjectSetting.PublicQuery> projectAndQuery = getProjectAndQueryThenValidate(request);
+		Tuple2<ProjectView, ProjectSetting.PublicQuery> projectAndQuery = getProjectAndQueryThenValidate(request, true);
 		wechatAccessGuard.requireWechatAccess(projectAndQuery.getFirst());
 		SurveySchema schema = buildQueryResultSchema(projectAndQuery.getFirst(), projectAndQuery.getSecond());
 		PublicQueryView view = new PublicQueryView();
@@ -99,9 +99,9 @@ public class PublicQueryService {
 		return view;
 	}
 
-	private Tuple2<ProjectView, ProjectSetting.PublicQuery> getProjectAndQueryThenValidate(PublicQueryRequest request) {
+	private Tuple2<ProjectView, ProjectSetting.PublicQuery> getProjectAndQueryThenValidate(PublicQueryRequest request,
+			boolean requirePassword) {
 		ProjectView project = projectService.getProject(request.getId());
-
 
 		if (project == null || project.getSetting() == null || project.getSetting().getSubmittedSetting() == null) {
 			throw new ErrorCodeException(ErrorCode.QueryNotExist);
@@ -114,12 +114,12 @@ public class PublicQueryService {
 		}
 		ProjectSetting.PublicQuery query = queries.stream().filter(x -> Objects.equals(x.getId(), request.getResultId()))
 				.findFirst().orElseThrow(() -> new ErrorCodeException(ErrorCode.QueryNotExist));
-		validatePublicQuery(query, request.getAnswer());
+		validatePublicQuery(query, request.getAnswer(), requirePassword);
 		return new Tuple2<>(project, query);
 	}
 
 	@SneakyThrows
-	private void validatePublicQuery(ProjectSetting.PublicQuery query, LinkedHashMap answer) {
+	private void validatePublicQuery(ProjectSetting.PublicQuery query, LinkedHashMap answer, boolean requirePassword) {
 		if (Boolean.FALSE.equals(query.getEnabled())) {
 			throw new ErrorCodeException(ErrorCode.QueryDisabled);
 		}
@@ -130,12 +130,16 @@ public class PublicQueryService {
 			throw new ErrorCodeException(ErrorCode.QueryDisabled);
 		}
 
-		if (isNotBlank(query.getPassword()) && answer != null) {
-			if (!answer.containsKey(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID)) {
+		if (isNotBlank(query.getPassword()) && (requirePassword || answer != null)) {
+			if (answer == null || !answer.containsKey(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID)) {
 				throw new ErrorCodeException(ErrorCode.QueryPasswordError);
 			}
-			String password = (String) ((Map) answer.get(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID))
-					.get(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID);
+			Object passwordObj = answer.get(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID);
+			if (!(passwordObj instanceof Map)) {
+				throw new ErrorCodeException(ErrorCode.QueryPasswordError);
+			}
+			Object rawPassword = ((Map<?, ?>) passwordObj).get(AppConsts.PUBLIC_QUERY_PASSWORD_FIELD_ID);
+			String password = rawPassword instanceof String ? (String) rawPassword : null;
 			if (isBlank(password) || !query.getPassword().equals(password.trim())) {
 				throw new ErrorCodeException(ErrorCode.QueryPasswordError);
 			}
@@ -204,29 +208,68 @@ public class PublicQueryService {
 		ProjectView projectView = projectAndQuery.getFirst();
 		List<SurveySchema> conditionSchemaList = findMatchChildrenInSchema(
 				projectAndQuery.getSecond().getConditionQuestion(), projectAndQuery.getFirst());
-		if (conditionSchemaList.size() == 0 && request.getQuery().size() == 0) {
+		Map<String, String> queryParams = request.getQuery() == null ? Collections.emptyMap() : request.getQuery();
+		if (conditionSchemaList.isEmpty() && queryParams.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
 		}
 		SchemaHelper.TreeNode treeNode = SchemaHelper.SurveySchema2TreeNode(projectView.getSurvey());
-
-
-		LinkedHashMap<String, Map> queryFormValues = buildFormValuesFromQueryParameter(treeNode, request.getQuery());
-
-
-
+		LinkedHashMap<String, Map> queryFormValues = buildFormValuesFromQueryParameter(treeNode, queryParams);
 		if (request.getAnswer() != null) {
-			queryFormValues.putAll(request.getAnswer());
+			LinkedHashMap<String, Map> formValues = queryFormValues;
+			request.getAnswer().forEach((k, v) -> {
+				if (k instanceof String && v instanceof Map) {
+					formValues.put((String) k, (Map) v);
+				}
+			});
 		}
-
-		List<String> likeConditions = new ArrayList<>();
-		queryFormValues.forEach((qId, qValueObj) -> likeConditions
-				.add(buildLikeQueryConditionOfQuestion(treeNode.getTreeNodeMap().get(qId), qValueObj)));
-		List<AnswerView> answer = answerService.listByProjectAndLikeConditions(projectView.getId(), likeConditions);
-		if (answer.size() == 0) {
+		if (!conditionSchemaList.isEmpty()) {
+			LinkedHashMap<String, Map> allowedValues = new LinkedHashMap<>();
+			for (SurveySchema cond : conditionSchemaList) {
+				Map provided = queryFormValues.get(cond.getId());
+				if (provided == null || provided.isEmpty()) {
+					throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
+				}
+				allowedValues.put(cond.getId(), provided);
+			}
+			queryFormValues = allowedValues;
+		}
+		if (queryFormValues.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
 		}
 
-		return answer;
+		List<String> likeConditions = new ArrayList<>();
+		Map<String, Map.Entry<String, String>> exactExpected = new LinkedHashMap<>();
+		for (Map.Entry<String, Map> entry : queryFormValues.entrySet()) {
+			SchemaHelper.TreeNode qNode = treeNode.getTreeNodeMap().get(entry.getKey());
+			String condition = buildLikeQueryConditionOfQuestion(qNode, entry.getValue(), exactExpected);
+			likeConditions.add(condition);
+		}
+		List<AnswerView> candidates = answerService.listByProjectAndLikeConditions(projectView.getId(), likeConditions);
+		List<AnswerView> matched = candidates.stream()
+				.filter(candidate -> matchesExactQueryValues(candidate, exactExpected)).collect(Collectors.toList());
+		if (matched.isEmpty()) {
+			throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
+		}
+
+		return matched;
+	}
+
+	private boolean matchesExactQueryValues(AnswerView candidate,
+			Map<String, Map.Entry<String, String>> exactExpected) {
+		if (candidate == null || candidate.getAnswer() == null) {
+			return false;
+		}
+		for (Map.Entry<String, Map.Entry<String, String>> expected : exactExpected.entrySet()) {
+			Object qVal = candidate.getAnswer().get(expected.getKey());
+			if (!(qVal instanceof Map)) {
+				return false;
+			}
+			Object actualVal = ((Map<?, ?>) qVal).get(expected.getValue().getKey());
+			if (actualVal == null || !expected.getValue().getValue().equals(String.valueOf(actualVal))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** 通过查询参数里面构建 form values */
@@ -234,8 +277,10 @@ public class PublicQueryService {
 			Map<String, String> query) {
 		LinkedHashMap<String, Map> formValues = new LinkedHashMap<>();
 		query.forEach((id, value) -> {
-
 			SchemaHelper.TreeNode findNode = surveySchemaTreeNode.getTreeNodeMap().get(id);
+			if (findNode == null || findNode.getParent() == null || findNode.getParent().getData() == null) {
+				return;
+			}
 			String questionId = findNode.getParent().getData().getId();
 			Map questionValueMap = formValues.computeIfAbsent(questionId, k -> new HashMap<>());
 			questionValueMap.put(id, value);
@@ -243,16 +288,25 @@ public class PublicQueryService {
 		return formValues;
 	}
 
-	/** 通过问题答案手动构建like 查询 */
-	private String buildLikeQueryConditionOfQuestion(SchemaHelper.TreeNode qNode, Map qValueObj) {
+	/** 通过问题答案手动构建like 查询（转义 JSON 字符串并拒绝空值） */
+	private String buildLikeQueryConditionOfQuestion(SchemaHelper.TreeNode qNode, Map qValueObj,
+			Map<String, Map.Entry<String, String>> exactExpected) {
+		if (qNode == null || qNode.getData() == null || qNode.getData().getChildren() == null
+				|| qNode.getData().getChildren().isEmpty() || qValueObj == null) {
+			throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
+		}
 		SurveySchema optionSchema = qNode.getData().getChildren().get(0);
 		String optionId = optionSchema.getId();
 		Object optionValue = qValueObj.get(optionId);
-		String value = optionValue.toString();
-
+		if (optionValue == null || isBlank(optionValue.toString())) {
+			throw new ErrorCodeException(ErrorCode.QueryResultNotExist);
+		}
+		String rawValue = optionValue.toString();
+		exactExpected.put(qNode.getData().getId(), new java.util.AbstractMap.SimpleEntry<>(optionId, rawValue));
+		String value = rawValue;
 		if (optionSchema.getAttribute() == null
 				|| !SurveySchema.DataType.number.equals(optionSchema.getAttribute().getDataType())) {
-			value = "\"" + value + "\"";
+			value = "\"" + rawValue.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
 		}
 		return String.format("{\"%s\":%s}", optionId, value);
 	}

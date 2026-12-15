@@ -20,7 +20,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -64,7 +63,7 @@ public class WebSecurityConfig {
 		this.accessLogFilter = accessLogFilter;
 		this.publicEndpointProvider = publicEndpointProvider;
 
-		SecurityContextHolder.setStrategyName(SecurityContextHolder.MODE_INHERITABLETHREADLOCAL);
+		// 使用默认 MODE_THREADLOCAL，避免线程池复用线程时把上一个用户的 SecurityContext 泄漏给后续任务；异步任务由 TaskDecorator 显式传递并清理
 	}
 
 	/** 账号密码登录用的认证提供者 */

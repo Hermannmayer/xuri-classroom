@@ -233,7 +233,7 @@ public class AiAssistServiceImpl implements AiAssistService {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "答卷不存在或已删除");
 		}
 
-		answerAccessGuard.assertProjectAccess(answer.getProjectId());
+		answerAccessGuard.assertAnswerAccess(answer);
 		SurveySchema schema = answer.getSurvey() != null ? answer.getSurvey() : loadSchema(answer.getProjectId());
 		SurveySchema question = findQuestion(schema, request.getQuestionId());
 		if (question == null) {
@@ -272,6 +272,7 @@ public class AiAssistServiceImpl implements AiAssistService {
 		if (request == null || !StringUtils.hasText(request.getProjectId())) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "请先选择项目");
 		}
+		assertCanRead(request.getProjectId());
 		ProjectView project = projectService.getProject(request.getProjectId());
 		if (project == null) {
 			throw new ErrorCodeException(ErrorCode.ProjectNotFound, "项目不存在");

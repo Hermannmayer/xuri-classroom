@@ -234,6 +234,9 @@ public class AiActionServiceImpl implements AiActionService {
 		if (!StringUtils.hasText(projectId)) {
 			return info("先打开一份试卷", "进入「学情报表」或「试卷概览」再问我，我才能读到这次考试的统计数字。");
 		}
+		if (!SecurityContextUtils.isAdmin() && !SecurityContextUtils.hasAuthority("project:report")) {
+			return info("没有查看学情权限", "当前账号没有「查看学情报表」权限，让管理员在「权限配置」里给角色勾上「查看学情报表」再来。");
+		}
 		AiReportSummaryRequest request = new AiReportSummaryRequest();
 		request.setProjectId(projectId);
 		request.setClassId(StringUtils.hasText(context.getClassId()) ? context.getClassId() : null);

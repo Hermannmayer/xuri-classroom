@@ -192,7 +192,9 @@ public class SchemaHelper {
 		}
 		catch (Exception e) {
 			log.error("Failed to parse answer data, answerId: {}, error: {}", answerInfo.getId(), e.getMessage(), e);
-			return createErrorRowData(index);
+			int totalCols = 1 + (dataTypes == null ? 0 : dataTypes.size())
+					+ (ProjectModeEnum.exam.equals(mode) ? 1 : 0) + 12;
+			return createErrorRowData(index, totalCols);
 		}
 	}
 
@@ -216,14 +218,35 @@ public class SchemaHelper {
 		}
 	}
 
+	/** 将单题答案格式化为人类可读文本，供 Excel/CSV/成绩册共用 */
+	public static String formatQuestionValue(SurveySchema schemaType, Object valueObj, AnswerView answerInfo) {
+		if (valueObj == null) {
+			return "";
+		}
+		if (schemaType == null || schemaType.getType() == null) {
+			return formatDirectValue(valueObj);
+		}
+		try {
+			Object parsed = parseQuestionValue(schemaType, valueObj, answerInfo);
+			return parsed == null ? "" : String.valueOf(parsed);
+		}
+		catch (Exception e) {
+			log.warn("格式化题目答案失败 questionId={}: {}", schemaType.getId(), e.getMessage());
+			return formatDirectValue(valueObj);
+		}
+	}
+
 	/** 根据问题类型解析问题值 */
 	private static Object parseQuestionValue(SurveySchema schemaType, Object valueObj, AnswerView answerInfo) {
 		SurveySchema.QuestionType questionType = schemaType.getType();
+		if (questionType == null) {
+			return formatDirectValue(valueObj);
+		}
 
 		switch (questionType) {
 		case Upload:
 		case Signature:
-			return parseFileQuestionValue(valueObj, answerInfo);
+			return parseFileQuestionValue(valueObj, answerInfo, questionType);
 		case Cascader:
 			return parseCascaderQuestionValue(schemaType, valueObj);
 		case User:
@@ -243,38 +266,126 @@ public class SchemaHelper {
 	}
 
 	/** 解析文件类型问题值 */
-	private static String parseFileQuestionValue(Object valueObj, AnswerView answerInfo) {
+	private static String parseFileQuestionValue(Object valueObj, AnswerView answerInfo,
+			SurveySchema.QuestionType questionType) {
+		if (!(valueObj instanceof Map)) {
+			return resolveAttachmentDisplayName(String.valueOf(valueObj), answerInfo, questionType);
+		}
 		Map<?, ?> mapValue = (Map<?, ?>) valueObj;
-		return mapValue.values().stream().map(x -> {
+		return mapValue.values().stream().filter(Objects::nonNull).map(x -> {
 			if (x instanceof String) {
-				return (String) x;
+				return resolveAttachmentDisplayName((String) x, answerInfo, questionType);
 			}
-			List<String> fileIds = (List<String>) x;
-			return fileIds.stream()
-					.map(id -> answerInfo.getAttachment().stream().filter(attachment -> attachment.getId().equals(id))
-							.findFirst().orElse(new FileView()).getOriginalName())
-					.collect(Collectors.joining(","));
-		}).collect(Collectors.joining(","));
+			if (x instanceof Collection) {
+				return ((Collection<?>) x).stream().filter(Objects::nonNull)
+						.map(id -> resolveAttachmentDisplayName(String.valueOf(id), answerInfo, questionType))
+						.filter(StringUtils::isNotBlank)
+						.collect(Collectors.joining(","));
+			}
+			return String.valueOf(x);
+		}).filter(StringUtils::isNotBlank).collect(Collectors.joining(","));
+	}
+
+	private static String resolveAttachmentDisplayName(String fileId, AnswerView answerInfo,
+			SurveySchema.QuestionType questionType) {
+		if (StringUtils.isBlank(fileId)) {
+			return "";
+		}
+		if (answerInfo != null && answerInfo.getAttachment() != null) {
+			String originalName = answerInfo.getAttachment().stream()
+					.filter(attachment -> attachment != null && fileId.equals(attachment.getId()))
+					.findFirst()
+					.map(FileView::getOriginalName)
+					.orElse(null);
+			if (StringUtils.isNotBlank(originalName)) {
+				return originalName;
+			}
+		}
+		if (SurveySchema.QuestionType.Signature.equals(questionType)) {
+			return i18n("schema.signature.signed", "已签名");
+		}
+		return fileId;
 	}
 
 	/** 解析层级选择器问题值 */
 	private static String parseCascaderQuestionValue(SurveySchema schemaType, Object valueObj) {
+		if (valueObj instanceof Collection) {
+			return resolveCascaderPath(schemaType.getDataSource(), (Collection<?>) valueObj);
+		}
+		if (!(valueObj instanceof Map)) {
+			return valueObj.toString();
+		}
 		Map<?, ?> mapValue = (Map<?, ?>) valueObj;
 		List<String> result = new ArrayList<>();
 		List<SurveySchema.DataSource> dataSources = schemaType.getDataSource();
-
-		for (SurveySchema child : schemaType.getChildren()) {
-			String optionId = child.getId();
-			String optionValue = (String) mapValue.get(optionId);
-			SurveySchema.DataSource dataSource = dataSources.stream().filter(x -> x.getValue().equals(optionValue))
-					.findFirst().orElse(new SurveySchema.DataSource("", "", new ArrayList<>()));
-			result.add(dataSource.getLabel());
-			dataSources = dataSource.getChildren();
-			if (dataSources == null) {
-				break;
+		if (schemaType.getChildren() != null) {
+			for (SurveySchema child : schemaType.getChildren()) {
+				Object rawChild = mapValue.get(child.getId());
+				if (rawChild == null) {
+					continue;
+				}
+				if (rawChild instanceof Collection) {
+					String path = resolveCascaderPath(schemaType.getDataSource(), (Collection<?>) rawChild);
+					if (StringUtils.isNotBlank(path)) {
+						result.add(path);
+					}
+					continue;
+				}
+				String optionValue = String.valueOf(rawChild);
+				SurveySchema.DataSource dataSource = findDataSource(dataSources, optionValue);
+				if (dataSource != null) {
+					result.add(StringUtils.isNotBlank(dataSource.getLabel()) ? dataSource.getLabel() : optionValue);
+					dataSources = dataSource.getChildren();
+				}
+				else {
+					result.add(optionValue);
+				}
 			}
 		}
-		return String.join(",", result);
+		if (!result.isEmpty()) {
+			return String.join(",", result);
+		}
+		Object directValue = mapValue.get(schemaType.getId());
+		if (directValue == null && mapValue.size() == 1) {
+			directValue = mapValue.values().iterator().next();
+		}
+		if (directValue instanceof Collection) {
+			return resolveCascaderPath(schemaType.getDataSource(), (Collection<?>) directValue);
+		}
+		if (directValue != null) {
+			SurveySchema.DataSource dataSource = findDataSource(schemaType.getDataSource(), String.valueOf(directValue));
+			return dataSource != null && StringUtils.isNotBlank(dataSource.getLabel()) ? dataSource.getLabel()
+					: String.valueOf(directValue);
+		}
+		return "";
+	}
+
+	private static String resolveCascaderPath(List<SurveySchema.DataSource> dataSources, Collection<?> pathValues) {
+		List<String> labels = new ArrayList<>();
+		List<SurveySchema.DataSource> current = dataSources;
+		for (Object val : pathValues) {
+			if (val == null) {
+				continue;
+			}
+			String strVal = String.valueOf(val);
+			SurveySchema.DataSource matched = findDataSource(current, strVal);
+			if (matched != null) {
+				labels.add(StringUtils.isNotBlank(matched.getLabel()) ? matched.getLabel() : strVal);
+				current = matched.getChildren();
+			}
+			else {
+				labels.add(strVal);
+				current = null;
+			}
+		}
+		return String.join(",", labels);
+	}
+
+	private static SurveySchema.DataSource findDataSource(List<SurveySchema.DataSource> dataSources, String value) {
+		if (dataSources == null || value == null) {
+			return null;
+		}
+		return dataSources.stream().filter(x -> x != null && value.equals(x.getValue())).findFirst().orElse(null);
 	}
 
 	/** 解析用户选择问题值 */
@@ -299,23 +410,71 @@ public class SchemaHelper {
 
 	/** 解析标准问题值（单选、多选、填空等） */
 	private static String parseStandardQuestionValue(SurveySchema schemaType, Object valueObj) {
-		return schemaType.getChildren().stream()
-				.map(optionSchema -> parseOptionValue(schemaType, optionSchema, valueObj)).filter(Objects::nonNull)
-				.collect(Collectors.joining(","));
+		String result = resolveStandardQuestionValue(schemaType, valueObj);
+		if (SurveySchema.QuestionType.RichText.equals(schemaType.getType())) {
+			return trimHtmlTag(result);
+		}
+		return result;
+	}
+
+	private static String resolveStandardQuestionValue(SurveySchema schemaType, Object valueObj) {
+		if (valueObj == null) {
+			return "";
+		}
+		if (!(valueObj instanceof Map)) {
+			return formatDirectValue(valueObj);
+		}
+		Map<?, ?> mapValue = (Map<?, ?>) valueObj;
+		String joined = schemaType.getChildren() == null ? ""
+				: schemaType.getChildren().stream()
+						.filter(Objects::nonNull)
+						.map(optionSchema -> parseOptionValue(schemaType, optionSchema, valueObj))
+						.filter(Objects::nonNull).collect(Collectors.joining(","));
+		if (StringUtils.isNotEmpty(joined)) {
+			return joined;
+		}
+		Object directValue = schemaType.getId() == null ? null : mapValue.get(schemaType.getId());
+		if (directValue != null) {
+			return formatDirectValue(directValue);
+		}
+		if (SurveySchema.QuestionType.Address.equals(schemaType.getType())
+				|| SurveySchema.QuestionType.Nps.equals(schemaType.getType())
+				|| SurveySchema.QuestionType.Score.equals(schemaType.getType())
+				|| SurveySchema.QuestionType.RichText.equals(schemaType.getType())) {
+			return mapValue.values().stream().filter(Objects::nonNull).map(SchemaHelper::formatDirectValue)
+					.filter(StringUtils::isNotBlank).collect(Collectors.joining(","));
+		}
+		return "";
+	}
+
+	private static String formatDirectValue(Object value) {
+		if (value == null) {
+			return "";
+		}
+		if (value instanceof Collection) {
+			return ((Collection<?>) value).stream().filter(Objects::nonNull).map(Object::toString)
+					.filter(StringUtils::isNotBlank).collect(Collectors.joining(","));
+		}
+		if (value instanceof Map) {
+			return ((Map<?, ?>) value).values().stream().filter(Objects::nonNull).map(SchemaHelper::formatDirectValue)
+					.filter(StringUtils::isNotBlank).collect(Collectors.joining(","));
+		}
+		return value.toString();
 	}
 
 	/** 解析选项值 */
 	private static String parseOptionValue(SurveySchema schemaType, SurveySchema optionSchema, Object valueObj) {
 
 		if (!(valueObj instanceof Map)) {
-			return valueObj.toString();
+			return formatDirectValue(valueObj);
 		}
 		Object optionValue = ((Map<?, ?>) valueObj).get(optionSchema.getId());
 		if (optionValue == null) {
 			return null;
 		}
 
-		SurveySchema.DataType dataType = optionSchema.getAttribute().getDataType();
+		SurveySchema.DataType dataType = optionSchema.getAttribute() == null ? null
+				: optionSchema.getAttribute().getDataType();
 
 
 		if (SurveySchema.DataType.selectDict.equals(dataType)) {
@@ -329,7 +488,7 @@ public class SchemaHelper {
 
 
 		if (optionValue instanceof Boolean) {
-			return trimHtmlTag(optionSchema.getTitle());
+			return Boolean.TRUE.equals(optionValue) ? trimHtmlTag(optionSchema.getTitle()) : null;
 		}
 
 
@@ -357,33 +516,52 @@ public class SchemaHelper {
 
 	/** 解析下拉选择值 */
 	private static String parseSelectValue(SurveySchema optionSchema, Object optionValue) {
+		if (optionSchema.getDataSource() == null) {
+			return optionValue.toString();
+		}
 		Optional<SurveySchema.DataSource> findDataSource = optionSchema.getDataSource().stream()
-				.filter(x -> x.getValue().equals(optionValue)).findFirst();
+				.filter(x -> x != null && Objects.equals(x.getValue(), optionValue)).findFirst();
 
 		return findDataSource.map(SurveySchema.DataSource::getLabel).orElse(optionValue.toString());
 	}
 
 	/** 解析矩阵自动问题值 */
 	private static String parseMatrixAutoQuestionValue(SurveySchema schemaType, Object valueObj) {
+		Object listObj = valueObj;
+		if (valueObj instanceof Map) {
+			Map<?, ?> mapVal = (Map<?, ?>) valueObj;
+			listObj = mapVal.get(schemaType.getId());
+			if (listObj == null && mapVal.size() == 1) {
+				listObj = mapVal.values().iterator().next();
+			}
+		}
+		if (!(listObj instanceof List)) {
+			return formatDirectValue(valueObj);
+		}
 		List<String> result = new ArrayList<>();
-		((List<Map<?, ?>>) valueObj).forEach(rowValue -> {
+		((List<Map<?, ?>>) listObj).forEach(rowValue -> {
 			List<String> matrixRowData = new ArrayList<>();
+			List<SurveySchema> children = schemaType.getChildren() == null ? Collections.emptyList()
+					: schemaType.getChildren();
 			rowValue.forEach((optionId, v) -> {
-				SurveySchema optionSchema = schemaType.getChildren().stream()
-						.filter(option -> option.getId().equals(optionId)).findFirst().orElse(null);
+				SurveySchema optionSchema = children.stream()
+						.filter(option -> option != null && Objects.equals(option.getId(), optionId)).findFirst()
+						.orElse(null);
 
 				if (optionSchema != null && optionSchema.getDataSource() != null) {
-					String label = optionSchema.getDataSource().stream().filter(x -> x.getValue().equals(v)).findFirst()
-							.orElse(new SurveySchema.DataSource()).getLabel();
+					String label = optionSchema.getDataSource().stream()
+							.filter(x -> x != null && Objects.equals(x.getValue(), v)).findFirst()
+							.map(SurveySchema.DataSource::getLabel).orElse(v == null ? "" : String.valueOf(v));
 					matrixRowData.add(label);
 				}
 				else if (v instanceof Boolean) {
-					String title = trimHtmlTag(schemaType.getChildren().stream().filter(x -> x.getId().equals(optionId))
-							.findFirst().orElseGet(SurveySchema::new).getTitle());
-					matrixRowData.add(title);
+					if (Boolean.TRUE.equals(v)) {
+						String title = trimHtmlTag(optionSchema == null ? "" : optionSchema.getTitle());
+						matrixRowData.add(title);
+					}
 				}
 				else {
-					matrixRowData.add(String.valueOf(v));
+					matrixRowData.add(v == null ? "" : String.valueOf(v));
 				}
 			});
 			result.add(String.format("(%s)", String.join(",", matrixRowData)));
@@ -485,10 +663,13 @@ public class SchemaHelper {
 	}
 
 	/** 创建错误行数据 */
-	private static List<Object> createErrorRowData(int index) {
-		List<Object> errorRow = new ArrayList<>();
+	private static List<Object> createErrorRowData(int index, int totalColumns) {
+		List<Object> errorRow = new ArrayList<>(Math.max(2, totalColumns));
 		errorRow.add(index);
 		errorRow.add(i18n("schema.error.rowData", "数据解析错误"));
+		while (errorRow.size() < totalColumns) {
+			errorRow.add("");
+		}
 		return errorRow;
 	}
 

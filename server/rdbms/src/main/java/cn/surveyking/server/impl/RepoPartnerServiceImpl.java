@@ -165,6 +165,9 @@ public class RepoPartnerServiceImpl extends BaseService<RepoPartnerMapper, RepoP
 	@Override
 	public void deleteRepoPartner(RepoPartnerRequest request) {
 		assertManagePermission(request.getRepoId());
+		if (CollectionUtils.isEmpty(request.getIds()) && CollectionUtils.isEmpty(request.getUserIds())) {
+			return;
+		}
 		remove(Wrappers.<RepoPartner>lambdaUpdate().eq(RepoPartner::getRepoId, request.getRepoId())
 				.in(CollectionUtils.isNotEmpty(request.getIds()), RepoPartner::getId, request.getIds())
 				.in(CollectionUtils.isNotEmpty(request.getUserIds()), RepoPartner::getUserId, request.getUserIds()));
@@ -207,12 +210,12 @@ public class RepoPartnerServiceImpl extends BaseService<RepoPartnerMapper, RepoP
 		}
 
 		if ("student".equals(user.getUserType())) {
-			return classResourceService.canStudentReadRepo(repoId);
+			return classResourceService.resolveForStudentRepo(repoId, userId) != null;
 		}
 		if (Objects.equals(repo.getCreateBy(), userId)) {
 			return true;
 		}
-		if (classResourceService.canStudentReadRepo(repoId)) {
+		if (classResourceService.resolveForStudentRepo(repoId, userId) != null) {
 			return true;
 		}
 

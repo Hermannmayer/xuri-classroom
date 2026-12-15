@@ -8,6 +8,7 @@ import cn.surveyking.server.service.RepoTagService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -160,11 +161,26 @@ public class RepoTagServiceImpl implements RepoTagService {
 		}
 		String oldName = tag.getName();
 		String trimmed = newName.trim();
+		String normalized = normalize(trimmed);
+		RepoTag conflict = repoTagMapper.selectOne(Wrappers.<RepoTag>lambdaQuery()
+				.eq(RepoTag::getRepoId, tag.getRepoId())
+				.eq(RepoTag::getNormalized, normalized)
+				.ne(RepoTag::getId, id)
+				.isNull(RepoTag::getMergedTo)
+				.last("limit 1"));
+		if (conflict != null) {
+			throw new IllegalArgumentException("同题库下已存在同名标签: " + trimmed);
+		}
+		try {
+			repoTagMapper.update(null, Wrappers.<RepoTag>lambdaUpdate()
+					.eq(RepoTag::getId, id)
+					.set(RepoTag::getName, trimmed)
+					.set(RepoTag::getNormalized, normalized));
+		}
+		catch (DuplicateKeyException e) {
+			throw new IllegalArgumentException("同题库下已存在同名标签: " + trimmed, e);
+		}
 		templateMapper.renameTag(oldName, trimmed);
-		repoTagMapper.update(null, Wrappers.<RepoTag>lambdaUpdate()
-				.eq(RepoTag::getId, id)
-				.set(RepoTag::getName, trimmed)
-				.set(RepoTag::getNormalized, normalize(trimmed)));
 	}
 
 	@Override
@@ -188,6 +204,16 @@ public class RepoTagServiceImpl implements RepoTagService {
 		RepoTag to = repoTagMapper.selectById(toId);
 		if (from == null || to == null) {
 			return 0;
+		}
+		Set<String> visited = new LinkedHashSet<>();
+		visited.add(fromId);
+		RepoTag cursor = to;
+		while (cursor != null && StringUtils.hasText(cursor.getMergedTo())) {
+			String nextId = cursor.getMergedTo();
+			if (fromId.equals(nextId) || !visited.add(nextId)) {
+				throw new IllegalArgumentException("不能形成循环合并");
+			}
+			cursor = repoTagMapper.selectById(nextId);
 		}
 		int moved = templateMapper.renameTag(from.getName(), to.getName());
 		repoTagMapper.update(null, Wrappers.<RepoTag>lambdaUpdate()

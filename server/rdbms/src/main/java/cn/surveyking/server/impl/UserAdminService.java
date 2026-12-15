@@ -220,29 +220,31 @@ public class UserAdminService {
 		User user = userViewMapper.fromRequest(request);
 		userMapper.updateById(user);
 
-		if (request.getStatus() != null || isNotBlank(request.getPassword())) {
+		if (request.getStatus() != null || isNotBlank(request.getPassword()) || isNotBlank(request.getUsername())) {
 
 			Account account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery()
 					.eq(Account::getUserId, request.getId()).eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name()));
-			if (isNotBlank(request.getPassword()) && Objects.equals(request.getId(), SecurityContextUtils.getUserId())
-					&& !SecurityContextUtils.isAdmin() && isBlank(request.getOldPassword())) {
-				throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
-			}
-			if (isNotBlank(request.getPassword()) && isNotBlank(request.getOldPassword())) {
-				if (!passwordEncoder.matches(request.getOldPassword(), account.getAuthSecret())) {
+			if (account != null) {
+				if (isNotBlank(request.getPassword()) && Objects.equals(request.getId(), SecurityContextUtils.getUserId())
+						&& !SecurityContextUtils.isAdmin() && isBlank(request.getOldPassword())) {
 					throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
 				}
+				if (isNotBlank(request.getPassword()) && isNotBlank(request.getOldPassword())) {
+					if (!passwordEncoder.matches(request.getOldPassword(), account.getAuthSecret())) {
+						throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
+					}
+				}
+				if (isNotBlank(request.getUsername())) {
+					account.setAuthAccount(request.getUsername());
+				}
+				if (request.getStatus() != null) {
+					account.setStatus(request.getStatus());
+				}
+				if (isNotBlank(request.getPassword())) {
+					account.setAuthSecret(passwordEncoder.encode(request.getPassword()));
+				}
+				accountMapper.updateById(account);
 			}
-			if (request.getUsername() != null) {
-				account.setAuthAccount(request.getUsername());
-			}
-			if (request.getStatus() != null) {
-				account.setStatus(request.getStatus());
-			}
-			if (isNotBlank(request.getPassword())) {
-				account.setAuthSecret(passwordEncoder.encode(request.getPassword()));
-			}
-			accountMapper.updateById(account);
 		}
 
 
@@ -354,7 +356,7 @@ public class UserAdminService {
 
 	public void updateUserPosition(UserRequest request) {
 		userPositionMapper
-				.delete(Wrappers.<UserPosition>lambdaQuery().eq(UserPosition::getPositionId, request.getId()));
+				.delete(Wrappers.<UserPosition>lambdaQuery().eq(UserPosition::getUserId, request.getId()));
 		if (!CollectionUtils.isEmpty(request.getUserPositions())) {
 			request.getUserPositions().forEach(userPositionRequest -> {
 				UserPosition position = userPositionDtoMapper.fromRequest(userPositionRequest);

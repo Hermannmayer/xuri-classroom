@@ -401,20 +401,40 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
     inputRefs.current[active]?.focus();
   }, [active, open, editableItems.length]);
 
-  const save = async (options?: { questionId?: string; next?: boolean }) => {
+  const isItemModified = (item: GradeItem) => {
+    const nextScore = scores[item.questionId];
+    if (typeof nextScore !== 'number') return false;
+    const prevScore = typeof item.score === 'number' ? item.score : null;
+    const nextComment = comments[item.questionId] ?? '';
+    const prevComment = item.comment ?? '';
+    return nextScore !== prevScore || nextComment !== prevComment;
+  };
+
+  const save = async (options?: { questionId?: string; next?: boolean; confirmQuestionId?: string }) => {
     if (!detail) return;
-    const payload = editableItems
-      .filter((item) => typeof scores[item.questionId] === 'number')
-      .map((item) => ({
-        questionId: item.questionId,
-        score: scores[item.questionId] as number,
-        comment: comments[item.questionId] || undefined,
-      }));
+    const index = options?.questionId
+      ? editableItems.findIndex((item) => item.questionId === options.questionId)
+      : -1;
+    const targetItems = editableItems.filter(
+      (item) =>
+        typeof scores[item.questionId] === 'number' &&
+        (isItemModified(item) || item.questionId === options?.confirmQuestionId),
+    );
+    const payload = targetItems.map((item) => ({
+      questionId: item.questionId,
+      score: scores[item.questionId] as number,
+      comment: comments[item.questionId] || undefined,
+    }));
     if (payload.length === 0) {
-      message.warning('先给至少一道主观题打分');
+      if (options?.next && index >= 0) {
+        setActive(Math.min(index + 1, Math.max(editableItems.length - 1, 0)));
+        return;
+      }
+      const hasAnyScored = editableItems.some((item) => typeof scores[item.questionId] === 'number');
+      message.warning(hasAnyScored ? '没有修改过的题目需要保存' : '先给至少一道主观题打分');
       return;
     }
-    for (const item of editableItems) {
+    for (const item of targetItems) {
       const value = scores[item.questionId];
       if (typeof value !== 'number') continue;
       if (typeof item.maxScore === 'number' && value > item.maxScore) {
@@ -422,13 +442,10 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
         return;
       }
     }
-    const index = options?.questionId
-      ? editableItems.findIndex((item) => item.questionId === options.questionId)
-      : -1;
     setSaving(true);
     try {
       await submitGrade({ answerId: detail.answerId, items: payload, submit: true });
-      message.success('已保存');
+      message.success(options?.confirmQuestionId ? '已确认复核并保存' : '已保存');
       await load();
       onChanged?.();
 
@@ -835,6 +852,16 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
                             autoSize={{ minRows: 1, maxRows: 4 }}
                             style={{ flex: 1, minWidth: 200 }}
                           />
+                          {(item as { source?: string }).source === 'ai' && scored && (
+                            <Button
+                              type="link"
+                              size="small"
+                              disabled={saving}
+                              onClick={() => void save({ confirmQuestionId: item.questionId })}
+                            >
+                              确认复核
+                            </Button>
+                          )}
                           {graded && (
                             <Button type="link" size="small" danger disabled={saving} onClick={() => void undo(item)}>
                               撤销

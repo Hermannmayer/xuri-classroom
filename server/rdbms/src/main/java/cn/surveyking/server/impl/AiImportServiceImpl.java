@@ -246,7 +246,8 @@ public class AiImportServiceImpl implements AiImportService {
 					"AI 暂不可用（" + readiness.getReason() + "），已跳过 " + images.size() + " 张图片"));
 			return new ImageOutcome(preview, 0);
 		}
-		if (!aiGateway.supportsImage(readiness.getModel())) {
+		String visionModel = aiGateway.resolveModelForScene("import_image", true);
+		if (!aiGateway.supportsImage(StringUtils.hasText(visionModel) ? visionModel : readiness.getModel())) {
 			if (preview == null) {
 				throw new ErrorCodeException(ErrorCode.ValidationError,
 						"当前模型不支持图片，无法识别这份图片文档；请在 系统设置 → AI → 模型目录 里给模型勾选「图片」，或改用 Word/Excel 规则导入");
@@ -294,7 +295,7 @@ public class AiImportServiceImpl implements AiImportService {
 				systemPrompt.append(item.prompt());
 				dataUrls.add(item.dataUrl());
 			}
-			AiRequest aiRequest = AiRequest.builder().systemPrompt(systemPrompt.toString())
+			AiRequest aiRequest = AiRequest.builder().scene("import_image").systemPrompt(systemPrompt.toString())
 					.userPrompt("请按上面的编号处理这些图片，只输出题目文本或「配图：」行，不要解释。")
 					.imageDataUrls(dataUrls).temperature(0.2D).background(true).build();
 			String output;

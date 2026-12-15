@@ -16,7 +16,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 幻灯片预览的服务端渲染：用 poi 把每页 ppt/pptx 用 Java2D 画成 png，html 里一页一个 img，不依赖容器或外部服务 */
 @Component
@@ -53,7 +56,8 @@ public class SlideHtmlRenderer {
 		int limit = Math.min(totalSlides, MAX_SLIDES);
 		StringBuilder body = new StringBuilder();
 		for (int number = 1; number <= limit; number++) {
-			body.append("<img src=\"").append(imageBaseUrl).append(number).append("\" loading=\"lazy\" alt=\"第 ")
+			body.append("<img src=\"").append(imageBaseUrl).append(number)
+					.append("\" loading=\"lazy\" decoding=\"async\" alt=\"第 ")
 					.append(number).append(" 页\">");
 		}
 		if (totalSlides > MAX_SLIDES) {
@@ -69,17 +73,37 @@ public class SlideHtmlRenderer {
 
 	/** 取从 1 开始的第 pageNumber 页 png；页码越界、文件无法解析或该页渲染失败都返回 null */
 	public byte[] renderSlide(InputStream stream, int pageNumber) {
+		Map<Integer, byte[]> rendered = renderSlideRange(stream, pageNumber, 1);
+		return rendered.get(pageNumber);
+	}
+
+	/** 一次解析渲染连续多页 png，避免浏览器并发请求多页时重复把整份 PPT 加载进内存 */
+	public Map<Integer, byte[]> renderSlideRange(InputStream stream, int startPage, int count) {
+		if (startPage < 1 || count < 1) {
+			return Collections.emptyMap();
+		}
+		Map<Integer, byte[]> result = new LinkedHashMap<>();
 		try (SlideShow<?, ?> show = SlideShowFactory.create(stream)) {
 			List<? extends Slide<?, ?>> slides = show.getSlides();
-			if (pageNumber < 1 || pageNumber > Math.min(slides.size(), MAX_SLIDES)) {
-				return null;
+			int limit = Math.min(slides.size(), MAX_SLIDES);
+			if (startPage > limit) {
+				return result;
 			}
-			return renderPage(slides.get(pageNumber - 1), show.getPageSize());
+			Dimension pageSize = show.getPageSize();
+			int endPage = Math.min(limit, startPage + count - 1);
+			for (int pageNumber = startPage; pageNumber <= endPage; pageNumber++) {
+				try {
+					result.put(pageNumber, renderPage(slides.get(pageNumber - 1), pageSize));
+				}
+				catch (IOException | RuntimeException e) {
+					log.warn("幻灯片第 {} 页渲染失败", pageNumber, e);
+				}
+			}
 		}
 		catch (IOException | RuntimeException e) {
-			log.warn("幻灯片第 {} 页渲染失败", pageNumber, e);
-			return null;
+			log.warn("幻灯片从第 {} 页起渲染失败", startPage, e);
 		}
+		return result;
 	}
 
 	private Rendered renderPages(InputStream stream) throws IOException {

@@ -30,7 +30,12 @@ public final class PaperDocxExporter {
 
 	private static final String FONT = "宋体";
 
-	private static final char[] LETTERS = "ABCDEFGH".toCharArray();
+	private static String optionLabel(int index) {
+		if (index >= 0 && index < 26) {
+			return String.valueOf((char) ('A' + index));
+		}
+		return String.valueOf(index + 1);
+	}
 
 	private static final Pattern IMAGE = Pattern.compile("<img\\b[^>]*\\bsrc=\"/api/public/preview/([A-Za-z0-9_-]{1,64})\"[^>]*>",
 			Pattern.CASE_INSENSITIVE);
@@ -179,9 +184,9 @@ public final class PaperDocxExporter {
 		if (options != null && !options.isEmpty()
 				&& ("Radio".equals(String.valueOf(question.getType())) || "Checkbox".equals(String.valueOf(question.getType()))
 						|| "Judge".equals(String.valueOf(question.getType())) || "Select".equals(String.valueOf(question.getType())))) {
-			for (int i = 0; i < options.size() && i < LETTERS.length; i++) {
+			for (int i = 0; i < options.size(); i++) {
 				XWPFParagraph option = doc.createParagraph();
-				addText(option, "    " + LETTERS[i] + ". ", 10, false);
+				addText(option, "    " + optionLabel(i) + ". ", 10, false);
 				addRich(option, options.get(i).getTitle(), 10, false, MAX_OPTION_IMAGE_WIDTH, imageResolver);
 			}
 		}
@@ -272,12 +277,15 @@ public final class PaperDocxExporter {
 			return "（略）";
 		}
 		String type = String.valueOf(question.getType());
-		if ("Radio".equals(type) || "Checkbox".equals(type) || "Judge".equals(type)) {
+		if ("Radio".equals(type) || "Checkbox".equals(type) || "Judge".equals(type) || "Select".equals(type)) {
 			StringBuilder answer = new StringBuilder();
-			for (int i = 0; i < children.size() && i < LETTERS.length; i++) {
+			for (int i = 0; i < children.size(); i++) {
 				SurveySchema child = children.get(i);
 				if (child.getAttribute() != null && child.getAttribute().getExamCorrectAnswer() != null) {
-					answer.append(LETTERS[i]);
+					if (answer.length() > 0 && i >= 26) {
+						answer.append(',');
+					}
+					answer.append(optionLabel(i));
 				}
 			}
 			return answer.length() == 0 ? "（略）" : answer.toString();

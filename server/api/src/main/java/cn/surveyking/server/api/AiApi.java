@@ -238,7 +238,7 @@ public class AiApi {
 
 	/** 主观题批改建议：{score, confidence, points: [{point, hit}], reason} */
 	@PostMapping("/grade/suggest")
-	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('answer:grade')")
+	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('answer:grade') or hasRole('admin'))")
 	public AiGradeSuggestView suggestGrade(@RequestBody AiGradeSuggestRequest request) {
 		if (aiInvocationInterceptor.isActive()) {
 			return aiInvocationInterceptor.interceptGradeSuggest(request);
@@ -250,7 +250,7 @@ public class AiApi {
 
 	/** 批量批改：把「未批改」答卷里还没给分的主观题一次性批掉 */
 	@PostMapping("/grade/batch")
-	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('answer:grade')")
+	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('answer:grade') or hasRole('admin'))")
 	public Map<String, Object> batchGrade(@RequestBody AiGradeBatchRequest request) {
 		String jobId = aiGradeBatchService.start(request);
 		Map<String, Object> result = new LinkedHashMap<>();
@@ -260,7 +260,7 @@ public class AiApi {
 
 	/** 撤销一次批量批改：按 undoToken 清空当时写入的分数（24 小时内有效）；返回 {answers: 被清空的答卷数} */
 	@PostMapping("/grade/undo")
-	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('answer:grade')")
+	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('answer:grade') or hasRole('admin'))")
 	public Map<String, Object> undoGrade(@RequestParam String token) {
 		int answers = aiGradeBatchService.undo(token);
 		return Collections.singletonMap("answers", Integer.valueOf(answers));

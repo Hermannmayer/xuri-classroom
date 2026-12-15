@@ -113,7 +113,7 @@ public final class ScoreWorkbookWriter {
 				Map<String, Object> answerMap = row.getAnswer();
 				for (SurveySchema q : questions) {
 					Object val = answerMap == null ? null : answerMap.get(q.getId());
-					cols.add(csvCell(val == null ? "" : String.valueOf(val)));
+					cols.add(csvCell(SchemaHelper.formatQuestionValue(q, val, row)));
 				}
 				writer.write(String.join(",", cols));
 				writer.newLine();
@@ -249,12 +249,13 @@ public final class ScoreWorkbookWriter {
 					continue;
 				}
 				Object val = answerMap.get(qid);
+				String formatted = SchemaHelper.formatQuestionValue(q, val, row);
 				Double qs = qScoreMap == null ? null : qScoreMap.get(qid);
 				if (criteria.getDetailMode() == AnswerExportCriteria.DetailMode.ANSWER_WITH_SCORE && qs != null) {
-					ws.value(r, c++, safeText((val == null ? "" : String.valueOf(val)) + " (" + qs + "分)"));
+					ws.value(r, c++, safeText(formatted + " (" + qs + "分)"));
 				}
 				else {
-					ws.value(r, c++, safeText(val == null ? "" : String.valueOf(val)));
+					ws.value(r, c++, safeText(formatted));
 				}
 				if (criteria.getDetailMode() == AnswerExportCriteria.DetailMode.SPLIT_COLUMNS) {
 					if (qs != null) ws.value(r, c++, qs);

@@ -613,14 +613,17 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 			patch.setChapter(truncate(text(node, "chapter"), MAX_CHAPTER_CHARS));
 			patch.setAnalysis(truncate(text(node, "analysis"), MAX_ANALYSIS_CHARS));
 			List<String> tags = readTags(node.path("tags"));
-			if (tags != null) {
+			if (!CollectionUtils.isEmpty(tags)) {
 				// 标签统一过一遍字典：已有的复用原名（避免「无菌操作」「无菌 操作」并存），
 				// 没有的按 pending 建进字典，人工确认前不会被当成候选词继续扩散。
-				patch.setTags(registerTags(tags, repoId, userId));
+				List<String> registered = registerTags(tags, repoId, userId);
+				if (!CollectionUtils.isEmpty(registered) && !sameTags(candidate.tag(), registered)) {
+					patch.setTags(registered);
+				}
 			}
 			patch.setReason(truncate(text(node, "reason"), MAX_REASON_CHARS));
 			if (patch.getDifficulty() == null && patch.getChapter() == null && patch.getAnalysis() == null
-					&& patch.getTags() == null) {
+					&& CollectionUtils.isEmpty(patch.getTags())) {
 
 				continue;
 			}
@@ -828,15 +831,18 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		}
 		String repoId = request.getRepoId().trim();
 		repoService.getRpo(repoId);
-		var existing = aiJobService.listMine("repo_audit_apply", repoId, 5);
+		String userId = cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId();
+		var existing = aiJobService.listMine("repo_audit_apply", repoId, userId, 5);
 		for (var job : existing) {
 			Object st = job.get("status");
 			if ("queued".equals(st) || "running".equals(st)) {
-				return String.valueOf(job.get("id"));
+				Object existingJobId = job.get("jobId");
+				if (existingJobId != null) {
+					return String.valueOf(existingJobId);
+				}
 			}
 		}
 		List<AiRepoAuditView.Patch> patches = request.getPatches() == null ? List.of() : request.getPatches();
-		String userId = cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId();
 		org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder
 			.getContext()
 			.getAuthentication();

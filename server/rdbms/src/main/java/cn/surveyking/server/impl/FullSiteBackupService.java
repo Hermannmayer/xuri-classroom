@@ -46,7 +46,7 @@ public class FullSiteBackupService {
 
 	private static final char TICK = 96;
 
-	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "export", "logs", "backup");
+	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "updates", "export", "logs", "backup", "backups");
 
 	private static final String LOCAL_STORAGE_PLATFORM = "local-1";
 
@@ -445,26 +445,71 @@ public class FullSiteBackupService {
 		}
 	}
 
+	private static final java.util.regex.Pattern FORBIDDEN_SQL_CLAUSE = java.util.regex.Pattern
+			.compile("\\bINTO\\s+(OUTFILE|DUMPFILE)\\b|\\bLOAD_FILE\\s*\\(|\\bLOAD\\s+DATA\\b");
+
 	private static void executeStatement(Statement statement, String sql) throws Exception {
 		String trimmed = sql.trim();
 		if (trimmed.isEmpty()) {
 			return;
 		}
 		String upper = trimmed.toUpperCase(java.util.Locale.ROOT);
+		String upperNoLiterals = stripSqlStringLiterals(upper);
 		if (upper.startsWith("DROP DATABASE") || upper.startsWith("CREATE DATABASE")
 				|| upper.startsWith("USE ") || upper.startsWith("GRANT ") || upper.startsWith("REVOKE ")
 				|| upper.startsWith("CREATE USER") || upper.startsWith("DROP USER")
 				|| upper.startsWith("SET GLOBAL") || upper.startsWith("LOAD DATA")
-				|| upper.startsWith("INTO OUTFILE") || upper.startsWith("SHUTDOWN")) {
+				|| upper.startsWith("INTO OUTFILE") || upper.startsWith("SHUTDOWN")
+				|| FORBIDDEN_SQL_CLAUSE.matcher(upperNoLiterals).find()) {
 			throw new IOException("备份包含不允许的 SQL：" + upper.substring(0, Math.min(upper.length(), 40)));
 		}
 		statement.execute(trimmed);
+	}
+
+	private static String stripSqlStringLiterals(String sql) {
+		StringBuilder out = new StringBuilder(sql.length());
+		boolean inSingle = false;
+		boolean escaped = false;
+		for (int i = 0; i < sql.length(); i++) {
+			char c = sql.charAt(i);
+			if (inSingle) {
+				if (escaped) {
+					escaped = false;
+				}
+				else if (c == '\\') {
+					escaped = true;
+				}
+				else if (c == '\'') {
+					if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+						i++;
+					}
+					else {
+						inSingle = false;
+					}
+				}
+				out.append(' ');
+			}
+			else if (c == '\'') {
+				inSingle = true;
+				out.append(' ');
+			}
+			else {
+				out.append(c);
+			}
+		}
+		return out.toString();
 	}
 
 	private int restoreFiles(Path incoming) throws IOException {
 		Path root = Paths.get(fileRootPath).toAbsolutePath().normalize();
 		Path parent = root.getParent();
 		Files.createDirectories(parent);
+		for (String excluded : EXCLUDED_TOP_DIRECTORIES) {
+			Path incomingExcluded = incoming.resolve(excluded);
+			if (Files.exists(incomingExcluded)) {
+				deleteRecursively(incomingExcluded);
+			}
+		}
 		Path old = null;
 		try {
 			if (Files.exists(root)) {
@@ -472,6 +517,14 @@ public class FullSiteBackupService {
 				moveOrCopyDirectory(root, old);
 			}
 			moveOrCopyDirectory(incoming, root);
+			if (old != null) {
+				for (String excluded : EXCLUDED_TOP_DIRECTORIES) {
+					Path savedExcluded = old.resolve(excluded);
+					if (Files.exists(savedExcluded)) {
+						moveOrCopyDirectory(savedExcluded, root.resolve(excluded));
+					}
+				}
+			}
 		}
 		catch (IOException e) {
 			if (old != null && Files.exists(old) && !Files.exists(root)) {
@@ -485,7 +538,7 @@ public class FullSiteBackupService {
 			}
 		}
 		try (var paths = Files.walk(root)) {
-			return (int) paths.filter(Files::isRegularFile).count();
+			return (int) paths.filter(Files::isRegularFile).filter(p -> !isExcluded(root, p)).count();
 		}
 	}
 

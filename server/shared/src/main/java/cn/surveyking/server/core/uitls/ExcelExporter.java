@@ -171,7 +171,11 @@ public class ExcelExporter {
 			int columnIndex = this.columns.indexOf(columnName);
 			if (!Boolean.TRUE.equals(present.get()) && columnIndex != -1) {
 				this.columns.remove(columnIndex);
-				this.rows.forEach(row -> row.remove(columnIndex));
+				this.rows.forEach(row -> {
+					if (row != null && columnIndex < row.size()) {
+						row.remove(columnIndex);
+					}
+				});
 			}
 			present.remove();
 		}

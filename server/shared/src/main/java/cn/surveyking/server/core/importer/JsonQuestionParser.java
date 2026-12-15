@@ -139,7 +139,8 @@ public class JsonQuestionParser {
 			}
 		}
 		if (node.getType() == SurveySchema.QuestionType.Radio || node.getType() == SurveySchema.QuestionType.Checkbox
-				|| node.getType() == SurveySchema.QuestionType.Judge) {
+				|| node.getType() == SurveySchema.QuestionType.Judge
+				|| node.getType() == SurveySchema.QuestionType.Select) {
 			rebuildDataSource(node);
 		}
 	}

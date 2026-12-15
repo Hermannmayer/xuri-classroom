@@ -83,7 +83,7 @@ export default function TeachingHome() {
       <Result
         status="403"
         title="没有访问权限"
-        subTitle="当前账号既没有考试/问卷（project:list）也没有班级（class:list）的查看权限，请联系管理员分配角色。"
+        subTitle="当前账号缺少考试/问卷（project:list）、课程表（schedule:list）与班级（class:list）的查看权限，请联系管理员分配角色。"
       />
     );
   }

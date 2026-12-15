@@ -168,7 +168,7 @@ export function practiceVerdict(schema: SurveySchema, value: AnswerValue): boole
       .map((item) => item.trim())
       .filter(Boolean);
     return schema.attribute?.examMatchRule === 'contain'
-      ? candidates.some((item) => item.includes(actual))
+      ? candidates.some((item) => actual.includes(item))
       : candidates.some((item) => item === actual);
   }
   return null;

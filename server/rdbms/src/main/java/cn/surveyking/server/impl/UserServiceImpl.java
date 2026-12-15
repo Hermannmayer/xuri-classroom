@@ -219,6 +219,9 @@ public class UserServiceImpl extends BaseService<UserMapper, User> implements Us
 		if (!Boolean.TRUE.equals(registerDept.getAllowRegister())) {
 			throw new ValidationException("该班级未开放注册，请重新选择");
 		}
+		if (!isClassActiveForRegister(registerDept, new java.util.Date())) {
+			throw new ValidationException("该班级已停用或不在有效期内，请重新选择");
+		}
 		createUserRequest.setDeptId(registerDept.getId());
 
 		createUserRequest.setStatus(0);
@@ -269,6 +272,11 @@ public class UserServiceImpl extends BaseService<UserMapper, User> implements Us
 		if (classes.isEmpty()) {
 			return Collections.emptyList();
 		}
+		java.util.Date now = new java.util.Date();
+		classes = classes.stream().filter(dept -> isClassActiveForRegister(dept, now)).collect(Collectors.toList());
+		if (classes.isEmpty()) {
+			return Collections.emptyList();
+		}
 		Map<String, Dept> byId = deptMapper.selectList(null).stream().filter(dept -> StringUtils.hasText(dept.getId()))
 				.collect(Collectors.toMap(Dept::getId, dept -> dept, (a, b) -> a));
 		return classes.stream().map(dept -> {
@@ -279,6 +287,19 @@ public class UserServiceImpl extends BaseService<UserMapper, User> implements Us
 			return view;
 		}).sorted(Comparator.comparing(RegisterClassView::getPath, Comparator.nullsLast(String::compareTo)))
 				.collect(Collectors.toList());
+	}
+
+	private boolean isClassActiveForRegister(Dept dept, java.util.Date now) {
+		if (dept == null || Dept.STATUS_DISABLED.equals(dept.getStatus())) {
+			return false;
+		}
+		if (dept.getValidFrom() != null && now.before(dept.getValidFrom())) {
+			return false;
+		}
+		if (dept.getValidTo() != null && now.after(dept.getValidTo())) {
+			return false;
+		}
+		return true;
 	}
 
 	/** 组织树路径（只用于注册页下拉展示，避免多级班级同名时分不清） */

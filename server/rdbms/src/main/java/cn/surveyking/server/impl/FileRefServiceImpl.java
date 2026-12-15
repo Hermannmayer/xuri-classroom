@@ -45,6 +45,8 @@ public class FileRefServiceImpl implements FileRefService {
 
 	private static final String OWNER_ANSWER = "answer";
 
+	private static final String OWNER_COURSE = "course";
+
 	private static final String PROJECT_DELETED = "考试（已删除）";
 
 	private static final String REPO_DELETED = "题库（已删除）";
@@ -53,7 +55,7 @@ public class FileRefServiceImpl implements FileRefService {
 
 	private static final int SHORT_ID_LENGTH = 8;
 
-	private static final Set<String> OWNER_TYPES = Set.of(OWNER_PROJECT, OWNER_REPO, OWNER_ANSWER);
+	private static final Set<String> OWNER_TYPES = Set.of(OWNER_PROJECT, OWNER_REPO, OWNER_ANSWER, OWNER_COURSE);
 
 	private final FileRefMapper fileRefMapper;
 
@@ -71,7 +73,7 @@ public class FileRefServiceImpl implements FileRefService {
 			return;
 		}
 		if (!OWNER_TYPES.contains(ownerType)) {
-			throw new IllegalArgumentException("ownerType 只能是 project、repo 或 answer");
+			throw new IllegalArgumentException("ownerType 只能是 project、repo、answer 或 course");
 		}
 		long exists = fileRefMapper.selectCount(Wrappers.<FileRef>lambdaQuery().eq(FileRef::getFileId, fileId)
 				.eq(FileRef::getOwnerType, ownerType).eq(FileRef::getOwnerId, ownerId));

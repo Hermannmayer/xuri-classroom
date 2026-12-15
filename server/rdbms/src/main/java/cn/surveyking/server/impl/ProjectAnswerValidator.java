@@ -197,16 +197,22 @@ public class ProjectAnswerValidator {
 					publicQuery.setFieldPermission(new LinkedHashMap<>());
 					return publicQuery;
 				});
-			if (!query.getFieldPermission().values().contains(FieldPermissionType.editable)) {
+			LinkedHashMap<String, Integer> fieldPermission = query.getFieldPermission();
+			if (fieldPermission == null || !fieldPermission.values().contains(FieldPermissionType.editable)) {
 				throw new ErrorCodeException(ErrorCode.QueryResultUpdateError);
 			}
 			AnswerView latestAnswer = answerLookup.getAnswerForProject(project.getId(), answer.getId());
-			LinkedHashMap<String, Object> existAnswer = latestAnswer.getAnswer();
-			existAnswer.forEach((key, value) -> {
-				if (!answer.getAnswer().containsKey(key)) {
-					answer.getAnswer().put(key, value);
-				}
-			});
+			LinkedHashMap<String, Object> existAnswer = latestAnswer == null || latestAnswer.getAnswer() == null
+					? new LinkedHashMap<>() : latestAnswer.getAnswer();
+			LinkedHashMap<String, Object> merged = new LinkedHashMap<>(existAnswer);
+			if (answer.getAnswer() != null) {
+				answer.getAnswer().forEach((key, value) -> {
+					if (FieldPermissionType.editable.equals(fieldPermission.get(key))) {
+						merged.put(key, value);
+					}
+				});
+			}
+			answer.setAnswer(merged);
 		}
 		catch (Exception e) {
 			throw new ErrorCodeException(ErrorCode.QueryResultUpdateError);

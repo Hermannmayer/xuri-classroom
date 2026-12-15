@@ -78,7 +78,7 @@ public class SystemBackupApi {
 	}
 
 	@GetMapping("/logs/export")
-	@PreAuthorize("hasAuthority('system:log:list')")
+	@PreAuthorize("hasRole('admin') or hasAuthority('system:log:list')")
 	public ResponseEntity<Resource> exportDiagnostics(@RequestParam(defaultValue = "7") int days) {
 		byte[] zip = diagnosticsExporter.export(Math.min(Math.max(days, 1), 30));
 		String fileName = "diagnostics-" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + ".zip";

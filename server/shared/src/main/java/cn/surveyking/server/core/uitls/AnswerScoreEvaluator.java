@@ -113,16 +113,13 @@ public class AnswerScoreEvaluator {
 			String qId = qSchema.getId();
 			Double qScore = qSchema.getAttribute().getExamScore();
 			Object raw = answer.get(qId);
-
-
-			if (!(raw instanceof Map)) {
+			if (!(raw instanceof Map) || qSchema.getChildren() == null) {
 				return .0;
 			}
 			Map qValue = (Map) raw;
 			for (SurveySchema option : qSchema.getChildren()) {
-
-				if (option.getAttribute().getExamCorrectAnswer() != null && qValue.containsKey(option.getId())
-						&& qValue.values().size() == 1) {
+				if (option.getAttribute() != null && option.getAttribute().getExamCorrectAnswer() != null
+						&& qValue.containsKey(option.getId()) && qValue.values().size() == 1) {
 					return qScore;
 				}
 			}
@@ -134,7 +131,7 @@ public class AnswerScoreEvaluator {
 			if (qSchema.getAttribute() == null) {
 				return false;
 			}
-			return SurveySchema.ExamScoreMode.onlyOne.equals(qSchema.getAttribute().getExamAnswerMode())
+			return SurveySchema.ExamScoreMode.onlyOne.equals(resolveAnswerMode(qSchema))
 					&& qSchema.getAttribute().getExamScore() != null && answer.get(qSchema.getId()) != null;
 		}
 
@@ -147,19 +144,23 @@ public class AnswerScoreEvaluator {
 		public Double eval(SurveySchema qSchema) {
 			String qId = qSchema.getId();
 			Double qScore = qSchema.getAttribute().getExamScore();
-			Map qValue = (Map) answer.get(qId);
+			Object raw = answer.get(qId);
+			if (!(raw instanceof Map) || qSchema.getChildren() == null) {
+				return .0;
+			}
+			Map qValue = (Map) raw;
 			for (SurveySchema option : qSchema.getChildren()) {
-
-				if (option.getAttribute().getExamCorrectAnswer() == null && qValue.containsKey(option.getId())) {
+				String correct = option.getAttribute() == null ? null : option.getAttribute().getExamCorrectAnswer();
+				if (correct == null && qValue.containsKey(option.getId())) {
 					return .0;
 				}
 
-				if (option.getAttribute().getExamCorrectAnswer() != null && !qValue.containsKey(option.getId())) {
+				if (correct != null && !qValue.containsKey(option.getId())) {
 					return .0;
 				}
 
 				Object optionValue = qValue.get(option.getId());
-				if (option.getAttribute().getExamCorrectAnswer() != null
+				if (correct != null
 						&& !optionValueMatchCorrectAnswer(qSchema, option.getId(), optionValue)) {
 					return .0;
 				}
@@ -172,7 +173,7 @@ public class AnswerScoreEvaluator {
 			if (qSchema.getAttribute() == null) {
 				return false;
 			}
-			return SurveySchema.ExamScoreMode.selectAll.equals(qSchema.getAttribute().getExamAnswerMode())
+			return SurveySchema.ExamScoreMode.selectAll.equals(resolveAnswerMode(qSchema))
 					&& qSchema.getAttribute().getExamScore() != null && answer.get(qSchema.getId()) != null;
 		}
 
@@ -184,18 +185,27 @@ public class AnswerScoreEvaluator {
 		@Override
 		public Double eval(SurveySchema qSchema) {
 			String qId = qSchema.getId();
-			Map qValue = (Map) answer.get(qId);
+			Object raw = answer.get(qId);
+			if (!(raw instanceof Map) || qSchema.getChildren() == null) {
+				return .0;
+			}
+			Map qValue = (Map) raw;
 			double sum = 0;
 			for (SurveySchema option : qSchema.getChildren()) {
-
-				if (!isBlank(qSchema) && option.getAttribute().getExamCorrectAnswer() == null
-						&& qValue.containsKey(option.getId())) {
+				String correct = option.getAttribute() == null ? null : option.getAttribute().getExamCorrectAnswer();
+				if (!isBlank(qSchema) && correct == null && qValue.containsKey(option.getId())) {
 					return .0;
 				}
 
 				Object optionValue = qValue.get(option.getId());
 				if (optionValueMatchCorrectAnswer(qSchema, option.getId(), optionValue)) {
-					sum += option.getAttribute().getExamScore();
+					Double optScore = option.getAttribute() == null ? null : option.getAttribute().getExamScore();
+					if (optScore == null) {
+						log.warn("问卷{}问题{}选项{}未设置分值", schema.getId(), qSchema.getId(), option.getId());
+					}
+					else {
+						sum += optScore;
+					}
 				}
 			}
 			return sum;
@@ -206,7 +216,7 @@ public class AnswerScoreEvaluator {
 			if (qSchema.getAttribute() == null) {
 				return false;
 			}
-			return SurveySchema.ExamScoreMode.selectCorrect.equals(qSchema.getAttribute().getExamAnswerMode())
+			return SurveySchema.ExamScoreMode.selectCorrect.equals(resolveAnswerMode(qSchema))
 					&& qSchema.getAttribute().getExamScore() != null && answer.get(qSchema.getId()) != null;
 		}
 
@@ -218,13 +228,17 @@ public class AnswerScoreEvaluator {
 		@Override
 		public Double eval(SurveySchema qSchema) {
 			String qId = qSchema.getId();
-			Map qValue = (Map) answer.get(qId);
+			Object raw = answer.get(qId);
+			if (!(raw instanceof Map) || qSchema.getChildren() == null) {
+				return .0;
+			}
+			Map qValue = (Map) raw;
 			double sum = 0;
 			for (SurveySchema option : qSchema.getChildren()) {
 
 				Object optionValue = qValue.get(option.getId());
 				if (optionValueMatchCorrectAnswer(qSchema, option.getId(), optionValue)) {
-					Double score = option.getAttribute().getExamScore();
+					Double score = option.getAttribute() == null ? null : option.getAttribute().getExamScore();
 					if (score == null) {
 						score = .0;
 						log.warn("问卷{}问题{}选项{}未设置分值", schema.getId(), qSchema.getId(), option.getId());
@@ -240,7 +254,7 @@ public class AnswerScoreEvaluator {
 			if (qSchema.getAttribute() == null) {
 				return false;
 			}
-			return SurveySchema.ExamScoreMode.select.equals(qSchema.getAttribute().getExamAnswerMode())
+			return SurveySchema.ExamScoreMode.select.equals(resolveAnswerMode(qSchema))
 					&& qSchema.getAttribute().getExamScore() != null && answer.get(qSchema.getId()) != null;
 		}
 
@@ -270,30 +284,60 @@ public class AnswerScoreEvaluator {
 			return true;
 		}
 		SurveySchema.ExamMatchRule matchRule = qSchema.getAttribute().getExamMatchRule();
+		if (matchRule == null) {
+			matchRule = SurveySchema.ExamMatchRule.completeSame;
+		}
 		SurveySchema optionSchema = qSchema.getChildren().stream().filter(x -> x.getId().equals(optionId)).findFirst()
-				.get();
+				.orElse(null);
+		if (optionSchema == null || optionSchema.getAttribute() == null) {
+			return false;
+		}
 		String correctAnswer = optionSchema.getAttribute().getExamCorrectAnswer();
 		if (correctAnswer == null) {
 			log.warn("问卷{}问题{}选项{}未设置正确答案", schema.getId(), qSchema.getId(), optionSchema.getId());
 			return false;
 		}
 
+		String actual = optionValue.toString();
 		for (String item : correctAnswer.split("\n")) {
-			if (SurveySchema.ExamMatchRule.completeSame.equals(matchRule) && item.equals(optionValue.toString())) {
+			if (SurveySchema.ExamMatchRule.completeSame.equals(matchRule) && item.equals(actual)) {
 				return true;
 			}
-			if (SurveySchema.ExamMatchRule.contain.equals(matchRule) && item.contains(optionValue.toString())) {
+			if (SurveySchema.ExamMatchRule.contain.equals(matchRule) && !item.isEmpty() && actual.contains(item)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
+	/** 未显式配置 examAnswerMode 时按题型兜底，避免新题或历史题静默判 0 分 */
+	private SurveySchema.ExamScoreMode resolveAnswerMode(SurveySchema qSchema) {
+		if (qSchema == null || qSchema.getAttribute() == null) {
+			return null;
+		}
+		SurveySchema.ExamScoreMode mode = qSchema.getAttribute().getExamAnswerMode();
+		if (mode != null) {
+			return mode;
+		}
+		SurveySchema.QuestionType type = qSchema.getType();
+		if (SurveySchema.QuestionType.Radio.equals(type) || SurveySchema.QuestionType.Judge.equals(type)
+				|| SurveySchema.QuestionType.Select.equals(type)) {
+			return SurveySchema.ExamScoreMode.onlyOne;
+		}
+		if (SurveySchema.QuestionType.Checkbox.equals(type) || SurveySchema.QuestionType.FillBlank.equals(type)
+				|| SurveySchema.QuestionType.MultipleBlank.equals(type)
+				|| SurveySchema.QuestionType.HorzBlank.equals(type)) {
+			return SurveySchema.ExamScoreMode.selectAll;
+		}
+		return null;
+	}
+
 	/** 选择题selectCorrect选择了错误的，整题不会得分；填空题selectCorrect只计算正确的分数；返回 是否是填空题 */
 	private boolean isBlank(SurveySchema qSchema) {
 		if (SurveySchema.QuestionType.Radio.equals(qSchema.getType())
 				|| SurveySchema.QuestionType.Checkbox.equals(qSchema.getType())
-				|| SurveySchema.QuestionType.Select.equals(qSchema.getType())) {
+				|| SurveySchema.QuestionType.Select.equals(qSchema.getType())
+				|| SurveySchema.QuestionType.Judge.equals(qSchema.getType())) {
 			return false;
 		}
 		return true;

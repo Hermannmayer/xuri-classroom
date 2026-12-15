@@ -2,6 +2,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AttachmentNameVariableEnum;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
+import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.exception.InternalServerError;
 import cn.surveyking.server.core.export.ScoreWorkbookWriter;
 import cn.surveyking.server.core.extension.spi.ExportDataMasker;
@@ -26,6 +27,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -40,6 +42,7 @@ import java.io.PipedOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -228,27 +231,35 @@ public class AnswerExporter {
 							.collect(Collectors.toList());
 						answers.forEach(answer -> {
 							serialNum[1] = 0;
+							if (answer.getAttachment() == null) {
+								return;
+							}
 							answer.getAttachment().forEach(attachment -> {
 								serialNum[0] += 1;
 								serialNum[1] += 1;
-								Resource resource = fileService.loadFile(new FileQuery(attachment.getId())).getBody();
-								String parsedFileName = parseAttachmentNameByExp(answer, query.getNameExp(), attachment,
-										serialNum, uploadQuestions);
-								String baseName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
-								String entryName = uniqueZipEntryName(baseName, usedNames);
-								ZipEntry entry = new ZipEntry(entryName);
-								try (InputStream resourceInputStream = Objects.requireNonNull(resource)
-									.getInputStream()) {
-									zout.putNextEntry(entry);
-									byte[] buffer = new byte[8192];
-									int read;
-									while ((read = resourceInputStream.read(buffer)) != -1) {
-										zout.write(buffer, 0, read);
+								try {
+									Resource resource = fileService.loadFile(new FileQuery(attachment.getId())).getBody();
+									if (resource == null) {
+										log.warn("导出答卷附件不存在，已跳过 attachmentId={}", attachment.getId());
+										return;
 									}
-									zout.closeEntry();
+									String parsedFileName = parseAttachmentNameByExp(answer, query.getNameExp(), attachment,
+											serialNum, uploadQuestions);
+									String baseName = sanitizeZipEntryName(parsedFileName, "attachment-" + serialNum[0]);
+									String entryName = uniqueZipEntryName(baseName, usedNames);
+									ZipEntry entry = new ZipEntry(entryName);
+									try (InputStream resourceInputStream = resource.getInputStream()) {
+										zout.putNextEntry(entry);
+										byte[] buffer = new byte[8192];
+										int read;
+										while ((read = resourceInputStream.read(buffer)) != -1) {
+											zout.write(buffer, 0, read);
+										}
+										zout.closeEntry();
+									}
 								}
-								catch (IOException e) {
-									log.warn("导出答卷附件失败 attachmentId={}", attachment.getId(), e);
+								catch (ErrorCodeException | IOException e) {
+									log.warn("导出答卷附件失败，已跳过 attachmentId={}", attachment.getId(), e);
 								}
 
 							});
@@ -268,6 +279,7 @@ public class AnswerExporter {
 					}
 					finally {
 						LocaleContextHolder.setLocale(previousLocale);
+						SecurityContextHolder.clearContext();
 					}
 				});
 			}
@@ -355,50 +367,54 @@ public class AnswerExporter {
 					expValue = serialNum[1] + "";
 				}
 				else if (AttachmentNameVariableEnum.uploadDate.name().equals(questionId)) {
-					SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd");
-					expValue = sdf.format(answerView.getCreateAt());
+					if (answerView.getCreateAt() != null) {
+						SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd");
+						expValue = sdf.format(answerView.getCreateAt());
+					}
 				}
 				else if (AttachmentNameVariableEnum.uploadDateTime.name().equals(questionId)) {
-					SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss");
-					expValue = sdf.format(answerView.getCreateAt());
+					if (answerView.getCreateAt() != null) {
+						SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss");
+						expValue = sdf.format(answerView.getCreateAt());
+					}
 				}
 				else if (AttachmentNameVariableEnum.sourceName.name().equals(questionId)) {
-					expValue = getFileNameWithoutSuffix(file.getOriginalName());
+					String withoutSuffix = getFileNameWithoutSuffix(file.getOriginalName());
+					expValue = withoutSuffix != null ? withoutSuffix : (file.getOriginalName() == null ? "" : file.getOriginalName());
 				}
 				else if (AttachmentNameVariableEnum.questionTitle.name().equals(questionId)) {
-					for (SurveySchema uploadQuestion : uploadQuestions) {
-						Object qValue = answerView.getAnswer().get(uploadQuestion.getId());
-						if (qValue != null) {
-							boolean fileInCurrentSchema = ((Map<String, List<String>>) qValue)
-								.get(uploadQuestion.getChildren().get(0).getId())
-								.stream()
-								.filter(x -> x.equals(file.getId()))
-								.findFirst()
-								.isPresent();
-							if (fileInCurrentSchema) {
-								expValue = uploadQuestion.getTitle();
+					if (answerMap != null && uploadQuestions != null) {
+						for (SurveySchema uploadQuestion : uploadQuestions) {
+							if (uploadQuestion == null || uploadQuestion.getId() == null) {
+								continue;
+							}
+							Object qValue = answerMap.get(uploadQuestion.getId());
+							if (containsAttachmentId(qValue, file.getId())) {
+								expValue = uploadQuestion.getTitle() == null ? "" : uploadQuestion.getTitle();
 								break;
 							}
 						}
 					}
 				}
-				else {
-
-					Map<String, Object> questionValue = (Map<String, Object>) answerMap.get(questionId);
-
-					if (questionValue != null) {
-
+				else if (answerMap != null) {
+					Object rawQuestionValue = answerMap.get(questionId);
+					if (rawQuestionValue instanceof Map<?, ?>) {
+						Map<?, ?> questionValue = (Map<?, ?>) rawQuestionValue;
+						Object val = null;
 						if (StringUtils.hasText(optionId)) {
-							expValue = questionValue.get(optionId).toString();
+							val = questionValue.get(optionId);
 						}
-						else {
-
-							expValue = questionValue.values().toArray()[0].toString();
+						else if (!questionValue.isEmpty()) {
+							val = questionValue.values().iterator().next();
 						}
+						expValue = val == null ? "" : val.toString();
+					}
+					else if (rawQuestionValue != null) {
+						expValue = rawQuestionValue.toString();
 					}
 				}
 
-				fileName = StringUtils.replace(fileName, exp, expValue);
+				fileName = StringUtils.replace(fileName, exp, expValue == null ? "" : expValue);
 			}
 			String suffix = getFileExtension(file.getOriginalName());
 
@@ -413,8 +429,36 @@ public class AnswerExporter {
 		}
 	}
 
+	private boolean containsAttachmentId(Object value, String fileId) {
+		if (value == null || fileId == null) {
+			return false;
+		}
+		if (value instanceof String) {
+			return fileId.equals(value);
+		}
+		if (value instanceof Collection<?>) {
+			for (Object item : (Collection<?>) value) {
+				if (containsAttachmentId(item, fileId)) {
+					return true;
+				}
+			}
+			return false;
+		}
+		if (value instanceof Map<?, ?>) {
+			for (Object item : ((Map<?, ?>) value).values()) {
+				if (containsAttachmentId(item, fileId)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** 获取文件后缀；返回 文件后缀 */
 	private String getFileExtension(String fileName) {
+		if (fileName == null) {
+			return null;
+		}
 		String extension = null;
 		int i = fileName.lastIndexOf('.');
 		if (i > 0) {
@@ -424,6 +468,9 @@ public class AnswerExporter {
 	}
 
 	private String getFileNameWithoutSuffix(String fileName) {
+		if (fileName == null) {
+			return null;
+		}
 		String fileNameWithoutSuffix = null;
 		int i = fileName.lastIndexOf('.');
 		if (i > 0) {

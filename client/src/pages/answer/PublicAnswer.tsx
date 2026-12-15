@@ -25,6 +25,8 @@ import {
 import { isEmptyAnswer } from '../../schema/empty';
 import { flattenSchema, type FlatQuestion } from '../../schema/flatten';
 import { evaluateHierarchyVisible, type VisibilityNode } from '../../schema/rules/visibility';
+import { evaluate, evaluateRule, type EvalContext } from '../../schema/rules/engine';
+import { parseRule } from '../../schema/rules/buildExpression';
 import { validateQuestionAnswer } from '../../renderer/questions/answers';
 import { evaluateJump, parseJumpRule, type JumpRuleConfig } from '../../schema/rules/jump';
 import {
@@ -176,6 +178,7 @@ export default function PublicAnswer() {
   const idempotencyKeyRef = useRef<string | null>(null);
 
   const passSettledRef = useRef<string | null>(null);
+  const passTimerRef = useRef<number | undefined>(undefined);
 
   const valuesRef = useRef(values);
   useEffect(() => {
@@ -274,6 +277,7 @@ export default function PublicAnswer() {
     setQuestionErrors({});
     setPracticeTouched({});
 
+    window.clearTimeout(passTimerRef.current);
     passTimesRef.current = {};
     passTimeoutsRef.current = [];
     passSettledRef.current = null;
@@ -721,12 +725,74 @@ export default function PublicAnswer() {
     [id, answerId, project, message, previewMode],
   );
 
+  const displaysForEngine = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [key, visible] of Object.entries(displays)) {
+      map[key] = visible === false ? 'hidden' : 'visible';
+    }
+    return map;
+  }, [displays]);
+
+  const ruleTitles = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const q of flatQuestions) map[q.id] = q.title;
+    return map;
+  }, [flatQuestions]);
+
+  const evalRuleExpr = useCallback((raw: string | undefined, ctx: EvalContext): { configured: boolean; passed: boolean } => {
+    if (!raw || !raw.trim()) return { configured: false, passed: false };
+    const parsed = parseRule(raw);
+    if (parsed) {
+      const res = evaluateRule(parsed, ctx);
+      return { configured: true, passed: res.success && res.result };
+    }
+    const res = evaluate(raw, ctx);
+    return { configured: true, passed: res.success && res.result };
+  }, []);
+
+  const jumpFlowState = useMemo(() => {
+    const skipped = new Set<string>();
+    let autoEndId: string | undefined;
+    const ctx: EvalContext = { values, titles: ruleTitles, displays: displaysForEngine };
+    const indexById = new Map(flatQuestions.map((q, idx) => [q.id, idx]));
+
+    for (let i = 0; i < flatQuestions.length; i += 1) {
+      const q = flatQuestions[i];
+      if (displays[q.id] === false || skipped.has(q.id)) continue;
+
+      const finishEval = evalRuleExpr(q.schema.attribute?.finishRule, ctx);
+      if (finishEval.configured && finishEval.passed) {
+        autoEndId = q.id;
+        break;
+      }
+
+      const rule = jumpRules.get(q.id);
+      if (!rule || isEmptyAnswer(values[q.id], true)) continue;
+      const jump = evaluateJump(rule, ctx);
+      if (!jump) continue;
+      if (jump.end) {
+        autoEndId = q.id;
+        break;
+      }
+      const targetIdx = indexById.get(jump.targetQuestionId ?? '') ?? -1;
+      if (targetIdx > i) {
+        for (let k = i + 1; k < targetIdx; k += 1) {
+          skipped.add(flatQuestions[k].id);
+        }
+      }
+    }
+
+    return { skipped, autoEndId };
+  }, [flatQuestions, displays, jumpRules, values, ruleTitles, displaysForEngine, evalRuleExpr]);
+
+  const effectiveJumpEndId = jumpEndId ?? jumpFlowState.autoEndId;
+
   const visibleQuestions = useMemo(() => {
-    const list = flatQuestions.filter((q) => displays[q.id] !== false);
-    if (!jumpEndId) return list;
-    const cut = list.findIndex((q) => q.id === jumpEndId);
+    const list = flatQuestions.filter((q) => displays[q.id] !== false && !jumpFlowState.skipped.has(q.id));
+    if (!effectiveJumpEndId) return list;
+    const cut = list.findIndex((q) => q.id === effectiveJumpEndId);
     return cut < 0 ? list : list.slice(0, cut + 1);
-  }, [flatQuestions, displays, jumpEndId]);
+  }, [flatQuestions, displays, jumpFlowState.skipped, effectiveJumpEndId]);
   const total = visibleQuestions.length;
   const currentIndex = Math.min(page, Math.max(total - 1, 0));
   const currentQuestion = visibleQuestions[currentIndex];
@@ -741,7 +807,9 @@ export default function PublicAnswer() {
   };
 
   const jumpCutId =
-    jumpEndId && visibleQuestions.some((question) => question.id === jumpEndId) ? jumpEndId : undefined;
+    effectiveJumpEndId && visibleQuestions.some((question) => question.id === effectiveJumpEndId)
+      ? effectiveJumpEndId
+      : undefined;
 
   const visibleFlowSchemas = useMemo(() => {
     const visibleIds = new Set(visibleQuestions.map((question) => question.id));
@@ -790,19 +858,17 @@ export default function PublicAnswer() {
 
   const orderOf = useMemo(() => new Map(flatQuestions.map((q, index) => [q.id, index])), [flatQuestions]);
 
-  const ruleTitles = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const q of flatQuestions) map[q.id] = q.title;
-    return map;
-  }, [flatQuestions]);
-
   /** 跳转结果：end 表示结束答题，targetId 是下一道可见题；规则不成立或目标不合法时退回默认下一题 */
   const jumpStep = (qId: string): { end: boolean; targetId?: string } => {
     const index = visibleQuestions.findIndex((q) => q.id === qId);
     const fallback = { end: false, targetId: index < 0 ? undefined : visibleQuestions[index + 1]?.id };
     const rule = jumpRules.get(qId);
     if (!rule) return fallback;
-    const jump = evaluateJump(rule, { values: valuesRef.current, titles: ruleTitles });
+    const jump = evaluateJump(rule, {
+      values: valuesRef.current,
+      titles: ruleTitles,
+      displays: displaysForEngine,
+    });
     if (!jump) return fallback;
     if (jump.end) return { end: true };
     const from = orderOf.get(qId) ?? -1;
@@ -967,12 +1033,27 @@ export default function PublicAnswer() {
 
   const answered = useMemo(() => {
     const map: Record<string, boolean> = {};
-    for (const q of visibleQuestions) map[q.id] = !isEmptyAnswer(values[q.id]);
+    for (const q of visibleQuestions) map[q.id] = !isEmptyAnswer(values[q.id], true);
     return map;
   }, [visibleQuestions, values]);
 
+  const requiredMap = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    const ctx: EvalContext = { values, titles: ruleTitles, displays: displaysForEngine };
+    for (const q of visibleQuestions) {
+      if (q.schema.attribute?.required) {
+        map[q.id] = true;
+      } else if (q.schema.attribute?.requiredRule) {
+        map[q.id] = evalRuleExpr(q.schema.attribute.requiredRule, ctx).passed;
+      } else {
+        map[q.id] = false;
+      }
+    }
+    return map;
+  }, [visibleQuestions, values, ruleTitles, displaysForEngine, evalRuleExpr]);
+
   const unansweredRequired = visibleQuestions.filter(
-    (q) => q.schema.attribute?.required && !answered[q.id],
+    (q) => requiredMap[q.id] && !answered[q.id],
   );
 
 
@@ -1070,6 +1151,15 @@ export default function PublicAnswer() {
           Math.min(passModePerSeconds, Math.round((passModePerSeconds * 1000 - left) / 1000)),
         );
       }
+      const knownQuestionIds = new Set(flatQuestions.map((q) => q.id));
+      const visibleQuestionIds = new Set(visibleQuestions.map((q) => q.id));
+      const filteredAnswer: Record<string, unknown> = {};
+      for (const [key, val] of Object.entries(values)) {
+        if (!knownQuestionIds.has(key) || visibleQuestionIds.has(key)) {
+          filteredAnswer[key] = val;
+        }
+      }
+
       const res = await post<PublicAnswerView>('/api/public/saveAnswer', {
         projectId: id,
         classToken,
@@ -1081,7 +1171,7 @@ export default function PublicAnswer() {
         answererName: (nameQuestion
           ? answerPlainText(values[nameQuestion.id]).trim()
           : answererName.trim()) || undefined,
-        answer: values,
+        answer: filteredAnswer,
         survey: submissionSurvey,
 
         freshAttempt: freshAttempt && !answerId,
@@ -1155,6 +1245,7 @@ export default function PublicAnswer() {
 
 
   useEffect(() => {
+    if (previewMode) return;
     const limit = project?.setting?.examSetting?.maxSwitchScreenTimes;
     if (limit === undefined || limit === null) return;
 
@@ -1200,7 +1291,7 @@ export default function PublicAnswer() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.setting?.examSetting?.maxSwitchScreenTimes, id, answerId]);
+  }, [project?.setting?.examSetting?.maxSwitchScreenTimes, id, answerId, previewMode]);
 
   /** 跳到指定题：一页一题切页，滚动模式滚到题目 */
   const goToQuestion = (qId: string) => {
@@ -1264,6 +1355,7 @@ export default function PublicAnswer() {
       goToQuestion(first.id);
       return;
     }
+    const validateCtx: EvalContext = { values, titles: ruleTitles, displays: displaysForEngine };
     for (let i = 0; i < visibleQuestions.length; i += 1) {
       const q = visibleQuestions[i];
       const formatErr = validateQuestionAnswer(q.schema, values[q.id]);
@@ -1274,6 +1366,17 @@ export default function PublicAnswer() {
         });
         goToQuestion(q.id);
         return;
+      }
+      if (q.schema.attribute?.validateRule && !isEmptyAnswer(values[q.id], true)) {
+        const vRes = evalRuleExpr(q.schema.attribute.validateRule, validateCtx);
+        if (vRes.configured && !vRes.passed) {
+          message.error({
+            content: `第 ${i + 1} 题「${q.title || q.type}」未通过校验规则`,
+            duration: 3,
+          });
+          goToQuestion(q.id);
+          return;
+        }
       }
     }
     confirmModalRef.current?.destroy();
@@ -1346,7 +1449,7 @@ export default function PublicAnswer() {
     const limit = passModePerSeconds ?? 0;
     const left = Math.max(0, passDeadlineRef.current - Date.now());
 
-    const answeredNow = !isEmptyAnswer(valuesRef.current[questionId]);
+    const answeredNow = !isEmptyAnswer(valuesRef.current[questionId], true);
     const isTimeout = timedOut && !answeredNow;
 
     const spent =
@@ -1361,7 +1464,8 @@ export default function PublicAnswer() {
       );
       if (exerciseMode) {
         setPassLockedQuestion(questionId);
-        window.setTimeout(() => {
+        window.clearTimeout(passTimerRef.current);
+        passTimerRef.current = window.setTimeout(() => {
           setPassLockedQuestion(null);
           passAdvance(questionId);
         }, 1600);
@@ -1374,6 +1478,9 @@ export default function PublicAnswer() {
 
   useEffect(() => {
     passSettledRef.current = null;
+    return () => {
+      window.clearTimeout(passTimerRef.current);
+    };
   }, [passMode, passModePerSeconds, currentQuestion?.id]);
 
   const advanceAfterAnswer = (qId: string) => {
@@ -1385,7 +1492,7 @@ export default function PublicAnswer() {
     if (!autoNext) return;
     window.clearTimeout(autoNextRef.current);
     autoNextRef.current = window.setTimeout(() => {
-      if (isEmptyAnswer(valuesRef.current[qId])) return;
+      if (isEmptyAnswer(valuesRef.current[qId], true)) return;
       advanceAfterAnswer(qId);
     }, delay);
   };
@@ -1395,7 +1502,7 @@ export default function PublicAnswer() {
     const related = event.relatedTarget as HTMLElement | null;
     if (related?.closest('button, a, input, textarea, select, [role="button"]')) return;
     const qid = (event.target as HTMLElement).closest('[data-qid]')?.getAttribute('data-qid');
-    if (!qid || isEmptyAnswer(valuesRef.current[qid])) return;
+    if (!qid || isEmptyAnswer(valuesRef.current[qid], true)) return;
     advanceAfterAnswer(qid);
   };
 
@@ -1404,7 +1511,7 @@ export default function PublicAnswer() {
     setJumpEndId(undefined);
     setValues((prev) => ({ ...prev, [qId]: v }));
     if (!passMode) {
-      if (autoNext && !isEmptyAnswer(v)) {
+      if (autoNext && !isEmptyAnswer(v, true)) {
         const question = visibleQuestions.find((item) => item.id === qId);
         if (question && (!onePage || qId === currentQuestion?.id)) {
           if (question.type === 'Radio' || question.type === 'Judge' || question.type === 'Select') {
@@ -1418,8 +1525,9 @@ export default function PublicAnswer() {
     }
     const type = currentQuestion?.type;
     const singleChoice = type === 'Radio' || type === 'Judge' || type === 'Select';
-    if (qId === currentQuestion?.id && singleChoice && !isEmptyAnswer(v)) {
-      window.setTimeout(() => finishPassQuestion(false), exerciseMode ? 1200 : 350);
+    if (qId === currentQuestion?.id && singleChoice && !isEmptyAnswer(v, true)) {
+      window.clearTimeout(passTimerRef.current);
+      passTimerRef.current = window.setTimeout(() => finishPassQuestion(false), exerciseMode ? 1200 : 350);
     }
   };
   const handleChangeRef = useRef(handleChangeImpl);
@@ -1434,7 +1542,7 @@ export default function PublicAnswer() {
     const target = event.target as HTMLElement | null;
     const qid = target?.closest('[data-qid]')?.getAttribute('data-qid');
     if (qid !== currentQuestion.id || currentIndex < total - 1) return;
-    if (isEmptyAnswer(values[currentQuestion.id])) return;
+    if (isEmptyAnswer(values[currentQuestion.id], true)) return;
     finishPassQuestion(false);
   };
 
@@ -1444,7 +1552,7 @@ export default function PublicAnswer() {
         const cls = [
           answered[q.id] ? 'answered' : '',
           i === currentIndex && onePage ? 'current' : '',
-          !answered[q.id] && q.schema.attribute?.required ? 'missing' : '',
+          !answered[q.id] && requiredMap[q.id] ? 'missing' : '',
           marks[q.id] ? 'marked' : '',
         ]
           .filter(Boolean)
@@ -1721,7 +1829,7 @@ export default function PublicAnswer() {
 
   const showSubmit = onePage ? currentIndex >= total - 1 : nearBottom;
 
-  const jumpEnded = Boolean(jumpEndId) && visibleQuestions.some((question) => question.id === jumpEndId);
+  const jumpEnded = Boolean(effectiveJumpEndId) && visibleQuestions.some((question) => question.id === effectiveJumpEndId);
 
   const nameRequired = Boolean(project?.setting?.answerSetting?.answererNameRequired);
 

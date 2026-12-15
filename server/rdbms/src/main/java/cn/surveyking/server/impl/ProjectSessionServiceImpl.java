@@ -122,7 +122,13 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		}
 		session.setClassIds(normalizeClassIds(request.getClassIds()));
 		assertWindow(session.getStartAt(), session.getEndAt());
-		updateById(session);
+		update(Wrappers.<ProjectSession>lambdaUpdate()
+				.eq(ProjectSession::getId, session.getId())
+				.set(ProjectSession::getName, session.getName())
+				.set(ProjectSession::getStartAt, session.getStartAt())
+				.set(ProjectSession::getEndAt, session.getEndAt())
+				.set(ProjectSession::getStatus, session.getStatus())
+				.set(ProjectSession::getClassIds, session.getClassIds()));
 		// 场次改名：它下面的答卷附件目录跟着改名
 		if (StringUtils.hasText(session.getName())) {
 			fileCatalogService.renameBizFolder("session", session.getId(), session.getName());
@@ -304,7 +310,11 @@ public class ProjectSessionServiceImpl extends BaseService<ProjectSessionMapper,
 		}
 		String value = text.trim();
 		if (value.matches("\\d{10,}")) {
-			return new Date(Long.parseLong(value));
+			long ts = Long.parseLong(value);
+			if (value.length() == 10) {
+				ts = ts * 1000L;
+			}
+			return new Date(ts);
 		}
 		Date parsed = attempt(() -> Date.from(OffsetDateTime.parse(value, ISO_OFFSET).toInstant()));
 		if (parsed == null) {

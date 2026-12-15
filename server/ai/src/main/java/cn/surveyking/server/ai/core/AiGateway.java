@@ -186,6 +186,15 @@ public class AiGateway {
 		return AiReadiness.ready(resolution.model(), supportsImage(resolution.model()));
 	}
 
+	/** 按场景与是否含图解析最终会路由到的模型（供调用方做前置能力校验） */
+	public String resolveModelForScene(String scene, boolean hasImages) {
+		Resolution resolution = resolve();
+		if (resolution.reason() != null) {
+			return null;
+		}
+		return resolveModelForScene(resolution.setting(), null, scene, hasImages, resolution.model());
+	}
+
 	/** 指定模型（为空时看默认模型）是否在「系统设置 → AI → 模型目录」里勾了图片输入；没配置一律 false */
 	public boolean supportsImage(String model) {
 		SystemInfo.AiSetting setting = systemService.getSystemAiSetting();
@@ -429,6 +438,9 @@ public class AiGateway {
 				log.warn("AI 调用失败 [{}]，{} ms 后重试（第 {} 次）：{}", last.getAiErrorCode(), wait, attempt + 1,
 						last.getMessage());
 				sleepQuietly(wait);
+				if (Thread.currentThread().isInterrupted()) {
+					break;
+				}
 			}
 		}
 		throw last != null ? last
@@ -550,7 +562,15 @@ public class AiGateway {
 		if (!StringUtils.hasText(body)) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "获取模型列表失败：服务商返回了空响应");
 		}
-		JsonNode root = objectMapper.readTree(body);
+		JsonNode root;
+		try {
+			root = objectMapper.readTree(body);
+		}
+		catch (Exception e) {
+			log.warn("获取模型列表失败：响应不是合法 JSON, url={}, {}", url, e.getMessage());
+			throw new ErrorCodeException(ErrorCode.ValidationError,
+					"获取模型列表失败：服务商返回的不是合法 JSON，请检查接口地址是否正确");
+		}
 		JsonNode list = root.isArray() ? root : root.path("data");
 		if (!list.isArray()) {
 			list = root.path("models");
@@ -639,29 +659,71 @@ public class AiGateway {
 		return apiBase(setting) + "/chat/completions";
 	}
 
-	/** 剥掉 ```json 围栏与前后废话，只留最外层 JSON */
+	/** 剥掉 ```json 围栏与前后废话，只留最外层配平的 JSON */
 	static String stripJsonFence(String text) {
 		if (!StringUtils.hasText(text)) {
 			throw new IllegalStateException("模型没有返回内容");
 		}
 		String value = text.trim();
-		if (value.startsWith("```")) {
-			int firstLineEnd = value.indexOf('\n');
-			value = firstLineEnd < 0 ? value.substring(3) : value.substring(firstLineEnd + 1);
-			int fence = value.lastIndexOf("```");
-			if (fence >= 0) {
-				value = value.substring(0, fence);
+		int openFence = value.indexOf("```");
+		if (openFence >= 0) {
+			int firstLineEnd = value.indexOf('\n', openFence);
+			int bodyStart = firstLineEnd < 0 ? openFence + 3 : firstLineEnd + 1;
+			int closeFence = value.indexOf("```", bodyStart);
+			if (closeFence > bodyStart) {
+				value = value.substring(bodyStart, closeFence).trim();
 			}
-			value = value.trim();
+			else if (openFence == 0) {
+				value = value.substring(bodyStart).trim();
+			}
 		}
 		int objectStart = value.indexOf('{');
 		int arrayStart = value.indexOf('[');
 		int start = objectStart < 0 ? arrayStart : (arrayStart < 0 ? objectStart : Math.min(objectStart, arrayStart));
-		int end = Math.max(value.lastIndexOf('}'), value.lastIndexOf(']'));
-		if (start < 0 || end <= start) {
+		if (start < 0) {
 			throw new IllegalStateException("模型返回的不是 JSON：" + truncate(value, 120));
 		}
+		int end = findMatchingJsonEnd(value, start);
+		if (end <= start) {
+			throw new IllegalStateException("模型返回的不是完整 JSON：" + truncate(value, 120));
+		}
 		return value.substring(start, end + 1);
+	}
+
+	private static int findMatchingJsonEnd(String text, int start) {
+		char open = text.charAt(start);
+		char close = open == '{' ? '}' : ']';
+		int depth = 0;
+		boolean inString = false;
+		boolean escaped = false;
+		for (int i = start; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (inString) {
+				if (escaped) {
+					escaped = false;
+				}
+				else if (c == '\\') {
+					escaped = true;
+				}
+				else if (c == '"') {
+					inString = false;
+				}
+				continue;
+			}
+			if (c == '"') {
+				inString = true;
+			}
+			else if (c == open) {
+				depth++;
+			}
+			else if (c == close) {
+				depth--;
+				if (depth == 0) {
+					return i;
+				}
+			}
+		}
+		return -1;
 	}
 
 	private String describe(Exception e) {

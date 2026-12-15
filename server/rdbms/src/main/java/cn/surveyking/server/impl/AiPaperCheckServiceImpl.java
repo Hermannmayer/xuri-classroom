@@ -256,6 +256,8 @@ public class AiPaperCheckServiceImpl implements AiPaperCheckService {
 						AiAssistSupport.messageOf(e));
 			}
 		}
+		blockers = count(issues, SEVERITY_BLOCKER);
+		warnings = count(issues, SEVERITY_WARNING);
 		context.progress(90);
 		AiPaperCheckView view = new AiPaperCheckView();
 		view.setScore(Integer.valueOf(Math.max(0, Math.min(100, score))));
@@ -398,9 +400,14 @@ public class AiPaperCheckServiceImpl implements AiPaperCheckService {
 		if (blockers <= 0 && warnings <= 0) {
 			return text.append("没发现缺分值 / 缺答案 / 重复题这类硬性问题，可以直接开考。").toString();
 		}
-		text.append("发现 ").append(blockers).append(" 处必须修的问题");
-		if (warnings > 0) {
-			text.append("、").append(warnings).append(" 条质量建议");
+		if (blockers > 0) {
+			text.append("发现 ").append(blockers).append(" 处必须修的问题");
+			if (warnings > 0) {
+				text.append("、").append(warnings).append(" 条质量建议");
+			}
+		}
+		else {
+			text.append("未发现硬性问题，另有 ").append(warnings).append(" 条质量建议");
 		}
 		return text.append("，见下方清单。").toString();
 	}

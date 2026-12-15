@@ -24,6 +24,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -75,6 +76,7 @@ public class ComposeServiceImpl implements ComposeService {
 		if (repoIds == null || repoIds.isEmpty()) {
 			return stats;
 		}
+		repoIds.forEach(repoService::getRpo);
 		List<Template> templates = templateMapper
 				.selectList(Wrappers.<Template>lambdaQuery().in(Template::getRepoId, repoIds));
 		for (Template template : templates) {
@@ -213,6 +215,7 @@ public class ComposeServiceImpl implements ComposeService {
 	}
 
 	@Override
+	@Transactional(rollbackFor = Exception.class)
 	public ComposeCreateResult create(ComposeRequest request) {
 		ComposePlan plan = plan(request);
 		List<String> projectIds = new ArrayList<>();
@@ -306,6 +309,7 @@ public class ComposeServiceImpl implements ComposeService {
 		survey.setChildren(new ArrayList<>());
 
 		Set<String> used = new LinkedHashSet<>();
+		Set<String> usedQuestionIds = new HashSet<>();
 		List<String> templateIds = new ArrayList<>();
 		int numeralIndex = 0;
 		for (QuestionType type : types) {
@@ -336,7 +340,8 @@ public class ComposeServiceImpl implements ComposeService {
 			group.setType(QuestionType.QuestionSet);
 			group.setChildren(new ArrayList<>());
 			for (Template template : picked) {
-				SurveySchema question = toQuestion(template, score);
+				boolean duplicateInPaper = !usedQuestionIds.add(template.getId());
+				SurveySchema question = toQuestion(template, score, duplicateInPaper);
 				group.getChildren().add(question);
 				used.add(template.getId());
 				templateIds.add(template.getId());
@@ -350,7 +355,12 @@ public class ComposeServiceImpl implements ComposeService {
 		variant.setSurvey(survey);
 		variant.setTemplateIds(templateIds);
 		List<QuestionType> order = types;
-		survey.getChildren().sort(Comparator.comparingInt(group -> order.indexOf(group.getType())));
+		survey.getChildren().sort(Comparator.comparingInt(group -> {
+			QuestionType groupQuestionType = (group.getChildren() != null && !group.getChildren().isEmpty())
+					? group.getChildren().get(0).getType() : group.getType();
+			int idx = order.indexOf(groupQuestionType);
+			return idx < 0 ? Integer.MAX_VALUE : idx;
+		}));
 		if (variant.getTotal() == 0) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "组卷结果为空，请检查题量与筛选条件");
 		}
@@ -509,6 +519,10 @@ public class ComposeServiceImpl implements ComposeService {
 	// ── 题目转换 ──────────────────────────────────────────────────
 
 	private SurveySchema toQuestion(Template template, double score) {
+		return toQuestion(template, score, false);
+	}
+
+	private SurveySchema toQuestion(Template template, double score, boolean regenerateIds) {
 		SurveySchema schema;
 		try {
 			schema = MAPPER.convertValue(template.getTemplate(), SurveySchema.class);
@@ -519,7 +533,12 @@ public class ComposeServiceImpl implements ComposeService {
 		if (schema == null) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "题目数据为空：" + template.getName());
 		}
-		schema.setId(template.getId());
+		if (regenerateIds) {
+			regenerateQuestionIds(schema);
+		}
+		else {
+			schema.setId(template.getId());
+		}
 		SurveySchema.Attribute attribute = schema.getAttribute() == null ? new SurveySchema.Attribute()
 				: schema.getAttribute();
 		attribute.setExamScore(score);
@@ -532,10 +551,28 @@ public class ComposeServiceImpl implements ComposeService {
 			schema.setDifficulty(template.getDifficulty());
 		}
 		if (schema.getType() == QuestionType.Radio || schema.getType() == QuestionType.Checkbox
-				|| schema.getType() == QuestionType.Judge) {
+				|| schema.getType() == QuestionType.Judge || schema.getType() == QuestionType.Select) {
 			rebuildDataSource(schema);
 		}
 		return schema;
+	}
+
+	private void regenerateQuestionIds(SurveySchema node) {
+		if (node == null) {
+			return;
+		}
+		String oldId = node.getId();
+		String newId = IdWorker.getIdStr();
+		node.setId(newId);
+		SurveySchema.Attribute attribute = node.getAttribute();
+		if (attribute != null && StringUtils.hasText(oldId) && oldId.equals(attribute.getExamCorrectAnswer())) {
+			attribute.setExamCorrectAnswer(newId);
+		}
+		if (node.getChildren() != null) {
+			for (SurveySchema child : node.getChildren()) {
+				regenerateQuestionIds(child);
+			}
+		}
 	}
 
 	private void rebuildDataSource(SurveySchema question) {

@@ -295,8 +295,8 @@ export default function ScheduleMobileTimeline({
           style={{
             position: 'fixed',
             right: 16,
-            bottom: 'calc(72px + env(safe-area-inset-bottom))',
-            zIndex: 90,
+            bottom: 'calc(56px + env(safe-area-inset-bottom, 0px) + 72px + var(--sk-batch-bar-offset, 0px))',
+            zIndex: 890,
             boxShadow: 'var(--xuri-shadow-float)',
           }}
         >

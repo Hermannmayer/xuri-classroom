@@ -61,10 +61,20 @@ public final class AnswerTimer {
 			return new AttemptStart(clientStart, "client", false);
 		}
 
-
-		return new AttemptStart(now, "estimated", true);
+		// 限时考试没有有效服务端开考记录时，按当前时间起算且不跳过最短答题时长校验，防止伪造或清空时间戳绕过
+		boolean timedExam = isTimedExam(project);
+		return new AttemptStart(now, timedExam ? "server-fallback" : "estimated", !timedExam);
 	}
 
+
+	private static boolean isTimedExam(ProjectView project) {
+		if (project == null || project.getSetting() == null || project.getSetting().getExamSetting() == null) {
+			return false;
+		}
+		ProjectSetting.ExamSetting exam = project.getSetting().getExamSetting();
+		return (exam.getMaxSubmitMinutes() != null && exam.getMaxSubmitMinutes() > 0)
+				|| (exam.getMinSubmitMinutes() != null && exam.getMinSubmitMinutes() > 0);
+	}
 
 	public static Long answerStartOf(Answer answer) {
 		if (answer == null || answer.getMetaInfo() == null || answer.getMetaInfo().getAnswerInfo() == null) {

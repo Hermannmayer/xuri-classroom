@@ -43,17 +43,27 @@ public class AnswerSubmitIdempotency implements SubmitIdempotencyStore {
 	private final ProjectService projectService;
 
 
-	private final ConcurrentMap<String, Object> submitLocks = new ConcurrentHashMap<>();
+	private static final int SUBMIT_LOCK_STRIPES = 1024;
+
+	private final Object[] submitLockStripes = initLockStripes();
 
 
 	private final ConcurrentMap<String, RecentSubmit> recentSubmits = new ConcurrentHashMap<>();
 
+	private static Object[] initLockStripes() {
+		Object[] stripes = new Object[SUBMIT_LOCK_STRIPES];
+		for (int i = 0; i < SUBMIT_LOCK_STRIPES; i++) {
+			stripes[i] = new Object();
+		}
+		return stripes;
+	}
+
 	public Object lockFor(String idempotencyKey) {
-		return submitLocks.computeIfAbsent(idempotencyKey, key -> new Object());
+		return submitLockStripes[Math.floorMod(Objects.hashCode(idempotencyKey), SUBMIT_LOCK_STRIPES)];
 	}
 
 	public void releaseLock(String idempotencyKey, Object lock) {
-		submitLocks.remove(idempotencyKey, lock);
+		// Fixed lock stripes never evict, avoiding lock-removal races between concurrent callers.
 	}
 
 	/** 提交幂等键 = 项目 + 答题人 + 答案指纹 */

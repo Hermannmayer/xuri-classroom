@@ -34,6 +34,7 @@ import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.UserMapper;
+import cn.surveyking.server.service.ScheduleExamGateway;
 import cn.surveyking.server.service.ScheduleService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -89,6 +90,8 @@ public class ScheduleServiceImpl implements ScheduleService {
 
 	private final ScheduleImportService scheduleImportService;
 
+	private final ScheduleExamGateway examGateway;
+
 	private final ObjectMapper objectMapper;
 
 	@Override
@@ -143,6 +146,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "目标班级不存在");
 		}
 		ClassSchedule entity;
+		String previousClassId = null;
 		if (StringUtils.isNotBlank(request.getId())) {
 			entity = classScheduleMapper.selectById(request.getId().trim());
 			if (entity == null) {
@@ -151,18 +155,34 @@ public class ScheduleServiceImpl implements ScheduleService {
 			if (!permissionEvaluator.canManageClassSchedule(userId, entity.getClassId())) {
 				throw new AccessDeniedException("无权修改该班级课表");
 			}
+			previousClassId = entity.getClassId();
 		}
 		else {
 			entity = new ClassSchedule();
 			entity.setStatus("DRAFT");
 		}
-		entity.setClassId(request.getClassId().trim());
+		String targetClassId = request.getClassId().trim();
+		entity.setClassId(targetClassId);
 		entity.setName(request.getName().trim());
 		entity.setTerm(StringUtils.trimToNull(request.getTerm()));
 		entity.setStartDate(request.getStartDate());
 		entity.setEndDate(request.getEndDate());
 		if (StringUtils.isNotBlank(entity.getId())) {
 			classScheduleMapper.updateById(entity);
+			if (previousClassId != null && !Objects.equals(previousClassId, targetClassId)) {
+				List<ScheduleItem> childItems = scheduleItemMapper.selectList(
+						Wrappers.<ScheduleItem>lambdaQuery().select(ScheduleItem::getId)
+								.eq(ScheduleItem::getScheduleId, entity.getId()));
+				scheduleItemMapper.update(null, Wrappers.<ScheduleItem>lambdaUpdate()
+						.eq(ScheduleItem::getScheduleId, entity.getId())
+						.set(ScheduleItem::getClassId, targetClassId));
+				if (!childItems.isEmpty()) {
+					List<String> itemIds = childItems.stream().map(ScheduleItem::getId).collect(Collectors.toList());
+					bindingMapper.update(null, Wrappers.<ScheduleExamBinding>lambdaUpdate()
+							.in(ScheduleExamBinding::getScheduleItemId, itemIds)
+							.set(ScheduleExamBinding::getClassId, targetClassId));
+				}
+			}
 		}
 		else {
 			classScheduleMapper.insert(entity);
@@ -515,7 +535,16 @@ public class ScheduleServiceImpl implements ScheduleService {
 		if (!permissionEvaluator.canManageClassSchedule(userId, item.getClassId())) {
 			throw new AccessDeniedException("无权删除该课次");
 		}
+		List<ScheduleExamBinding> bindings = bindingMapper.selectList(
+				Wrappers.<ScheduleExamBinding>lambdaQuery().eq(ScheduleExamBinding::getScheduleItemId, item.getId()));
+		for (ScheduleExamBinding binding : bindings) {
+			if ("DISPATCHED".equals(binding.getDispatchStatus())) {
+				examGateway.closeDispatchedExam(binding);
+			}
+		}
 		cancelPendingBindings(item.getId(), "关联课次已删除");
+		bindingMapper.delete(
+				Wrappers.<ScheduleExamBinding>lambdaQuery().eq(ScheduleExamBinding::getScheduleItemId, item.getId()));
 		scheduleItemMapper.deleteById(item.getId());
 	}
 

@@ -1,4 +1,4 @@
-import { DATA_TYPES, type Attribute, type QuestionType, type SurveySchema } from '../schema/types';
+import { DATA_TYPES, type Attribute, type ExamMatchRule, type ExamScoreMode, type QuestionType, type SurveySchema } from '../schema/types';
 
 export interface QuestionMeta {
   /** 面板项唯一键（用于预设快捷题型如 mobile/idCard 与底层 FillBlank 区分） */
@@ -128,6 +128,33 @@ export function questionTypeInfo(schema: SurveySchema): { label: string; hint?: 
   return { label: fallback?.label ?? schema.type, hint: fallback?.hint };
 }
 
+/** 题型对应的默认判分模式（与后端 AnswerScoreEvaluator 对齐，避免新建题默认得 0 分） */
+export function defaultExamAnswerMode(type: QuestionType): ExamScoreMode | undefined {
+  switch (type) {
+    case 'Radio':
+    case 'Judge':
+    case 'Select':
+      return 'onlyOne';
+    case 'Checkbox':
+    case 'FillBlank':
+    case 'MultipleBlank':
+      return 'selectAll';
+    case 'Textarea':
+    case 'RichText':
+      return 'manual';
+    default:
+      return undefined;
+  }
+}
+
+/** 填空题默认匹配规则（与后端 AnswerScoreEvaluator.optionValueMatchCorrectAnswer 对齐） */
+export function defaultExamMatchRule(type: QuestionType): ExamMatchRule | undefined {
+  if (type === 'FillBlank' || type === 'MultipleBlank') {
+    return 'completeSame';
+  }
+  return undefined;
+}
+
 let seq = 0;
 export const newId = () => {
   seq += 1;
@@ -139,6 +166,8 @@ const MATRIX_TYPES: QuestionType[] = ['MatrixRadio', 'MatrixCheckbox', 'MatrixFi
 
 export function createQuestion(type: QuestionType, title?: string): SurveySchema {
   const meta = QUESTION_META.find((m) => m.type === type && !m.presetAttribute) ?? QUESTION_META.find((m) => m.type === type);
+  const examAnswerMode = defaultExamAnswerMode(type);
+  const examMatchRule = defaultExamMatchRule(type);
   const base: SurveySchema = {
     id: newId(),
     title: title ?? meta?.title ?? type,
@@ -147,7 +176,10 @@ export function createQuestion(type: QuestionType, title?: string): SurveySchema
   };
 
   if (OPTION_TYPES.includes(type) || type === 'Judge') {
-    base.attribute = { required: false };
+    base.attribute = {
+      required: false,
+      ...(examAnswerMode ? { examAnswerMode } : {}),
+    };
 
     const labels = type === 'Judge' ? ['正确', '错误'] : ['选项一', '选项二'];
     const optionIds = [newId(), newId()];
@@ -163,12 +195,18 @@ export function createQuestion(type: QuestionType, title?: string): SurveySchema
       required: false,
       placeholder: '请输入',
       ...(type === 'Textarea' ? { rows: 3 } : {}),
-      ...(type === 'Textarea' ? { examAnswerMode: 'manual' as const } : {}),
+      ...(examAnswerMode ? { examAnswerMode } : {}),
+      ...(examMatchRule ? { examMatchRule } : {}),
     };
 
     base.children = [{ id: newId(), title: '', type: 'Option', attribute: {} }];
   } else if (type === 'MultipleBlank') {
-    base.attribute = { required: false, placeholder: '请输入' };
+    base.attribute = {
+      required: false,
+      placeholder: '请输入',
+      ...(examAnswerMode ? { examAnswerMode } : {}),
+      ...(examMatchRule ? { examMatchRule } : {}),
+    };
     base.children = [0, 1].map(() => ({ id: newId(), title: '', type: 'Option' as QuestionType, attribute: {} }));
   } else if (type === 'Nps') {
     base.attribute = { required: false, npsStartNum: 0, npsTotalNum: 11 };

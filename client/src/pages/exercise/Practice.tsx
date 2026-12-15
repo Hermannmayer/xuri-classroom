@@ -193,6 +193,9 @@ export default function Practice() {
   const [initialized, setInitialized] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [marks, setMarks] = useState<Record<string, boolean>>(() => readMarks(repoId));
+  useEffect(() => {
+    setMarks(readMarks(repoId));
+  }, [repoId]);
 
 
   const questionsRef = useRef<SurveySchema[]>([]);
@@ -289,7 +292,7 @@ export default function Practice() {
   /** 跳题：未加载的先补加载，加载完再切页（一页一题）或滚过去（瀑布流） */
   const goTo = useCallback(
     async (target: number) => {
-      const limit = Math.max(totalRef.current, questionsRef.current.length);
+      const limit = Math.max(totalRef.current, flatOf(questionsRef.current).length);
       if (target < 0 || target >= limit) return;
       if (flatOf(questionsRef.current).length <= target) {
         if (jumpLockRef.current) return;
@@ -353,7 +356,8 @@ export default function Practice() {
 
           const resumedPaged = Boolean(saved.paged) && savedTotal > items.length;
           const displayTotal = resumedPaged ? savedTotal : items.length;
-          const safeIndex = Math.min(Math.max(saved.index ?? 0, 0), items.length - 1);
+          const flatLen = flatOf(items).length;
+          const safeIndex = Math.min(Math.max(saved.index ?? 0, 0), Math.max(flatLen - 1, 0));
           applyQuestions(items, displayTotal, resumedPaged);
           setValues(saved.values ?? {});
           setIndex(safeIndex);
@@ -404,7 +408,7 @@ export default function Practice() {
     return () => {
       alive = false;
     };
-  }, [repoId, mode, repoName, search, fetchPage, resetPool]);
+  }, [repoId, mode, search, fetchPage, resetPool]);
 
   const root = useMemo(
     () => (questions.length ? buildRoot(`practice-${repoId}`, repoName, questions) : undefined),

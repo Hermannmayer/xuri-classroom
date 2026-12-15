@@ -4,6 +4,7 @@ import cn.surveyking.server.ai.core.AiJobService;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.RepoTagOrganizeView;
 import cn.surveyking.server.domain.model.RepoTag;
+import cn.surveyking.server.domain.model.Template;
 import cn.surveyking.server.mapper.RepoTagMapper;
 import cn.surveyking.server.mapper.TemplateMapper;
 import cn.surveyking.server.service.AiUsageService;
@@ -20,7 +21,10 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** AI 标签整理：模型只出方案，写库前必须由人确认；常用标签只允许合并、不允许删除 */
 @Service
@@ -118,14 +122,28 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 				removeFromDict(merge.getFrom(), merge.getTo());
 			}
 		}
-		// 2) 重新分配题目标签：一道题可能同时命中多条，最终按最后一条生效
+		// 2) 重新分配题目标签：支持单目标重命名和多目标拆分，保留次要目标标签
 		if (!CollectionUtils.isEmpty(plan.getRetag())) {
 			for (RepoTagOrganizeView.Retag retag : plan.getRetag()) {
 				if (!StringUtils.hasText(retag.getTag()) || CollectionUtils.isEmpty(retag.getReplaceWith())) {
 					continue;
 				}
-				String first = retag.getReplaceWith().get(0);
-				moved += templateMapper.renameTag(retag.getTag(), first);
+				List<String> targets = new ArrayList<>();
+				for (String t : retag.getReplaceWith()) {
+					if (StringUtils.hasText(t) && !targets.contains(t.trim())) {
+						targets.add(t.trim());
+					}
+				}
+				if (targets.isEmpty()) {
+					continue;
+				}
+				String first = targets.get(0);
+				if (targets.size() == 1) {
+					moved += templateMapper.renameTag(retag.getTag(), first);
+				}
+				else {
+					moved += retagTemplatesWithMultiple(retag.getTag(), targets);
+				}
 				removeFromDict(retag.getTag(), first);
 			}
 		}
@@ -151,14 +169,58 @@ public class RepoTagOrganizeServiceImpl implements RepoTagOrganizeService {
 		return moved;
 	}
 
+	private int retagTemplatesWithMultiple(String oldTag, List<String> targets) {
+		List<Template> templates = templateMapper.selectList(Wrappers.<Template>lambdaQuery()
+				.apply("json_contains(cast(tag as json), json_quote({0}))", oldTag));
+		int updated = 0;
+		for (Template tpl : templates) {
+			Set<String> nextTags = new LinkedHashSet<>();
+			if (tpl.getTag() != null) {
+				for (String existing : tpl.getTag()) {
+					if (oldTag.equals(existing)) {
+						nextTags.addAll(targets);
+					}
+					else if (StringUtils.hasText(existing)) {
+						nextTags.add(existing);
+					}
+				}
+			}
+			Template patch = new Template();
+			patch.setId(tpl.getId());
+			patch.setTag(nextTags.toArray(new String[0]));
+			templateMapper.updateById(patch);
+			updated++;
+		}
+		return updated;
+	}
+
 	private void removeFromDict(String fromName, String toName) {
 		RepoTag from = findByName(fromName);
-		RepoTag to = findByName(toName);
 		if (from == null) {
 			return;
 		}
-		repoTagMapper.update(null, Wrappers.<RepoTag>lambdaUpdate().eq(RepoTag::getId, from.getId())
-				.set(RepoTag::getMergedTo, to == null ? null : to.getId()));
+		RepoTag to = findByName(toName);
+		if (to == null && StringUtils.hasText(toName)) {
+			String trimmed = toName.trim();
+			String normalized = repoTagService.normalize(trimmed);
+			if (normalized != null) {
+				RepoTag created = new RepoTag();
+				created.setRepoId(from.getRepoId());
+				created.setName(trimmed);
+				created.setNormalized(normalized);
+				created.setStatus(RepoTag.STATUS_APPROVED);
+				created.setSource(RepoTag.SOURCE_AI);
+				created.setUseCount(0);
+				created.setCreateAt(new Date());
+				created.setCreateBy(SecurityContextUtils.getUserId());
+				repoTagMapper.insert(created);
+				to = created;
+			}
+		}
+		if (to != null && !from.getId().equals(to.getId())) {
+			repoTagMapper.update(null, Wrappers.<RepoTag>lambdaUpdate().eq(RepoTag::getId, from.getId())
+					.set(RepoTag::getMergedTo, to.getId()));
+		}
 	}
 
 	private RepoTag findByName(String name) {

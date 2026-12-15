@@ -46,24 +46,30 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
 }: QuestionPropsPanelProps) {
   const [localTitle, setLocalTitle] = useState(selected?.title ?? '');
   const titleTimerRef = useRef<number | null>(null);
-  const selectedIdRef = useRef(selected?.id);
-  const latestTitleRef = useRef(localTitle);
-  latestTitleRef.current = localTitle;
+  const pendingTitleRef = useRef<{ id: string; commit: () => void } | null>(null);
 
-  useEffect(() => {
+  const flushPendingTitle = () => {
     if (titleTimerRef.current !== null) {
       window.clearTimeout(titleTimerRef.current);
       titleTimerRef.current = null;
     }
-    selectedIdRef.current = selected?.id;
+    if (pendingTitleRef.current) {
+      const pending = pendingTitleRef.current;
+      pendingTitleRef.current = null;
+      pending.commit();
+    }
+  };
+
+  useEffect(() => {
+    if (pendingTitleRef.current && pendingTitleRef.current.id !== selected?.id) {
+      flushPendingTitle();
+    }
     setLocalTitle(selected?.title ?? '');
   }, [selected?.id, selected?.title]);
 
   useEffect(() => {
     return () => {
-      if (titleTimerRef.current !== null) {
-        window.clearTimeout(titleTimerRef.current);
-      }
+      flushPendingTitle();
     };
   }, []);
 
@@ -72,20 +78,18 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
     if (titleTimerRef.current !== null) {
       window.clearTimeout(titleTimerRef.current);
     }
+    const targetId = selected?.id ?? '';
+    const commit = () => onPatchNode({ title: nextTitle });
+    pendingTitleRef.current = { id: targetId, commit };
     titleTimerRef.current = window.setTimeout(() => {
       titleTimerRef.current = null;
-      onPatchNode({ title: nextTitle });
+      pendingTitleRef.current = null;
+      commit();
     }, 150);
   };
 
   const flushTitle = () => {
-    if (titleTimerRef.current !== null) {
-      window.clearTimeout(titleTimerRef.current);
-      titleTimerRef.current = null;
-      if (selected && latestTitleRef.current !== selected.title) {
-        onPatchNode({ title: latestTitleRef.current });
-      }
-    }
+    flushPendingTitle();
   };
 
   if (!selected) {

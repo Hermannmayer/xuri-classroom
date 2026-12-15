@@ -312,18 +312,21 @@ public class ProjectApi {
 
 	/** 编辑器里面获取题库模板 */
 	@PostMapping("/selectTemplate")
+	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update','template:list','repo:list') or hasRole('admin')")
 	public Map<String, List<TemplateView>> selectTemplate(@RequestBody SelectTemplateRequest request) {
 		return templateService.selectTemplate(request);
 	}
 
 	/** 编辑器里面获取题库 */
 	@PostMapping("/selectRepo")
+	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update','repo:list') or hasRole('admin')")
 	public List<RepoView> selectRepo(@RequestBody SelectRepoRequest request) {
 		return repoService.selectRepo(request);
 	}
 
 	/** 编辑器里面获取标签 */
 	@PostMapping("/selectTag")
+	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update','repo:list','template:list') or hasRole('admin')")
 	public Set<String> selectTag(@RequestBody SelectTagRequest request) {
 		return tagService.selectTag(request);
 	}

@@ -3,6 +3,8 @@ import { Badge, Button, Popover, Tag } from 'antd';
 import { CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../../schema/types';
 import { parseJumpRule } from '../../../schema/rules/jump';
+import { parseCalculateRule } from '../../../schema/rules/calculate';
+import { parseRule } from '../../../schema/rules/buildExpression';
 
 export interface DiagnosticIssue {
   nodeId: string;
@@ -16,13 +18,47 @@ const OBJECTIVE_TYPES = new Set<QuestionType>(['Radio', 'Checkbox', 'Judge', 'Se
 function collectIssues(root: SurveySchema, scoringEnabled: boolean): DiagnosticIssue[] {
   const issues: DiagnosticIssue[] = [];
   const allIds = new Set<string>();
+  const optionIdsByQuestion = new Map<string, Set<string>>();
   const walkIds = (nodes?: SurveySchema[]) => {
     for (const n of nodes ?? []) {
       allIds.add(n.id);
+      if (DATA_TYPES.has(n.type)) {
+        const optIds = new Set<string>();
+        for (const c of n.children ?? []) {
+          if (c.id) optIds.add(c.id);
+        }
+        for (const d of n.dataSource ?? []) {
+          if (d.value) optIds.add(d.value);
+        }
+        optionIdsByQuestion.set(n.id, optIds);
+      }
       walkIds(n.children);
     }
   };
   walkIds(root.children);
+
+  const checkRuleConditions = (raw: string | undefined, ruleName: string, nodeId: string, label: string) => {
+    const parsed = parseRule(raw);
+    if (!parsed?.conditionItem?.length) return;
+    let missingQ = false;
+    let missingO = false;
+    for (const item of parsed.conditionItem) {
+      if (item.qId && !allIds.has(item.qId)) {
+        missingQ = true;
+      } else if (item.qId && Array.isArray(item.oId) && item.oId.length > 0) {
+        const validOpts = optionIdsByQuestion.get(item.qId);
+        if (validOpts && item.oId.some((oid) => oid && !validOpts.has(oid))) {
+          missingO = true;
+        }
+      }
+    }
+    if (missingQ) {
+      issues.push({ nodeId, label, reason: `${ruleName}引用了已删除的题目`, level: 'warning' });
+    }
+    if (missingO) {
+      issues.push({ nodeId, label, reason: `${ruleName}引用了已删除的选项`, level: 'warning' });
+    }
+  };
 
   let qIndex = 0;
   const walk = (nodes?: SurveySchema[]) => {
@@ -48,19 +84,16 @@ function collectIssues(root: SurveySchema, scoringEnabled: boolean): DiagnosticI
         }
       }
 
-      if (n.attribute?.visibleRule) {
-        try {
-          const parsed = JSON.parse(n.attribute.visibleRule) as { conditionItem?: Array<{ qId?: string }> };
-          if (parsed?.conditionItem?.some((item) => item.qId && !allIds.has(item.qId))) {
-            issues.push({ nodeId: n.id, label, reason: '显隐规则引用了已删除的题目', level: 'warning' });
-          }
-        } catch {
-          // 非 JSON 表达式规则，跳过结构化 ID 检查
-        }
-      }
+      checkRuleConditions(n.attribute?.visibleRule, '显隐规则', n.id, label);
+      checkRuleConditions(n.attribute?.requiredRule, '必填规则', n.id, label);
+      checkRuleConditions(n.attribute?.jumpRule, '跳转规则', n.id, label);
       const jmp = parseJumpRule(n.attribute?.jumpRule);
       if (jmp?.targetQuestionId && !allIds.has(jmp.targetQuestionId)) {
         issues.push({ nodeId: n.id, label, reason: '跳转目标指向已删除的题目', level: 'warning' });
+      }
+      const calc = parseCalculateRule(n.attribute?.calculate);
+      if (calc?.questionIds?.some((qid) => !allIds.has(qid))) {
+        issues.push({ nodeId: n.id, label, reason: '计算规则引用了已删除的题目', level: 'warning' });
       }
 
       if (n.children?.length && n.type !== 'Radio' && n.type !== 'Checkbox' && n.type !== 'Judge' && n.type !== 'Select') {

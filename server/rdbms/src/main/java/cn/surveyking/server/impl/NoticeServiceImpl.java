@@ -306,7 +306,7 @@ public class NoticeServiceImpl implements NoticeService {
 				}
 			}
 
-			classService.assertVisible(scopeId);
+			classService.assertManage(scopeId);
 		}
 		else if (!canManageSystem()) {
 			throw new AccessDeniedException("没有发布全站公告的权限");
@@ -392,7 +392,12 @@ public class NoticeServiceImpl implements NoticeService {
 		LambdaQueryWrapper<Notice> wrapper = Wrappers.lambdaQuery();
 		String status = trim(query.getStatus());
 		if (StringUtils.hasText(status) && (canManageSystem() || canManageClass())) {
-			wrapper.eq(Notice::getStatus, status.toLowerCase(Locale.ROOT));
+			String normalizedStatus = status.toLowerCase(Locale.ROOT);
+			wrapper.eq(Notice::getStatus, normalizedStatus);
+			if (!canManageSystem() && !Notice.STATUS_PUBLISHED.equals(normalizedStatus)) {
+				wrapper.and(w -> w.eq(Notice::getCreateBy, userId)
+						.or(c -> c.eq(Notice::getScopeType, Notice.SCOPE_CLASS)));
+			}
 		}
 		else {
 			Date now = new Date();

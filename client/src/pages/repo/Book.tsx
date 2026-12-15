@@ -338,15 +338,19 @@ export default function RepoBook() {
     }
   }, [filter, page, pageSize]);
 
+  const prevFilterRef = useRef(filter);
+
   useEffect(() => {
+    if (prevFilterRef.current !== filter) {
+      prevFilterRef.current = filter;
+      setSelectedKeys([]);
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     void load();
-  }, [load]);
-
-
-  useEffect(() => {
-    setPage(1);
-    setSelectedKeys([]);
-  }, [filter]);
+  }, [filter, page, load]);
 
 
   useEffect(() => {

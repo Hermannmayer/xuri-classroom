@@ -21,8 +21,12 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 
 /** 预览的实现：按扩展名决定每类文件怎么给前端看，表格交给 OfficeHtmlRenderer、幻灯片交给 SlideHtmlRenderer 服务端渲染，旧版 .doc 走 WordExtractor 文本降级 */
 @Service
@@ -53,6 +57,32 @@ public class FilePreviewServiceImpl implements PreviewService {
 	private static final Set<String> SHEET_EXTENSIONS = Set.of("xlsx", "xls", "csv");
 
 	private static final int MAX_LEGACY_WORD_LINES = 2000;
+
+	private static final int SLIDE_PREFETCH_BATCH = 8;
+
+	private static final int MAX_CACHED_SLIDES = 120;
+
+	private static final int SLIDE_LOCK_STRIPES = 16;
+
+	private static final Map<String, byte[]> SLIDE_CACHE = Collections
+			.synchronizedMap(new LinkedHashMap<String, byte[]>(128, 0.75f, true) {
+				@Override
+				protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+					return size() > MAX_CACHED_SLIDES;
+				}
+			});
+
+	private static final Object[] SLIDE_LOCKS = createSlideLocks();
+
+	private static final Semaphore SLIDE_PARSE_SEMAPHORE = new Semaphore(2);
+
+	private static Object[] createSlideLocks() {
+		Object[] locks = new Object[SLIDE_LOCK_STRIPES];
+		for (int i = 0; i < locks.length; i++) {
+			locks[i] = new Object();
+		}
+		return locks;
+	}
 
 	private static final String LEGACY_WORD_PAGE_STYLE = "body{margin:0;padding:12px 16px;background:#fff;"
 			+ "font:14px/1.7 -apple-system,'Segoe UI',sans-serif;color:#1f2328}"
@@ -156,18 +186,52 @@ public class FilePreviewServiceImpl implements PreviewService {
 	}
 
 	private byte[] renderSlideInternal(String fileId, int index, File file) {
-		if (!SLIDE_EXTENSIONS.contains(extensionOf(file.getOriginalName())) || isOversized(file)) {
+		if (index < 1 || !SLIDE_EXTENSIONS.contains(extensionOf(file.getOriginalName())) || isOversized(file)) {
 			return null;
 		}
 		if (StringUtils.isBlank(file.getFilePath())) {
 			return null;
 		}
-		try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
-			return slideHtmlRenderer.renderSlide(stream, index);
+		String cachePrefix = fileId + ":" + file.getFilePath() + ":";
+		byte[] cached = SLIDE_CACHE.get(cachePrefix + index);
+		if (cached != null) {
+			return cached;
 		}
-		catch (IOException | RuntimeException e) {
-			log.warn("幻灯片预览渲染失败 fileId={} index={}", fileId, index, e);
-			return null;
+		Object lock = SLIDE_LOCKS[Math.floorMod(fileId.hashCode(), SLIDE_LOCKS.length)];
+		synchronized (lock) {
+			cached = SLIDE_CACHE.get(cachePrefix + index);
+			if (cached != null) {
+				return cached;
+			}
+			boolean acquired = false;
+			try {
+				SLIDE_PARSE_SEMAPHORE.acquire();
+				acquired = true;
+				try (InputStream stream = storageService.downloadAsStream(platformOf(file), file.getFilePath())) {
+					Map<Integer, byte[]> batch = slideHtmlRenderer.renderSlideRange(stream, index,
+							SLIDE_PREFETCH_BATCH);
+					for (Map.Entry<Integer, byte[]> entry : batch.entrySet()) {
+						if (entry.getValue() != null) {
+							SLIDE_CACHE.put(cachePrefix + entry.getKey(), entry.getValue());
+						}
+					}
+					return batch.get(index);
+				}
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				log.warn("幻灯片预览渲染被中断 fileId={} index={}", fileId, index);
+				return null;
+			}
+			catch (IOException | RuntimeException e) {
+				log.warn("幻灯片预览渲染失败 fileId={} index={}", fileId, index, e);
+				return null;
+			}
+			finally {
+				if (acquired) {
+					SLIDE_PARSE_SEMAPHORE.release();
+				}
+			}
 		}
 	}
 

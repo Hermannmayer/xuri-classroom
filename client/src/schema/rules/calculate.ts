@@ -27,6 +27,8 @@ export const CALCULATE_OPERATION_OPTIONS: { value: CalculateOperation; label: st
 
 export const CALCULATE_TARGET_TYPES: ReadonlySet<QuestionType> = new Set<QuestionType>([
   'FillBlank',
+  'Score',
+  'Nps',
   'Textarea',
   'HorzBlank',
 ]);

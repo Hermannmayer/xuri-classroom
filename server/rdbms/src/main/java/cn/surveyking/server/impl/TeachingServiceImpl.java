@@ -15,6 +15,8 @@ public class TeachingServiceImpl implements TeachingService {
 
 	private final TeachingMapper teachingMapper;
 
+	private final AnswerAccessGuard answerAccessGuard;
+
 	@Override
 	public List<TeachingProjectView> listMyProjects(String userId) {
 		return teachingMapper.listMyProjects(userId);
@@ -22,6 +24,7 @@ public class TeachingServiceImpl implements TeachingService {
 
 	@Override
 	public List<TeachingClassView> listClasses(String projectId) {
+		answerAccessGuard.assertProjectAccess(projectId);
 		return teachingMapper.listClasses(projectId);
 	}
 

@@ -44,29 +44,24 @@ public class ReportServiceImpl implements ReportService {
 
 	private final ProjectMapper projectMapper;
 
+	private final AnswerAccessGuard answerAccessGuard;
+
 	@Override
-	@Cacheable(value = CacheConsts.reportCacheName, key = "#shortId + ':' + #includeAnonymous + ':null:0:0'")
 	public ReportData getData(String shortId, boolean includeAnonymous) {
 		return computeReportData(shortId, includeAnonymous, null, null, null);
 	}
 
 	@Override
-	@Cacheable(value = CacheConsts.reportCacheName,
-			key = "#shortId + ':' + #includeAnonymous + ':' + #classId + ':0:0'")
 	public ReportData getData(String shortId, boolean includeAnonymous, String classId) {
 		return computeReportData(shortId, includeAnonymous, classId, null, null);
 	}
 
 	@Override
-	@Cacheable(value = CacheConsts.reportCacheName,
-			key = "#shortId + ':' + #includeAnonymous + ':' + #classId + ':' + (#startTime == null ? 0 : #startTime.time) + ':' + (#endTime == null ? 0 : #endTime.time)")
 	public ReportData getData(String shortId, boolean includeAnonymous, String classId, Date startTime, Date endTime) {
 		return computeReportData(shortId, includeAnonymous, classId, startTime, endTime);
 	}
 
 	@Override
-	@Cacheable(value = CacheConsts.reportCacheName,
-			key = "'analytics:' + #shortId + ':' + #includeAnonymous + ':' + #classId + ':' + (#startTime == null ? 0 : #startTime.time) + ':' + (#endTime == null ? 0 : #endTime.time)")
 	public ReportAnalyticsView getAnalytics(String shortId, boolean includeAnonymous, String classId, Date startTime,
 			Date endTime) {
 		return computeAnalytics(shortId, includeAnonymous, classId, startTime, endTime);
@@ -74,6 +69,7 @@ public class ReportServiceImpl implements ReportService {
 
 	private ReportAnalyticsView computeAnalytics(String shortId, boolean includeAnonymous, String classId,
 			Date startTime, Date endTime) {
+		answerAccessGuard.assertProjectAccess(shortId);
 		long total = answerMapper.selectCount(buildBaseQuery(shortId, includeAnonymous, classId, startTime, endTime));
 		if (total > STAT_MAX_ANSWERS) {
 			throw new ErrorCodeException(ErrorCode.StatisticsTooLarge);
@@ -122,7 +118,7 @@ public class ReportServiceImpl implements ReportService {
 			LambdaQueryWrapper<Answer> batchQuery = buildBaseQuery(shortId, includeAnonymous, classId, startTime,
 					endTime)
 				.select(Answer::getId, Answer::getTempSave, Answer::getIsAnonymous, Answer::getExamScore,
-						Answer::getExamInfo, Answer::getMetaInfo, Answer::getAnswer)
+						Answer::getGradeStatus, Answer::getExamInfo, Answer::getMetaInfo, Answer::getAnswer)
 				.gt(lastId != null, Answer::getId, lastId)
 				.orderByAsc(Answer::getId)
 				.last("limit " + BATCH_SIZE);
@@ -146,9 +142,12 @@ public class ReportServiceImpl implements ReportService {
 						durationCount += 1;
 					}
 				}
+				if (Integer.valueOf(0).equals(answer.getTempSave())) {
+					continue;
+				}
 				Map<String, Double> qScoreMap = answer.getExamInfo() != null
 						? answer.getExamInfo().getQuestionScore() : null;
-				if (answer.getExamScore() != null) {
+				if (answer.getExamScore() != null && !"pending".equalsIgnoreCase(answer.getGradeStatus())) {
 					scores.add(answer.getExamScore());
 					scoredEntries.add(new AbstractMap.SimpleEntry<>(answer.getExamScore(),
 							qScoreMap == null ? Collections.emptyMap() : qScoreMap));
@@ -364,7 +363,8 @@ public class ReportServiceImpl implements ReportService {
 
 	private ReportData computeReportData(String shortId, boolean includeAnonymous, String classId, Date startTime,
 			Date endTime) {
-		long total = answerMapper.selectCount(buildBaseQuery(shortId, includeAnonymous, classId, startTime, endTime));
+		answerAccessGuard.assertProjectAccess(shortId);
+		long total = answerMapper.selectCount(buildSubmittedQuery(shortId, includeAnonymous, classId, startTime, endTime));
 		if (total > STAT_MAX_ANSWERS) {
 			throw new ErrorCodeException(ErrorCode.StatisticsTooLarge);
 		}
@@ -411,7 +411,7 @@ public class ReportServiceImpl implements ReportService {
 
 		String lastId = null;
 		while (true) {
-			LambdaQueryWrapper<Answer> batchQuery = buildBaseQuery(shortId, includeAnonymous, classId, startTime,
+			LambdaQueryWrapper<Answer> batchQuery = buildSubmittedQuery(shortId, includeAnonymous, classId, startTime,
 					endTime)
 				.select(Answer::getId, Answer::getAnswer, Answer::getCreateAt)
 				.gt(lastId != null, Answer::getId, lastId)
@@ -433,6 +433,12 @@ public class ReportServiceImpl implements ReportService {
 			}
 		}
 		return result;
+	}
+
+	private LambdaQueryWrapper<Answer> buildSubmittedQuery(String shortId, boolean includeAnonymous, String classId,
+			Date startTime, Date endTime) {
+		return buildBaseQuery(shortId, includeAnonymous, classId, startTime, endTime)
+			.and(w -> w.isNull(Answer::getTempSave).or().ne(Answer::getTempSave, 0));
 	}
 
 	private LambdaQueryWrapper<Answer> buildBaseQuery(String shortId, boolean includeAnonymous, String classId,

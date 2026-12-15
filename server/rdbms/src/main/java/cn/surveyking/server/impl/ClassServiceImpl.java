@@ -335,6 +335,7 @@ public class ClassServiceImpl implements ClassService {
 	}
 
 	@Override
+	@CacheEvict(cacheNames = "userCache", allEntries = true)
 	public void updateClassStatus(ClassStatusRequest request) {
 		if (request == null) {
 			throw new ValidationException("缺少班级 id");
@@ -356,13 +357,14 @@ public class ClassServiceImpl implements ClassService {
 		if (wasDisabled == disabled) {
 			return;
 		}
-		dept.setStatus(disabled ? Dept.STATUS_DISABLED : null);
-		deptMapper.updateById(dept);
+		deptMapper.update(null, Wrappers.<Dept>lambdaUpdate().eq(Dept::getId, classId)
+				.set(Dept::getStatus, disabled ? Dept.STATUS_DISABLED : null));
 		cascadeMemberStatus(classId, disabled);
 	}
 
 	/** 定时任务专用：把已过有效期、还没停用的教学班停用并级联成员；不做操作人与权限校验 */
 	@Transactional(rollbackFor = Exception.class)
+	@CacheEvict(cacheNames = "userCache", allEntries = true)
 	public int expireClasses() {
 		Date now = new Date();
 		List<Dept> expired = deptMapper.selectList(Wrappers.<Dept>lambdaQuery()
@@ -404,7 +406,7 @@ public class ClassServiceImpl implements ClassService {
 				}
 				applyUserStatus(user, AppConsts.USER_STATUS.DISABLED);
 			}
-			else if (hasOtherActive && Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
+			else if (Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
 				applyUserStatus(user, AppConsts.USER_STATUS.VALID);
 			}
 		}
@@ -519,8 +521,8 @@ public class ClassServiceImpl implements ClassService {
 		if (user == null || !"student".equals(user.getUserType())) {
 			throw new ValidationException("只能审核学员账号");
 		}
-		if (Objects.equals(user.getStatus(), AppConsts.USER_STATUS.VALID)) {
-			throw new ValidationException("该学员已审核通过");
+		if (!Objects.equals(user.getStatus(), AppConsts.USER_STATUS.PENDING)) {
+			throw new ValidationException("只能审核待审核状态的学员");
 		}
 		String targetDeptId = StringUtils.hasText(request.getDeptId()) ? request.getDeptId().trim() : user.getDeptId();
 		if (!StringUtils.hasText(targetDeptId)) {
@@ -563,8 +565,8 @@ public class ClassServiceImpl implements ClassService {
 		if (user == null || !"student".equals(user.getUserType())) {
 			throw new ValidationException("只能拒绝学员账号");
 		}
-		if (Objects.equals(user.getStatus(), AppConsts.USER_STATUS.VALID)) {
-			throw new ValidationException("该学员已审核通过，不能拒绝；请到班级成员里处理");
+		if (!Objects.equals(user.getStatus(), AppConsts.USER_STATUS.PENDING)) {
+			throw new ValidationException("只能拒绝待审核状态的学员；请到班级成员里处理");
 		}
 		boolean seeAll = SecurityContextUtils.isAdmin()
 				|| SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_GRANT.getCode());
@@ -647,7 +649,8 @@ public class ClassServiceImpl implements ClassService {
 		if (request == null || !StringUtils.hasText(request.getDeptId())) {
 			throw new ValidationException("缺少班级 id");
 		}
-		if (deptMapper.selectById(request.getDeptId()) == null) {
+		Dept dept = deptMapper.selectById(request.getDeptId());
+		if (dept == null || !Dept.TYPE_CLASS.equals(dept.getDeptType())) {
 			throw new ValidationException("班级不存在");
 		}
 		if (CollectionUtils.isEmpty(request.getUserIds())) {
@@ -658,10 +661,14 @@ public class ClassServiceImpl implements ClassService {
 		if (userIds.isEmpty()) {
 			return;
 		}
-		Set<String> existUsers = userMapper.selectBatchIds(userIds).stream().filter(Objects::nonNull).map(User::getId)
-				.collect(Collectors.toSet());
-		if (existUsers.size() != userIds.size()) {
+		List<User> matchedUsers = userMapper.selectBatchIds(userIds).stream().filter(Objects::nonNull)
+				.collect(Collectors.toList());
+		if (matchedUsers.size() != userIds.size()) {
 			throw new ValidationException("部分用户不存在，请刷新后重试");
+		}
+		boolean hasNonStaff = matchedUsers.stream().anyMatch(u -> !"staff".equals(u.getUserType()));
+		if (hasNonStaff) {
+			throw new ValidationException("只能授权教职工账号管理班级");
 		}
 
 		Integer requestedLevel = request.getAccessLevel();
@@ -727,7 +734,7 @@ public class ClassServiceImpl implements ClassService {
 
 	@Override
 	public void deleteClassPartner(ClassPartnerRequest request) {
-		if (!StringUtils.hasText(request.getDeptId()) || !StringUtils.hasText(request.getId())) {
+		if (request == null || !StringUtils.hasText(request.getDeptId()) || !StringUtils.hasText(request.getId())) {
 			throw new ValidationException("缺少授权记录 id");
 		}
 		classPartnerMapper.hardDelete(request.getId(), request.getDeptId());
@@ -917,10 +924,21 @@ public class ClassServiceImpl implements ClassService {
 		if (Objects.equals(user.getDeptId(), deptId)) {
 			throw new ValidationException("这是学员的主班，不能移出；请先调整主班或删除账号");
 		}
-		int removed = userDeptMapper.delete(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId)
-				.eq(UserDept::getDeptId, deptId));
-		if (removed == 0) {
+		List<UserDept> activeBindings = userDeptMapper
+				.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId));
+		List<String> remainingDeptIds = activeBindings.stream().map(UserDept::getDeptId)
+				.filter(StringUtils::hasText).filter(id -> !Objects.equals(id, deptId)).distinct()
+				.collect(Collectors.toList());
+		if (remainingDeptIds.size() == activeBindings.stream().map(UserDept::getDeptId)
+				.filter(StringUtils::hasText).distinct().count()) {
 			throw new ValidationException("这个学员不在当前班级");
+		}
+		userDeptMapper.deleteByUserId(userId);
+		for (String keepDeptId : remainingDeptIds) {
+			UserDept keep = new UserDept();
+			keep.setUserId(userId);
+			keep.setDeptId(keepDeptId);
+			userDeptMapper.insert(keep);
 		}
 	}
 
@@ -991,7 +1009,8 @@ public class ClassServiceImpl implements ClassService {
 				continue;
 			}
 			long extraCount = userDeptMapper.selectCount(Wrappers.<UserDept>lambdaQuery()
-					.eq(UserDept::getUserId, user.getId()).ne(UserDept::getDeptId, user.getDeptId()));
+					.eq(UserDept::getUserId, user.getId()).isNotNull(UserDept::getDeptId)
+					.ne(StringUtils.hasText(user.getDeptId()), UserDept::getDeptId, user.getDeptId()));
 			long classCount = (StringUtils.hasText(user.getDeptId()) ? 1 : 0) + extraCount;
 			if (classCount >= 3) {
 				skip.setReason("已加入 3 个班，达到上限");
@@ -1006,8 +1025,29 @@ public class ClassServiceImpl implements ClassService {
 				result.setAdded(result.getAdded() + 1);
 			}
 			catch (org.springframework.dao.DuplicateKeyException ex) {
-				skip.setReason("已经在当前班级");
-				result.getSkipped().add(skip);
+				// 可能是历史软删记录占用了 uk_user_dept，物理重建该学员的附加班记录
+				List<String> existingDeptIds = userDeptMapper
+						.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, user.getId())).stream()
+						.map(UserDept::getDeptId).filter(StringUtils::hasText).distinct()
+						.collect(Collectors.toList());
+				if (existingDeptIds.contains(request.getDeptId())) {
+					skip.setReason("已经在当前班级");
+					result.getSkipped().add(skip);
+				}
+				else {
+					userDeptMapper.deleteByUserId(user.getId());
+					for (String keepDeptId : existingDeptIds) {
+						UserDept keep = new UserDept();
+						keep.setUserId(user.getId());
+						keep.setDeptId(keepDeptId);
+						userDeptMapper.insert(keep);
+					}
+					UserDept revived = new UserDept();
+					revived.setUserId(user.getId());
+					revived.setDeptId(request.getDeptId());
+					userDeptMapper.insert(revived);
+					result.setAdded(result.getAdded() + 1);
+				}
 			}
 		}
 		return result;

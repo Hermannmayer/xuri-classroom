@@ -13,8 +13,6 @@ update:
 xuri:
   update-check:
     enabled: ${XURI_UPDATE_CHECK_ENABLED:true}
-  demo:
-    enabled: ${XURI_DEMO_MODE:false}
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:surveyking}?permitMysqlScheme=true&rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}

@@ -49,6 +49,27 @@ public class AppConfig implements AsyncConfigurer {
 		executor.setCorePoolSize(4);
 		executor.setMaxPoolSize(8);
 		executor.setThreadNamePrefix("MyExecutor-");
+		executor.setTaskDecorator(runnable -> {
+			org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder
+					.getContext().getAuthentication();
+			return () -> {
+				try {
+					if (auth != null) {
+						org.springframework.security.core.context.SecurityContext context = org.springframework.security.core.context.SecurityContextHolder
+								.createEmptyContext();
+						context.setAuthentication(auth);
+						org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+					}
+					else {
+						org.springframework.security.core.context.SecurityContextHolder.clearContext();
+					}
+					runnable.run();
+				}
+				finally {
+					org.springframework.security.core.context.SecurityContextHolder.clearContext();
+				}
+			};
+		});
 		executor.initialize();
 		return executor;
 	}

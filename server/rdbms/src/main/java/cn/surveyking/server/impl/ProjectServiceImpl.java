@@ -1,6 +1,7 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.common.PaginationResponse;
+import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
@@ -29,7 +30,13 @@ import cn.surveyking.server.core.extension.event.BizAssetLifecycleEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.stereotype.Service;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import org.springframework.cache.CacheManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.time.Duration;
 
 import jakarta.validation.ValidationException;
 import java.lang.reflect.Field;
@@ -71,6 +78,11 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 	private final ObjectMapper objectMapper;
 
 	private final ApplicationEventPublisher eventPublisher;
+
+	private final CacheManager cacheManager;
+
+	private final Cache<String, Object> projectLocks = Caffeine.newBuilder().maximumSize(20_000L)
+			.expireAfterAccess(Duration.ofHours(4)).build();
 
 	private SpelExpressionParser spelParser = new SpelExpressionParser();
 
@@ -411,7 +423,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		}
 
 		Integer status = request.getStatus() != null && request.getStatus() == 1 ? 1 : 0;
-		synchronized (request.getId().intern()) {
+		synchronized (projectLocks.get(request.getId(), k -> new Object())) {
 			Project project = new Project();
 			project.setId(request.getId());
 			project.setStatus(status);
@@ -438,7 +450,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 		boolean clearCategory = request.getCategory() != null && isBlank(request.getCategory());
 		request.setCategory(normalizeCategory(request.getCategory()));
-		synchronized (request.getId().intern()) {
+		synchronized (projectLocks.get(request.getId(), k -> new Object())) {
 			Project project = projectViewMapper.fromRequest(request);
 			if (request.getSettingKey() != null) {
 				validateSettingKey(request.getSettingKey());
@@ -451,7 +463,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				project.setSetting(setting);
 
 				if ("status".equals(request.getSettingKey())) {
-					project.setStatus((Integer) request.getSettingValue());
+					project.setStatus(setting.getStatus());
 				}
 			}
 			else if (project.getSetting() != null) {
@@ -471,6 +483,29 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				getBaseMapper().update(null, Wrappers.<Project>lambdaUpdate().eq(Project::getId, request.getId())
 						.set(Project::getCategory, null));
 			}
+			if (request.getParentId() != null) {
+				evictProjectPermissionCache();
+			}
+		}
+	}
+
+	private void evictProjectPermissionCache() {
+		org.springframework.cache.Cache cache = cacheManager == null ? null
+				: cacheManager.getCache(CacheConsts.projectPermissionCacheName);
+		if (cache == null) {
+			return;
+		}
+		if (TransactionSynchronizationManager.isActualTransactionActive()
+				&& TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					cache.clear();
+				}
+			});
+		}
+		else {
+			cache.clear();
 		}
 	}
 
@@ -613,9 +648,13 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		if (normalizedIds.isEmpty()) {
 			throw new ValidationException("未找到对应的问卷");
 		}
-		List<String> projectPerms = projectPartnerService.getProjectPerms();
-		if (!projectPerms.containsAll(normalizedIds)) {
-			throw new ValidationException("没有权限访问本问卷");
+		if (SecurityContextUtils.isAdmin()) {
+			return normalizedIds;
+		}
+		for (String id : normalizedIds) {
+			if (projectPartnerService.accessLevel(id) < 2) {
+				throw new org.springframework.security.access.AccessDeniedException("没有操作该问卷的权限");
+			}
 		}
 		return normalizedIds;
 	}

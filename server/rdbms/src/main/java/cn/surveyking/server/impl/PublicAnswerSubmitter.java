@@ -94,9 +94,6 @@ public class PublicAnswerSubmitter {
 		PublicAnswerView result = new PublicAnswerView();
 		ProjectView project = projectService.getProject(projectId);
 
-		answerValidationService.validateSubmittable(project, !isNotBlank(request.getId()));
-
-		projectAnswerValidator.validateAnswerGate(project, !isNotBlank(request.getId()));
 		SurveyWechatIdentity wechatIdentity = wechatAccessGuard.requireWechatAccess(project);
 		wechatAccessGuard.applyWechatIdentity(project, request, wechatIdentity);
 		String answerId = request.getId();
@@ -104,47 +101,66 @@ public class PublicAnswerSubmitter {
 		String randomSurveyCookieName = AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + project.getId();
 		String rawRandomCookie = ContextHelper.getCookie(randomSurveyCookieName);
 		String answerIdFromCookie = null;
+		AnswerView randomDraft = null;
 		if (isNotBlank(rawRandomCookie)) {
 			answerIdFromCookie = cookieSigner.verify("random", projectId, rawRandomCookie).orElse(null);
-			if (answerIdFromCookie == null
-					|| answerLookup.findAnswerForProject(projectId, answerIdFromCookie) == null) {
+			if (answerIdFromCookie != null) {
+				randomDraft = answerLookup.findAnswerForProject(projectId, answerIdFromCookie);
+			}
+			if (answerIdFromCookie == null || randomDraft == null) {
 				expireCookie(randomSurveyCookieName);
 				answerIdFromCookie = null;
+				randomDraft = null;
 			}
 		}
+
+		AnswerView existing = null;
 		if (isNotBlank(answerIdFromCookie)) {
 			answerId = answerIdFromCookie;
+			existing = randomDraft;
 		}
-		else if (isNotBlank(request.getQueryId())) {
-
-			projectAnswerValidator.validateAndMergeAnswer(project, request);
-		}
-		else if (isNotBlank(request.getId())
-				&& !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(request.getProjectId())) {
-
-			AnswerView existing = answerLookup.findAnswerForProject(projectId, request.getId());
+		else if (!isNotBlank(request.getQueryId()) && isNotBlank(request.getId())
+				&& !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
+			existing = answerLookup.findAnswerForProject(projectId, request.getId());
 			if (existing == null) {
-
 				answerId = null;
 			}
-			else {
-				boolean enableUpdate = Boolean.TRUE
-					.equals(project.getSetting().getSubmittedSetting().getEnableUpdate());
+		}
 
-				boolean tempSaving = Integer.valueOf(0).equals(request.getTempSave());
-				if (!enableUpdate && !tempSaving) {
-					throw new ErrorCodeException(ErrorCode.AnswerChangeDisabled);
-				}
+		boolean isRandomDraftFirstSubmit = randomDraft != null && randomDraft.getAnswer() == null && !isTempSave;
+		boolean isNewAnswer = (!isNotBlank(answerId) && !isNotBlank(request.getQueryId())) || isRandomDraftFirstSubmit;
+		answerValidationService.validateSubmittable(project, isNewAnswer);
+		projectAnswerValidator.validateAnswerGate(project, isNewAnswer);
+
+		if (isNotBlank(answerIdFromCookie)) {
+			answerId = answerIdFromCookie;
+			if (isRandomDraftFirstSubmit) {
+				projectAnswerValidator.validateProject(project, Boolean.TRUE.equals(request.getFreshAttempt()));
+				projectAnswerValidator.validateAnswer(project, request);
 			}
 		}
-		else {
-
+		else if (isNotBlank(request.getQueryId())) {
+			projectAnswerValidator.validateAndMergeAnswer(project, request);
+		}
+		else if (existing != null && !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
+			boolean enableUpdate = project.getSetting() != null && project.getSetting().getSubmittedSetting() != null
+					&& Boolean.TRUE.equals(project.getSetting().getSubmittedSetting().getEnableUpdate());
+			boolean tempSaving = Integer.valueOf(0).equals(request.getTempSave());
+			boolean resumingDraft = Integer.valueOf(0).equals(existing.getTempSave());
+			if (!enableUpdate && !tempSaving && !resumingDraft) {
+				throw new ErrorCodeException(ErrorCode.AnswerChangeDisabled);
+			}
+			if (resumingDraft && !tempSaving) {
+				projectAnswerValidator.validateProject(project, Boolean.TRUE.equals(request.getFreshAttempt()));
+				projectAnswerValidator.validateAnswer(project, request);
+			}
+		}
+		else if (!ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
 			if (Boolean.TRUE.equals(request.getFreshAttempt())) {
 				projectAnswerValidator.validateProject(project, true);
 				projectAnswerValidator.validateAnswer(project, request);
 			}
 			else {
-
 				AnswerView latestAnswer = validateAndGetLatestAnswer(project, request);
 				if (latestAnswer != null) {
 					answerId = latestAnswer.getId();
@@ -154,12 +170,17 @@ public class PublicAnswerSubmitter {
 
 		if (!isTempSave) {
 			Long serverStart = examControlService.getExamStartTime(projectId);
-			if (serverStart != null) {
+			boolean timedExam = project.getSetting() != null && project.getSetting().getExamSetting() != null
+					&& ((project.getSetting().getExamSetting().getMaxSubmitMinutes() != null
+							&& project.getSetting().getExamSetting().getMaxSubmitMinutes() > 0)
+							|| (project.getSetting().getExamSetting().getMinSubmitMinutes() != null
+									&& project.getSetting().getExamSetting().getMinSubmitMinutes() > 0));
+			if (serverStart != null || timedExam) {
 				cn.surveyking.server.domain.dto.AnswerMetaInfo meta = request.getMetaInfo() != null
 						? request.getMetaInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo();
 				cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo info = meta.getAnswerInfo() != null
 						? meta.getAnswerInfo() : new cn.surveyking.server.domain.dto.AnswerMetaInfo.AnswerInfo();
-				info.setStartTime(serverStart);
+				info.setStartTime(serverStart != null ? serverStart : 0L);
 				meta.setAnswerInfo(info);
 				request.setMetaInfo(meta);
 			}
@@ -175,14 +196,23 @@ public class PublicAnswerSubmitter {
 						&& Boolean.TRUE.equals(project.getSetting().getExamSetting().getScoringEnabled()));
 		if (scoringEnabled && !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)
 				&& answerView.getExamInfo() != null) {
-			result.setExamScore(answerView.getExamScore());
-			result.setQuestionScore(answerView.getExamInfo().getQuestionScore());
+			ProjectSetting.SubmittedSetting submittedSetting = project.getSetting() == null ? null
+					: project.getSetting().getSubmittedSetting();
+			boolean transcriptVisible = submittedSetting != null
+					&& Boolean.TRUE.equals(submittedSetting.getTranscriptVisible());
+			boolean gradePending = AnswerGradeServiceImpl.GRADE_PENDING.equals(answerView.getGradeStatus());
+			if (transcriptVisible && !gradePending) {
+				result.setExamScore(answerView.getExamScore());
+				result.setQuestionScore(answerView.getExamInfo().getQuestionScore());
+			}
 
-			AnswerExamInfo answerExamInfo = answerView.getExamInfo();
-			LinkedHashMap<String, Double> questionScore = answerExamInfo.getQuestionScore();
-			userBookService.saveWrongQuestion(questionScore, answerView.getAnswer(),
-					answerView.getSurvey() != null ? answerView.getSurvey() : project.getSurvey(), project.getId(),
-					null);
+			if (!isTempSave && SecurityContextUtils.isAuthenticated()) {
+				AnswerExamInfo answerExamInfo = answerView.getExamInfo();
+				LinkedHashMap<String, Double> questionScore = answerExamInfo.getQuestionScore();
+				userBookService.saveWrongQuestion(questionScore, answerView.getAnswer(),
+						answerView.getSurvey() != null ? answerView.getSurvey() : project.getSurvey(), project.getId(),
+						null, SecurityContextUtils.getUserId());
+			}
 		}
 
 		request.setId(answerView.getId());

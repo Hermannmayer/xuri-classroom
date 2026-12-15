@@ -174,8 +174,9 @@ export default function SurveyEditor() {
         const nextSetting = { ...(p.setting ?? {}) };
         if (!nextSetting.mode && p.mode && p.mode !== 'folder') nextSetting.mode = p.mode;
         setSetting(nextSetting);
-        reset(p.survey ?? createSurvey(p.name ?? '未命名'));
-        baselineRef.current = JSON.stringify({ name: p.name ?? '', survey: p.survey ?? null });
+        const initialSurvey = p.survey ?? createSurvey(p.name ?? '未命名');
+        reset(initialSurvey);
+        baselineRef.current = JSON.stringify({ name: p.name ?? '', survey: initialSurvey });
       })
       .catch((e: Error) => message.error(e.message))
       .finally(() => alive && setLoading(false));

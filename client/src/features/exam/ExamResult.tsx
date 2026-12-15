@@ -258,12 +258,19 @@ function buildOptions(q: FlatQuestion, value: AnswerValue): OptionView[] {
 }
 
 
+function isManualBlank(q: FlatQuestion): boolean {
+  if (isManualGraded(q.schema.attribute)) return true;
+  if (q.type === 'Textarea' && !q.schema.attribute?.examAnswerMode) return true;
+  return false;
+}
+
 function buildBlanks(q: FlatQuestion, value: AnswerValue): BlankPair[] {
   if (!BLANK.has(q.type)) return [];
   const record = asRecord(value);
   const questionLevel = trimmed(q.schema.attribute?.examCorrectAnswer);
   const rule = q.schema.attribute?.examMatchRule;
   const children = q.schema.children ?? [];
+  const manual = isManualBlank(q);
 
   if (q.type !== 'MultipleBlank' && q.type !== 'HorzBlank') {
     const blank = children[0];
@@ -278,7 +285,7 @@ function buildBlanks(q: FlatQuestion, value: AnswerValue): BlankPair[] {
         label: blank?.title || '第 1 空',
         mine,
         correct,
-        ok: correct ? matchFreeText(mine, correct, { rule }) : undefined,
+        ok: !manual && correct ? matchFreeText(mine, correct, { rule }) : undefined,
       },
     ];
   }
@@ -296,7 +303,7 @@ function buildBlanks(q: FlatQuestion, value: AnswerValue): BlankPair[] {
       label: blank.title || `第 ${index + 1} 空`,
       mine,
       correct,
-      ok: correct ? matchFreeText(mine, correct, { rule }) : undefined,
+      ok: !manual && correct ? matchFreeText(mine, correct, { rule }) : undefined,
     };
   });
 }
@@ -369,10 +376,29 @@ export function buildView(
     }
   } else if (blanks.length > 0) {
     answered = blanks.some((blank) => blank.mine.trim() !== '');
-    judgeable = blanks.some((blank) => blank.ok !== undefined);
-    const fullyJudgeable = blanks.every((blank) => blank.ok !== undefined);
-    if (judgeable && fullyJudgeable) {
-      status = !answered ? 'unanswered' : blanks.every((blank) => blank.ok) ? 'correct' : 'wrong';
+    const max = q.schema.attribute?.examScore;
+    const earned = examInfo?.questionScore?.[q.id];
+    const hasScore =
+      typeof max === 'number' && max > 0 && typeof earned === 'number' && Number.isFinite(earned);
+    const manual = isManualBlank(q);
+    if (hasScore) {
+      judgeable = true;
+      status = !answered
+        ? 'unanswered'
+        : earned >= max - 0.005
+          ? 'correct'
+          : earned > 0
+            ? 'partial'
+            : 'wrong';
+    } else if (manual) {
+      judgeable = false;
+      status = !answered ? 'unanswered' : 'manual';
+    } else {
+      judgeable = blanks.some((blank) => blank.ok !== undefined);
+      const fullyJudgeable = blanks.every((blank) => blank.ok !== undefined);
+      if (judgeable && fullyJudgeable) {
+        status = !answered ? 'unanswered' : blanks.every((blank) => blank.ok) ? 'correct' : 'wrong';
+      }
     }
   } else {
     answerLines = MATRIX.has(q.type) ? matrixLines(q, value) : [];
@@ -718,9 +744,14 @@ export default function ExamResult() {
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setData(undefined);
+    setOnlyWrong(false);
     post<PublicExamResult>('/api/public/loadExamResult', { id, answerId })
       .then((res) => alive && setData(res))
-      .catch((e: Error) => message.error(e.message))
+      .catch((e: Error) => {
+        if (alive) message.error(e.message);
+      })
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;

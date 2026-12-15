@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 @Service
@@ -170,7 +171,7 @@ public class AiJobService {
 	public Map<String, Object> cancel(String jobId) {
 		LocalJob job = loadJob(jobId);
 		assertOwner(job);
-		if (STATUS_DONE.equals(job.status) || STATUS_FAILED.equals(job.status) || STATUS_CANCELED.equals(job.status)) {
+		if (STATUS_DONE.equals(job.status) || STATUS_PARTIAL.equals(job.status) || STATUS_FAILED.equals(job.status) || STATUS_CANCELED.equals(job.status)) {
 			return toDetailView(job);
 		}
 		job.cancelFlag = true;
@@ -191,25 +192,35 @@ public class AiJobService {
 	public Map<String, Object> retryFailed(String jobId) {
 		LocalJob job = loadJob(jobId);
 		assertOwner(job);
-		if (STATUS_QUEUED.equals(job.status) || STATUS_RUNNING.equals(job.status)) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "任务正在执行中，请勿重复重试");
-		}
 		RetryTaskHandler handler = retryHandlers.get(job.scene);
 		if (handler == null || !StringUtils.hasText(job.paramsJson)) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "该任务类型暂不支持断点重试，请重新发起");
 		}
-		if (jobStore != null) {
-			jobStore.resetFailedItems(jobId);
+		synchronized (job) {
+			if (STATUS_QUEUED.equals(job.status) || STATUS_RUNNING.equals(job.status)) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "任务正在执行中，请勿重复重试");
+			}
+			if (jobStore != null && jobStore.resetFailedItems(jobId) < 0) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "任务正在执行中，请勿重复重试");
+			}
+			job.status = STATUS_QUEUED;
+			job.cancelFlag = false;
+			job.error = null;
+			job.errorCode = null;
+			job.finishedAt = 0L;
+			JOBS.put(job.id, job);
+			persistUpdate(job);
 		}
-		job.status = STATUS_QUEUED;
-		job.cancelFlag = false;
-		job.error = null;
-		job.errorCode = null;
-		job.finishedAt = 0L;
-		JOBS.put(job.id, job);
-		persistUpdate(job);
+		org.springframework.security.core.Authentication callerAuth = org.springframework.security.core.context.SecurityContextHolder
+				.getContext().getAuthentication();
 		try {
-			pool.execute(() -> run(job, ctx -> handler.retry(ctx, job.paramsJson, job.ownerId)));
+			pool.execute(() -> {
+				org.springframework.security.core.context.SecurityContext secCtx = org.springframework.security.core.context.SecurityContextHolder
+						.createEmptyContext();
+				secCtx.setAuthentication(callerAuth);
+				org.springframework.security.core.context.SecurityContextHolder.setContext(secCtx);
+				run(job, ctx -> handler.retry(ctx, job.paramsJson, job.ownerId));
+			});
 		}
 		catch (RejectedExecutionException rejected) {
 			job.status = STATUS_FAILED;
@@ -243,9 +254,9 @@ public class AiJobService {
 		view.put("bizId", job.bizId);
 		view.put("status", job.status);
 		view.put("progress", Integer.valueOf(job.progress));
-		view.put("totalItems", Integer.valueOf(job.totalItems));
-		view.put("doneItems", Integer.valueOf(job.doneItems));
-		view.put("failedItems", Integer.valueOf(job.failedItems));
+		view.put("totalItems", Integer.valueOf(job.totalItems.get()));
+		view.put("doneItems", Integer.valueOf(job.doneItems.get()));
+		view.put("failedItems", Integer.valueOf(job.failedItems.get()));
 		view.put("cancelFlag", Boolean.valueOf(job.cancelFlag));
 		view.put("errorCode", job.errorCode);
 		view.put("error", job.error);
@@ -262,9 +273,9 @@ public class AiJobService {
 		view.put("bizId", job.bizId);
 		view.put("status", job.status);
 		view.put("progress", Integer.valueOf(job.progress));
-		view.put("totalItems", Integer.valueOf(job.totalItems));
-		view.put("doneItems", Integer.valueOf(job.doneItems));
-		view.put("failedItems", Integer.valueOf(job.failedItems));
+		view.put("totalItems", Integer.valueOf(job.totalItems.get()));
+		view.put("doneItems", Integer.valueOf(job.doneItems.get()));
+		view.put("failedItems", Integer.valueOf(job.failedItems.get()));
 		view.put("errorCode", job.errorCode);
 		view.put("error", job.error);
 		view.put("createdAt", Long.valueOf(job.createdAt));
@@ -293,9 +304,12 @@ public class AiJobService {
 					job.error = "任务已取消";
 				}
 			}
+			else if (STATUS_PARTIAL.equals(job.status)) {
+				job.progress = 100;
+			}
 			else if (!STATUS_FAILED.equals(job.status)) {
 				job.progress = 100;
-				job.status = STATUS_DONE;
+				job.status = job.failedItems.get() > 0 && job.doneItems.get() > 0 ? STATUS_PARTIAL : STATUS_DONE;
 			}
 			log.info("AI 任务结束: jobId={}, scene={}, status={}, costMs={}", job.id, job.scene, job.status,
 					System.currentTimeMillis() - start);
@@ -313,6 +327,7 @@ public class AiJobService {
 			log.error("AI 任务异常: jobId={}, scene={}", job.id, job.scene, e);
 		}
 		finally {
+			org.springframework.security.core.context.SecurityContextHolder.clearContext();
 			job.finishedAt = System.currentTimeMillis();
 			persistUpdate(job);
 			JOBS.remove(job.id);
@@ -394,9 +409,9 @@ public class AiJobService {
 		record.setOwnerId(job.ownerId);
 		record.setStatus(job.status);
 		record.setProgress(job.progress);
-		record.setTotalItems(job.totalItems);
-		record.setDoneItems(job.doneItems);
-		record.setFailedItems(job.failedItems);
+		record.setTotalItems(job.totalItems.get());
+		record.setDoneItems(job.doneItems.get());
+		record.setFailedItems(job.failedItems.get());
 		record.setCancelFlag(job.cancelFlag);
 		record.setParamsJson(job.paramsJson);
 		record.setResultJson(serializeResult(job.result));
@@ -412,9 +427,9 @@ public class AiJobService {
 				record.getParamsJson(), record.getCreateAt());
 		job.status = record.getStatus();
 		job.progress = record.getProgress();
-		job.totalItems = record.getTotalItems();
-		job.doneItems = record.getDoneItems();
-		job.failedItems = record.getFailedItems();
+		job.totalItems.set(record.getTotalItems());
+		job.doneItems.set(record.getDoneItems());
+		job.failedItems.set(record.getFailedItems());
 		job.cancelFlag = record.isCancelFlag();
 		job.errorCode = record.getErrorCode();
 		job.error = record.getErrorMessage();
@@ -503,7 +518,7 @@ public class AiJobService {
 		}
 
 		public void setTotalItems(int totalItems) {
-			job.totalItems = Math.max(0, totalItems);
+			job.totalItems.set(Math.max(0, totalItems));
 			if (service != null) {
 				service.persistUpdate(job);
 			}
@@ -511,13 +526,23 @@ public class AiJobService {
 
 		public void incrementDone(int delta) {
 			if (delta > 0) {
-				job.doneItems += delta;
+				job.doneItems.addAndGet(delta);
 			}
 		}
 
 		public void incrementFailed(int delta) {
 			if (delta > 0) {
-				job.failedItems += delta;
+				job.failedItems.addAndGet(delta);
+			}
+		}
+
+		public void markPartial(String message) {
+			job.status = STATUS_PARTIAL;
+			if (StringUtils.hasText(message)) {
+				job.error = message;
+			}
+			if (service != null) {
+				service.persistUpdate(job);
 			}
 		}
 
@@ -568,11 +593,11 @@ public class AiJobService {
 
 		private volatile int progress;
 
-		private volatile int totalItems;
+		private final AtomicInteger totalItems = new AtomicInteger();
 
-		private volatile int doneItems;
+		private final AtomicInteger doneItems = new AtomicInteger();
 
-		private volatile int failedItems;
+		private final AtomicInteger failedItems = new AtomicInteger();
 
 		private volatile boolean cancelFlag;
 

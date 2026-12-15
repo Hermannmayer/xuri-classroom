@@ -1007,12 +1007,67 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
   );
 }
 
+function StaffWorkbenchHome({ authorities }: { authorities: string[] }) {
+  const navigate = useNavigate();
+  const [tick, setTick] = useState(0);
+  const entries = [
+    can(authorities, PERMISSION_CODES.repoList)
+      ? { key: 'repo', title: '题库中心', desc: '维护题库、录题、导入导出与试题管理', path: '/repo/index' }
+      : null,
+    can(authorities, PERMISSION_CODES.scheduleList)
+      ? { key: 'schedule', title: '课程表', desc: '查看排课安排与随堂发卷计划', path: '/teaching/schedule' }
+      : null,
+    can(authorities, PERMISSION_CODES.projectList)
+      ? { key: 'exam', title: '教学与试卷', desc: '管理考试、问卷与练习项目', path: '/teaching/exam' }
+      : null,
+    can(authorities, PERMISSION_CODES.classList)
+      ? { key: 'classes', title: '班级管理', desc: '查看班级成员与教学资源', path: '/teaching/classes' }
+      : null,
+    can(authorities, PERMISSION_CODES.fileList)
+      ? { key: 'file', title: '文件资料', desc: '整理课件与参考资料', path: '/file' }
+      : null,
+    can(authorities, PERMISSION_CODES.noticeList)
+      ? { key: 'notice', title: '公告中心', desc: '查看通知与系统公告', path: '/notice' }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  return (
+    <Shell
+      eyebrow="HOME / 工作台"
+      title="教务工作台"
+      desc="按当前角色权限聚合常用功能入口。"
+      extra={<RefreshLink onRefresh={() => setTick((v) => v + 1)} busy={false} />}
+    >
+      <Row gutter={[12, 12]}>
+        {entries.map((entry) => (
+          <Col key={entry.key} xs={24} sm={12} md={8}>
+            <Panel
+              title={entry.title}
+              extra={<LinkAction onClick={() => navigate(entry.path)}>进入 →</LinkAction>}
+            >
+              <div style={{ fontSize: 12, ...SOFT }}>{entry.desc}</div>
+            </Panel>
+          </Col>
+        ))}
+      </Row>
+      <UpcomingSchedulePanel
+        mode="teacher"
+        canView={can(authorities, PERMISSION_CODES.scheduleList)}
+        tick={tick}
+      />
+    </Shell>
+  );
+}
+
 /** 首页分发：门户权限决定视角，教学首页还要叠加接口权限 */
 export default function Dashboard({ authorities }: { authorities: string[] }) {
   const has = (code: string) => authorities.includes(code) || authorities.includes('ROLE_admin');
   if (has(PERMISSION_CODES.portalAdmin)) return <AdminHome />;
   if (can(authorities, PERMISSION_CODES.portalTeacher) && can(authorities, PERMISSION_CODES.projectReport)) {
     return <TeacherHome authorities={authorities} />;
+  }
+  if (can(authorities, PERMISSION_CODES.portalTeacher)) {
+    return <StaffWorkbenchHome authorities={authorities} />;
   }
   return <StudentHome authorities={authorities} />;
 }

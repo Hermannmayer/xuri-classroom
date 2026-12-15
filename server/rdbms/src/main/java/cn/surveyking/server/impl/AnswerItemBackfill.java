@@ -36,17 +36,21 @@ public class AnswerItemBackfill implements ApplicationRunner {
 	@Override
 	public void run(ApplicationArguments args) {
 		log.info("[backfill] 开始重建 t_answer_item（分页 {}）", PAGE_SIZE);
-		long pageNo = 1;
+		String lastId = null;
 		long total = 0;
 		long failed = 0;
 		while (true) {
-			Page<Answer> page = new Page<>(pageNo, PAGE_SIZE);
-			answerMapper.selectPage(page, Wrappers.<Answer>lambdaQuery().isNotNull(Answer::getAnswer)
+			Page<Answer> page = new Page<>(1, PAGE_SIZE, false);
+			answerMapper.selectPage(page, Wrappers.<Answer>lambdaQuery()
+					.isNotNull(Answer::getAnswer)
+					.and(w -> w.isNull(Answer::getItemsSynced).or().eq(Answer::getItemsSynced, 0))
+					.gt(lastId != null, Answer::getId, lastId)
 					.orderByAsc(Answer::getId));
 			if (page.getRecords() == null || page.getRecords().isEmpty()) {
 				break;
 			}
 			for (Answer answer : page.getRecords()) {
+				lastId = answer.getId();
 				try {
 					projector.rebuild(answer);
 					total += 1;
@@ -56,10 +60,9 @@ public class AnswerItemBackfill implements ApplicationRunner {
 					log.warn("[backfill] 单份失败 answerId={}", answer.getId(), e);
 				}
 			}
-			if (pageNo * PAGE_SIZE >= page.getTotal()) {
+			if (page.getRecords().size() < PAGE_SIZE) {
 				break;
 			}
-			pageNo += 1;
 		}
 		log.info("[backfill] 完成：成功 {} 份，失败 {} 份", total, failed);
 	}

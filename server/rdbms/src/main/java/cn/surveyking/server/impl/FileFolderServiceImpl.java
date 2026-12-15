@@ -473,6 +473,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 			fileFolderMapper.updateSubtreePath(folder.getId(), folder.getPath(), "/" + folder.getId(), 1 - depth);
 		}
 		String restoredName = stripTrashSuffix(folder.getName(), folder.getId());
+		String targetParentId = orphan ? ROOT_PARENT_ID : folder.getParentId();
 		FileFolder rename = new FileFolder();
 		rename.setId(folder.getId());
 		rename.setName(restoredName);
@@ -483,7 +484,7 @@ public class FileFolderServiceImpl implements FileFolderService {
 			fileFolderMapper.updateById(rename);
 		}
 		catch (DuplicateKeyException ex) {
-			rename.setName(uniqueRestoreName(restoredName, folder.getParentId()));
+			rename.setName(uniqueRestoreName(restoredName, targetParentId));
 			fileFolderMapper.updateById(rename);
 		}
 		evictFolders();
@@ -502,6 +503,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 		for (int i = 0; i < trashedFiles.size(); i += 200) {
 			List<String> batch = trashedFiles.subList(i, Math.min(i + 200, trashedFiles.size()));
 			fileService.purgeAllFromTrash(batch);
+		}
+		if (fileFolderMapper.countTrashedFilesInSubtree(folder.getId(), folder.getPath()) > 0) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "目录下仍有回收站文件（可能正被引用）无法彻底删除，请先处理后再删除目录");
 		}
 		int removed = fileFolderMapper.purgeSubtree(folder.getId(), folder.getPath());
 		evictFolders();

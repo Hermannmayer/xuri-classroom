@@ -30,6 +30,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 @Component
 @RequiredArgsConstructor
@@ -41,6 +43,22 @@ public class AnswerLimitGuard {
 	private final CookieSigner cookieSigner;
 
 	private final AuthenticationCookieService authenticationCookieService;
+
+	private static final int LIMIT_LOCK_STRIPES = 1024;
+
+	private static final long RESERVATION_TTL_MS = 5000L;
+
+	private final Object[] limitLockStripes = initLockStripes();
+
+	private final ConcurrentMap<String, AttemptReservation> attemptReservations = new ConcurrentHashMap<>();
+
+	private static Object[] initLockStripes() {
+		Object[] stripes = new Object[LIMIT_LOCK_STRIPES];
+		for (int i = 0; i < LIMIT_LOCK_STRIPES; i++) {
+			stripes[i] = new Object();
+		}
+		return stripes;
+	}
 
 	public void validateLoginLimit(String projectId, ProjectSetting setting) {
 		validateLoginLimit(projectId, setting, false);
@@ -118,20 +136,72 @@ public class AnswerLimitGuard {
 
 	private void doValidate(ProjectSetting setting, AnswerQuery query, ProjectSetting.UniqueLimitSetting limitSetting,
 			boolean isNewAttempt) {
+		if (limitSetting == null || limitSetting.getLimitFreq() == null) {
+			return;
+		}
 		CronHelper helper = new CronHelper(limitSetting.getLimitFreq().getCron());
 		Tuple2<LocalDateTime, LocalDateTime> currentWindow = helper.currentWindow();
 		if (currentWindow != null) {
 			query.setStartTime(Date.from(currentWindow.getFirst().atZone(ZoneId.systemDefault()).toInstant()));
 			query.setEndTime(Date.from(currentWindow.getSecond().atZone(ZoneId.systemDefault()).toInstant()));
 		}
-		long total = answerService.count(query);
+		String lockKey = buildLimitLockKey(query);
+		Object stripe = limitLockStripes[Math.floorMod(lockKey.hashCode(), LIMIT_LOCK_STRIPES)];
+		synchronized (stripe) {
+			long total = answerService.count(query);
 
-		if (!isNewAttempt && setting.getSubmittedSetting() != null
-				&& Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
-			return;
+			if (!isNewAttempt && setting.getSubmittedSetting() != null
+					&& Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
+				return;
+			}
+			long now = System.currentTimeMillis();
+			AttemptReservation existing = attemptReservations.get(lockKey);
+			int inFlight = 0;
+			if (existing != null && now - existing.at <= RESERVATION_TTL_MS && total <= existing.baselineDbCount) {
+				inFlight = existing.pending;
+			}
+			else if (existing != null) {
+				attemptReservations.remove(lockKey, existing);
+			}
+			long effectiveTotal = total + inFlight;
+			if (limitSetting.getLimitNum() != null && effectiveTotal >= limitSetting.getLimitNum()) {
+				throw new ErrorCodeException(ErrorCode.SurveySubmitted);
+			}
+			if (isNewAttempt && limitSetting.getLimitNum() != null) {
+				attemptReservations.put(lockKey, new AttemptReservation(now, total, inFlight + 1));
+				if (attemptReservations.size() > 5000) {
+					attemptReservations.entrySet().removeIf(e -> now - e.getValue().at > RESERVATION_TTL_MS);
+				}
+			}
 		}
-		if (limitSetting.getLimitNum() != null && total >= limitSetting.getLimitNum()) {
-			throw new ErrorCodeException(ErrorCode.SurveySubmitted);
+	}
+
+	private String buildLimitLockKey(AnswerQuery query) {
+		StringBuilder sb = new StringBuilder();
+		sb.append(query.getProjectId()).append('|');
+		if (query.getCreateBy() != null) {
+			sb.append("u:").append(query.getCreateBy());
+		}
+		else if (query.getCookie() != null) {
+			sb.append("c:").append(query.getCookie());
+		}
+		else if (query.getIp() != null) {
+			sb.append("ip:").append(query.getIp());
+		}
+		sb.append('|').append(query.getStartTime() == null ? 0L : query.getStartTime().getTime());
+		sb.append('|').append(query.getEndTime() == null ? 0L : query.getEndTime().getTime());
+		return sb.toString();
+	}
+
+	private static final class AttemptReservation {
+		private final long at;
+		private final long baselineDbCount;
+		private final int pending;
+
+		private AttemptReservation(long at, long baselineDbCount, int pending) {
+			this.at = at;
+			this.baselineDbCount = baselineDbCount;
+			this.pending = pending;
 		}
 	}
 

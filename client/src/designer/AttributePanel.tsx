@@ -4,6 +4,7 @@ import { DATA_TYPES, type Attribute, type QuestionType, type SurveySchema } from
 import type { FlatQuestion } from '../schema/flatten';
 import { CALCULATE_TARGET_TYPES } from '../schema/rules/calculate';
 import { ATTRIBUTE_GROUPS, attributeSchema, type AttributeField } from './attributeSchema';
+import { defaultExamAnswerMode, defaultExamMatchRule } from './defaults';
 import RuleEditor from './RuleEditor';
 import JumpRuleEditor from './JumpRuleEditor';
 import CalculateRuleEditor from './CalculateRuleEditor';
@@ -98,9 +99,23 @@ export function AttributePanel({
     .filter((child) => Boolean(child.attribute?.examCorrectAnswer))
     .map((child) => child.id);
 
+  const ensureDefaultScoringAttr = (base: Attribute, targetType: QuestionType = schema.type): Attribute => {
+    const next: Attribute = { ...base };
+    if (!next.examAnswerMode) {
+      const mode = defaultExamAnswerMode(targetType);
+      if (mode) next.examAnswerMode = mode;
+    }
+    if (!next.examMatchRule) {
+      const matchRule = defaultExamMatchRule(targetType);
+      if (matchRule) next.examMatchRule = matchRule;
+    }
+    return next;
+  };
+
   const patchChoiceAnswer = (ids: string[]) => {
     if (!onPatchNode) return;
     onPatchNode({
+      attribute: ensureDefaultScoringAttr(attribute),
       children: (schema.children ?? []).map((child) => ({
         ...child,
         attribute: { ...child.attribute, examCorrectAnswer: ids.includes(child.id) ? '1' : undefined },
@@ -114,9 +129,11 @@ export function AttributePanel({
     '';
 
   const patchTextAnswer = (value: string, index = 0) => {
+    const nextAttr = ensureDefaultScoringAttr(attribute);
     if (isMultipleBlank && schema.children?.[index]) {
       if (!onPatchNode) return;
       onPatchNode({
+        attribute: nextAttr,
         children: schema.children.map((child, i) =>
           i === index ? { ...child, attribute: { ...child.attribute, examCorrectAnswer: value } } : child,
         ),
@@ -125,13 +142,14 @@ export function AttributePanel({
     }
     if (schema.children?.[0] && onPatchNode) {
       onPatchNode({
+        attribute: nextAttr,
         children: schema.children.map((child, i) =>
           i === 0 ? { ...child, attribute: { ...child.attribute, examCorrectAnswer: value } } : child,
         ),
       });
       return;
     }
-    onChange({ examCorrectAnswer: value } as Partial<Attribute>);
+    onChange({ ...nextAttr, examCorrectAnswer: value } as Partial<Attribute>);
   };
 
   const set = (key: keyof Attribute, value: unknown) => {
@@ -377,12 +395,56 @@ export function AttributePanel({
             style={{ width: 120 }}
             value={schema.type}
             options={switchFamily.map((item) => ({ value: item.type, label: item.label }))}
-            onChange={(nextType) => onPatchNode({ type: nextType })}
+            onChange={(nextType) => {
+              const prevDefaultMode = defaultExamAnswerMode(schema.type);
+              const nextDefaultMode = defaultExamAnswerMode(nextType);
+              const nextDefaultMatchRule = defaultExamMatchRule(nextType);
+              const nextAttr: Attribute = { ...attribute };
+              if (!nextAttr.examAnswerMode || nextAttr.examAnswerMode === prevDefaultMode) {
+                if (nextDefaultMode) nextAttr.examAnswerMode = nextDefaultMode;
+              }
+              if (nextDefaultMatchRule && !nextAttr.examMatchRule) {
+                nextAttr.examMatchRule = nextDefaultMatchRule;
+              }
+              if (nextType !== 'FillBlank') {
+                delete nextAttr.dataType;
+                delete nextAttr.scope;
+                delete nextAttr.softScope;
+                delete nextAttr.numericScale;
+              }
+              if (nextType !== 'Textarea') {
+                delete nextAttr.rows;
+              }
+              if (nextType !== 'Checkbox') {
+                delete nextAttr.answerLimit;
+              }
+              let nextChildren = schema.children;
+              if (schema.type === 'Checkbox' && (nextType === 'Radio' || nextType === 'Select') && schema.children?.length) {
+                let keptOne = false;
+                nextChildren = schema.children.map((child) => {
+                  if (child.attribute?.examCorrectAnswer) {
+                    if (!keptOne) {
+                      keptOne = true;
+                      return child;
+                    }
+                    const childAttr = { ...(child.attribute ?? {}) };
+                    delete childAttr.examCorrectAnswer;
+                    return { ...child, attribute: childAttr };
+                  }
+                  return child;
+                });
+              }
+              onPatchNode({
+                type: nextType,
+                attribute: nextAttr,
+                ...(nextChildren !== schema.children ? { children: nextChildren } : {}),
+              });
+            }}
           />
         </div>
       )}
 
-      {onPatchNode && isDataNode && (
+      {onPatchNode && isDataNode && !MATRIX_TYPES.has(schema.type) && (
         <OptionEditor
           schema={schema}
           onPatch={onPatchNode}
@@ -443,7 +505,20 @@ export function AttributePanel({
                   min={0}
                   step={0.5}
                   value={typeof attribute.examScore === 'number' ? attribute.examScore : undefined}
-                  onChange={(value) => set('examScore', value ?? undefined)}
+                  onChange={(value) => {
+                    const patch: Partial<Attribute> = { examScore: value ?? undefined };
+                    if (value !== null && value !== undefined) {
+                      if (!attribute.examAnswerMode) {
+                        const mode = defaultExamAnswerMode(schema.type);
+                        if (mode) patch.examAnswerMode = mode;
+                      }
+                      if (!attribute.examMatchRule) {
+                        const matchRule = defaultExamMatchRule(schema.type);
+                        if (matchRule) patch.examMatchRule = matchRule;
+                      }
+                    }
+                    onChange(patch);
+                  }}
                 />
               </Form.Item>
             )}
@@ -486,10 +561,13 @@ function MatrixEditor({
 
   const patchRows = (next: { id: string; title: string }[]) => onPatch({ row: next });
   const patchColumns = (next: { label: string; value: string }[]) => {
-    const children = (schema.children ?? []).map((child) => {
-      const found = next.find((column) => column.value === child.id);
-      return found ? { ...child, title: found.label } : child;
-    });
+    const nextIds = new Set(next.map((column) => column.value));
+    const children = (schema.children ?? [])
+      .filter((child) => nextIds.has(child.id))
+      .map((child) => {
+        const found = next.find((column) => column.value === child.id);
+        return found ? { ...child, title: found.label } : child;
+      });
     for (const column of next) {
       if (!children.some((child) => child.id === column.value)) {
         children.push({ id: column.value, title: column.label, type: 'Option', attribute: {} });

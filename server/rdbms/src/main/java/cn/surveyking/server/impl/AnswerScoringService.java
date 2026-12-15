@@ -47,6 +47,9 @@ public class AnswerScoringService {
 		ProjectView project = projectService.getProject(answer.getProjectId());
 
 		AnswerTimer.dropClientSnapshotForExam(answer, project);
+		if (previousAnswer != null && previousAnswer.getSurvey() != null) {
+			answer.setSurvey(previousAnswer.getSurvey());
+		}
 
 		stampServerSnapshot(answer, project);
 		AnswerTimer.AttemptStart attemptStart = AnswerTimer.resolveAttemptStart(answer, project, previousAnswer);
@@ -150,11 +153,33 @@ public class AnswerScoringService {
 	}
 
 	private static boolean hasRandomSetting(ProjectView project) {
-		if (project.getSetting() == null || project.getSetting().getExamSetting() == null) {
+		if (project == null) {
 			return false;
 		}
-		return project.getSetting().getExamSetting().getRandomSurvey() != null
-				|| Boolean.TRUE.equals(project.getSetting().getExamSetting().getRandomOrder());
+		if (project.getSetting() != null && project.getSetting().getExamSetting() != null
+				&& ((project.getSetting().getExamSetting().getRandomSurvey() != null
+						&& !project.getSetting().getExamSetting().getRandomSurvey().isEmpty())
+						|| Boolean.TRUE.equals(project.getSetting().getExamSetting().getRandomOrder()))) {
+			return true;
+		}
+		return containsRandomSurveyNode(project.getSurvey());
+	}
+
+	private static boolean containsRandomSurveyNode(SurveySchema schema) {
+		if (schema == null) {
+			return false;
+		}
+		if (SurveySchema.QuestionType.RandomSurvey.equals(schema.getType())) {
+			return true;
+		}
+		if (schema.getChildren() != null) {
+			for (SurveySchema child : schema.getChildren()) {
+				if (containsRandomSurveyNode(child)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private static SurveySchema trustedScoreSchema(ProjectView project, Answer previousAnswer) {

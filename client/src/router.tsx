@@ -66,15 +66,11 @@ const ExerciseRepoRedirect = () => {
   const { repoId } = useParams();
   return <Navigate to={repoId ? `/repo/${repoId}/practice` : '/repo/index'} replace />;
 };
-const guard = (perm: string | string[], element: JSX.Element) => (
-  <RequirePerm perm={perm}>{element}</RequirePerm>
+const guard = (perm: string | string[], element: JSX.Element, requireTeacher = false) => (
+  <RequirePerm perm={perm} requireTeacher={requireTeacher}>
+    {element}
+  </RequirePerm>
 );
-
-
-
-
-
-
 
 export const router = createBrowserRouter([
   { path: '/user/login', element: withSuspense(<Login />) },
@@ -88,41 +84,37 @@ export const router = createBrowserRouter([
 
       { path: 'ai', element: <Navigate to="/system/setting?tab=ai" replace /> },
 
-
       { path: 'notice', element: guard(PERMISSION_CODES.noticeList, <NoticeCenter />) },
 
+      { path: 'teaching', element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true) },
 
-      { path: 'teaching', element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />) },
-
-      { path: 'survey/list', element: guard(PERMISSION_CODES.projectList, <SurveyList />) },
-
+      { path: 'survey/list', element: guard(PERMISSION_CODES.projectList, <SurveyList />, true) },
 
       {
         path: 'teaching/:tab',
-        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />),
+        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true),
       },
 
       {
         path: 'teaching/:tab/:classId',
-        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />),
+        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true),
       },
 
       { path: 'tasks', element: guard(PERMISSION_CODES.projectAnswer, <TaskCenter />) },
 
       { path: 'project', element: guard(PERMISSION_CODES.projectList, <ProjectEntry />) },
-      { path: 'project/trash', element: guard(PERMISSION_CODES.projectList, <ProjectTrash />) },
-      { path: 'file', element: guard(PERMISSION_CODES.fileList, <FileManager />) },
+      { path: 'project/trash', element: guard(PERMISSION_CODES.projectList, <ProjectTrash />, true) },
+      { path: 'file', element: guard(PERMISSION_CODES.fileList, <FileManager />, true) },
 
       { path: 'project/:id', element: <ProjectDetailRedirect /> },
       { path: 'exercise', element: guard(PERMISSION_CODES.exerciseList, <ExerciseList />) },
       { path: 'exercise/practice/:repoId', element: guard(PERMISSION_CODES.exerciseList, <Practice />) },
       { path: 'exercise/:repoId', element: <ExerciseRepoRedirect /> },
       { path: 'repo/index', element: guard(PERMISSION_CODES.repoList, <RepoList />) },
-    {
-      path: 'repo/:repoId/report',
-      element: guard(PERMISSION_CODES.repoReport, <RepoReport />),
-    },
-
+      {
+        path: 'repo/:repoId/report',
+        element: guard(PERMISSION_CODES.repoReport, <RepoReport />, true),
+      },
 
       { path: 'repo/book', element: guard(PERMISSION_CODES.repoBook, <RepoBook />) },
       { path: 'repo/:repoId/practice', element: guard(PERMISSION_CODES.repoPractice, <RepoPracticeHome />) },
@@ -133,15 +125,15 @@ export const router = createBrowserRouter([
         element: guard([PERMISSION_CODES.repoDetail, PERMISSION_CODES.repoQuestionsRead, PERMISSION_CODES.templateList], <RepoQuestions />),
       },
       { path: 'account/settings', element: <AccountSettings /> },
-      { path: 'survey/:id', element: guard(PERMISSION_CODES.projectDetail, <SurveyOverview />) },
-      { path: 'survey/:id/edit', element: guard(PERMISSION_CODES.projectUpdate, <SurveyEditor />) },
-      { path: 'survey/:id/print', element: guard(PERMISSION_CODES.projectDetail, <SurveyPrint />) },
+      { path: 'survey/:id', element: guard(PERMISSION_CODES.projectDetail, <SurveyOverview />, true) },
+      { path: 'survey/:id/edit', element: guard(PERMISSION_CODES.projectUpdate, <SurveyEditor />, true) },
+      { path: 'survey/:id/print', element: guard(PERMISSION_CODES.projectDetail, <SurveyPrint />, true) },
 
-      { path: 'survey/:id/setting', element: guard(PERMISSION_CODES.projectUpdate, <SurveySetting />) },
-      { path: 'survey/:id/data', element: guard(PERMISSION_CODES.answerList, <SurveyData />) },
+      { path: 'survey/:id/setting', element: guard(PERMISSION_CODES.projectUpdate, <SurveySetting />, true) },
+      { path: 'survey/:id/data', element: guard(PERMISSION_CODES.answerList, <SurveyData />, true) },
 
-      { path: 'survey/:id/report', element: guard(PERMISSION_CODES.projectReport, <SurveyReport />) },
-      { path: 'survey/:id/poster', element: guard(PERMISSION_CODES.projectDetail, <SurveyPoster />) },
+      { path: 'survey/:id/report', element: guard(PERMISSION_CODES.projectReport, <SurveyReport />, true) },
+      { path: 'survey/:id/poster', element: guard(PERMISSION_CODES.projectDetail, <SurveyPoster />, true) },
 
       {
         path: 'system',
@@ -150,6 +142,7 @@ export const router = createBrowserRouter([
             PERMISSION_CODES.systemUserList,
             PERMISSION_CODES.systemRoleList,
             PERMISSION_CODES.systemDeptList,
+            PERMISSION_CODES.systemSettingUpdate,
             PERMISSION_CODES.noticeManageSystem,
             PERMISSION_CODES.noticeManageClass,
             PERMISSION_CODES.systemLogList,
@@ -169,7 +162,7 @@ export const router = createBrowserRouter([
       { path: 'system/user', element: <Navigate to="/system/access?tab=user" replace /> },
       { path: 'system/group', element: <Navigate to="/system/access?tab=group" replace /> },
       { path: 'system/permissions', element: <Navigate to="/system/access?tab=role" replace /> },
-      { path: 'system/setting', element: guard(PERMISSION_CODES.systemRoleList, <SystemSetting />) },
+      { path: 'system/setting', element: guard(PERMISSION_CODES.systemSettingUpdate, <SystemSetting />) },
 
       {
         path: 'system/notice',

@@ -1,7 +1,7 @@
 import { message } from 'antd';
 import { getLocale } from '../i18n';
 
-export const DEMO_RESTRICTED_CODE = 40301;
+export const RESTRICTED_OPERATION_CODE = 40301;
 
 export interface ApiResponse<T = unknown> {
   code: number;
@@ -11,23 +11,23 @@ export interface ApiResponse<T = unknown> {
 
 export class ApiError extends Error {
   code: number;
-  isDemoRestricted: boolean;
+  isRestricted: boolean;
   constructor(code: number, msg?: string) {
     super(msg || `请求失败 (${code})`);
     this.name = 'ApiError';
     this.code = code;
-    this.isDemoRestricted = code === DEMO_RESTRICTED_CODE;
+    this.isRestricted = code === RESTRICTED_OPERATION_CODE;
   }
 }
 
-export function isDemoRestrictedError(err: unknown): err is ApiError {
-  return err instanceof ApiError && err.isDemoRestricted;
+export function isRestrictedOperationError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.isRestricted;
 }
 
-/** 统一接口错误提示：演示环境受限（40301）走温和的橙色 warning，其余走 error */
+/** 统一接口错误提示：受限操作（40301）走温和的橙色 warning，其余走 error */
 export function notifyApiError(err: unknown, fallback = '操作失败'): void {
   const msg = err instanceof Error && err.message ? err.message : fallback;
-  if (isDemoRestrictedError(err)) {
+  if (isRestrictedOperationError(err)) {
     message.warning(msg);
     return;
   }
@@ -48,25 +48,37 @@ const CHINESE = /[\u4e00-\u9fa5]/;
 
 const INTERNAL_ERROR = /exception|sql|stack\s*trace|caused by|syntaxerror|at\s+[\w$.]+\s*\(/i;
 
+const RAW_STACK_TRACE = /stack\s*trace|caused by|\bat\s+[\w$.]+\s*\(/i;
+
+const TRACE_OR_ACTIONABLE_HINT = /编号\s*[A-Za-z0-9_-]+|traceId|数据库|升级数据库|检查并升级|重启服务/i;
+
 /** 把后端 code/message 归一成「能直接给用户看」的中文 */
 export function humanizeApiError(code: number, backendMessage?: string): string {
-  if (code === DEMO_RESTRICTED_CODE) {
-    return backendMessage?.trim() || '演示环境已锁定该操作';
+  const trimmed = backendMessage?.trim();
+  if (code === RESTRICTED_OPERATION_CODE) {
+    return trimmed || '当前环境已锁定该操作';
   }
   if (code === 401) return '登录已过期，请重新登录';
   if (code === 403) {
-
-
-    if (backendMessage && CHINESE.test(backendMessage) && !INTERNAL_ERROR.test(backendMessage)) {
-      return backendMessage;
+    if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+      return trimmed;
     }
     return '没有权限执行该操作（如为导出，请检查导出密码）';
   }
-  if (code === -1) return backendMessage || '无法连接后端服务，请确认后端已启动';
-  if (backendMessage && CHINESE.test(backendMessage) && !INTERNAL_ERROR.test(backendMessage)) {
-    return backendMessage;
+  if (code === -1) return trimmed || '无法连接后端服务，请确认后端已启动';
+  if (trimmed && TRACE_OR_ACTIONABLE_HINT.test(trimmed) && !RAW_STACK_TRACE.test(trimmed)) {
+    return trimmed;
   }
-  if (code === 500 || code >= 5000) return '服务器内部错误，请稍后重试';
+  if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+    return trimmed;
+  }
+  if (code === 500 || code >= 5000) {
+    const traceMatch = trimmed?.match(/编号\s*[A-Za-z0-9_-]+|traceId\s*[=:]\s*[A-Za-z0-9_-]+/i);
+    if (traceMatch) {
+      return `服务器内部错误（${traceMatch[0]}），请稍后重试`;
+    }
+    return '服务器内部错误，请稍后重试';
+  }
   return `操作失败（${code}）`;
 }
 
@@ -148,8 +160,8 @@ export async function http<T>(method: string, url: string, data?: unknown, optio
       throw new ApiError(401, humanizeApiError(401, json.message));
     case 403:
       throw new ApiError(403, humanizeApiError(403, json.message));
-    case DEMO_RESTRICTED_CODE:
-      throw new ApiError(DEMO_RESTRICTED_CODE, humanizeApiError(DEMO_RESTRICTED_CODE, json.message));
+    case RESTRICTED_OPERATION_CODE:
+      throw new ApiError(RESTRICTED_OPERATION_CODE, humanizeApiError(RESTRICTED_OPERATION_CODE, json.message));
     default:
       throw new ApiError(json.code, humanizeApiError(json.code, json.message));
   }

@@ -57,7 +57,7 @@ public class UserDeptMembershipService {
 
 	private final DeptMapper deptMapper;
 
-	/** 校验用户所属组链的有效期 */
+	/** 校验用户所属组链的有效期；多班学员只要有至少一个所属班处于有效期内即可登录 */
 	public void assertDeptValid(String userId) {
 		if (!StringUtils.hasText(userId)) {
 			return;
@@ -72,20 +72,42 @@ public class UserDeptMembershipService {
 		}
 		Map<String, Dept> deptMap = loadDeptMap();
 		java.util.Date now = new java.util.Date();
-		for (String deptId : resolveDeptChainIds(rootDeptIds, deptMap)) {
+		AccessDeniedException firstError = null;
+		for (String rootDeptId : rootDeptIds) {
+			AccessDeniedException chainError = checkDeptChainValidity(
+					resolveDeptChainIds(Collections.singletonList(rootDeptId), deptMap), deptMap, now);
+			if (chainError == null) {
+				return;
+			}
+			if (firstError == null) {
+				firstError = chainError;
+			}
+		}
+		if (firstError != null) {
+			throw firstError;
+		}
+	}
+
+	private AccessDeniedException checkDeptChainValidity(List<String> chainIds, Map<String, Dept> deptMap,
+			java.util.Date now) {
+		for (String deptId : chainIds) {
 			Dept dept = deptMap.get(deptId);
 			if (dept == null) {
 				continue;
 			}
+			if (Dept.STATUS_DISABLED.equals(dept.getStatus())) {
+				return new AccessDeniedException("所在用户组「" + dept.getName() + "」已停用，请联系管理员");
+			}
 			if (dept.getValidFrom() != null && now.before(dept.getValidFrom())) {
-				throw new AccessDeniedException("所在用户组「" + dept.getName() + "」尚未到生效时间（"
+				return new AccessDeniedException("所在用户组「" + dept.getName() + "」尚未到生效时间（"
 						+ new java.text.SimpleDateFormat("yyyy-MM-dd").format(dept.getValidFrom()) + " 起），请联系管理员");
 			}
 			if (dept.getValidTo() != null && now.after(dept.getValidTo())) {
-				throw new AccessDeniedException("所在用户组「" + dept.getName() + "」有效期已过（"
+				return new AccessDeniedException("所在用户组「" + dept.getName() + "」有效期已过（"
 						+ new java.text.SimpleDateFormat("yyyy-MM-dd").format(dept.getValidTo()) + " 截止），请联系管理员延期");
 			}
 		}
+		return null;
 	}
 
 	/** 用户所属的全部组：主组（t_user.dept_id）在前，附加组（t_user_dept）在后，去重 */
@@ -172,11 +194,20 @@ public class UserDeptMembershipService {
 		if (parentOrgId == null) {
 			return result;
 		}
+		collectChildOrgIds(parentOrgId, result, new HashSet<>());
+		return result;
+	}
+
+	private void collectChildOrgIds(String parentOrgId, List<String> result, Set<String> visited) {
+		if (parentOrgId == null || !visited.add(parentOrgId)) {
+			return;
+		}
 		result.add(parentOrgId);
 		deptMapper.selectList(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, parentOrgId)).forEach(dept -> {
-			result.addAll(getChildOrgIds(dept.getId()));
+			if (dept != null && dept.getId() != null) {
+				collectChildOrgIds(dept.getId(), result, visited);
+			}
 		});
-		return result;
 	}
 
 	/** 「用户属于这些组」的查询条件：主组（t_user.dept_id）命中，或者附加组（t_user_dept）命中 */
@@ -254,10 +285,20 @@ public class UserDeptMembershipService {
 	}
 
 	public void getTreeDeptId(String deptId, List<String> list) {
+		Set<String> visited = new HashSet<>();
+		if (deptId != null) {
+			visited.add(deptId);
+		}
+		collectTreeDeptIds(deptId, list, visited);
+	}
+
+	private void collectTreeDeptIds(String deptId, List<String> list, Set<String> visited) {
 		List<Dept> deptList = deptMapper.selectList(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, deptId));
 		Optional.ofNullable(deptList).map(List::stream).orElseGet(Stream::empty).forEach(info -> {
-			list.add(info.getId());
-			this.getTreeDeptId(info.getId(), list);
+			if (info != null && info.getId() != null && visited.add(info.getId())) {
+				list.add(info.getId());
+				this.collectTreeDeptIds(info.getId(), list, visited);
+			}
 		});
 	}
 

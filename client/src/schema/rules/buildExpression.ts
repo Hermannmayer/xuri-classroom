@@ -12,7 +12,11 @@ export interface RuleConfig {
   conditionItem: ConditionItem[];
 }
 
-/** 输出形如 `AND(AND(#{q1.o1} ,#{q1.o2}) ,NOT(#{+q2}))` */
+function escapeCompare(raw: string): string {
+  return raw.replace(/([,()\\])/g, '\\$1');
+}
+
+/** 输出形如 `AND(OR(#{q1.o1} ,#{q1.o2}) ,NOT(#{+q2}))` */
 export function buildExpression(rule: RuleConfig): string {
   const parts: string[] = [];
 
@@ -20,8 +24,14 @@ export function buildExpression(rule: RuleConfig): string {
     const { qId, condition } = item;
 
     if (condition === 'CHECKED' || condition === 'UNCHECKED') {
-      const options = (item.oId ?? []).map((o) => `#{${qId}.${o}}`).join(' ,');
-      parts.push(condition === 'CHECKED' ? `AND(${options})` : `NOT(AND(${options}))`);
+      const oIds = (item.oId ?? []).filter(Boolean);
+      if (oIds.length === 0) continue;
+      const options = oIds.map((o) => `#{${qId}.${o}}`).join(' ,');
+      if (condition === 'CHECKED') {
+        parts.push(oIds.length === 1 ? options : `OR(${options})`);
+      } else {
+        parts.push(oIds.length === 1 ? `NOT(${options})` : `NOT(OR(${options}))`);
+      }
     } else if (condition === 'ANSWERED') {
       parts.push(`AND(#{+${qId}})`);
     } else if (condition === 'NOT_ANSWERED') {
@@ -31,10 +41,11 @@ export function buildExpression(rule: RuleConfig): string {
     } else if (condition === 'HIDE') {
       parts.push(`NOT(#{-${qId}})`);
     } else if (condition === '>' || condition === '<' || condition === '==') {
-      parts.push(`#{${qId}} ${condition} ${item.compare ?? ''}`);
+      parts.push(`#{${qId}} ${condition} ${escapeCompare(item.compare ?? '')}`);
     }
   }
 
+  if (parts.length === 0) return '';
   return rule.conditionLogic === 'AND' ? `AND(${parts.join(' ,')})` : `OR(${parts.join(' ,')})`;
 }
 

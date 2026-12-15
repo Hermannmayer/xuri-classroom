@@ -97,7 +97,10 @@ export default function OptionEditor({
     const remaining = Math.max(0, MAX_OPTIONS - base.length);
     const created = lines.slice(0, remaining).map((label, idx) => ({
       label,
-      value: 'opt_' + Date.now().toString(36) + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+      value:
+        batchMode === 'replace' && options[idx]?.value
+          ? options[idx].value
+          : 'opt_' + Date.now().toString(36) + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
     }));
     const next = [...base, ...created];
     if (next.length > 0) sync(next, batchMode === 'replace');

@@ -1,21 +1,35 @@
 package cn.surveyking.server.impl;
 
+import cn.surveyking.server.core.extension.event.AfterAnswerGradedEvent;
+import cn.surveyking.server.core.uitls.AnswerScoreEvaluator;
 import cn.surveyking.server.core.uitls.SchemaHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.SurveySchema;
+import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.domain.model.AnswerGrade;
+import cn.surveyking.server.domain.model.Project;
 import cn.surveyking.server.domain.model.Template;
 import cn.surveyking.server.domain.model.UserBook;
+import cn.surveyking.server.mapper.AnswerGradeMapper;
+import cn.surveyking.server.mapper.AnswerMapper;
+import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.UserBookMapper;
 import cn.surveyking.server.service.BaseService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.IService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -32,9 +46,16 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
+@Slf4j
 public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> implements IService<UserBook> {
 
 	private final TemplateServiceImpl templateService;
+
+	private final AnswerMapper answerMapper;
+
+	private final ProjectMapper projectMapper;
+
+	private final AnswerGradeMapper answerGradeMapper;
 
 
 
@@ -50,32 +71,137 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 	@Deprecated
 	@Async
 	public void saveWrongQuestion(LinkedHashMap<String, Double> questionScore) {
-		saveWrongQuestion(questionScore, null, null, null, null);
+		try {
+			if (!SecurityContextUtils.isAuthenticated()) {
+				return;
+			}
+			doSaveWrongQuestion(questionScore, null, null, null, null, SecurityContextUtils.getUserId());
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
 	}
 
-	/** 保存错题：把本次考试里「真的有作答且判 0 分」的题收进错题本，并按考试分开累计 */
+	/** 保存错题（兼容旧调用方）：异步线程结束时清理 SecurityContext 避免线程池串号 */
 	@Async
 	public void saveWrongQuestion(LinkedHashMap<String, Double> questionScore, Map<String, Object> answer,
 			SurveySchema survey, String projectId, String repoId) {
-		if (questionScore == null || questionScore.isEmpty()) {
+		try {
+			if (!SecurityContextUtils.isAuthenticated()) {
+				return;
+			}
+			doSaveWrongQuestion(questionScore, answer, survey, projectId, repoId, SecurityContextUtils.getUserId());
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
+	}
+
+	/** 保存错题：显式传入 userId，避免 @Async 线程池继承或泄漏 SecurityContext */
+	@Async
+	public void saveWrongQuestion(LinkedHashMap<String, Double> questionScore, Map<String, Object> answer,
+			SurveySchema survey, String projectId, String repoId, String userId) {
+		try {
+			doSaveWrongQuestion(questionScore, answer, survey, projectId, repoId, userId);
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
+	}
+
+	/** 人工或 AI 批改完成后同步学员错题本：收录答错/未满分的主观题，移除已改判正确的题目 */
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+	public void onAnswerGraded(AfterAnswerGradedEvent event) {
+		if (event == null || !StringUtils.hasText(event.answerId())) {
 			return;
 		}
-		if (!SecurityContextUtils.isAuthenticated()) {
+		try {
+			Answer answer = answerMapper.selectById(event.answerId());
+			if (answer == null || !StringUtils.hasText(answer.getCreateBy())) {
+				return;
+			}
+			SurveySchema survey = answer.getSurvey();
+			if (survey == null && StringUtils.hasText(answer.getProjectId())) {
+				Project project = projectMapper.selectById(answer.getProjectId());
+				survey = project == null ? null : project.getSurvey();
+			}
+			if (survey == null) {
+				return;
+			}
+			List<AnswerGrade> grades = answerGradeMapper.selectList(
+					Wrappers.<AnswerGrade>lambdaQuery().eq(AnswerGrade::getAnswerId, answer.getId()));
+			if (grades.isEmpty()) {
+				return;
+			}
+			Map<String, SurveySchema> questionSchemas = questionSchemas(survey);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> answerMap = answer.getAnswer();
+			List<String> wrongQuestionIds = new ArrayList<>();
+			List<String> correctQuestionIds = new ArrayList<>();
+			for (AnswerGrade grade : grades) {
+				if (grade == null || !StringUtils.hasText(grade.getQuestionId()) || grade.getScore() == null) {
+					continue;
+				}
+				String questionId = grade.getQuestionId();
+				SurveySchema qSchema = questionSchemas.get(questionId);
+				Double maxScore = qSchema != null && qSchema.getAttribute() != null
+						? qSchema.getAttribute().getExamScore() : null;
+				boolean isCorrect = (maxScore != null && maxScore > 0) ? grade.getScore() >= maxScore
+						: grade.getScore() > 0;
+				if (isCorrect) {
+					correctQuestionIds.add(questionId);
+				}
+				else if (answerMap == null || hasAnswer(answerMap, questionId)) {
+					wrongQuestionIds.add(questionId);
+				}
+			}
+			String userId = answer.getCreateBy();
+			if (!wrongQuestionIds.isEmpty()) {
+				upsertWrongQuestions(wrongQuestionIds, questionSchemas, survey, answer.getProjectId(),
+						answer.getRepoId(), userId);
+			}
+			if (!correctQuestionIds.isEmpty()) {
+				LambdaQueryWrapper<UserBook> removeQuery = Wrappers.<UserBook>lambdaQuery()
+						.in(UserBook::getTemplateId, correctQuestionIds)
+						.eq(UserBook::getType, BOOK_TYPE_WRONG)
+						.eq(UserBook::getCreateBy, userId);
+				if (StringUtils.hasText(answer.getProjectId())) {
+					removeQuery.eq(UserBook::getProjectId, answer.getProjectId());
+				}
+				else {
+					removeQuery.isNull(UserBook::getProjectId);
+				}
+				remove(removeQuery);
+			}
+		}
+		catch (Exception e) {
+			log.warn("批改后同步错题本失败: answerId={}, {}", event.answerId(), e.getMessage());
+		}
+	}
+
+	/** 保存错题核心实现：仅收录已自动判分且判 0 分的客观题，跳过待人工批改的主观题 */
+	private void doSaveWrongQuestion(LinkedHashMap<String, Double> questionScore, Map<String, Object> answer,
+			SurveySchema survey, String projectId, String repoId, String userId) {
+		if (questionScore == null || questionScore.isEmpty() || !StringUtils.hasText(userId)) {
 			return;
 		}
-		String userId = SecurityContextUtils.getUserId();
-
-
-
-
+		Map<String, SurveySchema> questionSchemas = questionSchemas(survey);
 		List<String> wrongQuestionIds = questionScore.entrySet().stream()
 				.filter(entry -> entry.getValue() != null && entry.getValue() == 0).map(Map.Entry::getKey)
+				.filter(questionId -> {
+					SurveySchema qSchema = questionSchemas.get(questionId);
+					return qSchema == null || !AnswerScoreEvaluator.isManual(qSchema);
+				})
 				.filter(questionId -> answer == null || hasAnswer(answer, questionId)).collect(Collectors.toList());
 		if (wrongQuestionIds.isEmpty()) {
 			return;
 		}
+		upsertWrongQuestions(wrongQuestionIds, questionSchemas, survey, projectId, repoId, userId);
+	}
 
-
+	private void upsertWrongQuestions(List<String> wrongQuestionIds, Map<String, SurveySchema> questionSchemas,
+			SurveySchema survey, String projectId, String repoId, String userId) {
 		LambdaQueryWrapper<UserBook> existQuery = Wrappers.<UserBook>lambdaQuery()
 				.in(UserBook::getTemplateId, wrongQuestionIds).eq(UserBook::getType, BOOK_TYPE_WRONG)
 				.eq(UserBook::getCreateBy, userId);
@@ -85,7 +211,6 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 		else {
 			existQuery.isNull(UserBook::getProjectId);
 		}
-		Map<String, SurveySchema> questionSchemas = questionSchemas(survey);
 		List<UserBook> existUserBooks = list(existQuery);
 		existUserBooks.forEach(userBook -> {
 			userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1);
@@ -115,6 +240,7 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 		Map<String, String> titles = questionTitles(survey);
 		List<UserBook> toSave = notExistQuestionIds.stream().map(questionId -> {
 			UserBook userBook = new UserBook();
+			userBook.setCreateBy(userId);
 			userBook.setWrongTimes(1);
 			userBook.setTemplateId(questionId);
 			Template template = templates.get(questionId);

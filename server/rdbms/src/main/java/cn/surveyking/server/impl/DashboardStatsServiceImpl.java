@@ -370,7 +370,8 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 
 
 		answers.setGraded(safeCount("answers.graded",
-				() -> answerMapper.selectCount(formalAnswers().isNotNull("exam_score").ne("grade_status", GRADE_PENDING))));
+				() -> answerMapper.selectCount(formalAnswers().isNotNull("exam_score")
+						.and(w -> w.isNull("grade_status").or().ne("grade_status", GRADE_PENDING)))));
 		answers.setPending(safeCount("answers.pending",
 				() -> answerMapper.selectCount(formalAnswers().eq("grade_status", GRADE_PENDING))));
 	}
@@ -383,13 +384,12 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		questions.setTemplates(safeCount("questions.templates", () -> templateMapper.selectCount(new QueryWrapper<Template>())));
 	}
 
-	/** 分数：一条聚合就够（COUNT / AVG / MAX / MIN + 及格数） */
+	/** 分数：聚合 COUNT / AVG / MAX / MIN，并按各试卷配置的及格线（优先 examSetting.passScore，其次卷面满分 60%，兜底 60）计算及格率 */
 	private void fillScores(DashboardOverviewView.Scores scores) {
 		Map<String, Object> row = safe("scores", () -> {
 			List<Map<String, Object>> rows = answerMapper.selectMaps(formalAnswers()
 					.select("COUNT(*) AS cnt", "AVG(exam_score) AS avg_score", "MAX(exam_score) AS max_score",
-							"MIN(exam_score) AS min_score",
-							"SUM(CASE WHEN exam_score >= " + PASS_SCORE + " THEN 1 ELSE 0 END) AS passed")
+							"MIN(exam_score) AS min_score")
 					.isNotNull("exam_score"));
 			return firstRow(rows);
 		}, Collections.emptyMap());
@@ -398,7 +398,120 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		scores.setAvg(roundOrNull(asDouble(row.get("avg_score"))));
 		scores.setMax(roundOrNull(asDouble(row.get("max_score"))));
 		scores.setMin(roundOrNull(asDouble(row.get("min_score"))));
-		scores.setPassRate(scored == 0 ? null : round1(asLong(row.get("passed")) * 100D / scored));
+		if (scored == 0) {
+			scores.setPassRate(null);
+			return;
+		}
+		long passed = safe("scores.passed", this::countPassedFormalAnswers, 0L);
+		scores.setPassRate(round1(passed * 100D / scored));
+	}
+
+	private long countPassedFormalAnswers() {
+		List<Map<String, Object>> answerRows = answerMapper.selectMaps(formalAnswers()
+				.select("project_id", "exam_score").isNotNull("exam_score"));
+		if (answerRows.isEmpty()) {
+			return 0L;
+		}
+		Set<String> projectIds = new LinkedHashSet<>();
+		for (Map<String, Object> r : answerRows) {
+			String pid = asString(r == null ? null : r.get("project_id"));
+			if (StringUtils.hasText(pid)) {
+				projectIds.add(pid);
+			}
+		}
+		Map<String, Double> passLines = resolveProjectPassLines(projectIds);
+		long passed = 0L;
+		for (Map<String, Object> r : answerRows) {
+			if (r == null) {
+				continue;
+			}
+			Double score = asDouble(r.get("exam_score"));
+			if (score == null) {
+				continue;
+			}
+			double passLine = passLines.getOrDefault(asString(r.get("project_id")), (double) PASS_SCORE);
+			if (score >= passLine) {
+				passed++;
+			}
+		}
+		return passed;
+	}
+
+	private Map<String, Double> resolveProjectPassLines(Set<String> projectIds) {
+		if (projectIds.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<String, Double> result = new HashMap<>();
+		List<Map<String, Object>> projects = projectMapper.selectMaps(
+				new QueryWrapper<Project>().select("id", "setting", "survey").in("id", projectIds));
+		for (Map<String, Object> p : projects) {
+			if (p == null) {
+				continue;
+			}
+			String id = asString(p.get("id"));
+			if (!StringUtils.hasText(id)) {
+				continue;
+			}
+			Double passLine = extractPassScoreFromSetting(asString(p.get("setting")));
+			if (passLine == null) {
+				Double maxScore = extractTotalScoreFromSurvey(asString(p.get("survey")));
+				if (maxScore != null && maxScore > 0) {
+					passLine = maxScore * 0.6D;
+				}
+			}
+			result.put(id, passLine != null ? passLine : (double) PASS_SCORE);
+		}
+		return result;
+	}
+
+	private Double extractPassScoreFromSetting(String settingJson) {
+		if (!StringUtils.hasText(settingJson)) {
+			return null;
+		}
+		try {
+			JsonNode root = objectMapper.readTree(settingJson);
+			JsonNode examSetting = root.path("examSetting");
+			JsonNode passNode = examSetting.path("passScore");
+			if (passNode.isNumber() && passNode.asDouble() > 0) {
+				return passNode.asDouble();
+			}
+		}
+		catch (Exception ignored) {
+		}
+		return null;
+	}
+
+	private Double extractTotalScoreFromSurvey(String surveyJson) {
+		if (!StringUtils.hasText(surveyJson)) {
+			return null;
+		}
+		try {
+			JsonNode root = objectMapper.readTree(surveyJson);
+			double sum = sumExamScores(root);
+			return sum > 0 ? sum : null;
+		}
+		catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	private double sumExamScores(JsonNode node) {
+		if (node == null || node.isMissingNode() || node.isNull()) {
+			return 0D;
+		}
+		double total = 0D;
+		JsonNode attr = node.path("attribute");
+		JsonNode scoreNode = attr.path("examScore");
+		if (scoreNode.isNumber() && scoreNode.asDouble() > 0) {
+			total += scoreNode.asDouble();
+		}
+		JsonNode children = node.path("children");
+		if (children.isArray()) {
+			for (JsonNode child : children) {
+				total += sumExamScores(child);
+			}
+		}
+		return total;
 	}
 
 	/** AI 用量：近 7 天的调用次数与 token（失败/被拦下的也计入，token 已经花掉了） */

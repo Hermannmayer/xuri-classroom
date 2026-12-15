@@ -85,6 +85,26 @@ public class AnswerAccessGuard {
 		throw new AccessDeniedException("无权限访问该答案");
 	}
 
+	/** 批改权限校验：禁止非管理员批改自己的答卷，仅项目管理者/协作者或负责对应班级的老师可批改 */
+	public void assertGradeAccess(Answer answer) {
+		if (answer == null) {
+			throw new AccessDeniedException("无权限批改该答案");
+		}
+		String currentUserId = SecurityContextUtils.getUserId();
+		if (!SecurityContextUtils.isAdmin() && StringUtils.hasText(currentUserId)
+				&& Objects.equals(answer.getCreateBy(), currentUserId)) {
+			throw new AccessDeniedException("不能批改自己的答卷");
+		}
+		if (canManageProject(answer.getProjectId())) {
+			return;
+		}
+		if (StringUtils.hasText(answer.getClassId())
+				&& readableClassIds(answer.getProjectId()).contains(answer.getClassId())) {
+			return;
+		}
+		throw new AccessDeniedException("无权限批改该答案");
+	}
+
 	public void assertAnswersAccess(List<String> answerIds) {
 		if (CollectionUtils.isEmpty(answerIds)) {
 			return;

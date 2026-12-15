@@ -111,7 +111,7 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 		AnswerQuery query = new AnswerQuery();
 		query.setProjectId(projectId);
 		query.setClassId(StringUtils.hasText(request.getClassId()) ? request.getClassId() : null);
-		query.setGradeStatus("pending");
+		query.setGradeStatus(AnswerGradeServiceImpl.GRADE_PENDING);
 		query.setCurrent(Integer.valueOf(1));
 		query.setPageSize(Integer.valueOf(maxAnswers));
 		PaginationResponse<AnswerView> page = answerGradeService.listPending(query);
@@ -150,111 +150,129 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 		List<AiGradeBatchView.Low> low = new ArrayList<>();
 		List<String> answerIds = new ArrayList<>();
 
-		for (int index = 0; index < answers.size(); index++) {
-			AnswerView answer = answers.get(index);
-			context.progress(Math.min(95, 5 + index * 90 / Math.max(1, answers.size())));
-			if (answer == null || !StringUtils.hasText(answer.getId())) {
-				continue;
-			}
-			AnswerGradeView detail;
-			try {
-				detail = answerGradeService.detail(answer.getId(), true);
-			}
-			catch (RuntimeException e) {
-				failed++;
-				log.warn("AI 批改：读取答卷失败 answerId={}, {}", answer.getId(), e.getMessage());
-				continue;
-			}
-			if (detail == null || CollectionUtils.isEmpty(detail.getItems())) {
-				continue;
-			}
-			List<AnswerGradeRequest.Item> pending = new ArrayList<>();
-			for (AnswerGradeItemView item : detail.getItems()) {
-				if (item == null || !Boolean.TRUE.equals(item.getEditable()) || item.getScore() != null) {
-					continue;
-				}
-				if (items >= MAX_ITEMS_PER_RUN) {
+		boolean aborted = false;
+		try {
+			for (int index = 0; index < answers.size(); index++) {
+				if (context.isCanceled()) {
+					aborted = true;
 					break;
 				}
-				items++;
-				Double maxScore = item.getMaxScore();
-				if (maxScore == null || maxScore.doubleValue() <= 0 || !StringUtils.hasText(item.getCorrectAnswer())) {
-					skipped++;
+				AnswerView answer = answers.get(index);
+				context.progress(Math.min(95, 5 + index * 90 / Math.max(1, answers.size())));
+				if (answer == null || !StringUtils.hasText(answer.getId())) {
 					continue;
 				}
+				AnswerGradeView detail;
 				try {
-					Suggestion suggestion = grade(item, maxScore.doubleValue(), userId);
-					AnswerGradeRequest.Item gradeItem = new AnswerGradeRequest.Item();
-					gradeItem.setQuestionId(item.getQuestionId());
-					gradeItem.setScore(Double.valueOf(suggestion.score()));
-					gradeItem.setComment(suggestion.comment());
-
-					gradeItem.setSource("ai");
-					pending.add(gradeItem);
-					if (suggestion.confidence() < minConfidence) {
-						AiGradeBatchView.Low row = new AiGradeBatchView.Low();
-						row.setAnswerId(answer.getId());
-						row.setAnswererName(detail.getAnswererName());
-						row.setQuestionId(item.getQuestionId());
-						row.setQuestionTitle(AiAssistSupport.plainTitle(item.getTitle(), 40));
-						row.setScore(Double.valueOf(suggestion.score()));
-						row.setMaxScore(maxScore);
-						row.setConfidence(Double.valueOf(suggestion.confidence()));
-						row.setReason(suggestion.reason());
-						low.add(row);
-					}
-				}
-				catch (ErrorCodeException e) {
-
-					if (e.getMessage() != null && e.getMessage().contains("上限")) {
-						throw e;
-					}
-					failed++;
-					log.warn("AI 批改：单题失败 answerId={}, questionId={}, {}", answer.getId(), item.getQuestionId(),
-							e.getMessage());
+					detail = answerGradeService.detail(answer.getId(), true);
 				}
 				catch (RuntimeException e) {
 					failed++;
-					log.warn("AI 批改：单题异常 answerId={}, questionId={}, {}", answer.getId(), item.getQuestionId(),
-							e.getMessage());
+					log.warn("AI 批改：读取答卷失败 answerId={}, {}", answer.getId(), e.getMessage());
+					continue;
+				}
+				if (detail == null || CollectionUtils.isEmpty(detail.getItems())) {
+					continue;
+				}
+				List<AnswerGradeRequest.Item> pending = new ArrayList<>();
+				for (AnswerGradeItemView item : detail.getItems()) {
+					if (context.isCanceled()) {
+						aborted = true;
+						break;
+					}
+					if (item == null || !Boolean.TRUE.equals(item.getEditable()) || item.getScore() != null) {
+						continue;
+					}
+					if (items >= MAX_ITEMS_PER_RUN) {
+						break;
+					}
+					items++;
+					Double maxScore = item.getMaxScore();
+					if (maxScore == null || maxScore.doubleValue() <= 0 || !StringUtils.hasText(item.getCorrectAnswer())) {
+						skipped++;
+						continue;
+					}
+					try {
+						Suggestion suggestion = grade(item, maxScore.doubleValue(), userId);
+						AnswerGradeRequest.Item gradeItem = new AnswerGradeRequest.Item();
+						gradeItem.setQuestionId(item.getQuestionId());
+						gradeItem.setScore(Double.valueOf(suggestion.score()));
+						gradeItem.setComment(suggestion.comment());
+
+						gradeItem.setSource("ai");
+						pending.add(gradeItem);
+						if (suggestion.confidence() < minConfidence) {
+							AiGradeBatchView.Low row = new AiGradeBatchView.Low();
+							row.setAnswerId(answer.getId());
+							row.setAnswererName(detail.getAnswererName());
+							row.setQuestionId(item.getQuestionId());
+							row.setQuestionTitle(AiAssistSupport.plainTitle(item.getTitle(), 40));
+							row.setScore(Double.valueOf(suggestion.score()));
+							row.setMaxScore(maxScore);
+							row.setConfidence(Double.valueOf(suggestion.confidence()));
+							row.setReason(suggestion.reason());
+							low.add(row);
+						}
+					}
+					catch (ErrorCodeException e) {
+
+						if (e.getMessage() != null && e.getMessage().contains("上限")) {
+							aborted = true;
+							throw e;
+						}
+						failed++;
+						log.warn("AI 批改：单题失败 answerId={}, questionId={}, {}", answer.getId(), item.getQuestionId(),
+								e.getMessage());
+					}
+					catch (RuntimeException e) {
+						failed++;
+						log.warn("AI 批改：单题异常 answerId={}, questionId={}, {}", answer.getId(), item.getQuestionId(),
+								e.getMessage());
+					}
+				}
+				if (aborted) {
+					break;
+				}
+				answersDone++;
+				answerIds.add(answer.getId());
+				if (pending.isEmpty()) {
+					continue;
+				}
+				graded += pending.size();
+				if (!dryRun) {
+					AnswerGradeRequest gradeRequest = new AnswerGradeRequest();
+					gradeRequest.setAnswerId(answer.getId());
+					gradeRequest.setItems(pending);
+					// 提交后由 AnswerGradeServiceImpl 识别 source='ai' 并标记为 ai_graded（待教师复核）
+					gradeRequest.setSubmit(Boolean.TRUE);
+					answerGradeService.submit(gradeRequest);
+					List<String> questionIds = new ArrayList<>();
+					for (AnswerGradeRequest.Item item : pending) {
+						questionIds.add(item.getQuestionId());
+					}
+					undoMap.put(answer.getId(), questionIds);
 				}
 			}
-			answersDone++;
-			answerIds.add(answer.getId());
-			if (pending.isEmpty()) {
-				continue;
-			}
-			graded += pending.size();
-			if (!dryRun) {
-				AnswerGradeRequest gradeRequest = new AnswerGradeRequest();
-				gradeRequest.setAnswerId(answer.getId());
-				gradeRequest.setItems(pending);
-
-				gradeRequest.setSubmit(Boolean.TRUE);
-				answerGradeService.submit(gradeRequest);
-				List<String> questionIds = new ArrayList<>();
-				for (AnswerGradeRequest.Item item : pending) {
-					questionIds.add(item.getQuestionId());
-				}
-				undoMap.put(answer.getId(), questionIds);
-			}
 		}
-
-		view.setAnswers(Integer.valueOf(answersDone));
-		view.setItems(Integer.valueOf(items));
-		view.setGraded(Integer.valueOf(graded));
-		view.setSkipped(Integer.valueOf(skipped));
-		view.setFailed(Integer.valueOf(failed));
-		view.setLowConfidence(low);
-		view.setAnswerIds(answerIds);
-		view.setSummary(summary(answersDone, graded, skipped, failed, low.size(), dryRun));
-		if (!dryRun && !undoMap.isEmpty()) {
-			String token = UUID.randomUUID().toString().replace("-", "");
-			undoRecords.put(token, new UndoRecord(userId, undoMap, System.currentTimeMillis() + UNDO_TTL_MILLIS));
-			view.setUndoToken(token);
+		finally {
+			view.setAnswers(Integer.valueOf(answersDone));
+			view.setItems(Integer.valueOf(items));
+			view.setGraded(Integer.valueOf(graded));
+			view.setSkipped(Integer.valueOf(skipped));
+			view.setFailed(Integer.valueOf(failed));
+			view.setLowConfidence(low);
+			view.setAnswerIds(answerIds);
+			view.setSummary(summary(answersDone, graded, skipped, failed, low.size(), dryRun));
+			if (!dryRun && !undoMap.isEmpty()) {
+				String token = UUID.randomUUID().toString().replace("-", "");
+				undoRecords.put(token, new UndoRecord(userId, undoMap, System.currentTimeMillis() + UNDO_TTL_MILLIS));
+				view.setUndoToken(token);
+			}
+			if (!aborted) {
+				context.progress(99);
+			}
+			context.result(view);
 		}
-		context.progress(99);
-		context.result(view);
 		log.info("AI 批量批改完成: answers={}, items={}, graded={}, skipped={}, failed={}, low={}, dryRun={}", answersDone,
 				items, graded, skipped, failed, low.size(), dryRun);
 	}

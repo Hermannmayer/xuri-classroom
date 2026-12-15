@@ -322,22 +322,84 @@ export function inputRule(dataType?: string, textLimit?: string): InputRule {
   }
 }
 
-/** 交卷前统一格式校验（目前覆盖填空题的手机号/身份证号/邮箱/数字及字数限制） */
+function parseRangeBounds(raw?: string): { min?: number; max?: number } {
+  if (!raw) return {};
+  const m = /[([]\s*(-?\d*(?:\.\d+)?)\s*,\s*(-?\d*(?:\.\d+)?)\s*[)\]]/.exec(raw);
+  if (!m) return {};
+  const min = m[1] !== '' ? Number(m[1]) : undefined;
+  const max = m[2] !== '' ? Number(m[2]) : undefined;
+  return {
+    min: min !== undefined && Number.isFinite(min) ? min : undefined,
+    max: max !== undefined && Number.isFinite(max) ? max : undefined,
+  };
+}
+
+function checkTextLimit(text: string, limitRaw?: string): string | undefined {
+  if (!limitRaw) return undefined;
+  const { min, max } = parseRangeBounds(limitRaw);
+  if (min !== undefined && text.length < min) return `至少输入 ${min} 个字`;
+  if (max !== undefined && text.length > max) return `最多输入 ${max} 个字`;
+  return undefined;
+}
+
+/** 交卷前统一格式校验（覆盖填空/简答/多空字数、多选项数、数值范围与小数位） */
 export function validateQuestionAnswer(schema: SurveySchema, value: AnswerValue): string | undefined {
+  if (schema.type === 'Checkbox') {
+    const count = selectedIds(value, optionsOf(schema)).length;
+    if (count === 0) return undefined;
+    const { min, max } = parseRangeBounds(schema.attribute?.answerLimit);
+    if (min !== undefined && count < min) return `至少选择 ${min} 项`;
+    if (max !== undefined && count > max) return `最多选择 ${max} 项`;
+    return undefined;
+  }
+
+  if (schema.type === 'Textarea') {
+    const text = blankText(value, blankId(schema)).trim();
+    if (!text) return undefined;
+    return checkTextLimit(text, schema.attribute?.textLimit);
+  }
+
+  if (schema.type === 'MultipleBlank' || schema.type === 'HorzBlank') {
+    const blanks = blankValues(value);
+    for (const raw of Object.values(blanks)) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const err = checkTextLimit(trimmed, schema.attribute?.textLimit);
+      if (err) return err;
+    }
+    return undefined;
+  }
+
   if (schema.type !== 'FillBlank') return undefined;
   const text = blankText(value, blankId(schema)).trim();
   if (!text) return undefined;
   const rule = inputRule(schema.attribute?.dataType, schema.attribute?.textLimit);
   const err = rule.validate?.(text);
   if (err) return err;
-  const limitRaw = schema.attribute?.textLimit;
-  if (limitRaw) {
-    const m = /[([]\s*(\d*)\s*,\s*(\d*)\s*[)\]]/.exec(limitRaw);
-    if (m) {
-      const min = m[1] ? Number(m[1]) : undefined;
-      const max = m[2] ? Number(m[2]) : undefined;
-      if (min !== undefined && Number.isFinite(min) && text.length < min) return `至少输入 ${min} 个字`;
-      if (max !== undefined && Number.isFinite(max) && text.length > max) return `最多输入 ${max} 个字`;
+
+  const limitErr = checkTextLimit(text, schema.attribute?.textLimit);
+  if (limitErr) return limitErr;
+
+  const scopeRaw = schema.attribute?.scope;
+  const scaleRaw = schema.attribute?.numericScale;
+  const needNumeric = Boolean(scopeRaw) || (typeof scaleRaw === 'number' && Number.isFinite(scaleRaw) && scaleRaw >= 0);
+  if (needNumeric) {
+    if (!/^-?\d+(\.\d+)?$/.test(text)) {
+      return '请输入有效的数字';
+    }
+    const num = Number(text);
+    if (scopeRaw) {
+      const { min, max } = parseRangeBounds(scopeRaw);
+      if (min !== undefined && num < min) return `数值不能小于 ${min}`;
+      if (max !== undefined && num > max) return `数值不能大于 ${max}`;
+    }
+    if (typeof scaleRaw === 'number' && Number.isFinite(scaleRaw) && scaleRaw >= 0) {
+      const scale = Math.floor(scaleRaw);
+      const dotIndex = text.indexOf('.');
+      const decimals = dotIndex >= 0 ? text.length - dotIndex - 1 : 0;
+      if (decimals > scale) {
+        return scale === 0 ? '请输入整数' : `最多保留 ${scale} 位小数`;
+      }
     }
   }
   return undefined;

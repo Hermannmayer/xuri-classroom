@@ -13,12 +13,14 @@ import cn.surveyking.server.domain.dto.SchedulePeriodView;
 import cn.surveyking.server.domain.model.Course;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.Repo;
+import cn.surveyking.server.domain.model.RepoPartner;
 import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.SchedulePeriod;
 import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.RepoMapper;
+import cn.surveyking.server.mapper.RepoPartnerMapper;
 import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.SchedulePeriodMapper;
 import cn.surveyking.server.service.CourseService;
@@ -57,6 +59,8 @@ public class CourseServiceImpl implements CourseService {
 	private final DeptMapper deptMapper;
 
 	private final RepoMapper repoMapper;
+
+	private final RepoPartnerMapper repoPartnerMapper;
 
 	private final UserDeptScopeService userDeptScopeService;
 
@@ -147,7 +151,18 @@ public class CourseServiceImpl implements CourseService {
 		Course existing = requireCourse(request.getId());
 		assertCanMutateCourse(existing);
 		applyRequest(existing, request);
-		courseMapper.updateById(existing);
+		courseMapper.update(null, Wrappers.<Course>lambdaUpdate()
+				.eq(Course::getId, existing.getId())
+				.set(Course::getName, existing.getName())
+				.set(Course::getCode, existing.getCode())
+				.set(Course::getCategory, existing.getCategory())
+				.set(Course::getDescription, existing.getDescription())
+				.set(Course::getTotalHours, existing.getTotalHours())
+				.set(Course::getOrgDeptId, existing.getOrgDeptId())
+				.set(Course::getShared, existing.getShared())
+				.set(Course::getDefaultRepoId, existing.getDefaultRepoId())
+				.set(Course::getFolderId, existing.getFolderId())
+				.set(Course::getStatus, existing.getStatus()));
 		return getById(existing.getId());
 	}
 
@@ -233,6 +248,9 @@ public class CourseServiceImpl implements CourseService {
 	}
 
 	private void applyRequest(Course target, CourseRequest request) {
+		if (StringUtils.isBlank(request.getName())) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "课程名称不能为空");
+		}
 		target.setName(request.getName().trim());
 		target.setCode(StringUtils.trimToNull(request.getCode()));
 		target.setCategory(StringUtils.trimToNull(request.getCategory()));
@@ -249,7 +267,11 @@ public class CourseServiceImpl implements CourseService {
 		if (request.getShared() != null) {
 			target.setShared(request.getShared());
 		}
-		target.setDefaultRepoId(StringUtils.trimToNull(request.getDefaultRepoId()));
+		String defaultRepoId = StringUtils.trimToNull(request.getDefaultRepoId());
+		if (defaultRepoId != null && !Objects.equals(defaultRepoId, target.getDefaultRepoId())) {
+			assertCanReadRepo(defaultRepoId);
+		}
+		target.setDefaultRepoId(defaultRepoId);
 		String folderId = StringUtils.trimToNull(request.getFolderId());
 		if (folderId != null && !Objects.equals(folderId, target.getFolderId())) {
 			cn.surveyking.server.domain.model.File folder = fileMapper.selectById(folderId);
@@ -261,6 +283,32 @@ public class CourseServiceImpl implements CourseService {
 		target.setFolderId(folderId);
 		if (request.getStatus() != null) {
 			target.setStatus(request.getStatus());
+		}
+	}
+
+	private void assertCanReadRepo(String repoId) {
+		Repo repo = repoMapper.selectById(repoId);
+		if (repo == null || repo.isDeleted()) {
+			throw new AccessDeniedException("无权绑定指定的默认题库");
+		}
+		if (SecurityContextUtils.isAdmin() || Boolean.TRUE.equals(repo.getShared())) {
+			return;
+		}
+		String userId = SecurityContextUtils.getUserId();
+		if (Objects.equals(repo.getCreateBy(), userId)) {
+			return;
+		}
+		Set<String> userDeptScope = userDeptScopeService.resolveDeptScope(userId);
+		Long partnerCount = repoPartnerMapper.selectCount(Wrappers.<RepoPartner>lambdaQuery()
+				.eq(RepoPartner::getRepoId, repoId)
+				.and(w -> {
+					w.eq(RepoPartner::getUserId, userId);
+					if (!userDeptScope.isEmpty()) {
+						w.or().in(RepoPartner::getDeptId, userDeptScope);
+					}
+				}));
+		if (partnerCount == null || partnerCount <= 0) {
+			throw new AccessDeniedException("无权绑定指定的默认题库");
 		}
 	}
 

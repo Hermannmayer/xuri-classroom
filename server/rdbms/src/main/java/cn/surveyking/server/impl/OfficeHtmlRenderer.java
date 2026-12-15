@@ -127,19 +127,19 @@ public class OfficeHtmlRenderer {
 	}
 
 	private String renderCsv(byte[] bytes) {
-		List<String> lines = decode(bytes).lines().limit(MAX_ROWS + 1L).toList();
-		boolean rowsTruncated = lines.size() > MAX_ROWS;
+		List<List<String>> parsedRows = parseCsv(decode(bytes), MAX_ROWS + 1);
+		boolean rowsTruncated = parsedRows.size() > MAX_ROWS;
 		List<List<String>> rows = new ArrayList<>();
 		boolean columnsTruncated = false;
 		int columnCount = 0;
-		for (int index = 0; index < Math.min(lines.size(), MAX_ROWS); index++) {
-			String[] values = lines.get(index).split(",", -1);
-			if (values.length > MAX_COLS) {
+		for (int index = 0; index < Math.min(parsedRows.size(), MAX_ROWS); index++) {
+			List<String> values = parsedRows.get(index);
+			if (values.size() > MAX_COLS) {
 				columnsTruncated = true;
 			}
 			List<String> cells = new ArrayList<>();
-			for (int cellIndex = 0; cellIndex < Math.min(values.length, MAX_COLS); cellIndex++) {
-				cells.add(values[cellIndex].trim());
+			for (int cellIndex = 0; cellIndex < Math.min(values.size(), MAX_COLS); cellIndex++) {
+				cells.add(values.get(cellIndex).trim());
 			}
 			columnCount = Math.max(columnCount, cells.size());
 			rows.add(cells);
@@ -158,6 +158,66 @@ public class OfficeHtmlRenderer {
 		body.append(table(rows, columnCount));
 		appendNote(body, notes);
 		return document("表格预览", body.toString());
+	}
+
+	/** RFC 4180 兼容 CSV 解析：正确处理双引号包裹的逗号、转义双引号（""）及引号内换行 */
+	private List<List<String>> parseCsv(String content, int maxRows) {
+		List<List<String>> rows = new ArrayList<>();
+		if (content == null || content.isEmpty() || maxRows <= 0) {
+			return rows;
+		}
+		List<String> currentRow = new ArrayList<>();
+		StringBuilder field = new StringBuilder();
+		boolean inQuotes = false;
+		boolean fieldStarted = false;
+		int len = content.length();
+		for (int i = 0; i < len && rows.size() < maxRows; i++) {
+			char ch = content.charAt(i);
+			if (inQuotes) {
+				if (ch == '"') {
+					if (i + 1 < len && content.charAt(i + 1) == '"') {
+						field.append('"');
+						i++;
+					}
+					else {
+						inQuotes = false;
+					}
+				}
+				else {
+					field.append(ch);
+				}
+			}
+			else {
+				if (ch == '"' && !fieldStarted) {
+					inQuotes = true;
+					fieldStarted = true;
+				}
+				else if (ch == ',') {
+					currentRow.add(field.toString());
+					field.setLength(0);
+					fieldStarted = false;
+				}
+				else if (ch == '\r' || ch == '\n') {
+					if (ch == '\r' && i + 1 < len && content.charAt(i + 1) == '\n') {
+						i++;
+					}
+					currentRow.add(field.toString());
+					field.setLength(0);
+					fieldStarted = false;
+					rows.add(currentRow);
+					currentRow = new ArrayList<>();
+				}
+				else {
+					field.append(ch);
+					fieldStarted = true;
+				}
+			}
+		}
+		if (rows.size() < maxRows && (fieldStarted || !currentRow.isEmpty())) {
+			currentRow.add(field.toString());
+			rows.add(currentRow);
+		}
+		return rows;
 	}
 
 	/** 公式单元格优先取缓存的计算结果，缓存为空时退回公式原文，保证单元格不会只剩空白 */

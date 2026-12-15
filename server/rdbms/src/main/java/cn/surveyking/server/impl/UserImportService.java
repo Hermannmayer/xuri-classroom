@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import jakarta.validation.ValidationException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.function.Function;
@@ -68,7 +69,9 @@ public class UserImportService {
 		ExcelImportSecurity.RowGuard rowGuard = ExcelImportSecurity.newRowGuard();
 		Map<String, String> roleName2Id = buildNameIdMap(roleService.list(), Role::getName, Role::getId,
 				"user.import.duplicateRoleName");
-		Map<String, String> deptName2Id = buildNameIdMap(deptMapper.selectList(null), Dept::getName, Dept::getId,
+		List<Dept> orgDepts = deptMapper.selectList(Wrappers.<Dept>lambdaQuery()
+				.and(w -> w.isNull(Dept::getDeptType).or().ne(Dept::getDeptType, Dept.TYPE_CLASS)));
+		Map<String, String> deptName2Id = buildNameIdMap(orgDepts, Dept::getName, Dept::getId,
 				"user.import.duplicateDeptName");
 		Set<String> usernameSet = new HashSet<>();
 		Set<String> existingUsernames = accountMapper
@@ -147,6 +150,9 @@ public class UserImportService {
 					}
 					if (e instanceof ErrorCodeException) {
 						throw (ErrorCodeException) e;
+					}
+					if (e instanceof ValidationException) {
+						throw (ValidationException) e;
 					}
 					if (e instanceof DuplicateKeyException) {
 						throw new InternalServerError(userAuthService.i18n("user.import.userExists", rowNum[0]), e);

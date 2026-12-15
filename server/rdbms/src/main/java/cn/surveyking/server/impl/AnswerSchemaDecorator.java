@@ -7,6 +7,7 @@ import cn.surveyking.server.domain.dto.DeptView;
 import cn.surveyking.server.domain.dto.FileQuery;
 import cn.surveyking.server.domain.dto.FlatSurveySchemaByType;
 import cn.surveyking.server.domain.dto.SurveySchema;
+import cn.surveyking.server.domain.dto.UserInfo;
 import cn.surveyking.server.service.DeptService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.UserService;
@@ -16,7 +17,9 @@ import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 
@@ -67,7 +70,7 @@ public class AnswerSchemaDecorator {
 	}
 
 	private void setAnswerTypeInfo(List<SurveySchema> flatQuestionSchema, AnswerView view) {
-		if (flatQuestionSchema.size() == 0) {
+		if (flatQuestionSchema == null || flatQuestionSchema.isEmpty()) {
 			return;
 		}
 		LinkedHashMap<String, Object> answers = view.getAnswer();
@@ -75,20 +78,41 @@ public class AnswerSchemaDecorator {
 			return;
 		}
 		SurveySchema.QuestionType questionType = flatQuestionSchema.get(0).getType();
+		List<DeptView> allDepts = questionType == SurveySchema.QuestionType.Dept ? deptService.listDept(null) : null;
+		Map<String, UserInfo> mergedUsers = new LinkedHashMap<>();
+		if (questionType == SurveySchema.QuestionType.User && view.getUsers() != null) {
+			for (UserInfo u : view.getUsers()) {
+				if (u != null && u.getUserId() != null) {
+					mergedUsers.put(u.getUserId(), u);
+				}
+			}
+		}
+		Map<String, DeptView> mergedDepts = new LinkedHashMap<>();
+		if (questionType == SurveySchema.QuestionType.Dept && view.getDepts() != null) {
+			for (DeptView d : view.getDepts()) {
+				if (d != null && d.getId() != null) {
+					mergedDepts.put(d.getId(), d);
+				}
+			}
+		}
 		flatQuestionSchema.forEach(question -> {
 			String questionId = question.getId();
 			Object option2value = answers.get(questionId);
-			if (option2value != null && option2value instanceof Map) {
-
-				((Map<String, Object>) option2value).values().stream().map(x -> {
+			if (option2value instanceof Map) {
+				((Map<?, ?>) option2value).values().stream().filter(Objects::nonNull).map(x -> {
 					if (x instanceof List) {
-						return (List<String>) x;
+						return ((List<?>) x).stream().filter(Objects::nonNull).map(Object::toString)
+								.collect(Collectors.toList());
 					}
 					return Collections.singletonList(x.toString());
-				}).collect(Collectors.toList()).forEach(ids -> {
+				}).filter(ids -> !ids.isEmpty()).collect(Collectors.toList()).forEach(ids -> {
 					if (questionType == SurveySchema.QuestionType.User) {
-						view.setUsers(ids.stream().map(userId -> userService.loadUserById(userId).simpleMode())
-								.collect(Collectors.toList()));
+						for (String userId : ids) {
+							UserInfo loaded = userService.loadUserById(userId);
+							if (loaded != null) {
+								mergedUsers.putIfAbsent(userId, loaded.simpleMode());
+							}
+						}
 					}
 					else if (questionType == SurveySchema.QuestionType.Signature
 							|| questionType == SurveySchema.QuestionType.Upload) {
@@ -101,14 +125,23 @@ public class AnswerSchemaDecorator {
 						view.getAttachment().addAll(fileService.listFiles(query));
 					}
 					else if (questionType == SurveySchema.QuestionType.Dept) {
-						view.setDepts(ids
-								.stream().map(id -> deptService.listDept(null).stream()
-										.filter(x -> x.getId().equals(id)).findFirst().orElseGet(DeptView::new))
-								.collect(Collectors.toList()));
+						for (String id : ids) {
+							DeptView found = allDepts == null ? null : allDepts.stream()
+									.filter(x -> Objects.equals(x.getId(), id)).findFirst().orElse(null);
+							if (found != null) {
+								mergedDepts.putIfAbsent(id, found);
+							}
+						}
 					}
 				});
 			}
 		});
+		if (questionType == SurveySchema.QuestionType.User && !mergedUsers.isEmpty()) {
+			view.setUsers(new ArrayList<>(mergedUsers.values()));
+		}
+		else if (questionType == SurveySchema.QuestionType.Dept && !mergedDepts.isEmpty()) {
+			view.setDepts(new ArrayList<>(mergedDepts.values()));
+		}
 	}
 
 }

@@ -111,9 +111,11 @@ const STUDENT_MAX_PAGES = 10;
 function StudentProjectList({
   authorities,
   embedded = false,
+  mode,
 }: {
   authorities: string[];
   embedded?: boolean;
+  mode?: 'exam' | 'survey';
 }) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -141,13 +143,20 @@ function StudentProjectList({
 
         if (res.data.length < STUDENT_PAGE_SIZE || all.length >= res.total) break;
       }
-      setRows(all.filter((row) => row.mode !== 'folder'));
+      setRows(
+        all.filter((row) => {
+          if (row.mode === 'folder') return false;
+          if (mode === 'exam') return row.mode === 'exam';
+          if (mode === 'survey') return row.mode === 'survey';
+          return true;
+        }),
+      );
     } catch (e) {
       message.error((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     void load();
@@ -182,10 +191,12 @@ function StudentProjectList({
       image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>{keyword ? '没有匹配的结果' : '还没有分配给你的考试'}</span>
+          <span>{keyword ? '没有匹配的结果' : mode === 'survey' ? '还没有分配给你的问卷' : '还没有分配给你的考试'}</span>
           {!keyword && (
             <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-              请联系老师把考试分配到你的班级（班级管理 → 班级资源 → 考试/问卷）
+              {mode === 'survey'
+                ? '请联系老师把问卷分配到你的班级（班级管理 → 班级资源 → 考试/问卷）'
+                : '请联系老师把考试分配到你的班级（班级管理 → 班级资源 → 考试/问卷）'}
             </span>
           )}
         </div>
@@ -1632,7 +1643,7 @@ export default function ProjectList({
   const canList = can(authorities, PERMISSION_CODES.projectList);
 
   if (!isManager && canList) {
-    return <StudentProjectList authorities={authorities} embedded={embedded} />;
+    return <StudentProjectList authorities={authorities} embedded={embedded} mode={mode} />;
   }
 
   return <ManagerProjectList authorities={authorities} embedded={embedded} mode={mode} />;

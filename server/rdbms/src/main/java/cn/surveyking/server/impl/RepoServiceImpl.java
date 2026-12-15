@@ -18,6 +18,7 @@ import cn.surveyking.server.core.uitls.SchemaHelper;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.ExcelExporter;
+import cn.surveyking.server.core.uitls.ExcelImportSecurity;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.RepoViewMapper;
 import cn.surveyking.server.domain.mapper.UserBookViewMapper;
@@ -25,6 +26,7 @@ import cn.surveyking.server.domain.model.*;
 import cn.surveyking.server.mapper.RepoCategoryMapper;
 import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.RepoPartnerMapper;
+import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.service.AnswerService;
 import cn.surveyking.server.service.BaseService;
@@ -47,6 +49,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -95,6 +100,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 
 	private final ProjectService projectService;
 
+	private final ProjectMapper projectMapper;
+
 	private final FileService fileService;
 
 	private final ApplicationEventPublisher eventPublisher;
@@ -112,6 +119,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 	private static final int MAX_REPO_CATEGORY_LENGTH = 64;
 
 	private static final int MAX_IMPORT_QUESTIONS = 500;
+
+	private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
 
 
@@ -623,6 +632,15 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				.list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, request.getRepoId()));
 
 		request.getTemplates().forEach(template -> {
+			if (template.getTemplate() != null && template.getTemplate().getType() != null) {
+				template.setQuestionType(template.getTemplate().getType());
+			}
+			if (StringUtils.hasText(template.getName())) {
+				template.setName(SchemaHelper.trimHtmlTag(template.getName()));
+			}
+			else if (template.getTemplate() != null && StringUtils.hasText(template.getTemplate().getTitle())) {
+				template.setName(SchemaHelper.trimHtmlTag(template.getTemplate().getTitle()));
+			}
 
 			templateListOfCurrentRepo.stream()
 					.filter(t -> StringUtils.hasText(t.getSerialNo()) && t.getSerialNo().equals(template.getSerialNo())
@@ -653,7 +671,6 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 					tagList.add(tag);
 				});
 			}
-			template.setQuestionType(template.getTemplate().getType());
 		});
 
 		assertTemplatesBelongToRepo(request.getRepoId(),
@@ -665,7 +682,10 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			templateService.batchAddTemplate(templatesAdd);
 		}
 		if (!templatesUpdate.isEmpty()) {
-			templatesUpdate.forEach(x -> x.setRepoId(request.getRepoId()));
+			templatesUpdate.forEach(x -> {
+				x.setRepoId(request.getRepoId());
+				RichTextSanitizer.sanitizeSchema(x.getTemplate());
+			});
 			templateService.batchUpdateTemplate(templatesUpdate);
 
 			tagService.remove(Wrappers.<Tag>lambdaUpdate().in(Tag::getEntityId,
@@ -686,6 +706,45 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			assertTemplatesBelongToRepo(request.getRepoId(), templateIds);
 			templateService.remove(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, request.getRepoId())
 					.in(Template::getId, templateIds));
+			gcRepoRefs(request.getRepoId());
+		}
+	}
+
+	private void gcRepoRefs(String repoId) {
+		if (!StringUtils.hasText(repoId)) {
+			return;
+		}
+		Runnable action = () -> {
+			try {
+				List<Template> remaining = templateService
+						.list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId));
+				StringBuilder html = new StringBuilder();
+				for (Template template : remaining) {
+					if (template.getTemplate() != null) {
+						try {
+							html.append(JSON_MAPPER.writeValueAsString(template.getTemplate()));
+						}
+						catch (Exception ignored) {
+						}
+					}
+				}
+				fileService.replaceOwnerRefs("repo", repoId, html.toString());
+				remaining.forEach(template -> fileService.syncFileQuestionRefs("repo", repoId, template.getTemplate()));
+			}
+			catch (Exception e) {
+				log.warn("清理题库附件引用失败 repoId={}: {}", repoId, e.getMessage());
+			}
+		};
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					action.run();
+				}
+			});
+		}
+		else {
+			action.run();
 		}
 	}
 
@@ -856,8 +915,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		for (SurveySchema schema : preview.getFlat()) {
 			resolveImageTokens(schema, urls);
 			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
-					.mode(ProjectModeEnum.exam).name(schema.getTitle()).chapter(schema.getChapter())
-					.difficulty(schema.getDifficulty()).template(schema).build());
+					.mode(ProjectModeEnum.exam).name(SchemaHelper.trimHtmlTag(schema.getTitle()))
+					.chapter(schema.getChapter()).difficulty(schema.getDifficulty()).template(schema).build());
 		}
 		if (templates.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "未识别到题目，请检查 Word 模板格式");
@@ -922,8 +981,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		int serial = maxSerialNo(repoId);
 		for (SurveySchema schema : preview.getFlat()) {
 			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
-					.mode(ProjectModeEnum.exam).name(schema.getTitle()).chapter(schema.getChapter())
-					.difficulty(schema.getDifficulty()).template(schema).build());
+					.mode(ProjectModeEnum.exam).name(SchemaHelper.trimHtmlTag(schema.getTitle()))
+					.chapter(schema.getChapter()).difficulty(schema.getDifficulty()).template(schema).build());
 		}
 		if (templates.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "未识别到题目，请检查文本格式");
@@ -933,6 +992,7 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 
 	@SneakyThrows
 	private List<TemplateRequest> parseExcelToTemplate(MultipartFile file) {
+		ExcelImportSecurity.validateFile(file);
 		ExcelRowImages rowImages = readExcelImages(file);
 		RepoTemplateExcelParseHelper helper = new RepoTemplateExcelParseHelper(file, rowImages);
 		List<TemplateRequest> templates = helper.parse();
@@ -1006,18 +1066,26 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		return null;
 	}
 
+	/** 直接查库取来源试卷结构，避免在事务内调用 @Transactional 代理抛异常污染外层事务 */
+	private SurveySchema findProjectSurveyQuietly(String projectId) {
+		if (!StringUtils.hasText(projectId)) {
+			return null;
+		}
+		if (ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
+			ProjectView exercise = ExerciseProjectTemplate.getExerciseTemplate();
+			return exercise != null ? exercise.getSurvey() : null;
+		}
+		Project project = projectMapper.selectById(projectId);
+		return project != null ? project.getSurvey() : null;
+	}
+
 	private SurveySchema resolveBookQuestionSchema(UserBook userBook) {
 		if (StringUtils.hasText(userBook.getTemplateId())) {
-			try {
-				Template template = templateService.getReadableTemplate(userBook.getTemplateId());
-				if (template != null && template.getTemplate() != null) {
-					SurveySchema schema = template.getTemplate().deepCopy();
-					schema.setId(template.getId());
-					return schema;
-				}
-			}
-			catch (RuntimeException ignored) {
-				// 题库无记录或无权限时，继续回退到快照与来源试卷
+			Template template = templateService.findReadableTemplate(userBook.getTemplateId());
+			if (template != null && template.getTemplate() != null) {
+				SurveySchema schema = template.getTemplate().deepCopy();
+				schema.setId(template.getId());
+				return schema;
 			}
 		}
 		if (userBook.getQuestionSnapshot() != null) {
@@ -1028,17 +1096,12 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			return snap;
 		}
 		if (StringUtils.hasText(userBook.getProjectId()) && StringUtils.hasText(userBook.getTemplateId())) {
-			try {
-				ProjectView project = projectService.getProject(userBook.getProjectId());
-				if (project != null && project.getSurvey() != null) {
-					SurveySchema fromProject = findQuestionInSurvey(project.getSurvey(), userBook.getTemplateId());
-					if (fromProject != null) {
-						return fromProject.deepCopy();
-					}
+			SurveySchema projectSurvey = findProjectSurveyQuietly(userBook.getProjectId());
+			if (projectSurvey != null) {
+				SurveySchema fromProject = findQuestionInSurvey(projectSurvey, userBook.getTemplateId());
+				if (fromProject != null) {
+					return fromProject.deepCopy();
 				}
-			}
-			catch (RuntimeException ignored) {
-				// 来源试卷已删除或不可读
 			}
 		}
 		return null;
@@ -1076,15 +1139,8 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				continue;
 			}
 			if (StringUtils.hasText(view.getProjectId()) && StringUtils.hasText(templateId)) {
-				SurveySchema survey = projectSurveyCache.computeIfAbsent(view.getProjectId(), pid -> {
-					try {
-						ProjectView project = projectService.getProject(pid);
-						return project != null ? project.getSurvey() : null;
-					}
-					catch (RuntimeException ex) {
-						return null;
-					}
-				});
+				SurveySchema survey = projectSurveyCache.computeIfAbsent(view.getProjectId(),
+						this::findProjectSurveyQuietly);
 				if (findQuestionInSurvey(survey, templateId) != null) {
 					view.setAvailable(true);
 					view.setUnavailableReason(null);
@@ -1188,16 +1244,11 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				}
 			}
 			else if (StringUtils.hasText(request.getProjectId())) {
-				try {
-					ProjectView project = projectService.getProject(request.getProjectId());
-					SurveySchema fromProject = project != null
-							? findQuestionInSurvey(project.getSurvey(), request.getTemplateId()) : null;
-					if (fromProject != null) {
-						userBook.setQuestionSnapshot(fromProject.deepCopy());
-					}
-				}
-				catch (RuntimeException ignored) {
-					// 来源试卷不可读时仅保留基础元信息
+				SurveySchema projectSurvey = findProjectSurveyQuietly(request.getProjectId());
+				SurveySchema fromProject = projectSurvey != null
+						? findQuestionInSurvey(projectSurvey, request.getTemplateId()) : null;
+				if (fromProject != null) {
+					userBook.setQuestionSnapshot(fromProject.deepCopy());
 				}
 			}
 		}

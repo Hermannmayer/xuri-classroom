@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Empty, message, Modal, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
 import { ArrowLeftOutlined, LeftOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
@@ -55,7 +55,7 @@ const VERDICT_COLOR: Record<RowVerdict, string | undefined> = {
 };
 
 
-const VERDICT_RANK: Record<RowVerdict, number> = { unanswered: 0, unknown: 1, correct: 2, wrong: 3 };
+const SINGLE_CHOICE_TYPES = new Set<SurveySchema['type']>(['Radio', 'Select', 'Judge']);
 
 /* ---------------------------------------------------------------- 判分 */
 
@@ -72,12 +72,16 @@ function pickedOptionIds(value: AnswerValue): string[] {
 
 /** 题库里大量题目是从 Excel 导入的：选项只存在 children 里，dataSource 是空的， 而且这些 Option 子节点没有 type（后端 RepoTemplateExcelParseHelper 造节点时没写 type） */
 function normalizeChoiceSchema(schema: SurveySchema): SurveySchema {
-  if (!CHOICE_TYPES.has(schema.type)) return schema;
-  if (schema.dataSource?.length) return schema;
+  const normalizedChildren = schema.children?.map((child) =>
+    child.type && child.type !== 'Option' ? normalizeChoiceSchema(child) : child,
+  );
+  const next = normalizedChildren ? { ...schema, children: normalizedChildren } : schema;
+  if (!CHOICE_TYPES.has(next.type)) return next;
+  if (next.dataSource?.length) return next;
   // 选择类题目的 children 就是选项，type 缺省也按 Option 处理
-  const options = (schema.children ?? []).filter((child) => !child.type || child.type === 'Option');
-  if (!options.length) return schema;
-  return { ...schema, dataSource: options.map((child) => ({ label: child.title, value: child.id })) };
+  const options = (next.children ?? []).filter((child) => !child.type || child.type === 'Option');
+  if (!options.length) return next;
+  return { ...next, dataSource: options.map((child) => ({ label: child.title, value: child.id })) };
 }
 
 /** 选择题的正确答案记在选项节点上（children[].attribute.examCorrectAnswer）， 与后端 AnswerScoreEvaluator / 题库编辑页同一套约定 */
@@ -102,7 +106,7 @@ function textMatches(schema: SurveySchema, expected: string, actual: string): bo
     .map((item) => item.trim())
     .filter(Boolean);
   if (!candidates.length) return false;
-  if (schema.attribute?.examMatchRule === 'contain') return candidates.some((item) => item.includes(actual));
+  if (schema.attribute?.examMatchRule === 'contain') return candidates.some((item) => actual.includes(item));
 
   return candidates.some((item) => item === actual);
 }
@@ -183,6 +187,18 @@ function answerSummary(schema: SurveySchema, value: AnswerValue): string {
     return labels.length ? labels.join('、') : '未作答';
   }
   if (schema.type === 'FillBlank' || schema.type === 'Textarea') return fillText(schema, value) || '未作答';
+  if (schema.type === 'MultipleBlank' || schema.type === 'HorzBlank') {
+    const record = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    const blanks = schema.children ?? [];
+    const parts = blanks.length
+      ? blanks.map((c, idx) => {
+          const text = typeof record[c.id] === 'string' ? (record[c.id] as string).trim() : '';
+          return text ? `空${idx + 1}：${text}` : '';
+        })
+      : Object.values(record).map((v) => (typeof v === 'string' ? v.trim() : ''));
+    const joined = parts.filter(Boolean).join('；');
+    return joined || '未作答';
+  }
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   return '已作答';
 }
@@ -289,6 +305,7 @@ export default function BookPractice() {
   const [phase, setPhase] = useState<'answer' | 'result'>('answer');
   const [mastered, setMastered] = useState<Set<string>>(() => new Set());
   const [syncedCount, setSyncedCount] = useState(0);
+  const syncedRowIdsRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const isMobile = useIsMobile();
   const { mode, toggle: toggleTheme } = useThemeMode();
@@ -308,6 +325,7 @@ export default function BookPractice() {
     setPhase('answer');
     setRevealed(new Set());
     setSyncedCount(0);
+    syncedRowIdsRef.current = new Set();
     setMastered(new Set());
     setProgressText('');
 
@@ -369,7 +387,7 @@ export default function BookPractice() {
 
               skipCount += 1;
               const reason = (e as Error)?.message;
-              if (reason) setSkipReason((prev) => prev ?? reason);
+              if (reason && !cancelled) setSkipReason((prev) => prev ?? reason);
             }
             done += 1;
             if (!cancelled) setProgressText(`${done} / ${rows.length}`);
@@ -455,16 +473,23 @@ export default function BookPractice() {
 
   const rowVerdicts = useMemo(() => {
     const acc = new Map<string, RowVerdict>();
-    for (const q of flat) {
-      const rowId = rowIdByQuestion.get(q.id);
-      if (!rowId) continue;
-      const answered = !isEmptyAnswer(values[q.id], true);
-      const verdict: RowVerdict = answered ? gradeAnswer(q.schema, values[q.id]) : 'unanswered';
-      const prev = acc.get(rowId);
-      if (prev === undefined || VERDICT_RANK[verdict] > VERDICT_RANK[prev]) acc.set(rowId, verdict);
+    for (const [rowId, qs] of questionsByRow.entries()) {
+      const subVerdicts: RowVerdict[] = qs.map((q) => {
+        const answered = !isEmptyAnswer(values[q.id], true);
+        return answered ? gradeAnswer(q.schema, values[q.id]) : 'unanswered';
+      });
+      if (subVerdicts.length === 0 || subVerdicts.every((v) => v === 'unanswered')) {
+        acc.set(rowId, 'unanswered');
+      } else if (subVerdicts.some((v) => v === 'wrong' || v === 'unanswered')) {
+        acc.set(rowId, 'wrong');
+      } else if (subVerdicts.every((v) => v === 'correct')) {
+        acc.set(rowId, 'correct');
+      } else {
+        acc.set(rowId, 'unknown');
+      }
     }
     return acc;
-  }, [flat, values, rowIdByQuestion]);
+  }, [questionsByRow, values]);
 
   const stats = useMemo(() => {
     const counts = { total: items.length, answered: 0, correct: 0, wrong: 0, unknown: 0, unanswered: 0 };
@@ -501,6 +526,7 @@ export default function BookPractice() {
   /** 将本次判题结果回写到错题本（累计答对/答错次数，连续答对 2 次后端自动标为已掌握） */
   const syncPracticeResults = async () => {
     const targets = items.filter((item) => {
+      if (syncedRowIdsRef.current.has(item.row.id)) return false;
       const v = rowVerdicts.get(item.row.id);
       return v === 'correct' || v === 'wrong';
     });
@@ -514,6 +540,7 @@ export default function BookPractice() {
           id: item.row.id,
           practiceCorrect: isCorrect,
         });
+        syncedRowIdsRef.current.add(item.row.id);
         okCount += 1;
         if (res?.status === BOOK_STATUS_MASTERED) {
           newlyMastered.push(item.row.id);
@@ -522,7 +549,7 @@ export default function BookPractice() {
         // 单条回写失败不阻断结果页展示
       }
     }
-    setSyncedCount(okCount);
+    setSyncedCount((prev) => prev + okCount);
     if (newlyMastered.length) {
       setMastered((prev) => {
         const next = new Set(prev);
@@ -557,6 +584,7 @@ export default function BookPractice() {
     setIndex(0);
     setRevealed(new Set());
     setSyncedCount(0);
+    syncedRowIdsRef.current = new Set();
     setPhase('answer');
     clearProgress(searchKey);
   };
@@ -572,6 +600,7 @@ export default function BookPractice() {
     setIndex(0);
     setRevealed(new Set());
     setSyncedCount(0);
+    syncedRowIdsRef.current = new Set();
     setPhase('answer');
     clearProgress(searchKey);
   };
@@ -742,64 +771,96 @@ export default function BookPractice() {
       {phase === 'answer' ? (
         <>
           <div className="bp-card" style={{ padding: 18, minHeight: 260 }}>
-            {layout === 'single' && pageSchema ? (
-              <>
-                <SchemaRenderer
-                  schema={pageSchema}
-                  values={values}
-                  onChange={(qId, value) => {
-                    setValues((prev) => ({ ...prev, [qId]: value }));
-                    if (reviewMode === 'instant') {
-                      setRevealed((prev) => (prev.has(qId) ? prev : new Set(prev).add(qId)));
-                    }
-                  }}
-                  mode="answer"
-                  numberOffset={qIndex}
-                />
-                {reviewMode === 'instant' && flat[qIndex] && revealed.has(flat[qIndex].id) && !isEmptyAnswer(values[flat[qIndex].id], true) && (() => {
-                  const curQ = flat[qIndex];
-                  const v = gradeAnswer(curQ.schema, values[curQ.id]);
-                  const stdAns = correctAnswerSummary(curQ.schema);
-                  const analysis = (curQ.schema.attribute?.examAnalysis ?? '').trim();
-                  const curRow = items.find((it) => it.row.id === rowIdByQuestion.get(curQ.id))?.row;
+            {(() => {
+              const handleInstantChange = (qId: string, value: AnswerValue, qType?: SurveySchema['type']) => {
+                setValues((prev) => ({ ...prev, [qId]: value }));
+                if (reviewMode === 'instant' && qType && SINGLE_CHOICE_TYPES.has(qType) && !isEmptyAnswer(value, true)) {
+                  setRevealed((prev) => (prev.has(qId) ? prev : new Set(prev).add(qId)));
+                }
+              };
+              const renderInstantFeedback = (curQ: FlatQuestion) => {
+                if (reviewMode !== 'instant') return null;
+                const hasAns = !isEmptyAnswer(values[curQ.id], true);
+                if (!revealed.has(curQ.id)) {
+                  if (!hasAns || SINGLE_CHOICE_TYPES.has(curQ.type)) return null;
                   return (
-                    <div
-                      style={{
-                        marginTop: 14,
-                        padding: '10px 12px',
-                        borderRadius: 6,
-                        background: 'var(--bp-surface-2)',
-                        borderLeft: `3px solid ${v === 'correct' ? 'var(--bp-blue)' : v === 'wrong' ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
-                        fontSize: 12,
-                        lineHeight: 1.7,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                        <Tag color={VERDICT_COLOR[v]}>{VERDICT_LABEL[v]}</Tag>
-                        {stdAns ? (
-                          <span>
-                            正确答案：<strong style={{ color: 'var(--bp-blue)' }}>{stdAns}</strong>
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--bp-text-soft)' }}>本题未设置标准答案</span>
-                        )}
-                      </div>
-                      {analysis ? <div style={{ color: 'var(--bp-text-soft)' }}>解析：{analysis}</div> : null}
-                      {curRow?.note ? (
-                        <div style={{ color: 'var(--bp-orange)', marginTop: 4 }}>我的笔记：{curRow.note}</div>
-                      ) : null}
+                    <div style={{ marginTop: 10 }}>
+                      <Button
+                        size="small"
+                        onClick={() => setRevealed((prev) => new Set(prev).add(curQ.id))}
+                      >
+                        核对答案并看解析
+                      </Button>
                     </div>
                   );
-                })()}
-              </>
-            ) : (
-              <SchemaRenderer
-                schema={root}
-                values={values}
-                onChange={(qId, value) => setValues((prev) => ({ ...prev, [qId]: value }))}
-                mode="answer"
-              />
-            )}
+                }
+                if (!hasAns) return null;
+                const v = gradeAnswer(curQ.schema, values[curQ.id]);
+                const stdAns = correctAnswerSummary(curQ.schema);
+                const analysis = (curQ.schema.attribute?.examAnalysis ?? '').trim();
+                const curRow = items.find((it) => it.row.id === rowIdByQuestion.get(curQ.id))?.row;
+                return (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      padding: '10px 12px',
+                      borderRadius: 6,
+                      background: 'var(--bp-surface-2)',
+                      borderLeft: `3px solid ${v === 'correct' ? 'var(--bp-blue)' : v === 'wrong' ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
+                      fontSize: 12,
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <Tag color={VERDICT_COLOR[v]}>{VERDICT_LABEL[v]}</Tag>
+                      {stdAns ? (
+                        <span>
+                          正确答案：<strong style={{ color: 'var(--bp-blue)' }}>{stdAns}</strong>
+                        </span>
+                      ) : (
+                        <span style={{ color: 'var(--bp-text-soft)' }}>本题未设置标准答案</span>
+                      )}
+                    </div>
+                    {analysis ? <div style={{ color: 'var(--bp-text-soft)' }}>解析：{analysis}</div> : null}
+                    {curRow?.note ? (
+                      <div style={{ color: 'var(--bp-orange)', marginTop: 4 }}>我的笔记：{curRow.note}</div>
+                    ) : null}
+                  </div>
+                );
+              };
+
+              if (layout === 'single' && pageSchema && flat[qIndex]) {
+                const curQ = flat[qIndex];
+                return (
+                  <>
+                    <SchemaRenderer
+                      schema={pageSchema}
+                      values={values}
+                      onChange={(qId, value) => handleInstantChange(qId, value, curQ.type)}
+                      mode="answer"
+                      numberOffset={qIndex}
+                    />
+                    {renderInstantFeedback(curQ)}
+                  </>
+                );
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  {flat.map((q, idx) => (
+                    <div key={q.id}>
+                      <SchemaRenderer
+                        schema={{ ...(root as SurveySchema), children: [q.schema] }}
+                        values={values}
+                        onChange={(qId, value) => handleInstantChange(qId, value, q.type)}
+                        mode="answer"
+                        numberOffset={idx}
+                      />
+                      {renderInstantFeedback(q)}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           {layout === 'single' && (
@@ -916,23 +977,59 @@ export default function BookPractice() {
                 >
                   <span className="bp-tag">{i + 1}</span>
                   <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-                    <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                      {first?.title || item.row.name || '(无标题)'}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
-                      你的答案：{first ? answerSummary(first.schema, values[first.id]) : '—'}
-                      {first && correctAnswerSummary(first.schema) ? (
-                        <span style={{ marginLeft: 10, color: 'var(--bp-blue)' }}>
-                          正确答案：{correctAnswerSummary(first.schema)}
-                        </span>
-                      ) : null}
-                      {isMastered ? ' · 已标记掌握' : ''}
-                    </div>
-                    {first?.schema.attribute?.examAnalysis ? (
-                      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
-                        解析：{first.schema.attribute.examAnalysis}
-                      </div>
-                    ) : null}
+                    {questions.length <= 1 ? (
+                      <>
+                        <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                          {first?.title || item.row.name || '(无标题)'}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
+                          你的答案：{first ? answerSummary(first.schema, values[first.id]) : '—'}
+                          {first && correctAnswerSummary(first.schema) ? (
+                            <span style={{ marginLeft: 10, color: 'var(--bp-blue)' }}>
+                              正确答案：{correctAnswerSummary(first.schema)}
+                            </span>
+                          ) : null}
+                          {isMastered ? ' · 已标记掌握' : ''}
+                        </div>
+                        {first?.schema.attribute?.examAnalysis ? (
+                          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 3 }}>
+                            解析：{first.schema.attribute.examAnalysis}
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.6 }}>
+                          {item.schema.title || item.row.name || '(题组)'}
+                          {isMastered ? <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--bp-text-soft)' }}> · 已标记掌握</span> : null}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                          {questions.map((subQ, subIdx) => {
+                            const subStd = correctAnswerSummary(subQ.schema);
+                            return (
+                              <div key={subQ.id} style={{ paddingLeft: 8, borderLeft: '2px solid var(--bp-line-soft)' }}>
+                                <div style={{ fontSize: 12, lineHeight: 1.5 }}>
+                                  ({subIdx + 1}) {subQ.title || '(无标题)'}
+                                </div>
+                                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>
+                                  你的答案：{answerSummary(subQ.schema, values[subQ.id])}
+                                  {subStd ? (
+                                    <span style={{ marginLeft: 10, color: 'var(--bp-blue)' }}>
+                                      正确答案：{subStd}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {subQ.schema.attribute?.examAnalysis ? (
+                                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>
+                                    解析：{subQ.schema.attribute.examAnalysis}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
                   <Tag color={VERDICT_COLOR[verdict]}>{VERDICT_LABEL[verdict]}</Tag>
                   <div style={{ display: 'flex', gap: 10, fontSize: 12 }}>

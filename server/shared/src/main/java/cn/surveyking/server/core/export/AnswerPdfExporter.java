@@ -200,7 +200,7 @@ public final class AnswerPdfExporter {
 				doc.getDocumentInformation().setTitle(displayTitle(project, answer));
 				doc.getDocumentInformation().setCreator("SurveyKing");
 				doc.getDocumentInformation().setProducer("SurveyKing / Apache PDFBox");
-				List<QuestionItem> questions = collectQuestions(project.getSurvey());
+				List<QuestionItem> questions = collectQuestions(effectiveSurvey(project, answer));
 				if (opts.getStyle() == Style.ANSWER_SHEET) {
 
 					drawAnswerSheet(layout, answer, opts, questions);
@@ -423,7 +423,11 @@ public final class AnswerPdfExporter {
 			}
 			return;
 		}
-		if (type == QuestionType.SplitLine || type == QuestionType.Option || type == QuestionType.RandomSurvey) {
+		if (type == QuestionType.SplitLine || type == QuestionType.Option) {
+			return;
+		}
+		if (type == QuestionType.RandomSurvey) {
+			collectChildren(node, out, number, heading);
 			return;
 		}
 		if (QuestionType.dataType().contains(type)) {
@@ -506,8 +510,16 @@ public final class AnswerPdfExporter {
 
 	/** ======================= 抬头 / 信息卡 ======================= */
 
+	private static SurveySchema effectiveSurvey(ProjectView project, AnswerView answer) {
+		if (answer != null && answer.getSurvey() != null && answer.getSurvey().getChildren() != null
+				&& !answer.getSurvey().getChildren().isEmpty()) {
+			return answer.getSurvey();
+		}
+		return project == null ? null : project.getSurvey();
+	}
+
 	static String displayTitle(ProjectView project, AnswerView answer) {
-		SurveySchema survey = project.getSurvey();
+		SurveySchema survey = effectiveSurvey(project, answer);
 		if (survey != null && survey.getAttribute() != null && hasText(survey.getAttribute().getHeaderTitle())) {
 			return SchemaHelper.trimHtmlTag(survey.getAttribute().getHeaderTitle());
 		}

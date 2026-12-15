@@ -346,12 +346,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
-	/** 同内容且自己上传或全站可读时复用已有记录，只补一条归属引用 */
+	/** 仅在同上传者、同可见性（及指定同目录）下复用已有记录，避免私有/公开可见性与归属串用 */
 	private FileView reuseSameContent(UploadFileRequest request, String hash) {
+		String currentUserId = SecurityContextUtils.getUserId();
+		if (StringUtils.isBlank(currentUserId) || AppConsts.ANONYMOUS_USER_ID.equals(currentUserId)) {
+			return null;
+		}
+		int sharedFlag = Boolean.TRUE.equals(request.getPublicRead()) ? 1 : 0;
 		File existing = getOne(Wrappers.<File>lambdaQuery()
 			.eq(File::getSha256, hash)
 			.ne(File::getDeleted, true)
-			.and(w -> w.eq(File::getCreateBy, SecurityContextUtils.getUserId()).or().eq(File::getShared, 1))
+			.eq(File::getCreateBy, currentUserId)
+			.eq(File::getShared, sharedFlag)
+			.eq(File::getVisibility, sharedFlag)
+			.eq(StringUtils.isNotBlank(request.getFolderId()), File::getFolderId, request.getFolderId())
 			.orderByAsc(File::getCreateAt)
 			.last("limit 1"));
 		if (existing == null) {
@@ -583,11 +591,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			if (batch.isEmpty()) {
 				break;
 			}
+			int roundRemoved = 0;
 			for (File file : batch) {
+				try {
+					assertNoActiveRefs(file);
+				}
+				catch (RuntimeException e) {
+					log.debug("回收站过期文件仍被引用，跳过清理 fileId={}: {}", file.getId(), e.getMessage());
+					continue;
+				}
 				purgeRow(file);
 				removed += 1;
+				roundRemoved += 1;
 			}
-			if (batch.size() < TRASH_BATCH) {
+			if (batch.size() < TRASH_BATCH || roundRemoved == 0) {
 				break;
 			}
 		}

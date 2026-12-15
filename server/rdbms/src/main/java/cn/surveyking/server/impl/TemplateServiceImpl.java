@@ -33,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.validation.ValidationException;
 import java.util.*;
@@ -142,8 +144,32 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 
 	@Override
 	public void batchUpdateTemplate(List<TemplateRequest> templateRequests) {
-		templateRequests.forEach(request -> assertTemplateUpdateAllowed(getById(request.getId()), request));
-		updateBatchById(templateViewMapper.fromRequest(templateRequests));
+		if (templateRequests == null || templateRequests.isEmpty()) {
+			return;
+		}
+		Map<String, Template> existingById = new HashMap<>();
+		Set<String> gcRepoIds = new LinkedHashSet<>();
+		for (TemplateRequest request : templateRequests) {
+			Template existing = getById(request.getId());
+			assertTemplateUpdateAllowed(existing, request);
+			existingById.put(request.getId(), existing);
+			RichTextSanitizer.sanitizeSchema(request.getTemplate());
+			fillChapterAndDifficulty(request);
+		}
+		List<Template> templates = templateViewMapper.fromRequest(templateRequests);
+		updateBatchById(templates);
+		for (TemplateRequest request : templateRequests) {
+			Template existing = existingById.get(request.getId());
+			String repoId = request.getRepoId() != null ? request.getRepoId()
+					: existing == null ? null : existing.getRepoId();
+			Set<String> oldRefs = existing == null ? Collections.emptySet() : extractFileRefIds(existing.getTemplate());
+			Set<String> newRefs = extractFileRefIds(request.getTemplate());
+			syncTemplateRefs(repoId, request.getTemplate());
+			if (repoId != null && oldRefs.stream().anyMatch(id -> !newRefs.contains(id))) {
+				gcRepoIds.add(repoId);
+			}
+		}
+		gcRepoIds.forEach(this::gcRepoRefs);
 	}
 
 	@Override
@@ -209,13 +235,11 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		if (repoId == null || schema == null) {
 			return;
 		}
-		try {
-			fileRefService.syncHtml("repo", repoId, objectMapper.writeValueAsString(schema));
-			fileService.syncFileQuestionRefs("repo", repoId, schema);
-		}
-		catch (Exception ignored) {
-
-		}
+		SurveySchema snapshot = schema.deepCopy();
+		runAfterCommitQuietly(() -> {
+			fileRefService.syncHtml("repo", repoId, objectMapper.writeValueAsString(snapshot));
+			fileService.syncFileQuestionRefs("repo", repoId, snapshot);
+		});
 	}
 
 	private Set<String> extractFileRefIds(SurveySchema schema) {
@@ -261,9 +285,10 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		if (repoId == null) {
 			return;
 		}
-		try {
+		runAfterCommitQuietly(() -> {
+			List<Template> remaining = list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId));
 			StringBuilder html = new StringBuilder();
-			list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId)).forEach(template -> {
+			remaining.forEach(template -> {
 				if (template.getTemplate() != null) {
 					try {
 						html.append(objectMapper.writeValueAsString(template.getTemplate()));
@@ -274,11 +299,30 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 				}
 			});
 			fileService.replaceOwnerRefs("repo", repoId, html.toString());
-			list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId))
-					.forEach(template -> fileService.syncFileQuestionRefs("repo", repoId, template.getTemplate()));
-		}
-		catch (Exception ignored) {
+			remaining.forEach(template -> fileService.syncFileQuestionRefs("repo", repoId, template.getTemplate()));
+		});
+	}
 
+	/** 文件引用同步放到事务提交后执行，避免下游 @Transactional 抛异常把外层事务标为 rollbackOnly */
+	private void runAfterCommitQuietly(Runnable action) {
+		Runnable safe = () -> {
+			try {
+				action.run();
+			}
+			catch (Exception ignored) {
+
+			}
+		};
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					safe.run();
+				}
+			});
+		}
+		else {
+			safe.run();
 		}
 	}
 
@@ -398,6 +442,23 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		Template template = getById(templateId);
 		assertReadableTemplate(template);
 		return template;
+	}
+
+	/** 非抛异常版读取：供外层事务内回退读取使用，避免抛异常触发 rollbackOnly 污染外层事务 */
+	Template findReadableTemplate(String templateId) {
+		if (!hasText(templateId)) {
+			return null;
+		}
+		Template template = getById(templateId);
+		if (template == null) {
+			return null;
+		}
+		if (Objects.equals(template.getShared(), 1)
+				|| Objects.equals(template.getCreateBy(), SecurityContextUtils.getUserId())
+				|| (template.getRepoId() != null && isReadableRepo(template.getRepoId()))) {
+			return template;
+		}
+		return null;
 	}
 
 	private void assertManageTemplate(Template template) {

@@ -8,8 +8,10 @@ import cn.surveyking.server.ai.domain.ModelType;
 import cn.surveyking.server.ai.domain.StreamResponseEvent;
 import cn.surveyking.server.ai.service.ChatService;
 import cn.surveyking.server.ai.service.ConversationCacheService;
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
@@ -32,11 +34,13 @@ public class ChatController {
 	private ConversationCacheService conversationCacheService;
 
 	@GetMapping("/models")
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public List<ModelType> getModels() {
 		return chatService.getAllModelTypes();
 	}
 
 	@PostMapping("/create-conversation")
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public ConversationResponse createConversation(
 			@RequestBody(required = false) ConversationRequest conversationRequest,
 			@RequestParam(required = false) String model) {
@@ -44,6 +48,7 @@ public class ChatController {
 	}
 
 	@PostMapping("/answer-analysis/create-conversation")
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public ConversationResponse createAnswerAnalysisConversation(
 			@RequestBody(required = false) ConversationRequest conversationRequest,
 			@RequestParam(required = false) String model) {
@@ -58,17 +63,20 @@ public class ChatController {
 
 	/** 关闭对话并清理缓存 */
 	@PostMapping("/close-conversation")
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public void closeConversation(@RequestParam String conversationId) {
-		conversationCacheService.closeConversation(conversationId);
+		conversationCacheService.closeConversation(SecurityContextUtils.getUserId(), conversationId);
 	}
 
 	@PostMapping("/answer-analysis/close-conversation")
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public void closeAnswerAnalysisConversation(@RequestParam String conversationId) {
-		conversationCacheService.closeConversation(conversationId);
+		conversationCacheService.closeConversation(SecurityContextUtils.getUserId(), conversationId);
 	}
 
 	/** 创建聊天流 - 使用GET请求和缓存的消息历史；返回 聊天响应流 */
 	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public Flux<StreamResponseEvent> createChatStream(@RequestParam(value = "content", required = false) String content,
 			@RequestParam(value = "model", required = false) String model,
 			@RequestParam(value = "conversation_id", required = false) String conversationId,
@@ -77,6 +85,7 @@ public class ChatController {
 	}
 
 	@GetMapping(value = "/answer-analysis/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	@PreAuthorize("hasAuthority('ai:use') or hasRole('admin')")
 	public Flux<StreamResponseEvent> createAnswerAnalysisStream(
 			@RequestParam(value = "content", required = false) String content,
 			@RequestParam(value = "model", required = false) String model,
@@ -89,7 +98,7 @@ public class ChatController {
 
 	private ConversationResponse createConversationInternal(ConversationRequest conversationRequest, String model) {
 		ConversationResponse response = chatService.createConversation(conversationRequest, model);
-		conversationCacheService.createConversation(response.getId());
+		conversationCacheService.createConversation(SecurityContextUtils.getUserId(), response.getId());
 		return response;
 	}
 
@@ -112,16 +121,17 @@ public class ChatController {
 		chatRequest.setSystemPrompt(systemPrompt);
 		chatRequest.setLocale(locale);
 
+		String userId = SecurityContextUtils.getUserId();
 		String trimmedContent = StringUtils.hasText(content) ? content.trim() : null;
 		if (trimmedContent != null && conversationId != null) {
 			ChatRequest.EnterMessage userMessage = new ChatRequest.EnterMessage();
 			userMessage.setRole("user");
 			userMessage.setContent(trimmedContent);
-			conversationCacheService.addMessage(conversationId, userMessage);
+			conversationCacheService.addMessage(userId, conversationId, userMessage);
 		}
 
 		List<ChatRequest.EnterMessage> cachedMessages = conversationId != null
-				? conversationCacheService.getMessages(conversationId) : new ArrayList<>();
+				? conversationCacheService.getMessages(userId, conversationId) : new ArrayList<>();
 		if (cachedMessages.isEmpty() && trimmedContent != null) {
 			ChatRequest.EnterMessage defaultMessage = new ChatRequest.EnterMessage();
 			defaultMessage.setRole("user");

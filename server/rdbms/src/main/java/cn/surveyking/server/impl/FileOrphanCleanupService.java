@@ -2,6 +2,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.StorageTypeEnum;
 import cn.surveyking.server.core.lock.DistributedLock;
+import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileFolder;
 import cn.surveyking.server.domain.model.FileRef;
@@ -54,6 +55,8 @@ public class FileOrphanCleanupService {
 	private static final int MAX_ROUNDS = 50;
 
 	private static final String ORIGIN_MANAGED = "managed";
+
+	private static final String ORIGIN_COURSE = "course";
 
 
 	private static final int UNBOUND_RETENTION_DAYS = 7;
@@ -196,45 +199,17 @@ public class FileOrphanCleanupService {
 		return removed;
 	}
 
-	/** 第二步：答卷附件类型、从来没有绑定过答卷、且创建时间早于保留天数的文件 */
+	/** 第二步：答卷附件类型、从来没有绑定过答卷、且创建时间早于保留天数的文件；跳过仍被暂存草稿（tempSave=0）或业务引用的文件 */
 	private int purgeUnboundUploads() {
 		Date cutoff = new Date(System.currentTimeMillis() - UNBOUND_RETENTION_DAYS * 24L * 60L * 60L * 1000L);
 		int removed = 0;
 		String cursor = null;
 		for (int round = 0; round < MAX_ROUNDS; round += 1) {
 			List<File> batch = nextBatch(Wrappers.<File>lambdaQuery()
-					.select(File::getId)
+					.select(File::getId, File::getProjectId)
 					.eq(File::getStorageType, StorageTypeEnum.ANSWER_ATTACHMENT.getType())
 					.and(wrapper -> wrapper.isNull(File::getAnswerId).or().eq(File::getAnswerId, ""))
-					.and(w -> w.isNull(File::getOrigin).or().ne(File::getOrigin, ORIGIN_MANAGED))
-					.lt(File::getCreateAt, cutoff)
-					.gt(cursor != null, File::getId, cursor)
-					.orderByAsc(File::getId), BATCH);
-			if (batch.isEmpty()) {
-				break;
-			}
-			cursor = batch.get(batch.size() - 1).getId();
-			for (File file : batch) {
-
-				fileService.purgeFile(file.getId());
-				removed += 1;
-			}
-		}
-		return removed;
-	}
-
-	/** 第三步：导入预览上传、但从未被项目/题库引用的题目图片（用户取消导入、只预览未保存）；跳过已绑定答卷的在用文件 */
-	private int purgeUnboundQuestionImages() {
-		Date cutoff = new Date(
-				System.currentTimeMillis() - UNBOUND_IMAGE_RETENTION_DAYS * 24L * 60L * 60L * 1000L);
-		int removed = 0;
-		String cursor = null;
-		for (int round = 0; round < MAX_ROUNDS; round += 1) {
-			List<File> batch = nextBatch(Wrappers.<File>lambdaQuery()
-					.select(File::getId)
-					.eq(File::getStorageType, StorageTypeEnum.QUESTION_IMAGE.getType())
-					.and(w -> w.isNull(File::getOrigin).or().ne(File::getOrigin, ORIGIN_MANAGED))
-					.and(w -> w.isNull(File::getAnswerId).or().eq(File::getAnswerId, ""))
+					.and(w -> w.isNull(File::getOrigin).or().notIn(File::getOrigin, ORIGIN_MANAGED, ORIGIN_COURSE))
 					.lt(File::getCreateAt, cutoff)
 					.gt(cursor != null, File::getId, cursor)
 					.orderByAsc(File::getId), BATCH);
@@ -248,15 +223,65 @@ public class FileOrphanCleanupService {
 							.in(FileRef::getFileId, ids))
 					.stream().map(FileRef::getFileId).filter(id -> id != null && !id.isEmpty())
 					.collect(Collectors.toCollection(HashSet::new));
-			for (String id : ids) {
-				if (bound.contains(id)) {
+			for (File file : batch) {
+				if (bound.contains(file.getId()) || isReferencedByDraftAnswer(file)) {
 					continue;
 				}
-				fileService.purgeFile(id);
+				fileService.purgeFile(file.getId());
 				removed += 1;
 			}
 		}
 		return removed;
+	}
+
+	/** 第三步：导入预览上传、但从未被项目/题库引用的题目图片（用户取消导入、只预览未保存）；跳过课程资源及已绑定项目/答卷/草稿的在用文件 */
+	private int purgeUnboundQuestionImages() {
+		Date cutoff = new Date(
+				System.currentTimeMillis() - UNBOUND_IMAGE_RETENTION_DAYS * 24L * 60L * 60L * 1000L);
+		int removed = 0;
+		String cursor = null;
+		for (int round = 0; round < MAX_ROUNDS; round += 1) {
+			List<File> batch = nextBatch(Wrappers.<File>lambdaQuery()
+					.select(File::getId, File::getProjectId)
+					.eq(File::getStorageType, StorageTypeEnum.QUESTION_IMAGE.getType())
+					.and(w -> w.isNull(File::getOrigin).or().notIn(File::getOrigin, ORIGIN_MANAGED, ORIGIN_COURSE))
+					.and(w -> w.isNull(File::getAnswerId).or().eq(File::getAnswerId, ""))
+					.and(w -> w.isNull(File::getProjectId).or().eq(File::getProjectId, ""))
+					.lt(File::getCreateAt, cutoff)
+					.gt(cursor != null, File::getId, cursor)
+					.orderByAsc(File::getId), BATCH);
+			if (batch.isEmpty()) {
+				break;
+			}
+			cursor = batch.get(batch.size() - 1).getId();
+			Set<String> ids = batch.stream().map(File::getId).collect(Collectors.toCollection(HashSet::new));
+			Set<String> bound = fileRefMapper
+					.selectList(Wrappers.<FileRef>lambdaQuery().select(FileRef::getFileId)
+							.in(FileRef::getFileId, ids))
+					.stream().map(FileRef::getFileId).filter(id -> id != null && !id.isEmpty())
+					.collect(Collectors.toCollection(HashSet::new));
+			for (File file : batch) {
+				if (bound.contains(file.getId()) || isReferencedByDraftAnswer(file)) {
+					continue;
+				}
+				fileService.purgeFile(file.getId());
+				removed += 1;
+			}
+		}
+		return removed;
+	}
+
+	private boolean isReferencedByDraftAnswer(File file) {
+		if (file == null || file.getId() == null || file.getId().isBlank()) {
+			return false;
+		}
+		String like = "%" + file.getId() + "%";
+		return answerMapper.selectCount(Wrappers.<Answer>lambdaQuery()
+				.eq(Answer::getTempSave, 0)
+				.eq(file.getProjectId() != null && !file.getProjectId().isBlank(), Answer::getProjectId,
+						file.getProjectId())
+				.apply("(temp_answer LIKE {0} OR answer LIKE {0})", like)
+				.last("limit 1")) > 0;
 	}
 
 	private List<File> nextBatch(

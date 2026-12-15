@@ -48,13 +48,14 @@ export function collectVisibilityNodes(root?: SurveySchema): VisibilityNode[] {
 
 /**
  * 含层级继承与空题组收起的显隐求值：
- * 1. 所有节点（含题组/说明/分割线）均参与 visibleRule 求值；
+ * 1. 所有节点（含题组/说明/分割线）均参与 visibleRule 求值，并向后续/依赖规则传播 displays 状态；
  * 2. 任意祖先题组隐藏时，后代节点自动继承隐藏（实现“父题组可见 AND 子题规则成立”）；
  * 3. 若题组下存在作答题但全部隐藏，自动隐藏该题组标头，避免出现空壳虚线框。
  */
 export function evaluateHierarchyVisible(
   nodes: VisibilityNode[],
   values: Record<string, AnswerValue>,
+  initialDisplays?: Record<string, boolean>,
 ): Record<string, boolean> {
   const rules: Record<string, string | undefined> = {};
   const titles: Record<string, string> = {};
@@ -66,52 +67,82 @@ export function evaluateHierarchyVisible(
     if (node.parentId) parentMap.set(node.id, node.parentId);
   }
 
-  const raw = evaluateVisible(rules, { values, titles });
-  const effective: Record<string, boolean> = {};
-
-  // 1. 自顶向下：继承祖先题组的隐藏状态
+  const displays: Record<string, string | undefined> = {};
   for (const node of nodes) {
-    let visible = raw[node.id] !== false;
-    if (visible) {
+    displays[node.id] = initialDisplays?.[node.id] === false ? 'hidden' : 'visible';
+  }
+
+  let effective: Record<string, boolean> = {};
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const raw: Record<string, boolean> = {};
+    for (const node of nodes) {
+      const rule = rules[node.id];
+      if (!rule) continue;
+      const evaluated = evaluateVisible({ [node.id]: rule }, { values, titles, displays });
+      if (Object.prototype.hasOwnProperty.call(evaluated, node.id)) {
+        raw[node.id] = evaluated[node.id];
+        displays[node.id] = raw[node.id] === false ? 'hidden' : 'visible';
+      }
+    }
+
+    const nextEffective: Record<string, boolean> = {};
+
+    // 1. 自顶向下：继承祖先题组的隐藏状态
+    for (const node of nodes) {
+      let visible = raw[node.id] !== false;
+      if (visible) {
+        let cursor = parentMap.get(node.id);
+        const seen = new Set<string>([node.id]);
+        while (cursor && !seen.has(cursor)) {
+          seen.add(cursor);
+          if (raw[cursor] === false) {
+            visible = false;
+            break;
+          }
+          cursor = parentMap.get(cursor);
+        }
+      }
+      nextEffective[node.id] = visible;
+    }
+
+    // 2. 自底向上：若题组包含作答题但所有作答题均不可见，自动隐藏该题组标头
+    const setStats = new Map<string, { totalQuestions: number; visibleQuestions: number }>();
+    for (const node of nodes) {
+      if (node.type === 'QuestionSet') {
+        setStats.set(node.id, { totalQuestions: 0, visibleQuestions: 0 });
+      }
+    }
+    for (const node of nodes) {
+      if (!node.isQuestion) continue;
       let cursor = parentMap.get(node.id);
       const seen = new Set<string>([node.id]);
       while (cursor && !seen.has(cursor)) {
         seen.add(cursor);
-        if (raw[cursor] === false) {
-          visible = false;
-          break;
+        const stat = setStats.get(cursor);
+        if (stat) {
+          stat.totalQuestions += 1;
+          if (nextEffective[node.id] !== false) stat.visibleQuestions += 1;
         }
         cursor = parentMap.get(cursor);
       }
     }
-    effective[node.id] = visible;
-  }
-
-  // 2. 自底向上：若题组包含作答题但所有作答题均不可见，自动隐藏该题组标头
-  const setStats = new Map<string, { totalQuestions: number; visibleQuestions: number }>();
-  for (const node of nodes) {
-    if (node.type === 'QuestionSet') {
-      setStats.set(node.id, { totalQuestions: 0, visibleQuestions: 0 });
-    }
-  }
-  for (const node of nodes) {
-    if (!node.isQuestion) continue;
-    let cursor = parentMap.get(node.id);
-    const seen = new Set<string>([node.id]);
-    while (cursor && !seen.has(cursor)) {
-      seen.add(cursor);
-      const stat = setStats.get(cursor);
-      if (stat) {
-        stat.totalQuestions += 1;
-        if (effective[node.id] !== false) stat.visibleQuestions += 1;
+    for (const [setId, stat] of setStats.entries()) {
+      if (stat.totalQuestions > 0 && stat.visibleQuestions === 0) {
+        nextEffective[setId] = false;
       }
-      cursor = parentMap.get(cursor);
     }
-  }
-  for (const [setId, stat] of setStats.entries()) {
-    if (stat.totalQuestions > 0 && stat.visibleQuestions === 0) {
-      effective[setId] = false;
+
+    let changed = false;
+    for (const node of nodes) {
+      const nextDisp = nextEffective[node.id] === false ? 'hidden' : 'visible';
+      if (displays[node.id] !== nextDisp) {
+        displays[node.id] = nextDisp;
+        changed = true;
+      }
     }
+    effective = nextEffective;
+    if (!changed) break;
   }
 
   return effective;

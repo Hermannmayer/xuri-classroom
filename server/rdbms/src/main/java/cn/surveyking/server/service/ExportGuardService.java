@@ -85,11 +85,8 @@ public class ExportGuardService {
 		if (!StringUtils.hasText(currentExportPassword())) {
 			return;
 		}
-		ExportToken info = token == null ? null : TOKENS.get(token);
+		ExportToken info = token == null ? null : TOKENS.remove(token);
 		if (info == null || info.expiresAt < System.currentTimeMillis()) {
-			if (token != null) {
-				TOKENS.remove(token);
-			}
 			throw new cn.surveyking.server.core.exception.ErrorCodeException(
 					cn.surveyking.server.core.constant.ErrorCode.ExportPasswordError);
 		}
@@ -98,7 +95,6 @@ public class ExportGuardService {
 			throw new cn.surveyking.server.core.exception.ErrorCodeException(
 					cn.surveyking.server.core.constant.ErrorCode.ExportPasswordError);
 		}
-		TOKENS.remove(token);
 	}
 
 	private static final class ExportToken {

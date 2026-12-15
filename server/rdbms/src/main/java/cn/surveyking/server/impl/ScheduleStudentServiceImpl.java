@@ -12,6 +12,7 @@ import cn.surveyking.server.domain.dto.StudentLessonExamView;
 import cn.surveyking.server.domain.dto.StudentLessonRepoView;
 import cn.surveyking.server.domain.dto.StudentScheduleItemDetailView;
 import cn.surveyking.server.domain.dto.StudentScheduleItemView;
+import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.ClassResource;
 import cn.surveyking.server.domain.model.ClassSchedule;
 import cn.surveyking.server.domain.model.Course;
@@ -21,6 +22,7 @@ import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.domain.model.ScheduleExamBinding;
 import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.User;
+import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
 import cn.surveyking.server.mapper.ClassScheduleMapper;
 import cn.surveyking.server.mapper.CourseMapper;
@@ -81,6 +83,8 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 	private final CourseFileService courseFileService;
 
 	private final ScheduleExamGateway examGateway;
+
+	private final AnswerMapper answerMapper;
 
 	private final ObjectMapper objectMapper;
 
@@ -165,13 +169,75 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 		return detail;
 	}
 
+	/** 按场次/时间窗口精确归属每次课次测验的作答进度，避免同试卷多场次进度串单 */
+	private Map<String, StudentExamProgressView> resolveBindingProgress(String studentId,
+			List<ScheduleExamBinding> bindings) {
+		List<ScheduleExamBinding> dispatched = bindings.stream()
+				.filter(b -> "DISPATCHED".equals(b.getDispatchStatus()) && StringUtils.isNotBlank(b.getProjectId()))
+				.collect(Collectors.toList());
+		if (dispatched.isEmpty() || StringUtils.isBlank(studentId)) {
+			return Collections.emptyMap();
+		}
+		Set<String> projectIds = dispatched.stream().map(ScheduleExamBinding::getProjectId).collect(Collectors.toSet());
+		List<Answer> answers = answerMapper.selectList(Wrappers.<Answer>lambdaQuery()
+				.select(Answer::getId, Answer::getProjectId, Answer::getClassId, Answer::getSessionId,
+						Answer::getExamScore, Answer::getCreateAt)
+				.eq(Answer::getCreateBy, studentId)
+				.in(Answer::getProjectId, projectIds)
+				.eq(Answer::getTempSave, 1)
+				.orderByDesc(Answer::getCreateAt));
+		Map<String, StudentExamProgressView> result = new HashMap<>();
+		for (ScheduleExamBinding binding : dispatched) {
+			StudentExamProgressView progress = new StudentExamProgressView();
+			progress.setProjectId(binding.getProjectId());
+			for (Answer answer : answers) {
+				if (!Objects.equals(answer.getProjectId(), binding.getProjectId())) {
+					continue;
+				}
+				if (StringUtils.isNotBlank(binding.getClassId())
+						&& !Objects.equals(answer.getClassId(), binding.getClassId())) {
+					continue;
+				}
+				if (StringUtils.isNotBlank(binding.getSessionId()) && StringUtils.isNotBlank(answer.getSessionId())) {
+					if (!Objects.equals(binding.getSessionId(), answer.getSessionId())) {
+						continue;
+					}
+				}
+				else {
+					if (binding.getExamStartAt() != null && answer.getCreateAt() != null
+							&& answer.getCreateAt().before(binding.getExamStartAt())) {
+						continue;
+					}
+					if (binding.getExamEndAt() != null && answer.getCreateAt() != null
+							&& answer.getCreateAt().after(binding.getExamEndAt())) {
+						continue;
+					}
+				}
+				progress.setAttemptCount(progress.getAttemptCount() + 1);
+				if (progress.getLatestAnswerId() == null) {
+					progress.setLatestAnswerId(answer.getId());
+				}
+				if (answer.getExamScore() != null
+						&& (progress.getBestScore() == null || answer.getExamScore() > progress.getBestScore())) {
+					progress.setBestScore(answer.getExamScore());
+				}
+			}
+			result.put(binding.getId(), progress);
+		}
+		return result;
+	}
+
 	private Set<String> resolveStudentClassIds(String userId) {
 		Set<String> deptIds = userDeptScopeService.resolveDeptScope(userId);
 		if (deptIds.isEmpty()) {
 			return Collections.emptySet();
 		}
+		Date now = new Date();
 		return deptMapper.selectByIds(deptIds).stream()
-			.filter(d -> Dept.TYPE_CLASS.equals(d.getDeptType()))
+			.filter(d -> d != null && Dept.TYPE_CLASS.equals(d.getDeptType()))
+			.filter(d -> !Dept.STATUS_DISABLED.equals(d.getStatus()))
+			.filter(d -> d.getValidFrom() == null || !now.before(d.getValidFrom()))
+			.filter(d -> d.getValidTo() == null || !now.after(d.getValidTo()))
 			.map(Dept::getId)
 			.collect(Collectors.toSet());
 	}
@@ -214,17 +280,7 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 				: classResourceMapper.selectByIds(resourceIds).stream()
 					.collect(Collectors.toMap(ClassResource::getId, r -> r, (a, b) -> a));
 
-		Map<String, Map<String, StudentExamProgressView>> progressByClass = new HashMap<>();
-		Map<String, Set<String>> projectsByClass = new HashMap<>();
-		for (ScheduleExamBinding b : bindings) {
-			if ("DISPATCHED".equals(b.getDispatchStatus())) {
-				projectsByClass.computeIfAbsent(b.getClassId(), k -> new java.util.HashSet<>()).add(b.getProjectId());
-			}
-		}
-		for (Map.Entry<String, Set<String>> entry : projectsByClass.entrySet()) {
-			progressByClass.put(entry.getKey(),
-					examGateway.queryStudentProgress(studentId, entry.getKey(), new ArrayList<>(entry.getValue())));
-		}
+		Map<String, StudentExamProgressView> progressByBinding = resolveBindingProgress(studentId, bindings);
 
 		Date now = new Date();
 		List<StudentScheduleItemView> result = new ArrayList<>();
@@ -267,9 +323,7 @@ public class ScheduleStudentServiceImpl implements ScheduleStudentService {
 					ev.setSessionId(b.getSessionId());
 					ClassResource res = b.getClassResourceId() != null ? resourceMap.get(b.getClassResourceId())
 							: null;
-					StudentExamProgressView progress = progressByClass
-						.getOrDefault(b.getClassId(), Collections.emptyMap())
-						.get(b.getProjectId());
+					StudentExamProgressView progress = progressByBinding.get(b.getId());
 					ev.setAttemptCount(progress != null ? progress.getAttemptCount() : 0);
 					ev.setBestScore(progress != null ? progress.getBestScore() : null);
 					ev.setLatestAnswerId(progress != null ? progress.getLatestAnswerId() : null);

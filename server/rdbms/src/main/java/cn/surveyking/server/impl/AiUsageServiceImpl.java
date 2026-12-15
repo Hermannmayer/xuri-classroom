@@ -44,24 +44,29 @@ public class AiUsageServiceImpl implements AiUsageService {
 
 	private final SystemService systemService;
 
+	private final Object quotaLock = new Object();
+
 	@Override
 	public void assertQuota(String userId) {
-		SystemInfo.AiSetting setting = systemService.getSystemAiSetting();
-		int perUserLimit = limit(setting == null ? null : setting.getPerUserDailyLimit(), DEFAULT_PER_USER_TOKEN_LIMIT);
-		int dailyLimit = limit(setting == null ? null : setting.getDailyTokenLimit(), DEFAULT_DAILY_TOKEN_LIMIT);
-		Date from = startOfToday();
-		if (perUserLimit > 0 && StringUtils.hasText(userId)) {
-			long used = aiUsageMapper.sumTokensByUser(userId, from);
-			if (used >= perUserLimit) {
-				throw new ErrorCodeException(ErrorCode.ValidationError, "今日 AI 用量已达单人上限（已用 " + used + " / 上限 "
-						+ perUserLimit + " tokens），请明天再试，或让管理员在系统设置里调高限额");
+		synchronized (quotaLock) {
+			SystemInfo.AiSetting setting = systemService.getSystemAiSetting();
+			int perUserLimit = limit(setting == null ? null : setting.getPerUserDailyLimit(),
+					DEFAULT_PER_USER_TOKEN_LIMIT);
+			int dailyLimit = limit(setting == null ? null : setting.getDailyTokenLimit(), DEFAULT_DAILY_TOKEN_LIMIT);
+			Date from = startOfToday();
+			if (perUserLimit > 0 && StringUtils.hasText(userId)) {
+				long used = aiUsageMapper.sumTokensByUser(userId, from);
+				if (used >= perUserLimit) {
+					throw new ErrorCodeException(ErrorCode.ValidationError, "今日 AI 用量已达单人上限（已用 " + used + " / 上限 "
+							+ perUserLimit + " tokens），请明天再试，或让管理员在系统设置里调高限额");
+				}
 			}
-		}
-		if (dailyLimit > 0) {
-			long used = aiUsageMapper.sumTokensSince(from);
-			if (used >= dailyLimit) {
-				throw new ErrorCodeException(ErrorCode.ValidationError, "今日全站 AI 用量已达上限（已用 " + used + " / 上限 "
-						+ dailyLimit + " tokens），请明天再试，或让管理员在系统设置里调高限额");
+			if (dailyLimit > 0) {
+				long used = aiUsageMapper.sumTokensSince(from);
+				if (used >= dailyLimit) {
+					throw new ErrorCodeException(ErrorCode.ValidationError, "今日全站 AI 用量已达上限（已用 " + used + " / 上限 "
+							+ dailyLimit + " tokens），请明天再试，或让管理员在系统设置里调高限额");
+				}
 			}
 		}
 	}
@@ -69,27 +74,29 @@ public class AiUsageServiceImpl implements AiUsageService {
 	@Override
 	public void record(String userId, String scene, String model, int promptTokens, int completionTokens, long costMs,
 			String status, String error) {
-		try {
-			int prompt = Math.max(0, promptTokens);
-			int completion = Math.max(0, completionTokens);
-			AiUsage usage = new AiUsage();
-			usage.setUserId(StringUtils.hasText(userId) ? userId : "-");
-			usage.setScene(StringUtils.hasText(scene) ? scene : "-");
-			usage.setModel(model);
-			usage.setPromptTokens(Integer.valueOf(prompt));
-			usage.setCompletionTokens(Integer.valueOf(completion));
-			usage.setTotalTokens(Integer.valueOf(prompt + completion));
-			usage.setCostMs(Long.valueOf(Math.max(0L, costMs)));
-			usage.setStatus(StringUtils.hasText(status) ? status : AiUsage.STATUS_OK);
-			usage.setError(truncate(error));
-			usage.setCreateAt(new Date());
-			aiUsageMapper.insert(usage);
-			log.info("AI 用量: user={}, scene={}, model={}, tokens={}+{}={}, costMs={}, status={}", usage.getUserId(),
-					usage.getScene(), model, prompt, completion, prompt + completion, costMs, usage.getStatus());
-		}
-		catch (Exception e) {
+		synchronized (quotaLock) {
+			try {
+				int prompt = Math.max(0, promptTokens);
+				int completion = Math.max(0, completionTokens);
+				AiUsage usage = new AiUsage();
+				usage.setUserId(StringUtils.hasText(userId) ? userId : "-");
+				usage.setScene(StringUtils.hasText(scene) ? scene : "-");
+				usage.setModel(model);
+				usage.setPromptTokens(Integer.valueOf(prompt));
+				usage.setCompletionTokens(Integer.valueOf(completion));
+				usage.setTotalTokens(Integer.valueOf(prompt + completion));
+				usage.setCostMs(Long.valueOf(Math.max(0L, costMs)));
+				usage.setStatus(StringUtils.hasText(status) ? status : AiUsage.STATUS_OK);
+				usage.setError(truncate(error));
+				usage.setCreateAt(new Date());
+				aiUsageMapper.insert(usage);
+				log.info("AI 用量: user={}, scene={}, model={}, tokens={}+{}={}, costMs={}, status={}", usage.getUserId(),
+						usage.getScene(), model, prompt, completion, prompt + completion, costMs, usage.getStatus());
+			}
+			catch (Exception e) {
 
-			log.error("AI 用量记账失败（不影响本次调用）: user={}, scene={}", userId, scene, e);
+				log.error("AI 用量记账失败（不影响本次调用）: user={}, scene={}", userId, scene, e);
+			}
 		}
 	}
 

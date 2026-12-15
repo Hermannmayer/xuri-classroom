@@ -11,10 +11,12 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -58,9 +60,20 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 
 	private static final String DRAWER_COURSE = "课程资料";
 
-	private static final java.util.concurrent.ConcurrentMap<String, String> PROJECT_FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final int MAX_FOLDER_CACHE_SIZE = 2000;
 
-	private static final java.util.concurrent.ConcurrentMap<String, String> BIZ_FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final Map<String, String> PROJECT_FOLDERS = createBoundedCache(MAX_FOLDER_CACHE_SIZE);
+
+	private static final Map<String, String> BIZ_FOLDERS = createBoundedCache(MAX_FOLDER_CACHE_SIZE);
+
+	private static Map<String, String> createBoundedCache(int maxSize) {
+		return Collections.synchronizedMap(new LinkedHashMap<String, String>(256, 0.75f, true) {
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+				return size() > maxSize;
+			}
+		});
+	}
 
 	private final FileFolderMapper fileFolderMapper;
 

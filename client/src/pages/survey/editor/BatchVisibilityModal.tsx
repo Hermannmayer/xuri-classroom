@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Modal, Space, Tag } from 'antd';
+import { Alert, Button, Checkbox, Modal, Space, Tag, message } from 'antd';
 import type { SurveySchema } from '../../../schema/types';
 import type { FlatQuestion } from '../../../schema/flatten';
 import { flattenOutline } from '../../../designer/tree';
+import { parseRule } from '../../../schema/rules/buildExpression';
 import RuleEditor from '../../../designer/RuleEditor';
 import { TYPE_LABEL } from './OutlinePanel';
 
@@ -32,8 +33,33 @@ export default function BatchVisibilityModal({
     setCheckedIds(items.filter((i) => i.node.type === 'QuestionSet').map((i) => i.id));
   };
 
+  const allowedQuestions = useMemo(() => {
+    if (!checkedIds.length) return flatQuestions;
+    const orderById = new Map(items.map((item, idx) => [item.id, idx]));
+    const checkedSet = new Set(checkedIds);
+    let minCheckedOrder = Infinity;
+    for (const id of checkedIds) {
+      const order = orderById.get(id);
+      if (order !== undefined && order < minCheckedOrder) minCheckedOrder = order;
+    }
+    return flatQuestions.filter((q) => {
+      if (checkedSet.has(q.id)) return false;
+      const order = orderById.get(q.id);
+      return order !== undefined && order < minCheckedOrder;
+    });
+  }, [checkedIds, items, flatQuestions]);
+
   const handleApply = () => {
     if (!checkedIds.length) return;
+    const parsed = parseRule(rule);
+    if (parsed?.conditionItem?.length) {
+      const allowedSet = new Set(allowedQuestions.map((q) => q.id));
+      const invalid = parsed.conditionItem.some((item) => item.qId && !allowedSet.has(item.qId));
+      if (invalid) {
+        message.warning('显隐规则只能引用排在目标之前的题目，请移除自引用或后置题条件');
+        return;
+      }
+    }
     onApply(checkedIds, rule);
     setCheckedIds([]);
     setRule(undefined);
@@ -146,7 +172,7 @@ export default function BatchVisibilityModal({
 
       <div>
         <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>2. 配置要应用的显隐规则</div>
-        <RuleEditor value={rule} questions={flatQuestions} onChange={setRule} />
+        <RuleEditor value={rule} questions={allowedQuestions} onChange={setRule} />
       </div>
     </Modal>
   );

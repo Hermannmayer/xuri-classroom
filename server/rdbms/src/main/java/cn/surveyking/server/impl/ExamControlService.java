@@ -14,7 +14,10 @@ import cn.surveyking.server.domain.dto.ProjectSetting;
 import cn.surveyking.server.domain.dto.ProjectView;
 import cn.surveyking.server.domain.dto.PublicSwitchScreenRequest;
 import cn.surveyking.server.domain.model.Answer;
+import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.ProjectService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -43,6 +46,8 @@ public class ExamControlService {
 
 	private final CookieSigner cookieSigner;
 
+	private final AnonymousIdentityService anonymousIdentityService;
+
 	private final Cache<String, Object> switchScreenLocks = Caffeine.newBuilder()
 		.maximumSize(20_000L)
 		.expireAfterAccess(Duration.ofHours(4))
@@ -54,51 +59,110 @@ public class ExamControlService {
 		.build();
 
 	/**
-	 * 记录或读取当前作答者的服务端首次开考时间（毫秒时间戳）
+	 * 记录或读取当前作答者的服务端首次开考时间（毫秒时间戳）；不允许在未交卷前重置已有活跃计时
 	 * @param projectId 项目ID
-	 * @param reset true 时重置为当前时间（重考）
+	 * @param reset 保留签名兼容，活跃计时仅在正式交卷 evict 后才重新开始
 	 * @return 开考时间
 	 */
 	public Long recordOrGetExamStartTime(String projectId, boolean reset) {
-		String key = examStartKey(projectId);
-		if (key == null) {
+		if (isBlank(projectId)) {
 			return System.currentTimeMillis();
 		}
-		if (reset) {
-			long now = System.currentTimeMillis();
-			examStartTimes.put(key, now);
-			return now;
+		String userId = SecurityContextUtils.getUserId();
+		if (isNotBlank(userId)) {
+			String key = projectId + ":u:" + userId;
+			return examStartTimes.get(key, k -> System.currentTimeMillis());
 		}
-		return examStartTimes.get(key, k -> System.currentTimeMillis());
+		// 匿名考生：确保签发匿名主体 Cookie，同时绑定 IP 兜底键，防止清空 Cookie 重置计时
+		String anonKey = ensureAnonymousStartKey(projectId);
+		String ipKey = anonymousIpStartKey(projectId);
+		Long existing = anonKey != null ? examStartTimes.getIfPresent(anonKey) : null;
+		Long ipExisting = ipKey != null ? examStartTimes.getIfPresent(ipKey) : null;
+		Long startedAt = earliest(existing, ipExisting);
+		if (startedAt == null) {
+			startedAt = System.currentTimeMillis();
+		}
+		if (anonKey != null) {
+			examStartTimes.put(anonKey, startedAt);
+		}
+		if (ipKey != null) {
+			examStartTimes.put(ipKey, startedAt);
+		}
+		return startedAt;
 	}
 
 	/** 读取已记录的服务端开考时间，未记录返回 null */
 	public Long getExamStartTime(String projectId) {
-		String key = examStartKey(projectId);
-		return key == null ? null : examStartTimes.getIfPresent(key);
-	}
-
-	/** 交卷后清理服务端开考时间记录，便于重考重新计时 */
-	public void evictExamStartTime(String projectId) {
-		String key = examStartKey(projectId);
-		if (key != null) {
-			examStartTimes.invalidate(key);
-		}
-	}
-
-	private String examStartKey(String projectId) {
 		if (isBlank(projectId)) {
 			return null;
 		}
 		String userId = SecurityContextUtils.getUserId();
 		if (isNotBlank(userId)) {
-			return projectId + ":u:" + userId;
+			return examStartTimes.getIfPresent(projectId + ":u:" + userId);
+		}
+		String anon = ContextHelper.getCookie(AnonymousIdentityServiceImpl.COOKIE_NAME);
+		Long anonStart = isNotBlank(anon) ? examStartTimes.getIfPresent(projectId + ":a:" + anon) : null;
+		String ipKey = anonymousIpStartKey(projectId);
+		Long ipStart = ipKey != null ? examStartTimes.getIfPresent(ipKey) : null;
+		return earliest(anonStart, ipStart);
+	}
+
+	/** 交卷后清理服务端开考时间记录，便于重考重新计时 */
+	public void evictExamStartTime(String projectId) {
+		if (isBlank(projectId)) {
+			return;
+		}
+		String userId = SecurityContextUtils.getUserId();
+		if (isNotBlank(userId)) {
+			examStartTimes.invalidate(projectId + ":u:" + userId);
+			return;
 		}
 		String anon = ContextHelper.getCookie(AnonymousIdentityServiceImpl.COOKIE_NAME);
 		if (isNotBlank(anon)) {
-			return projectId + ":a:" + anon;
+			examStartTimes.invalidate(projectId + ":a:" + anon);
 		}
-		return null;
+		String ipKey = anonymousIpStartKey(projectId);
+		if (ipKey != null) {
+			examStartTimes.invalidate(ipKey);
+		}
+	}
+
+	private String ensureAnonymousStartKey(String projectId) {
+		String anon = ContextHelper.getCookie(AnonymousIdentityServiceImpl.COOKIE_NAME);
+		if (isBlank(anon)) {
+			HttpServletRequest req = ContextHelper.getCurrentHttpRequest();
+			HttpServletResponse resp = ContextHelper.getCurrentHttpResponse();
+			if (req != null && resp != null) {
+				anon = anonymousIdentityService.ensureSubject(req, resp);
+			}
+		}
+		return isNotBlank(anon) ? projectId + ":a:" + anon : null;
+	}
+
+	private String anonymousIpStartKey(String projectId) {
+		HttpServletRequest req = ContextHelper.getCurrentHttpRequest();
+		if (req == null) {
+			return null;
+		}
+		String ip = req.getHeader("X-Forwarded-For");
+		if (isNotBlank(ip)) {
+			int comma = ip.indexOf(',');
+			ip = (comma > 0 ? ip.substring(0, comma) : ip).trim();
+		}
+		else {
+			ip = req.getRemoteAddr();
+		}
+		return isNotBlank(ip) ? projectId + ":ip:" + ip : null;
+	}
+
+	private static Long earliest(Long a, Long b) {
+		if (a == null) {
+			return b;
+		}
+		if (b == null) {
+			return a;
+		}
+		return Math.min(a, b);
 	}
 
 	/** 切屏计数落库：累加到答卷 metaInfo.switchScreenTimes */
@@ -166,27 +230,81 @@ public class ExamControlService {
 		}
 	}
 
-	/** 闯关模式（passMode）超时裁决 */
+	/** 闯关模式（passMode）超时裁决：结合客户端上报与服务端真实开考时长兜底校验 */
 	public void applyPassModePenalty(ProjectView project, AnswerRequest request, AnswerView answerView) {
 		ProjectSetting setting = project.getSetting();
 		ProjectSetting.ExamSetting examSetting = setting == null ? null : setting.getExamSetting();
-		AnswerMetaInfo metaInfo = request.getMetaInfo();
-		if (examSetting == null || !Boolean.TRUE.equals(examSetting.getPassMode()) || metaInfo == null
-				|| (CollectionUtils.isEmpty(metaInfo.getPassModeTimes())
-						&& CollectionUtils.isEmpty(metaInfo.getPassModeTimeouts()))) {
+		if (examSetting == null || !Boolean.TRUE.equals(examSetting.getPassMode())) {
 			return;
 		}
+		AnswerMetaInfo metaInfo = request.getMetaInfo();
 		Integer limit = examSetting.getPassModePerSeconds();
 		Set<String> timeouts = new LinkedHashSet<>();
-		if (metaInfo.getPassModeTimeouts() != null) {
+		if (metaInfo != null && metaInfo.getPassModeTimeouts() != null) {
 			timeouts.addAll(metaInfo.getPassModeTimeouts());
 		}
-		if (limit != null && limit > 0 && metaInfo.getPassModeTimes() != null) {
-			metaInfo.getPassModeTimes().forEach((questionId, spent) -> {
+		java.util.Map<String, Integer> reportedTimes = metaInfo == null ? null : metaInfo.getPassModeTimes();
+		if (limit != null && limit > 0 && reportedTimes != null) {
+			reportedTimes.forEach((questionId, spent) -> {
 				if (spent != null && spent >= limit) {
 					timeouts.add(questionId);
 				}
 			});
+		}
+
+		// 服务端真实耗时校验：防止客户端篡改或省略 passModeTimes/passModeTimeouts 绕过超时扣分
+		Long serverStartAt = getExamStartTime(project.getId());
+		if (serverStartAt != null && limit != null && limit > 0) {
+			java.util.List<String> questionIds = new ArrayList<>();
+			if (answerView.getExamInfo() != null && answerView.getExamInfo().getQuestionScore() != null) {
+				questionIds.addAll(answerView.getExamInfo().getQuestionScore().keySet());
+			}
+			else if (request.getAnswer() != null) {
+				questionIds.addAll(request.getAnswer().keySet());
+			}
+			int questionCount = questionIds.size();
+			if (questionCount > 0) {
+				long serverElapsedSec = Math.max(0L, (System.currentTimeMillis() - serverStartAt) / 1000L);
+				long graceSec = Math.max(5L, questionCount * 2L);
+				long maxAllowedTotalSec = (long) questionCount * limit + graceSec;
+				if (serverElapsedSec > maxAllowedTotalSec) {
+					long excessSec = serverElapsedSec - maxAllowedTotalSec;
+					int minTimedOutCount = (int) Math.min(questionCount,
+							Math.max(1L, (excessSec + limit - 1L) / limit));
+					if (timeouts.size() < minTimedOutCount) {
+						java.util.List<String> candidates = new ArrayList<>();
+						for (String qId : questionIds) {
+							if (!timeouts.contains(qId)) {
+								candidates.add(qId);
+							}
+						}
+						candidates.sort((a, b) -> {
+							Integer sa = reportedTimes == null ? null : reportedTimes.get(a);
+							Integer sb = reportedTimes == null ? null : reportedTimes.get(b);
+							if (sa == null && sb == null) {
+								return 0;
+							}
+							if (sa == null) {
+								return -1;
+							}
+							if (sb == null) {
+								return 1;
+							}
+							return Integer.compare(sb, sa);
+						});
+						for (String qId : candidates) {
+							if (timeouts.size() >= minTimedOutCount) {
+								break;
+							}
+							timeouts.add(qId);
+						}
+					}
+				}
+			}
+		}
+
+		if (timeouts.isEmpty() && CollectionUtils.isEmpty(reportedTimes)) {
+			return;
 		}
 
 		if (ProjectModeEnum.exam.equals(project.getMode()) && answerView.getExamInfo() != null) {
@@ -207,7 +325,9 @@ public class ExamControlService {
 			return;
 		}
 		AnswerMetaInfo savedMeta = saved.getMetaInfo() == null ? new AnswerMetaInfo() : saved.getMetaInfo();
-		savedMeta.setPassModeTimes(metaInfo.getPassModeTimes());
+		if (reportedTimes != null) {
+			savedMeta.setPassModeTimes(reportedTimes);
+		}
 		savedMeta.setPassModeTimeouts(new ArrayList<>(timeouts));
 		saved.setMetaInfo(savedMeta);
 		if (ProjectModeEnum.exam.equals(project.getMode())) {

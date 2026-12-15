@@ -46,13 +46,26 @@ public class RandomSurveyProcessor {
 		}
 
 		SurveySchema source = project.getSurvey();
+		boolean hasRandomInSchema = containsRandomSurveyNode(source);
+		List<ProjectSetting.RandomSurveyCondition> randomConditions = project.getSetting() != null
+				&& project.getSetting().getExamSetting() != null
+				? project.getSetting().getExamSetting().getRandomSurvey() : null;
+		boolean hasRandomCondition = randomConditions != null && !randomConditions.isEmpty();
+		if (!hasRandomInSchema && !hasRandomCondition) {
+			return;
+		}
+		if (loadSchemaFromExistingAnswer(project, projectView) != null) {
+			return;
+		}
+
 		boolean shouldSaveRandomSchema = false;
 
-		if (processRandomSurveyInSchema(source, projectView)) {
+		if (hasRandomInSchema && processRandomSurveyInSchema(source, projectView)) {
 			shouldSaveRandomSchema = true;
 		}
 
-		if (processRandomQuestionSelection(project, projectView, source)) {
+		if (hasRandomCondition && processRandomQuestionSelection(project, projectView,
+				projectView.getSurvey() != null ? projectView.getSurvey() : source)) {
 			shouldSaveRandomSchema = true;
 		}
 
@@ -204,10 +217,7 @@ public class RandomSurveyProcessor {
 		projectView.setSurvey(randomSchema);
 
 		try {
-			AnswerRequest answerRequest = new AnswerRequest();
-			answerRequest.setSurvey(randomSchema);
-			answerRequest.setProjectId(project.getId());
-			AnswerView answerView = answerService.saveAnswer(answerRequest);
+			AnswerView answerView = answerService.createRandomDraft(project.getId(), randomSchema);
 
 			String cookieName = AppConsts.COOKIE_RANDOM_PROJECT_PREFIX + project.getId();
 			String signedValue = cookieSigner.sign("random", project.getId(), answerView.getId());
@@ -227,6 +237,23 @@ public class RandomSurveyProcessor {
 		catch (Exception e) {
 			log.error("Failed to save random schema to answer for project {}: {}", project.getId(), e.getMessage());
 		}
+	}
+
+	private boolean containsRandomSurveyNode(SurveySchema schema) {
+		if (schema == null) {
+			return false;
+		}
+		if (SurveySchema.QuestionType.RandomSurvey.equals(schema.getType())) {
+			return true;
+		}
+		if (schema.getChildren() != null) {
+			for (SurveySchema child : schema.getChildren()) {
+				if (containsRandomSurveyNode(child)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/** 递归处理Schema中的RandomSurvey题型；返回 处理后的children列表 */

@@ -37,6 +37,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -143,7 +144,9 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 	private static final long INTERVAL_SLEEP_MILLIS = 30L;
 
 
-	private static final int MAX_JOBS = 30;
+	private static final int MAX_JOBS_PER_USER = 30;
+
+	private static final int MAX_TOTAL_JOBS = 200;
 
 
 	private static final String SYS_INFO_ID = "1";
@@ -277,11 +280,8 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		}
 		assertNotDuringExam();
 		applyConcurrency(concurrency());
-		pruneExpired();
-		if (JOBS.size() >= MAX_JOBS) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "当前 PDF 导出任务过多，请稍后再试");
-		}
 		ExportJob job = new ExportJob(UUID.randomUUID().toString().replace("-", ""), spec);
+		pruneAndEnforceJobLimit(job.getOperatorId());
 		JOBS.put(job.getId(), job);
 		try {
 			job.setFuture(pool.submit(() -> run(job)));
@@ -535,6 +535,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			if (temp != null) {
 				deleteQuietly(temp);
 			}
+			SecurityContextHolder.clearContext();
 		}
 	}
 
@@ -648,6 +649,9 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			if (view.getAnswer() == null) {
 				view.setAnswer(answer.getAnswer());
 			}
+			if (view.getSurvey() == null && answer.getSurvey() != null) {
+				view.setSurvey(answer.getSurvey());
+			}
 		}
 		AnswerPdfExporter.PdfOptions options = new AnswerPdfExporter.PdfOptions().attemptNo(answer.getAttemptNo())
 				.includeAnalysis(spec.isIncludeAnalysis())
@@ -735,6 +739,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 				.eq(StringUtils.hasText(spec.getClassId()), Answer::getClassId, spec.getClassId())
 				.eq(StringUtils.hasText(spec.getSessionId()), Answer::getSessionId, spec.getSessionId())
 
+				.apply(spec.getClassScope() != null && spec.getClassScope().isEmpty(), "1 = 0")
 				.in(spec.getClassScope() != null && !spec.getClassScope().isEmpty(), Answer::getClassId,
 						spec.getClassScope())
 				.isNotNull(Answer::getAnswer)
@@ -776,13 +781,13 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		return (int) total;
 	}
 
-	/** 分页取答卷：大字段 survey/temp_answer 一律不读，避免把整场答卷读进内存 */
+	/** 分页取答卷：大字段 temp_answer 不读；保留 survey 以便随机抽题卷按实际试卷结构导出 */
 	private List<Answer> queryAnswers(ExportSpec spec, int page) {
 		LambdaQueryWrapper<Answer> wrapper = baseWrapper(spec)
 				.select(Answer::getId, Answer::getProjectId, Answer::getClassId, Answer::getCreateBy,
-						Answer::getAnswererName, Answer::getAnswer, Answer::getMetaInfo, Answer::getExamScore,
-						Answer::getExamInfo, Answer::getTempSave, Answer::getAttemptNo, Answer::getGradeStatus,
-						Answer::getIsAnonymous, Answer::getCreateAt)
+						Answer::getAnswererName, Answer::getAnswer, Answer::getSurvey, Answer::getMetaInfo,
+						Answer::getExamScore, Answer::getExamInfo, Answer::getTempSave, Answer::getAttemptNo,
+						Answer::getGradeStatus, Answer::getIsAnonymous, Answer::getCreateAt)
 				.orderByAsc(Answer::getCreateAt);
 		return answerMapper.selectPage(new Page<>(page, PAGE_SIZE), wrapper).getRecords();
 	}
@@ -1092,6 +1097,61 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			if (job.getFinishedAt() > 0L && job.getFinishedAt() < deadline) {
 				deleteArtifact(job.getId());
 				JOBS.remove(job.getId());
+			}
+		}
+	}
+
+	/** 按用户隔离任务上限，并优先淘汰最旧已完成任务，避免 24h 内 30 条全局上限锁死所有用户 */
+	private void pruneAndEnforceJobLimit(String operatorId) {
+		pruneExpired();
+		List<ExportJob> userJobs = new ArrayList<>();
+		for (ExportJob existing : JOBS.values()) {
+			if (Objects.equals(operatorId, existing.getOperatorId())) {
+				userJobs.add(existing);
+			}
+		}
+		if (userJobs.size() >= MAX_JOBS_PER_USER) {
+			List<ExportJob> userFinished = new ArrayList<>();
+			for (ExportJob existing : userJobs) {
+				if (existing.getFinishedAt() > 0L) {
+					userFinished.add(existing);
+				}
+			}
+			userFinished.sort((a, b) -> Long.compare(a.getFinishedAt(), b.getFinishedAt()));
+			int toEvict = userJobs.size() - MAX_JOBS_PER_USER + 1;
+			int evicted = 0;
+			for (ExportJob finished : userFinished) {
+				if (evicted >= toEvict) {
+					break;
+				}
+				deleteArtifact(finished.getId());
+				JOBS.remove(finished.getId());
+				evicted++;
+			}
+			if (userJobs.size() - evicted >= MAX_JOBS_PER_USER) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "当前 PDF 导出任务过多，请稍后再试");
+			}
+		}
+		if (JOBS.size() >= MAX_TOTAL_JOBS) {
+			List<ExportJob> allFinished = new ArrayList<>();
+			for (ExportJob existing : JOBS.values()) {
+				if (existing.getFinishedAt() > 0L) {
+					allFinished.add(existing);
+				}
+			}
+			allFinished.sort((a, b) -> Long.compare(a.getFinishedAt(), b.getFinishedAt()));
+			int toEvict = JOBS.size() - MAX_TOTAL_JOBS + 1;
+			int evicted = 0;
+			for (ExportJob finished : allFinished) {
+				if (evicted >= toEvict) {
+					break;
+				}
+				deleteArtifact(finished.getId());
+				JOBS.remove(finished.getId());
+				evicted++;
+			}
+			if (JOBS.size() >= MAX_TOTAL_JOBS) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "当前 PDF 导出任务过多，请稍后再试");
 			}
 		}
 	}

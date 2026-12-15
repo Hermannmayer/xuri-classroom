@@ -24,6 +24,7 @@ export function isTeacherRole(authorities: string[]): boolean {
     can(authorities, PERMISSION_CODES.projectCreate) ||
     can(authorities, PERMISSION_CODES.projectUpdate) ||
     can(authorities, PERMISSION_CODES.classList) ||
+    can(authorities, PERMISSION_CODES.scheduleList) ||
     can(authorities, PERMISSION_CODES.templateCreate)
   );
 }
