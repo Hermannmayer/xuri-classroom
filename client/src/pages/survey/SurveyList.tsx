@@ -1,4 +1,4 @@
-import ProjectList from '../project/List';
+import ProjectList from '../../features/project/ProjectListView';
 
 /** 问卷列表：独立成一级菜单 */
 export default function SurveyList() {

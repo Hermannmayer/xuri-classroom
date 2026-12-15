@@ -1,3 +1,13 @@
+## [Unreleased] - 架构解耦与 Open-Core 单向依赖治理
+
+### 架构与扩展点
+- **移除废弃前端扩展入口**：删除 `XURI_EXT_ENTRY` / `@xuri-ext-entry`，统一收口为 `VITE_EXTENSION_PROFILE`。
+- **中性扩展点升级**：后端新增 `OperationGuard`、`EntityCountProvider`、`PublicEndpointProvider` 与 `:ai` 模块 `AiInvocationInterceptor`；前端新增 `ExtensionRoot`（支持外部 `wrappers`）与中性 `ActionGuard` / `RuntimeGuardProvider`。
+- **Demo 业务剥离**：演示站后端拦截器、AI Mock、快捷登录与前端 `modules/demo/*` 全部移出开源核心，开源底座保持零 Demo 业务耦合。
+- **前端分层清零**：上提 `NoticeBell`、`FolderTree`、`DataTable` 与 `features/` 公共业务模块，彻底消除 2 处层级倒置与 30 处跨页互引。
+- **后端循环依赖清零**：引入 `BizAssetLifecycleEvent` 与 `FileBizLifecycleListener`，解除 `DeptServiceImpl`/`ProjectServiceImpl`/`RepoServiceImpl`/`FileServiceImpl` 之间的 `@Lazy` 循环依赖，并将 `TemplateServiceImpl` 的具体 Service 注入改为直接依赖 Mapper。
+- **自动化架构护栏**：新增前端 `npm run check:arch` 脚本与后端 `ArchitectureGuardTest`。
+
 # 更新日志
 
 本项目的版本遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。`feat` 递增 MINOR，`fix` / `perf` 递增 PATCH，`BREAKING CHANGE` 递增 MAJOR；其余提交不触发发版。版本号唯一真源是仓库根目录的 `VERSION` 文件，发版时由 `scripts/release/release.py` 自动改写并插入本文件。

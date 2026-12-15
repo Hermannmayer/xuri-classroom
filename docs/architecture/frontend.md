@@ -72,3 +72,9 @@ npm run build
 - [权限与角色](../modules/permissions.md)
 - [路由表（生成）](../reference/routes.md)
 
+
+## 单向分层约定（Phase 2 更新）
+
+前端目录遵循严格单向依赖：`pages/` → `features/` → `components/` → `api/` → `utils/`。
+- 跨页面复用的通用组件与业务视图已统一上提至 `components/`（`DataTable`、`NoticeBell`、`FolderTree`）与 `features/`（`import/`、`exam/`、`project/`、`exercise/`、`file/`、`compose/`、`ai-guide/`、`teaching/`）。
+- `pages/<A>/` 禁止直接引用 `pages/<B>/`；`components/`、`layout/`、`features/`、`utils/` 禁止反向引用 `pages/`。

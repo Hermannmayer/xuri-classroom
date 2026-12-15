@@ -32,7 +32,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { getWithPagination, post } from '../../api';
-import { pager, TABLE_COMPONENTS } from './table';
+import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
 
 const { RangePicker } = DatePicker;
 

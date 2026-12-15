@@ -9,7 +9,7 @@ import { fileUrl, uploadFile } from '../../api/file';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import FilePreview from '../file/FilePreview';
+import FilePreview from '../../features/file/FilePreview';
 
 interface ClassFileResource {
   id: string;

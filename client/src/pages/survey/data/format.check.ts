@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type { FlatQuestion } from '../../../schema/flatten';
 import type { QuestionType, SurveySchema } from '../../../schema/types';
-import { EMPTY, compareText, formatAnswer, isDataQuestion, questionHeader } from './format';
+import { EMPTY, compareText, formatAnswer, isDataQuestion, questionHeader } from '../../../utils/answerFormat';
 
 function q(type: QuestionType, schema: Partial<SurveySchema> = {}, title = ''): FlatQuestion {
   const node: SurveySchema = { id: 'q1', title, type, attribute: {}, ...schema };

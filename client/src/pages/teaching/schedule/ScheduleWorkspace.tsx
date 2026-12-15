@@ -47,7 +47,7 @@ import {
   getMonthGridDays,
   getMonthTitle,
   getWeekTitle,
-} from './dateUtils';
+} from '../../../utils/scheduleDateUtils';
 import { exportScheduleWeekPng, publishClassScheduleNotice } from './scheduleExport';
 
 type DisplayMode = 'WEEK' | 'MONTH' | 'CARD';

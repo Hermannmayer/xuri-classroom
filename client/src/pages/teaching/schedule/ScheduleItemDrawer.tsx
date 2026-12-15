@@ -25,7 +25,7 @@ import {
   type SchedulePeriodView,
 } from '../../../api/schedule';
 import { getWithPagination } from '../../../api';
-import { formatHm } from './dateUtils';
+import { formatHm } from '../../../utils/scheduleDateUtils';
 import { publishClassScheduleNotice } from './scheduleExport';
 
 interface Props {

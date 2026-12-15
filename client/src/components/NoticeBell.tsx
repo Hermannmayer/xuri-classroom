@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Badge, Button } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { get } from '../../api';
-import { can } from '../../auth/permissions';
-import { PERMISSION_CODES } from '../../auth/permission-codes';
-import { NOTICE_UNREAD_EVENT, notifyNoticeUnreadChanged } from './events';
+import { get } from '../api';
+import { can } from '../auth/permissions';
+import { PERMISSION_CODES } from '../auth/permission-codes';
+import { NOTICE_UNREAD_EVENT, notifyNoticeUnreadChanged } from '../utils/noticeEvents';
 
 
 

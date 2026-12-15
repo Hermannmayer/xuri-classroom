@@ -5,7 +5,9 @@ import cn.surveyking.server.core.security.PasswordEncoder;
 import cn.surveyking.server.core.security.RateLimitFilter;
 import cn.surveyking.server.core.security.RestAuthenticationEntryPoint;
 import cn.surveyking.server.core.uitls.IPUtils;
+import cn.surveyking.server.core.extension.spi.PublicEndpointProvider;
 import cn.surveyking.server.service.UserService;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +28,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
 import java.util.ArrayList;
-import java.util.List;
 
 @EnableWebSecurity
 @EnableMethodSecurity(securedEnabled = true, prePostEnabled = true)
@@ -50,14 +51,18 @@ public class WebSecurityConfig {
 
 	private final cn.surveyking.server.core.security.AccessLogFilter accessLogFilter;
 
+	private final PublicEndpointProvider publicEndpointProvider;
+
 	public WebSecurityConfig(JwtTokenFilter jwtTokenFilter, UserService userService,
 			RestAuthenticationEntryPoint authenticationEntryPoint, RateLimitFilter rateLimitFilter,
-			cn.surveyking.server.core.security.AccessLogFilter accessLogFilter) {
+			cn.surveyking.server.core.security.AccessLogFilter accessLogFilter,
+			PublicEndpointProvider publicEndpointProvider) {
 		this.jwtTokenFilter = jwtTokenFilter;
 		this.userService = userService;
 		this.authenticationEntryPoint = authenticationEntryPoint;
 		this.rateLimitFilter = rateLimitFilter;
 		this.accessLogFilter = accessLogFilter;
+		this.publicEndpointProvider = publicEndpointProvider;
 
 		SecurityContextHolder.setStrategyName(SecurityContextHolder.MODE_INHERITABLETHREADLOCAL);
 	}
@@ -87,22 +92,26 @@ public class WebSecurityConfig {
 		http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 		http.exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint));
 
-		http.authorizeHttpRequests(registry -> registry.requestMatchers("/api/public/**")
-			.permitAll()
-			.requestMatchers("/api/system")
-			.permitAll()
-			.requestMatchers("/api/system/version")
-			.permitAll()
-			.requestMatchers("/api/system/local-reset-admin")
-			.permitAll()
-			.requestMatchers("/api/demo/status", "/api/demo/switch-role")
-			.permitAll()
-			.requestMatchers("/captcha/get", "/captcha/check")
-			.permitAll()
-			.requestMatchers("/api/**")
-			.authenticated()
-			.anyRequest()
-			.permitAll());
+		http.authorizeHttpRequests(registry -> {
+			registry.requestMatchers("/api/public/**")
+				.permitAll()
+				.requestMatchers("/api/system")
+				.permitAll()
+				.requestMatchers("/api/system/version")
+				.permitAll()
+				.requestMatchers("/api/system/local-reset-admin")
+				.permitAll();
+			List<String> extraPublic = publicEndpointProvider.publicEndpoints();
+			if (extraPublic != null && !extraPublic.isEmpty()) {
+				registry.requestMatchers(extraPublic.toArray(String[]::new)).permitAll();
+			}
+			registry.requestMatchers("/captcha/get", "/captcha/check")
+				.permitAll()
+				.requestMatchers("/api/**")
+				.authenticated()
+				.anyRequest()
+				.permitAll();
+		});
 		http.addFilterBefore(jwtTokenFilter, UsernamePasswordAuthenticationFilter.class);
 		http.addFilterAfter(accessLogFilter, JwtTokenFilter.class);
 		http.addFilterAfter(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);

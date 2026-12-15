@@ -4,7 +4,7 @@ import { Alert, Button, Checkbox, Collapse, Form, Input, message, Space, Spin, S
 import { BookOutlined, CheckCircleOutlined, CopyOutlined, ExportOutlined, LinkOutlined, SaveOutlined } from '@ant-design/icons';
 import { getOAuthSetting, saveOAuthSetting, testOAuthSetting, type OAuthSettingRequest, type OAuthSettingView } from '../../api/oauth';
 import { OAUTH_CHANNEL_GUIDES, type OAuthChannelGuide } from './oauthGuides';
-import DemoGuard from '../../modules/demo/DemoGuard';
+import ActionGuard from '../../extensions/ActionGuard';
 
 interface OAuthSettingPanelProps {
   canUpdate: boolean;
@@ -329,16 +329,16 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
 
       {canUpdate && (
         <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <DemoGuard action="system.setting" tip="演示环境已锁定第三方登录配置，正式部署可自由修改">
+          <ActionGuard action="system.setting" tip="演示环境已锁定第三方登录配置，正式部署可自由修改">
             <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
               保存第三方登录配置
             </Button>
-          </DemoGuard>
-          <DemoGuard action="system.setting" tip="演示环境已锁定第三方登录连通性测试">
+          </ActionGuard>
+          <ActionGuard action="system.setting" tip="演示环境已锁定第三方登录连通性测试">
             <Button icon={<CheckCircleOutlined />} loading={testing} onClick={() => void handleTest()}>
               校验配置连通性
             </Button>
-          </DemoGuard>
+          </ActionGuard>
         </div>
       )}
     </Form>

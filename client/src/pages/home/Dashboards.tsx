@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { listProjects } from '../../api';
 import { getStudentScheduleWeek, listScheduleItems } from '../../api/schedule';
 import type { ScheduleItemView, StudentScheduleItemView } from '../../api/schedule';
-import { addDays, formatHm, formatYmd } from '../teaching/schedule/dateUtils';
+import { addDays, formatHm, formatYmd } from '../../utils/scheduleDateUtils';
 import type { ProjectView } from '../../api';
 import type { DashboardOverview, DashboardSection, TeacherRecentRow } from '../../api/dashboard';
 import {

@@ -17,7 +17,6 @@ import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
 import cn.surveyking.server.service.BaseService;
 import cn.surveyking.server.service.FileRefService;
-import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ProjectPartnerService;
 import cn.surveyking.server.service.ProjectService;
 import cn.surveyking.server.service.UserDeptScopeService;
@@ -26,8 +25,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
+import cn.surveyking.server.core.extension.event.BizAssetLifecycleEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,13 +70,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 	private final ObjectMapper objectMapper;
 
-	@Autowired
-	@Lazy
-	private FileService fileService;
-
-	@Autowired
-	@Lazy
-	private cn.surveyking.server.service.FileCatalogService fileCatalogService;
+	private final ApplicationEventPublisher eventPublisher;
 
 	private SpelExpressionParser spelParser = new SpelExpressionParser();
 
@@ -469,7 +462,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 			}
 			updateById(project);
 			if (request.getName() != null && !request.getName().isBlank()) {
-				fileCatalogService.renameBizFolder("project", request.getId(), request.getName());
+				eventPublisher.publishEvent(BizAssetLifecycleEvent.renameBizFolder("project", request.getId(), request.getName()));
 			}
 			if (request.getSurvey() != null) {
 				syncOwnerRefs(request.getId(), request.getSurvey());
@@ -519,10 +512,10 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 	@Override
 	public void deleteProject(ProjectRequest request) {
 		assertCanEditProject(request == null ? null : request.getId());
-		fileService.deleteByOwner("project", request.getId());
+		eventPublisher.publishEvent(BizAssetLifecycleEvent.deleteByOwner("project", request.getId()));
 		removeById(request.getId());
 		// 彻底删除考试：它的业务归档目录进目录回收站，30 天内可还原
-		fileCatalogService.trashBizFolder("project", request.getId());
+		eventPublisher.publishEvent(BizAssetLifecycleEvent.trashBizFolder("project", request.getId()));
 	}
 
 	private void syncOwnerRefs(String projectId, SurveySchema survey) {
@@ -530,8 +523,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 			return;
 		}
 		try {
-			fileService.replaceOwnerRefs("project", projectId, objectMapper.writeValueAsString(survey));
-			fileService.syncFileQuestionRefs("project", projectId, survey);
+			eventPublisher.publishEvent(BizAssetLifecycleEvent.syncOwnerRefs("project", projectId, objectMapper.writeValueAsString(survey), survey));
 		}
 		catch (Exception e) {
 			log.warn("同步项目文件引用失败 projectId={}", projectId, e);
@@ -591,7 +583,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 		Runnable purge = () -> {
 			for (String id : ids) {
-				fileService.purgeProjectFiles(id);
+				eventPublisher.publishEvent(BizAssetLifecycleEvent.purgeProjectFiles(id));
 			}
 		};
 		if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {

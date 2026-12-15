@@ -2,7 +2,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Popover, Tag } from 'antd';
 import type { ScheduleItemView, SchedulePeriodView } from '../../../api/schedule';
-import { formatHm, formatYmd, getCourseTone, getWeekDays } from './dateUtils';
+import { formatHm, formatYmd, getCourseTone, getWeekDays } from '../../../utils/scheduleDateUtils';
 
 interface Props {
   weekStart: Date;

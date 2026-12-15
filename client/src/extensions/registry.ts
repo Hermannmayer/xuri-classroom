@@ -1,6 +1,6 @@
 // 全局前端扩展单例注册表。
 import type { ComponentType } from 'react';
-import type { ExtensionMenu, ExtensionRoute, XuriExtension } from './types';
+import type { ExtensionMenu, ExtensionRoute, ExtensionWrapper, XuriExtension } from './types';
 
 class ExtensionRegistryImpl {
   private readonly extensions = new Map<string, XuriExtension>();
@@ -30,6 +30,14 @@ class ExtensionRegistryImpl {
     for (const ext of this.extensions.values()) {
       const comp = ext.slots?.[slotName];
       if (comp) out.push(comp);
+    }
+    return out;
+  }
+
+  getWrappers(): ExtensionWrapper[] {
+    const out: ExtensionWrapper[] = [];
+    for (const ext of this.extensions.values()) {
+      if (ext.wrappers?.length) out.push(...ext.wrappers);
     }
     return out;
   }

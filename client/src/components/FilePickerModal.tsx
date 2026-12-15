@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Checkbox, Empty, Input, Modal, Table, Tag, message } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
-import FolderTree from '../pages/file/FolderTree';
+import FolderTree from './FolderTree';
 import TableScrollRegion from './TableScrollRegion';
 import { listFolders, listPickerFiles } from '../api/file';
 import type { FileFolderItem, FileItem } from '../api/file';

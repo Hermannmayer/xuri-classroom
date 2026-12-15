@@ -4,7 +4,7 @@ import type { Answer } from '../../../schema/project';
 import type { FlatQuestion } from '../../../schema/flatten';
 import type { AnswerValue } from '../../../renderer/types';
 import AnswerMediaCell, { isMediaQuestionType } from './AnswerMediaCell';
-import { EMPTY } from './format';
+import { EMPTY } from '../../../utils/answerFormat';
 
 export interface AnswerCardsProps {
   rows: Answer[];

@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
-import DeleteDeptDialog from '../teaching/DeleteDeptDialog';
+import DeleteDeptDialog from '../../features/teaching/DeleteDeptDialog';
 import { ApiError, get, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';

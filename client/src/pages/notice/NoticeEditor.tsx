@@ -4,7 +4,7 @@ import { RobotOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { get, post } from '../../api';
 import { draftAiNotice } from '../../api/ai';
-import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -361,7 +361,7 @@ export default function NoticeEditor({
       )}
       {draftMocked && (
         <div style={{ marginBottom: 12 }}>
-          <DemoAiMockBadge mocked={draftMocked} scene="notice" />
+          <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: draftMocked, scene: 'notice' }} />
         </div>
       )}
 

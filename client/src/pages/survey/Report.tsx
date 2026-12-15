@@ -8,12 +8,12 @@ import RichTextContent from '../../components/RichTextContent';
 import { formatRichOrMarkdownHtml } from '../../utils/markdown';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { get, post } from '../../api';
-import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import type { SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
-import { isDataQuestion } from './data/format';
+import { isDataQuestion } from '../../utils/answerFormat';
 import QuestionBlock, { Bar } from './report/QuestionBlock';
 import AiPracticeRecommendDrawer from './ai/AiPracticeRecommendDrawer';
 
@@ -782,7 +782,7 @@ export default function SurveyReport() {
                         className="rich-text-content sk-ai-md"
                         style={{ fontSize: 13, lineHeight: 1.85 }}
                       />
-                      <DemoAiMockBadge mocked={aiMocked} scene="report" />
+                      <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: aiMocked, scene: 'report' }} />
                     </>
                   ) : (
                     <Empty

@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import ProjectList from '../project/List';
+import ProjectList from '../../features/project/ProjectListView';
 import TeachingClasses from './Classes';
 import ScheduleWorkspace from './schedule/ScheduleWorkspace';
 

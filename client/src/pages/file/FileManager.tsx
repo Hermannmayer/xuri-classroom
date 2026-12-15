@@ -64,10 +64,10 @@ import {
   uploadFileWithProgress,
 } from '../../api/file';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
-import { TABLE_COMPONENTS } from '../repo/table';
-import FolderTree from './FolderTree';
+import { TABLE_COMPONENTS } from '../../components/DataTable';
+import FolderTree from '../../components/FolderTree';
 import StoragePolicyPanel from './StoragePolicyPanel';
-import FilePreview from './FilePreview';
+import FilePreview from '../../features/file/FilePreview';
 import RefDrawer from './RefDrawer';
 import ShareModal from './ShareModal';
 import TrashPanel from './TrashPanel';

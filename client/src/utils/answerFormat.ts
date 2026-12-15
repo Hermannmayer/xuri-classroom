@@ -1,6 +1,6 @@
 /** 答卷 → 单元格文本 */
-import type { FlatQuestion } from '../../../schema/flatten';
-import type { AnswerValue } from '../../../renderer/types';
+import type { FlatQuestion } from '../schema/flatten';
+import type { AnswerValue } from '../renderer/types';
 import {
   addressText,
   blankValues,
@@ -9,7 +9,7 @@ import {
   matrixAnswer,
   matrixColumns,
   optionsOf,
-} from '../../../renderer/questions/answers';
+} from '../renderer/questions/answers';
 
 export const EMPTY = '—';
 

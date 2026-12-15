@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Empty, Segmented, Select, Space, Tag } from 'antd';
 import { BookOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
 import type { ScheduleItemView } from '../../../api/schedule';
-import { formatHm, formatYmd, getWeekDays, getWeekTitle } from './dateUtils';
+import { formatHm, formatYmd, getWeekDays, getWeekTitle } from '../../../utils/scheduleDateUtils';
 
 interface Props {
   viewMode: 'MY' | 'CLASS' | 'TEACHER';

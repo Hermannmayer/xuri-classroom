@@ -3,7 +3,7 @@ package cn.surveyking.server.core.mvc.advice;
 import cn.surveyking.server.core.common.ApiResponse;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ResponseCode;
-import cn.surveyking.server.core.exception.DemoRestrictedException;
+import cn.surveyking.server.core.exception.OperationRestrictedException;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.exception.InternalServerError;
 import lombok.extern.slf4j.Slf4j;
@@ -158,11 +158,11 @@ public class GlobalExceptionHandler {
 				.body(new ApiResponse<>(ResponseCode.FORBIDDEN.code, message));
 	}
 
-	@ExceptionHandler(DemoRestrictedException.class)
-	public ResponseEntity<ApiResponse<String>> handleDemoRestrictedException(HttpServletRequest request,
-			DemoRestrictedException ex) {
-		String message = StringUtils.defaultIfBlank(ex.getMessage(), ErrorCode.DEMO_RESTRICTED.message);
-		log.info("DemoRestrictedException uri={} method={} actor={} message={}", request.getRequestURI(),
+	@ExceptionHandler(OperationRestrictedException.class)
+	public ResponseEntity<ApiResponse<String>> handleOperationRestrictedException(HttpServletRequest request,
+			OperationRestrictedException ex) {
+		String message = StringUtils.defaultIfBlank(ex.getMessage(), ErrorCode.OPERATION_RESTRICTED.message);
+		log.info("OperationRestrictedException uri={} method={} actor={} message={}", request.getRequestURI(),
 				request.getMethod(), org.slf4j.MDC.get("actor"), message);
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
 				.body(new ApiResponse<>(ex.getCode(), message));
@@ -246,7 +246,7 @@ public class GlobalExceptionHandler {
 	private static HttpStatus statusFor(ErrorCode errorCode) {
 		switch (errorCode) {
 			case PermVerifyFailed:
-			case DEMO_RESTRICTED:
+			case OPERATION_RESTRICTED:
 				return HttpStatus.FORBIDDEN;
 			case UsernameOrPasswordError:
 				return HttpStatus.UNAUTHORIZED;

@@ -45,3 +45,9 @@ description: "前端、后端、Docker 部署常用变量；不记录真实值"
 - 新增变量必须同时更新本页、compose/启动脚本和部署文档。
 - 密钥只放 `.env`，不要写进 Markdown、代码或提交历史。
 
+
+## 前端扩展入口
+
+| 变量 | 说明 | 默认值 |
+| :--- | :--- | :--- |
+| `VITE_EXTENSION_PROFILE` | 可选前端扩展 Profile 名称；配置后 Vite 将 `./extensions/bootstrap` 别名至 `src/extensions/pro/entry-<profile>.ts` | 空（使用默认空桩 `src/extensions/bootstrap.ts`） |

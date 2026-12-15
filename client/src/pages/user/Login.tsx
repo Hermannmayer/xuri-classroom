@@ -13,7 +13,6 @@ import { t } from '../../i18n';
 import LoginCaptcha from '../../components/LoginCaptcha';
 import BrandFooter from '../../components/BrandFooter';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
-import DemoLoginPanel from '../../modules/demo/DemoLoginPanel';
 
 const OAUTH_PROVIDERS = [
   { key: 'wechat', label: '微信' },
@@ -245,7 +244,7 @@ export default function Login() {
             </div>
           </Form>
 
-          <DemoLoginPanel />
+          <ExtensionSlot name="login.quick-access" />
 
           {availableOAuth.length > 0 && (
             <>

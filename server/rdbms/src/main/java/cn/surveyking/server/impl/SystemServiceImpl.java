@@ -95,15 +95,12 @@ public class SystemServiceImpl implements SystemService {
 	@Value("${xuri.update-check.enabled:true}")
 	private boolean updateCheckEnabled;
 
-	@Value("${xuri.demo.enabled:false}")
-	private boolean demoMode;
 
 	@Override
 	public SystemInfo getSystemInfo() {
 		SystemInfo systemInfo = new SystemInfo();
 		systemInfo.setPublicKey(RSAUtils.DEFAULT_PUBLIC_KEY);
 		systemInfo.setUpdateCheckEnabled(updateCheckEnabled);
-		systemInfo.setDemoMode(demoMode);
 
 
 		SysInfo info = sysInfoMapper.selectById("1");

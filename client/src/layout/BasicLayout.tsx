@@ -12,7 +12,7 @@ import { post } from '../api';
 import { t } from '../i18n';
 import { useThemeMode } from '../theme/ThemeProvider';
 import MobileTabBar from './MobileTabBar';
-import NoticeBell from '../pages/notice/NoticeBell';
+import NoticeBell from '../components/NoticeBell';
 import { PERMISSION_CODES } from '../auth/permission-codes';
 import { AiAssistantFloat, AiAssistantProvider } from '../components/AiAssistant';
 import HelpCenter from '../components/HelpCenter';
@@ -24,8 +24,6 @@ import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
-import DemoTopBar from '../modules/demo/DemoTopBar';
-import DemoTourDrawer from '../modules/demo/DemoTourDrawer';
 
 const { Header, Sider, Content } = Layout;
 
@@ -400,7 +398,7 @@ export default function BasicLayout() {
       {canUseAi && (
         <AiAssistantProvider>
           {aiEnabled && <AiAssistantFloat isMobile={isMobile} />}
-          <DemoTourDrawer currentUserId={user?.userId} authorities={authorities} />
+          <ExtensionSlot name="layout.overlay" slotProps={{ currentUserId: user?.userId, authorities }} />
         </AiAssistantProvider>
       )}
 
@@ -483,11 +481,14 @@ export default function BasicLayout() {
               onClick={() => setHelpOpen(true)}
             />
             <ExtensionSlot name="admin.header.actions" />
-            <DemoTopBar
-              currentUserId={user?.userId}
-              authorities={authorities}
-              isMobile={isMobile}
-              onSwitched={() => void getCurrentUser().then(setUser).catch(() => undefined)}
+            <ExtensionSlot
+              name="layout.top-bar"
+              slotProps={{
+                currentUserId: user?.userId,
+                authorities,
+                isMobile,
+                onSwitched: () => void getCurrentUser().then(setUser).catch(() => undefined),
+              }}
             />
             {can(authorities, PERMISSION_CODES.answerExport) && (
               <Button

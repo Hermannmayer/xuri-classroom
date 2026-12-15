@@ -4,8 +4,8 @@ import type { ColumnsType } from 'antd/es/table';
 import type { FlatQuestion } from '../../../schema/flatten';
 import type { Answer } from '../../../schema/project';
 import type { AnswerValue } from '../../../renderer/types';
-import { EMPTY, formatAnswer } from '../data/format';
-import { TABLE_COMPONENTS } from '../../repo/table';
+import { EMPTY, formatAnswer } from '../../../utils/answerFormat';
+import { TABLE_COMPONENTS } from '../../../components/DataTable';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 
 const CHOICE = new Set(['Radio', 'Checkbox', 'Select', 'Judge']);

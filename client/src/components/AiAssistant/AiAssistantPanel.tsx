@@ -9,7 +9,6 @@ import { useAiAssistant } from './AiAssistantContext';
 import type { AiChatBubble } from './AiAssistantContext';
 import AiActionCard from './AiActionCard';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
-import DemoAiMockBadge from '../../modules/demo/DemoAiMockBadge';
 import { AI_TOOL_SHORTCUTS } from './tools';
 import { formatTokens, limitText } from './format';
 import RichTextContent from '../RichTextContent';
@@ -352,7 +351,7 @@ function Bubble({ bubble }: { bubble: AiChatBubble }) {
           {!mine && meta && <div style={{ marginTop: 4, fontSize: 10, color: 'var(--bp-hint)' }}>{meta}</div>}
         </div>
         {!mine && bubble.action && <AiActionCard action={bubble.action} />}
-        {!mine && <DemoAiMockBadge mocked={bubble.mocked} scene="assistant" includeSlot={false} />}
+        {!mine && <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: bubble.mocked, scene: 'assistant', includeSlot: false }} />}
         {!mine && <ExtensionSlot name="ai.result.footer" slotProps={{ scene: 'assistant' }} />}
       </div>
     </div>

@@ -1,7 +1,7 @@
 // 紧凑按天分组横向日程卡片视图组件。
 import { Empty, Tag } from 'antd';
 import type { ScheduleItemView } from '../../../api/schedule';
-import { formatHm, formatYmd, getCourseTone } from './dateUtils';
+import { formatHm, formatYmd, getCourseTone } from '../../../utils/scheduleDateUtils';
 
 interface Props {
   items: ScheduleItemView[];

@@ -56,3 +56,8 @@ python scripts/nas/smoke-test.py --base http://localhost:7007
 2. docs:gen -- --check、docs:check、docs:build 通过。
 3. 前端 npm run check、后端编译与单测通过。
 4. 本地验证/冒烟通过（NAS 仅运行正式发行版，日常改动不发 NAS）；涉及权限/数据的改动，用对应角色实际点一遍。
+
+## 架构边界自动化检查
+
+- **前端边界守卫**：在 `client/` 下运行 `npm run check:arch`，校验零反向依赖（`components/`/`layout/`/`features/` → `pages/`）、零跨页互引及零废弃扩展引用。
+- **后端边界守卫**：`server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java` 随 `./gradlew test` 自动校验 Controller 禁止直连 Mapper、`rdbms/impl` 禁止 `@Lazy`、开源包禁止出现商业/演示耦合。

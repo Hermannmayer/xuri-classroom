@@ -4,7 +4,7 @@ import { Alert, App, Button, Empty, Space, Spin, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CopyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { get } from '../../../api';
-import { EMPTY } from './format';
+import { EMPTY } from '../../../utils/answerFormat';
 
 
 interface UnsubmittedMember {

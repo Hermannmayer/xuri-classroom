@@ -4,7 +4,7 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { getSystem, post } from '../../api';
 import LinkAction from '../../components/LinkAction';
-import DeleteDeptDialog from './DeleteDeptDialog';
+import DeleteDeptDialog from '../../features/teaching/DeleteDeptDialog';
 
 
 export interface DeptNode {

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { getWithPagination, post } from '../../api';
-import { pager, TABLE_COMPONENTS } from '../repo/table';
+import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
 import { useIsMobile } from '../../hooks/useIsMobile';
 
 

@@ -28,7 +28,7 @@ import {
 import type { FileFolderItem, FileItem, FolderTrashItem } from '../../api/file';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
-import { TABLE_COMPONENTS } from '../repo/table';
+import { TABLE_COMPONENTS } from '../../components/DataTable';
 
 const { RangePicker } = DatePicker;
 

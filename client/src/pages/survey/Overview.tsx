@@ -41,7 +41,7 @@ import type {
   ProjectSetting,
   SubmittedSetting,
 } from '../../schema/project';
-import PartnerPanel from './PartnerPanel';
+import PartnerPanel from '../../features/project/PartnerPanel';
 import SessionsPanel from './SessionsPanel';
 import WhitelistPanel from './WhitelistPanel';
 import type { SurveySchema } from '../../schema/types';

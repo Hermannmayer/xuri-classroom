@@ -6,13 +6,13 @@ import { Alert, Button, Collapse, Form, Input, InputNumber, Select, Spin, Switch
 import { get, getAiModels, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
-import DemoGuard from '../../../modules/demo/DemoGuard';
+import ActionGuard from '../../../extensions/ActionGuard';
 import { getAiStatus, getAiUsageToday, type AiStatus, type AiUsageToday } from '../../../api/ai';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { formatTokens, limitText } from '../../../components/AiAssistant/format';
-import AiCapabilityGuide from '../../ai-guide/AiGuide';
-import McpGuide from '../../ai-guide/McpGuide';
+import AiCapabilityGuide from '../../../features/ai-guide/AiGuide';
+import McpGuide from '../../../features/ai-guide/McpGuide';
 import AiModelCatalog, { type ModelMeta } from '../AiModelCatalog';
 import { AI_PROVIDERS, findAiProvider } from '../aiProviders';
 import ApiTokenPanel from '../ApiTokenPanel';
@@ -407,9 +407,9 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           <InputNumber min={1} max={600} suffix="次/分钟" style={{ width: 200 }} />
         </Form.Item>
         {canUpdate && (
-          <DemoGuard action="system.setting" tip="演示环境已锁定 AI 配置修改，正式部署可自由接入大模型">
+          <ActionGuard action="system.setting" tip="演示环境已锁定 AI 配置修改，正式部署可自由接入大模型">
             <SaveBar loading={saving} onSave={() => void save()} />
-          </DemoGuard>
+          </ActionGuard>
         )}
       </Form>
 

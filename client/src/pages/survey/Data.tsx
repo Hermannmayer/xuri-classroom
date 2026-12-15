@@ -38,7 +38,7 @@ import { can, loadAuthorities } from '../../auth/permissions';
 import type { Answer, Project } from '../../schema/project';
 import { flattenSchema } from '../../schema/flatten';
 import type { AnswerValue } from '../../renderer/types';
-import { TABLE_COMPONENTS } from '../repo/table';
+import { TABLE_COMPONENTS } from '../../components/DataTable';
 import AnswerEditorModal from './data/AnswerEditorModal';
 import AnswerCards from './data/AnswerCards';
 import AnswerMediaCell, { isMediaQuestionType } from './data/AnswerMediaCell';
@@ -66,7 +66,7 @@ import {
   formatDuration,
   isDataQuestion,
   questionHeader,
-} from './data/format';
+} from '../../utils/answerFormat';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { listProjectSessions, type ProjectSessionView } from '../../api/project';
 

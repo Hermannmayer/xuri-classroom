@@ -68,9 +68,6 @@ function appBuildMeta(): Plugin {
  */
 const isWatchMode = process.argv.includes('--watch') || process.argv.includes('-w');
 
-const extEntry = process.env.XURI_EXT_ENTRY?.trim()
-  ? resolve(process.env.XURI_EXT_ENTRY.trim())
-  : resolve(here, 'src/extensions/ext-entry.stub.ts');
 
 const extProfile = process.env.VITE_EXTENSION_PROFILE?.trim();
 const profileEntry = extProfile ? resolve(here, `src/extensions/pro/entry-${extProfile}.ts`) : '';
@@ -81,7 +78,6 @@ export default defineConfig({
   plugins: [react(), appBuildMeta()],
   resolve: {
     alias: [
-      { find: '@xuri-ext-entry', replacement: extEntry },
       { find: /^\.\/extensions\/bootstrap$/, replacement: bootstrapEntry },
     ],
   },

@@ -31,7 +31,7 @@ import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import ClassResourcesPanel from './ClassResourcesPanel';
 import ClassSettingsModal from './ClassSettingsModal';
-import DeleteDeptDialog from './DeleteDeptDialog';
+import DeleteDeptDialog from '../../features/teaching/DeleteDeptDialog';
 import ImportMembersModal from './ImportMembersModal';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import {

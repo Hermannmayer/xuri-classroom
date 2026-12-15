@@ -20,7 +20,7 @@ import { isEmptyAnswer } from '../../schema/empty';
 import { readMarks, writeMarks } from '../../utils/answerStorage';
 import { flattenSchema } from '../../schema/flatten';
 import type { SurveySchema } from '../../schema/types';
-import { buildView, QuestionCard } from '../answer/ExamResult';
+import { buildView, QuestionCard } from '../../features/exam/ExamResult';
 
 
 interface TemplateView {

@@ -41,8 +41,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
+import cn.surveyking.server.core.extension.event.BizAssetLifecycleEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -95,13 +95,9 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 
 	private final ProjectService projectService;
 
-	@Autowired
-	@Lazy
-	private FileService fileService;
+	private final FileService fileService;
 
-	@Autowired
-	@Lazy
-	private cn.surveyking.server.service.FileCatalogService fileCatalogService;
+	private final ApplicationEventPublisher eventPublisher;
 
 
 	private static final String UNCATEGORIZED_NAME = "未分类";
@@ -588,7 +584,7 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		assertManageRepo(request.getId());
 		updateById(repoViewMapper.fromRequest(request));
 		if (request.getName() != null && !request.getName().isBlank()) {
-			fileCatalogService.renameBizFolder("repo", request.getId(), request.getName());
+			eventPublisher.publishEvent(BizAssetLifecycleEvent.renameBizFolder("repo", request.getId(), request.getName()));
 		}
 
 
@@ -605,10 +601,10 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 	public void deleteRepo(RepoRequest request) {
 		assertManageRepo(request.getId());
 		String id = request.getId();
-		fileService.deleteByOwner("repo", id);
+		eventPublisher.publishEvent(BizAssetLifecycleEvent.deleteByOwner("repo", id));
 		removeById(id);
 		// 彻底删除题库：它的业务归档目录进目录回收站，30 天内可还原
-		fileCatalogService.trashBizFolder("repo", id);
+		eventPublisher.publishEvent(BizAssetLifecycleEvent.trashBizFolder("repo", id));
 
 		classResourceService.removeByResource(ClassResourceService.RESOURCE_TYPE_REPO, id);
 

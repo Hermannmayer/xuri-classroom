@@ -44,7 +44,7 @@ import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
-import { pager, TABLE_COMPONENTS } from './table';
+import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
 import GrantModal from './GrantModal';
 import RepoCategoryTree, {
   categoryCrumbs,

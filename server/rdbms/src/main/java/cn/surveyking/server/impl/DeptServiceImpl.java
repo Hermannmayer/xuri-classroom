@@ -36,17 +36,16 @@ import cn.surveyking.server.mapper.UserMapper;
 import cn.surveyking.server.mapper.UserPositionMapper;
 import cn.surveyking.server.service.BaseService;
 import cn.surveyking.server.service.DeptService;
-import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.UserService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.context.annotation.Lazy;
+import cn.surveyking.server.core.extension.event.BizAssetLifecycleEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
@@ -55,8 +54,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 
-import cn.surveyking.server.core.exception.DemoRestrictedException;
-import org.springframework.beans.factory.annotation.Value;
+import cn.surveyking.server.core.extension.spi.OperationGuard;
 import jakarta.validation.ValidationException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -80,8 +78,7 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @RequiredArgsConstructor
 public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements DeptService {
 
-	@Value("${xuri.demo.enabled:false}")
-	private boolean demoMode;
+	private final OperationGuard operationGuard;
 
 
 	private static final String ROOT_DEPT_PARENT_ID = "0";
@@ -131,9 +128,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 	private final CacheManager cacheManager;
 
-	@Autowired
-	@Lazy
-	private FileService fileService;
+	private final ApplicationEventPublisher eventPublisher;
 
 	@Override
 	public List<DeptView> listDept(SelectDeptRequest request) {
@@ -463,9 +458,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 			return;
 		}
 		String id = request.getId().trim();
-		if (demoMode && ("1".equals(id) || id.startsWith("demo_class_"))) {
-			throw new DemoRestrictedException("演示环境内置演示班级不可删除，可新建测试班级体验");
-		}
+		operationGuard.checkDeptDelete(id);
 		Dept dept = requireDept(id);
 		List<Dept> children = list(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, id));
 		if (!children.isEmpty()) {
@@ -543,7 +536,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 				.selectList(Wrappers.<File>lambdaQuery().select(File::getId).in(File::getFolderId, folderIds)).stream()
 				.map(File::getId).filter(StringUtils::isNotBlank).collect(Collectors.toList());
 		for (String fileId : fileIds) {
-			fileService.trashAsManager(fileId);
+			eventPublisher.publishEvent(BizAssetLifecycleEvent.trashFileAsManager(fileId));
 		}
 	}
 

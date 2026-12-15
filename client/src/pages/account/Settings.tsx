@@ -16,7 +16,7 @@ import {
   type OAuthStartResponse,
 } from '../../api/oauth';
 import type { SystemInfo, UserInfo } from '../../api/types';
-import DemoGuard, { isProtectedDemoAccount } from '../../modules/demo/DemoGuard';
+import ActionGuard, { useRuntimeGuard } from '../../extensions/ActionGuard';
 
 
 const PASSWORD_PATTERN = /^.{8,32}$/;
@@ -27,6 +27,7 @@ const PASSWORD_RULE = {
 
 /** 账号设置：个人资料 + 修改密码 */
 export default function AccountSettings() {
+  const { isProtectedAccount } = useRuntimeGuard();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [profileForm] = Form.useForm();
@@ -301,15 +302,15 @@ export default function AccountSettings() {
             <Input.Password placeholder="再输一次" autoComplete="new-password" />
           </Form.Item>
           <hr className="bp-dim" style={{ margin: '4px 0 16px' }} />
-          <DemoGuard
+          <ActionGuard
             action="account.password"
-            when={isProtectedDemoAccount(profile)}
+            when={isProtectedAccount(profile)}
             tip="演示体验账号密码已锁定，请勿修改"
           >
             <Button type="primary" icon={<SaveOutlined />} loading={savingPwd} onClick={() => void savePassword()}>
               修改密码
             </Button>
-          </DemoGuard>
+          </ActionGuard>
         </Form>
       </Card>
 

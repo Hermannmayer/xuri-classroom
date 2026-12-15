@@ -1,7 +1,7 @@
 // 课表前端导出（Canvas PNG 周课表图）与班级公告通知联动工具。
 import { post } from '../../../api';
 import type { ScheduleItemView, SchedulePeriodView } from '../../../api/schedule';
-import { formatHm, formatYmd, getCourseTone, getWeekDays, getWeekTitle } from './dateUtils';
+import { formatHm, formatYmd, getCourseTone, getWeekDays, getWeekTitle } from '../../../utils/scheduleDateUtils';
 
 export interface ClassNoticePayload {
   classId: string;

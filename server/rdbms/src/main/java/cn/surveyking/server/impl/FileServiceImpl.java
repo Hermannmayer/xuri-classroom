@@ -38,8 +38,6 @@ import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -192,13 +190,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		uploadPermits = new Semaphore(Math.max(1, storageProperties.getMaxConcurrentUploads()), true);
 	}
 
-	@Autowired
-	@Lazy
-	private ProjectService projectService;
+	private final ProjectService projectService;
 
-	@Autowired
-	@Lazy
-	private SurveyService surveyService;
+	private final SurveyService surveyService;
 
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private cn.surveyking.server.mapper.ClassResourceMapper classResourceMapper;

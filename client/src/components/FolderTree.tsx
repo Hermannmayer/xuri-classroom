@@ -4,8 +4,8 @@ import type { CSSProperties } from 'react';
 import { ConfigProvider, Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
 import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined } from '@ant-design/icons';
-import type { FileFolderItem } from '../../api/file';
-import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT } from '../../components/LeftRail';
+import type { FileFolderItem } from '../api/file';
+import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT } from './LeftRail';
 
 const ROOT_KEY = '__folder_root__';
 

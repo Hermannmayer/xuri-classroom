@@ -7,7 +7,7 @@ import {
   getStudentScheduleItemDetail,
   type StudentScheduleItemDetailView,
 } from '../../api/schedule';
-import { formatHm } from '../teaching/schedule/dateUtils';
+import { formatHm } from '../../utils/scheduleDateUtils';
 
 interface Props {
   open: boolean;

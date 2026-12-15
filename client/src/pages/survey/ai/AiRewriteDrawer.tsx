@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Empty, Radio, Space, Spin, Tag, message } from 'antd';
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { rewriteAiQuestion, type AiRewriteStyle, type AiRewriteSuggestion } from '../../../api/ai';
-import DemoAiMockBadge from '../../../modules/demo/DemoAiMockBadge';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
 
 
 /** 题干可能是富文本（Word 导入的题带图片），侧栏里只做纯文本预览： 正则剥标签用于**展示**，不承担消毒职责（React 本身会把内容当文本渲染） */
@@ -172,7 +172,7 @@ export default function AiRewriteDrawer({
           <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
             共 {suggestions.length} 条建议，选一条采纳：
           </div>
-          <DemoAiMockBadge mocked={mocked} scene="rewrite" />
+          <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked, scene: 'rewrite' }} />
           {suggestions.map((suggestion, index) => (
             <div
               key={index}

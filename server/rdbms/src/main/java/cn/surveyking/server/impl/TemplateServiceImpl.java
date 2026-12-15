@@ -13,7 +13,9 @@ import cn.surveyking.server.domain.model.Tag;
 import cn.surveyking.server.domain.model.Template;
 import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.domain.model.UserBook;
+import cn.surveyking.server.mapper.TagMapper;
 import cn.surveyking.server.mapper.TemplateMapper;
+import cn.surveyking.server.mapper.UserBookMapper;
 import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.RepoPartnerMapper;
 import cn.surveyking.server.mapper.UserMapper;
@@ -28,12 +30,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.annotation.Resource;
 import jakarta.validation.ValidationException;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -67,13 +67,9 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 
 	private final FileService fileService;
 
-	@Resource
-	@Lazy
-	private UserBookServiceImpl userBookService;
+	private final UserBookMapper userBookMapper;
 
-	@Resource
-	@Lazy
-	private TagServiceImpl tagService;
+	private final TagMapper tagMapper;
 
 	@Override
 	public PaginationResponse<TemplateView> listTemplate(TemplateQuery query) {
@@ -342,7 +338,7 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 		SurveySchema schema = template.getTemplate();
 		schema.setId(query.getId());
 
-		List<UserBook> userBooks = userBookService.list(Wrappers.<UserBook>lambdaQuery()
+		List<UserBook> userBooks = userBookMapper.selectList(Wrappers.<UserBook>lambdaQuery()
 				.eq(UserBook::getTemplateId, query.getId()).eq(UserBook::getCreateBy, SecurityContextUtils.getUserId())
 				.orderByDesc(UserBook::getUpdateAt).orderByDesc(UserBook::getCreateAt));
 		userBooks.stream().filter(x -> hasText(x.getNote())).findFirst()
@@ -478,7 +474,7 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 			return Collections.emptyList();
 		}
 		Set<String> ids = new LinkedHashSet<>();
-		tagService.list(Wrappers.<Tag>lambdaQuery().select(Tag::getEntityId)
+		tagMapper.selectList(Wrappers.<Tag>lambdaQuery().select(Tag::getEntityId)
 				.eq(Tag::getCategory, TagCategoryEnum.template.name()).in(Tag::getName, names)).forEach(tag -> {
 					if (tag.getEntityId() != null) {
 						ids.add(tag.getEntityId());

@@ -21,7 +21,7 @@ import { createProject, deleteProject, get, listProjects, updateProject, updateP
 import type { ProjectMode, ProjectView } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import type { ProjectSetting } from '../../schema/project';
-import { pager } from '../repo/table';
+import { pager } from '../../components/DataTable';
 import BatchSettingModal from './BatchSettingModal';
 import ImportWizard, { type ImportSubmitPayload } from '../import/ImportWizard';
 import ComposePanel from '../compose/ComposePage';

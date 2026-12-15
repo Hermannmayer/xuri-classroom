@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test:login": "node scripts/smoke-login.cjs http://127.0.0.1:80 admin 123456"
+    "test:login": "node scripts/smoke-login.cjs http://127.0.0.1:80 admin 123456",
+    "check:arch": "node scripts/check-boundaries.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

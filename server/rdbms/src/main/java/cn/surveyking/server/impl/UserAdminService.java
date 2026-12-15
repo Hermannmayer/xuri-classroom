@@ -2,7 +2,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.CacheConsts;
-import cn.surveyking.server.core.exception.DemoRestrictedException;
+import cn.surveyking.server.core.extension.spi.OperationGuard;
 import cn.surveyking.server.core.exception.InternalServerError;
 import cn.surveyking.server.core.security.PasswordEncoder;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -25,7 +25,6 @@ import cn.surveyking.server.mapper.UserPositionMapper;
 import cn.surveyking.server.mapper.UserRoleMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.security.access.AccessDeniedException;
@@ -60,14 +59,9 @@ public class UserAdminService {
 
 	private static final Pattern STRONG_PASSWORD_PATTERN = Pattern.compile("^.{8,32}$");
 
-	private static final Set<String> PROTECTED_DEMO_USER_IDS = Set.of("demo_admin_id", "demo_teacher_id",
-			"demo_student_id", "1457995481966747649");
 
-	private static final Set<String> PROTECTED_DEMO_USERNAMES = Set.of("demo_admin", "demo_teacher", "demo_student",
-			"admin");
 
-	@Value("${xuri.demo.enabled:false}")
-	private boolean demoMode;
+	private final OperationGuard operationGuard;
 
 	private final UserMapper userMapper;
 
@@ -204,7 +198,7 @@ public class UserAdminService {
 		if (request.getId() == null) {
 			return;
 		}
-		assertDemoProtectedUserMutationAllowed(request);
+		operationGuard.checkUserUpdate(request, findPwdUsername(request.getId()), findCurrentRoleIds(request.getId()));
 		permissionGuard.assertManageableUser(request.getId());
 		permissionGuard.assertGrantableRoles(request.getRoles());
 
@@ -277,9 +271,7 @@ public class UserAdminService {
 		if (userId == null) {
 			throw new AccessDeniedException("未登录用户不能修改个人资料");
 		}
-		if (demoMode && isNotBlank(request.getPassword()) && isProtectedDemoUser(userId)) {
-			throw new DemoRestrictedException("演示体验账号密码已锁定，请勿修改");
-		}
+		operationGuard.checkUserProfileUpdate(userId, findPwdUsername(userId), request);
 		User user = new User();
 		user.setId(userId);
 		user.setName(request.getName());
@@ -348,9 +340,7 @@ public class UserAdminService {
 	}
 
 	public void deleteUser(String id) {
-		if (demoMode && isProtectedDemoUser(id)) {
-			throw new DemoRestrictedException("演示体验账号不可删除，可新建测试用户体验");
-		}
+		operationGuard.checkUserDelete(id, findPwdUsername(id));
 		permissionGuard.assertManageableUser(id);
 		assertNotLastActiveAdmin(id, null, null, true);
 		userMapper.deleteById(id);
@@ -374,38 +364,21 @@ public class UserAdminService {
 		}
 	}
 
-	private boolean isProtectedDemoUser(String userId) {
+	private String findPwdUsername(String userId) {
 		if (!StringUtils.hasText(userId)) {
-			return false;
+			return null;
 		}
-		String trimmed = userId.trim();
-		if (PROTECTED_DEMO_USER_IDS.contains(trimmed)) {
-			return true;
-		}
-		Account account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery().eq(Account::getUserId, trimmed)
+		Account account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery().eq(Account::getUserId, userId.trim())
 				.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name()).last("limit 1"));
-		return account != null && account.getAuthAccount() != null
-				&& PROTECTED_DEMO_USERNAMES.contains(account.getAuthAccount());
+		return account != null ? account.getAuthAccount() : null;
 	}
 
-	private void assertDemoProtectedUserMutationAllowed(UserRequest request) {
-		if (!demoMode || !isProtectedDemoUser(request.getId())) {
-			return;
+	private List<String> findCurrentRoleIds(String userId) {
+		if (!StringUtils.hasText(userId)) {
+			return List.of();
 		}
-		if (isNotBlank(request.getPassword())) {
-			throw new DemoRestrictedException("演示体验账号密码已锁定，请勿修改");
-		}
-		if (request.getStatus() != null && !Objects.equals(request.getStatus(), AppConsts.USER_STATUS.VALID)) {
-			throw new DemoRestrictedException("演示体验账号状态已锁定，不可停用");
-		}
-		if (request.getRoles() != null) {
-			List<String> currentRoles = userRoleMapper
-					.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getUserId, request.getId())).stream()
-					.map(UserRole::getRoleId).filter(StringUtils::hasText).toList();
-			if (!new HashSet<>(request.getRoles()).containsAll(currentRoles)) {
-				throw new DemoRestrictedException("演示体验账号角色已锁定，不可移除");
-			}
-		}
+		return userRoleMapper.selectList(Wrappers.<UserRole>lambdaQuery().eq(UserRole::getUserId, userId.trim()))
+				.stream().map(UserRole::getRoleId).filter(StringUtils::hasText).toList();
 	}
 
 	/** 禁止删除、停用或剥夺最后一名有效超级管理员的 admin 角色 */

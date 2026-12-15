@@ -1,5 +1,5 @@
-// 前端中性扩展点类型定义（路由、菜单、插槽与品牌元信息）。
-import type { ComponentType } from 'react';
+// 前端中性扩展点类型定义（路由、菜单、插槽、根包装器与品牌元信息）。
+import type { ComponentType, ReactNode } from 'react';
 
 export interface BrandMeta {
   appName: string;
@@ -21,9 +21,12 @@ export interface ExtensionMenu {
   order?: number;
 }
 
+export type ExtensionWrapper = ComponentType<{ children: ReactNode }>;
+
 export interface XuriExtension {
   id: string;
   routes?: ExtensionRoute[];
   menus?: ExtensionMenu[];
   slots?: Record<string, ComponentType<Record<string, unknown>>>;
+  wrappers?: ExtensionWrapper[];
 }

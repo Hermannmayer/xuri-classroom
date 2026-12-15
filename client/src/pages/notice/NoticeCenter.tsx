@@ -12,7 +12,7 @@ import LinkAction from '../../components/LinkAction';
 import RichTextContent from '../../components/RichTextContent';
 import { formatRichOrMarkdownHtml, stripMarkdownToPlainText } from '../../utils/markdown';
 import NoticeEditor from './NoticeEditor';
-import { notifyNoticeUnreadChanged } from './events';
+import { notifyNoticeUnreadChanged } from '../../utils/noticeEvents';
 import {
   noticeAudienceText,
   noticeAuthor,

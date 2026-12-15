@@ -15,7 +15,7 @@ import {
   getMonthTitle,
   getWeekDays,
   getWeekTitle,
-} from '../teaching/schedule/dateUtils';
+} from '../../utils/scheduleDateUtils';
 import StudentLessonDrawer from './StudentLessonDrawer';
 
 type DisplayMode = 'WEEK' | 'MONTH' | 'CARD';

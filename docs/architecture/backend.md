@@ -82,3 +82,9 @@ cd server
 - [权限与角色](../modules/permissions.md)
 - [接口表（生成）](../reference/api.md)
 
+
+## 循环依赖解耦（Phase 3 更新）
+
+- `DeptServiceImpl`、`ProjectServiceImpl`、`RepoServiceImpl` 不再通过 `@Lazy` 双向注入 `FileService` / `FileCatalogService`，统一改为发布 `BizAssetLifecycleEvent` 领域事件，由 `FileBizLifecycleListener` 在同事务内监听执行附件与目录清理。
+- `TemplateServiceImpl` 不再注入 `*ServiceImpl` 具体实现类，改为直接注入 `UserBookMapper` / `TagMapper`。
+- 后端业务 Service 层 `@Lazy` 注解已清零。

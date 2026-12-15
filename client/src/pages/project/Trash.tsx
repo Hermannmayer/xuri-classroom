@@ -6,7 +6,7 @@ import LinkAction from '../../components/LinkAction';
 import { get, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import type { Project } from '../../schema/project';
-import { TABLE_COMPONENTS } from '../repo/table';
+import { TABLE_COMPONENTS } from '../../components/DataTable';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 /** 项目回收站：软删除的试卷/问卷在这里，可恢复或彻底删除 */

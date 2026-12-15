@@ -1,0 +1,14 @@
+// 前端中性扩展点统一出口。
+export { ExtensionRegistry } from './registry';
+export { default as ExtensionSlot } from './ExtensionSlot';
+export { default as ExtensionRoot } from './ExtensionRoot';
+export {
+  default as ActionGuard,
+  RuntimeGuardProvider,
+  useRuntimeGuard,
+  type ActionGuardProps,
+  type ProtectedAccountRef,
+  type RuntimeGuardValue,
+} from './ActionGuard';
+export { FeatureFlagProvider, useBrand, useFeature, DEFAULT_BRAND_META } from './FeatureFlagContext';
+export type { BrandMeta, ExtensionMenu, ExtensionRoute, ExtensionWrapper, XuriExtension } from './types';

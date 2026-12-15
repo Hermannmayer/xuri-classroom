@@ -22,11 +22,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { DownloadOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
-import DemoGuard, { isProtectedDemoAccount } from '../../modules/demo/DemoGuard';
-import { useDemoMode } from '../../modules/demo/useDemoMode';
+import ActionGuard, { useRuntimeGuard } from '../../extensions/ActionGuard';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
-import { pager } from '../repo/table';
+import { pager } from '../../components/DataTable';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 interface SysUser {
@@ -94,9 +93,9 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
   const [deptFilter, setDeptFilter] = useState<string | undefined>(undefined);
   const navigate = useNavigate();
 
-  const { isDemo } = useDemoMode();
+  const { isGuardActive, isProtectedAccount } = useRuntimeGuard();
   const [editing, setEditing] = useState<SysUser | null>(null);
-  const editingProtectedDemo = Boolean(isDemo && isProtectedDemoAccount(editing));
+  const editingProtectedDemo = Boolean(isGuardActive && isProtectedAccount(editing));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -305,9 +304,9 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
       <Space size={10}>
         {canUpdate && <LinkAction onClick={() => openEdit(row)}>编辑</LinkAction>}
         {canDelete && (
-          <DemoGuard
+          <ActionGuard
             action="account.password"
-            when={isProtectedDemoAccount(row)}
+            when={isProtectedAccount(row)}
             tip="演示体验账号不可删除，可新建测试用户体验"
           >
             <Popconfirm
@@ -318,7 +317,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             >
               <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
             </Popconfirm>
-          </DemoGuard>
+          </ActionGuard>
         )}
       </Space>
     ),
@@ -478,9 +477,9 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
                           </Button>
                         )}
                         {canDelete && (
-                          <DemoGuard
+                          <ActionGuard
                             action="account.password"
-                            when={isProtectedDemoAccount(row)}
+                            when={isProtectedAccount(row)}
                             tip="演示体验账号不可删除，可新建测试用户体验"
                           >
                             <Popconfirm
@@ -493,7 +492,7 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
                                 删除
                               </Button>
                             </Popconfirm>
-                          </DemoGuard>
+                          </ActionGuard>
                         )}
                       </div>
                     )}

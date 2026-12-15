@@ -41,11 +41,11 @@ const RepoReport = lazy(() => import('./pages/repo/Report'));
 const RepoBook = lazy(() => import('./pages/repo/Book'));
 const RepoPracticeHome = lazy(() => import('./pages/repo/PracticeHome'));
 const BookPractice = lazy(() => import('./pages/repo/BookPractice'));
-const ExerciseList = lazy(() => import('./pages/exercise/List'));
+const ExerciseList = lazy(() => import('./features/exercise/ExerciseListView'));
 const Practice = lazy(() => import('./pages/exercise/Practice'));
 const PublicAnswer = lazy(() => import('./pages/answer/PublicAnswer'));
 const PublicQuery = lazy(() => import('./pages/answer/PublicQuery'));
-const ExamResult = lazy(() => import('./pages/answer/ExamResult'));
+const ExamResult = lazy(() => import('./features/exam/ExamResult'));
 
 
 const PageLoading = () => (

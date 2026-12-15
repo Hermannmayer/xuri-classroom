@@ -19,6 +19,8 @@ import cn.surveyking.server.service.ClassService;
 import cn.surveyking.server.service.FileCatalogService;
 import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.FileRefService;
+import cn.surveyking.server.service.ProjectService;
+import cn.surveyking.server.service.SurveyService;
 import cn.surveyking.server.storage.StorageProperties;
 import cn.surveyking.server.storage.StorageService;
 import org.junit.jupiter.api.AfterEach;
@@ -70,7 +72,7 @@ class FilePreviewSecurityTest {
 				mock(FileFolderMapper.class), mock(FileCatalogService.class), mock(ProjectMapper.class),
 				mock(RepoMapper.class), mock(ProjectSessionMapper.class), mock(FilePermissionEvaluator.class),
 				mock(AnswerMapper.class), mock(ClassService.class), mock(FilePolicyService.class),
-				mock(ObjectProvider.class)) {
+				mock(ObjectProvider.class), mock(ProjectService.class), mock(SurveyService.class)) {
 			@Override
 			public File getById(java.io.Serializable id) {
 				return svgFile;

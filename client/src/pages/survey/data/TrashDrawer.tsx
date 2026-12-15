@@ -7,7 +7,7 @@ import TableScrollRegion from '../../../components/TableScrollRegion';
 import { get, post } from '../../../api';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import type { Answer } from '../../../schema/project';
-import { TABLE_COMPONENTS } from '../../repo/table';
+import { TABLE_COMPONENTS } from '../../../components/DataTable';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
 
 export interface TrashDrawerProps {

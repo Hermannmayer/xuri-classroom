@@ -3,7 +3,7 @@ import { Image, Space, Tag } from 'antd';
 import { PaperClipOutlined } from '@ant-design/icons';
 import type { AnswerValue } from '../../../renderer/types';
 import type { QuestionType } from '../../../schema/types';
-import { EMPTY } from './format';
+import { EMPTY } from '../../../utils/answerFormat';
 
 const MEDIA_TYPES = new Set<QuestionType>(['Signature', 'Upload', 'Barcode']);
 

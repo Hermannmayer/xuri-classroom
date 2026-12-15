@@ -8,8 +8,8 @@ import type { AnswerValue } from '../../renderer/types';
 import { isEmptyAnswer } from '../../schema/empty';
 import { flattenSchema, type FlatQuestion } from '../../schema/flatten';
 import { DATA_TYPES, type SurveySchema } from '../../schema/types';
-import { EMPTY, formatAnswer, questionHeader } from '../survey/data/format';
-import { FileAttachmentList } from './ExamResult';
+import { EMPTY, formatAnswer, questionHeader } from '../../utils/answerFormat';
+import { FileAttachmentList } from '../../features/exam/ExamResult';
 
 
 const PASSWORD_FIELD_ID = 'password';

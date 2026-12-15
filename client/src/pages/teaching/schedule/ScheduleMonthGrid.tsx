@@ -1,7 +1,7 @@
 // 桌面端月日历视图组件（7 列自然月网格，高密度单行课条与溢出浮层）。
 import { Popover, Tag } from 'antd';
 import type { ScheduleItemView } from '../../../api/schedule';
-import { formatHm, formatYmd, getCourseTone, getMonthGridDays } from './dateUtils';
+import { formatHm, formatYmd, getCourseTone, getMonthGridDays } from '../../../utils/scheduleDateUtils';
 
 interface Props {
   monthBase: Date;

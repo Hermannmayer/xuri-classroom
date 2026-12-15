@@ -28,7 +28,7 @@ import cn.surveyking.server.service.AiPaperPickService;
 import cn.surveyking.server.service.AiPracticeRecommendService;
 import cn.surveyking.server.service.AiRepoAuditService;
 import cn.surveyking.server.service.AiAssistantService;
-import cn.surveyking.server.demo.DemoAiMockService;
+import cn.surveyking.server.ai.spi.AiInvocationInterceptor;
 import cn.surveyking.server.service.AiUsageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -96,7 +96,7 @@ public class AiApi {
 
 	private final cn.surveyking.server.ai.core.AiJobService aiJobService;
 
-	private final DemoAiMockService demoAiMockService;
+	private final AiInvocationInterceptor aiInvocationInterceptor;
 
 
 
@@ -156,8 +156,8 @@ public class AiApi {
 	@PostMapping("/paper/apply")
 	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('project:update')")
 	public AiPaperApplyView applyPaper(@RequestBody AiPaperApplyRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockPaperApply(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptPaperApply(request);
 		}
 		return aiAssistService.applyPaper(request);
 	}
@@ -217,8 +217,8 @@ public class AiApi {
 	@PostMapping("/notice/draft")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public AiNoticeDraftView draftNotice(@RequestBody AiNoticeDraftRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockNoticeDraft(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptNoticeDraft(request);
 		}
 		return aiNoticeDraftService.draft(request);
 	}
@@ -228,8 +228,8 @@ public class AiApi {
 	@PostMapping("/question/rewrite")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public AiQuestionRewriteView rewriteQuestion(@RequestBody AiQuestionRewriteRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockQuestionRewrite(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptQuestionRewrite(request);
 		}
 		return aiAssistService.rewriteQuestion(request);
 	}
@@ -240,8 +240,8 @@ public class AiApi {
 	@PostMapping("/grade/suggest")
 	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('answer:grade')")
 	public AiGradeSuggestView suggestGrade(@RequestBody AiGradeSuggestRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockGradeSuggest(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptGradeSuggest(request);
 		}
 		return aiAssistService.suggestGrade(request);
 	}
@@ -271,8 +271,8 @@ public class AiApi {
 	@PostMapping("/report/summary")
 	@PreAuthorize("hasAuthority('ai:use') and hasAuthority('project:report')")
 	public AiReportSummaryView summarizeReport(@RequestBody AiReportSummaryRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockReportSummary(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptReportSummary(request);
 		}
 		return aiAssistService.summarizeReport(request);
 	}
@@ -290,8 +290,8 @@ public class AiApi {
 	@PostMapping("/chat")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public AiChatReply chat(@RequestBody AiChatRequest request) {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockChat(request);
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptChat(request);
 		}
 		return aiAssistantService.chat(request);
 	}
@@ -304,8 +304,8 @@ public class AiApi {
 	@GetMapping("/status")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public AiStatusView status() {
-		if (demoAiMockService.isMockActive()) {
-			return demoAiMockService.mockStatus();
+		if (aiInvocationInterceptor.isActive()) {
+			return aiInvocationInterceptor.interceptStatus();
 		}
 		return aiAssistantService.status();
 	}

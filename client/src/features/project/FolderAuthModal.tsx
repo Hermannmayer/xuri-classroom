@@ -1,5 +1,5 @@
 import { Modal } from 'antd';
-import PartnerPanel from '../survey/PartnerPanel';
+import PartnerPanel from './PartnerPanel';
 
 /** 文件夹授权弹窗：文件夹本身不是考试，不能跳 /survey/:id 的设置页 */
 export default function FolderAuthModal({

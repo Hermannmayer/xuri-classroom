@@ -3,7 +3,7 @@ import { Spin } from 'antd';
 import { Navigate } from 'react-router-dom';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
-import ProjectList from './List';
+import ProjectList from '../../features/project/ProjectListView';
 
 /** /project 入口： */
 export default function ProjectEntry() {

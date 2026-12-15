@@ -35,7 +35,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
-import DemoGuard from '../../modules/demo/DemoGuard';
+import ActionGuard from '../../extensions/ActionGuard';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import {
@@ -526,7 +526,7 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                       </LinkAction>
                     )}
                     {canDeleteRole && !builtin && (
-                      <DemoGuard action="system.role" tip="演示环境已锁定角色权限体系，不可删除角色">
+                      <ActionGuard action="system.role" tip="演示环境已锁定角色权限体系，不可删除角色">
                         <Popconfirm
                           title={`删除角色「${role.name || role.code || role.id}」？`}
                           description="已绑定该角色的用户会失去对应权限，请先确认。"
@@ -542,7 +542,7 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                             删除
                           </LinkAction>
                         </Popconfirm>
-                      </DemoGuard>
+                      </ActionGuard>
                     )}
                   </div>
                 )}
@@ -607,11 +607,11 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
               角色列表
             </span>
             {canCreateRole && (
-              <DemoGuard action="system.role" tip="演示环境已锁定角色权限体系，正式部署可自由新建角色">
+              <ActionGuard action="system.role" tip="演示环境已锁定角色权限体系，正式部署可自由新建角色">
                 <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreateRole}>
                   新建角色
                 </Button>
-              </DemoGuard>
+              </ActionGuard>
             )}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', paddingRight: 2 }}>
@@ -732,13 +732,13 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                     </Button>
                   )}
                   {canUpdateRole && activeRole.code !== 'admin' && (
-                    <DemoGuard action="system.role" tip="演示环境已锁定角色权限修改，正式部署可自由调整">
+                    <ActionGuard action="system.role" tip="演示环境已锁定角色权限修改，正式部署可自由调整">
                       <Badge count={changeCount} size="small" offset={[-4, 4]}>
                         <Button type="primary" size="small" loading={saving} disabled={!dirty} onClick={() => void save()}>
                           保存更改
                         </Button>
                       </Badge>
-                    </DemoGuard>
+                    </ActionGuard>
                   )}
                 </div>
               </div>

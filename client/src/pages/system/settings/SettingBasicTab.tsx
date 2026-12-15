@@ -12,7 +12,7 @@ import { COPY_PROTECT_EVENT } from '../../../components/CopyGuard';
 import { WATERMARK_EVENT, type WatermarkMode } from '../../../components/Watermark';
 import { ProtectionRow, SaveBar, type SettingTabProps } from './settingShared';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
-import DemoGuard from '../../../modules/demo/DemoGuard';
+import ActionGuard from '../../../extensions/ActionGuard';
 
 interface ProtectionSetting {
   watermarkEnabled: boolean;
@@ -270,9 +270,9 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           </Form.List>
         </Form.Item>
         {canUpdate && (
-          <DemoGuard action="system.setting" tip="演示环境已锁定系统基础配置，正式部署可自由修改">
+          <ActionGuard action="system.setting" tip="演示环境已锁定系统基础配置，正式部署可自由修改">
             <SaveBar loading={saving} onSave={() => void save()} />
-          </DemoGuard>
+          </ActionGuard>
         )}
       </Form>
 
@@ -295,7 +295,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <ProtectionRow label="全站水印" hint="登录后每页平铺淡色水印；登录、注册、公开答题等匿名页面不显示">
-          <DemoGuard action="system.protection" tip="演示环境已锁定全站水印策略，正式部署可自由开关">
+          <ActionGuard action="system.protection" tip="演示环境已锁定全站水印策略，正式部署可自由开关">
             <Switch
               checked={protection.watermarkEnabled}
               loading={savingProtection}
@@ -304,10 +304,10 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
               unCheckedChildren="关闭"
               onChange={(checked) => void saveProtection({ watermarkEnabled: checked })}
             />
-          </DemoGuard>
+          </ActionGuard>
         </ProtectionRow>
         <ProtectionRow label="水印内容" hint="手机号默认中间四位打码，避免完整号码随截图流出">
-          <DemoGuard action="system.protection" tip="演示环境已锁定水印内容策略，正式部署可自由配置">
+          <ActionGuard action="system.protection" tip="演示环境已锁定水印内容策略，正式部署可自由配置">
             <Segmented
               value={protection.watermarkMode}
               disabled={!canProtect}
@@ -318,10 +318,10 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
                 { label: '仅手机号', value: 'phone' },
               ]}
             />
-          </DemoGuard>
+          </ActionGuard>
         </ProtectionRow>
         <ProtectionRow label="防复制" hint="拦截右键、复制、剪切与开发者工具快捷键；粘贴和输入框编辑不受影响">
-          <DemoGuard action="system.protection" tip="演示环境已锁定防复制策略，正式部署可自由开关">
+          <ActionGuard action="system.protection" tip="演示环境已锁定防复制策略，正式部署可自由开关">
             <Switch
               checked={protection.copyProtected}
               loading={savingProtection}
@@ -330,7 +330,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
               unCheckedChildren="关闭"
               onChange={(checked) => void saveProtection({ copyProtected: checked })}
             />
-          </DemoGuard>
+          </ActionGuard>
         </ProtectionRow>
       </div>
       <ExtensionSlot name="settings.brand.extra" />

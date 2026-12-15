@@ -75,9 +75,16 @@ public class DefaultExtensionSpiConfiguration {
 	}
 
 	@Bean
-	@ConditionalOnMissingBean(DemoExtensionProvider.class)
-	public DemoExtensionProvider defaultDemoExtensionProvider() {
-		return new DemoExtensionProvider() {
+	@ConditionalOnMissingBean(OperationGuard.class)
+	public OperationGuard defaultOperationGuard() {
+		return new OperationGuard() {
+		};
+	}
+
+	@Bean
+	@ConditionalOnMissingBean(PublicEndpointProvider.class)
+	public PublicEndpointProvider defaultPublicEndpointProvider() {
+		return new PublicEndpointProvider() {
 		};
 	}
 

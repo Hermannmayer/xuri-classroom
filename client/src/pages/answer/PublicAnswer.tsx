@@ -45,7 +45,7 @@ import {
   writeDraft,
   writeMarks,
 } from '../../utils/answerStorage';
-import { buildView, QuestionCard } from './ExamResult';
+import { buildView, QuestionCard } from '../../features/exam/ExamResult';
 import AnonymousAnswersDrawer from './AnonymousAnswersDrawer';
 import '../../styles/answer.css';
 

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Drawer, Empty, message, Table, Tag, Typography } from 'antd';
 import { listFileRefs } from '../../api/file';
 import type { FileRefItem } from '../../api/file';
-import { TABLE_COMPONENTS } from '../repo/table';
+import { TABLE_COMPONENTS } from '../../components/DataTable';
 
 const OWNER_TAGS: Record<string, { text: string; color: string }> = {
   project: { text: '考试', color: 'blue' },
