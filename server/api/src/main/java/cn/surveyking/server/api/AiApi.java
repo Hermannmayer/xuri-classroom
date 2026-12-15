@@ -252,6 +252,12 @@ public class AiApi {
 	@PostMapping("/grade/batch")
 	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('answer:grade') or hasRole('admin'))")
 	public Map<String, Object> batchGrade(@RequestBody AiGradeBatchRequest request) {
+		if (aiInvocationInterceptor.isActive()) {
+			Map<String, Object> intercepted = aiInvocationInterceptor.interceptGradeBatch(request);
+			if (intercepted != null) {
+				return intercepted;
+			}
+		}
 		String jobId = aiGradeBatchService.start(request);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("jobId", jobId);
@@ -262,6 +268,12 @@ public class AiApi {
 	@PostMapping("/grade/undo")
 	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('answer:grade') or hasRole('admin'))")
 	public Map<String, Object> undoGrade(@RequestParam String token) {
+		if (aiInvocationInterceptor.isActive()) {
+			Map<String, Object> intercepted = aiInvocationInterceptor.interceptGradeUndo(token);
+			if (intercepted != null) {
+				return intercepted;
+			}
+		}
 		int answers = aiGradeBatchService.undo(token);
 		return Collections.singletonMap("answers", Integer.valueOf(answers));
 	}

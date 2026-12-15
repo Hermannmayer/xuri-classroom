@@ -105,6 +105,9 @@ public class ProjectAnswerValidator {
 
 	/** 答案校验 */
 	public void validateAnswer(ProjectView project, AnswerRequest request) {
+		if (!Integer.valueOf(0).equals(request.getTempSave()) && project != null && project.getSurvey() != null) {
+			validateUnconditionalRequired(project.getSurvey(), request.getAnswer());
+		}
 		List<SurveySchema> uniqueSchemaList = SchemaHelper.findSchemaListByAttribute(project.getSurvey(), "unique",
 				true);
 		SchemaHelper.TreeNode treeNode = SchemaHelper.SurveySchema2TreeNode(project.getSurvey());
@@ -255,6 +258,65 @@ public class ProjectAnswerValidator {
 				answerLimitGuard.validateIpLimit(project.getId(), project.getSetting(), true);
 			}
 		}
+	}
+
+	private void validateUnconditionalRequired(SurveySchema schema, LinkedHashMap<String, Object> answer) {
+		if (schema == null || schema.getChildren() == null) {
+			return;
+		}
+		for (SurveySchema child : schema.getChildren()) {
+			if (child == null) {
+				continue;
+			}
+			SurveySchema.Attribute attr = child.getAttribute();
+			if (attr != null && (isNotBlank(attr.getVisibleRule()) || isNotBlank(attr.getRequiredRule())
+					|| isNotBlank(attr.getJumpRule()))) {
+				continue;
+			}
+			SurveySchema.QuestionType type = child.getType();
+			if (type == SurveySchema.QuestionType.Survey || type == SurveySchema.QuestionType.Pagination
+					|| type == SurveySchema.QuestionType.QuestionSet) {
+				validateUnconditionalRequired(child, answer);
+				continue;
+			}
+			if (type == null || type == SurveySchema.QuestionType.Remark
+					|| type == SurveySchema.QuestionType.SplitLine
+					|| type == SurveySchema.QuestionType.RandomSurvey) {
+				continue;
+			}
+			if (attr != null && Boolean.TRUE.equals(attr.getRequired())) {
+				Object val = answer == null ? null : answer.get(child.getId());
+				if (isAnswerValueEmpty(val)) {
+					throw new ValidationException("存在未填写的必答题，请检查后再提交");
+				}
+			}
+		}
+	}
+
+	private boolean isAnswerValueEmpty(Object val) {
+		if (val == null) {
+			return true;
+		}
+		if (val instanceof String s) {
+			return isBlank(s);
+		}
+		if (val instanceof java.util.Collection<?> c) {
+			for (Object item : c) {
+				if (!isAnswerValueEmpty(item)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		if (val instanceof Map<?, ?> m) {
+			for (Object v : m.values()) {
+				if (!isAnswerValueEmpty(v)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
 	}
 
 	private String i18n(String key, Object... args) {

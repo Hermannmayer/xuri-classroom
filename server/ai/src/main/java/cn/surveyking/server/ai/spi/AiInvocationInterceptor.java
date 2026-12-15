@@ -4,6 +4,7 @@ package cn.surveyking.server.ai.spi;
 import cn.surveyking.server.ai.domain.AiChatReply;
 import cn.surveyking.server.ai.domain.AiChatRequest;
 import cn.surveyking.server.ai.domain.AiStatusView;
+import cn.surveyking.server.domain.dto.AiGradeBatchRequest;
 import cn.surveyking.server.domain.dto.AiGradeSuggestRequest;
 import cn.surveyking.server.domain.dto.AiGradeSuggestView;
 import cn.surveyking.server.domain.dto.AiNoticeDraftRequest;
@@ -14,6 +15,8 @@ import cn.surveyking.server.domain.dto.AiQuestionRewriteRequest;
 import cn.surveyking.server.domain.dto.AiQuestionRewriteView;
 import cn.surveyking.server.domain.dto.AiReportSummaryRequest;
 import cn.surveyking.server.domain.dto.AiReportSummaryView;
+
+import java.util.Map;
 
 /** 在调用真实大模型前允许外部扩展接管响应。 */
 public interface AiInvocationInterceptor {
@@ -47,6 +50,14 @@ public interface AiInvocationInterceptor {
 	}
 
 	default AiStatusView interceptStatus() {
+		return null;
+	}
+
+	default Map<String, Object> interceptGradeBatch(AiGradeBatchRequest request) {
+		return null;
+	}
+
+	default Map<String, Object> interceptGradeUndo(String token) {
 		return null;
 	}
 

@@ -16,7 +16,10 @@ import cn.surveyking.server.domain.dto.AnswerQuery;
 import cn.surveyking.server.domain.dto.AnswerView;
 import cn.surveyking.server.service.AiGradeBatchService;
 import cn.surveyking.server.service.AiUsageService;
+import cn.surveyking.server.domain.model.AiJobEntity;
+import cn.surveyking.server.mapper.AiJobMapper;
 import cn.surveyking.server.service.AnswerGradeService;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -87,6 +90,8 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 	private final AiJobService aiJobService;
 
 	private final AnswerGradeService answerGradeService;
+
+	private final AiJobMapper aiJobMapper;
 
 
 	private final Map<String, UndoRecord> undoRecords = new ConcurrentHashMap<>();
@@ -264,9 +269,11 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 			view.setAnswerIds(answerIds);
 			view.setSummary(summary(answersDone, graded, skipped, failed, low.size(), dryRun));
 			if (!dryRun && !undoMap.isEmpty()) {
-				String token = UUID.randomUUID().toString().replace("-", "");
-				undoRecords.put(token, new UndoRecord(userId, undoMap, System.currentTimeMillis() + UNDO_TTL_MILLIS));
+				String token = context.getJobId() + ":" + UUID.randomUUID().toString().replace("-", "");
+				Map<String, List<String>> snapshot = new LinkedHashMap<>(undoMap);
+				undoRecords.put(token, new UndoRecord(userId, snapshot, System.currentTimeMillis() + UNDO_TTL_MILLIS));
 				view.setUndoToken(token);
+				view.setUndoAnswers(snapshot);
 			}
 			if (!aborted) {
 				context.progress(99);
@@ -283,22 +290,76 @@ public class AiGradeBatchServiceImpl implements AiGradeBatchService {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "撤销令牌不能为空");
 		}
 		UndoRecord record = undoRecords.get(token);
+		if (record == null) {
+			record = loadPersistedUndoRecord(token);
+		}
 		if (record == null || record.expiresAt() < System.currentTimeMillis()) {
 			undoRecords.remove(token);
 			throw new ErrorCodeException(ErrorCode.ValidationError, "撤销已过期（只保留 24 小时），请到批改页手动改分");
 		}
 		String userId = SecurityContextUtils.getUserId();
-		if (!SecurityContextUtils.isAdmin() && !record.userId.equals(userId)) {
+		if (!SecurityContextUtils.isAdmin() && !java.util.Objects.equals(record.userId(), userId)) {
 			throw new AccessDeniedException("只能撤销自己发起的批改");
 		}
 		int restored = 0;
-		for (Map.Entry<String, List<String>> entry : record.answers.entrySet()) {
+		for (Map.Entry<String, List<String>> entry : record.answers().entrySet()) {
 			answerGradeService.reset(entry.getKey(), entry.getValue());
 			restored++;
 		}
 		undoRecords.remove(token);
+		clearPersistedUndoToken(token);
 		log.info("AI 批量批改已撤销: operator={}, answers={}", userId, restored);
 		return restored;
+	}
+
+	private UndoRecord loadPersistedUndoRecord(String token) {
+		int sep = token.indexOf(':');
+		if (sep <= 0) {
+			return null;
+		}
+		String jobId = token.substring(0, sep);
+		AiJobEntity entity = aiJobMapper.selectById(jobId);
+		if (entity == null || !AiUsageService.SCENE_GRADE_BATCH.equals(entity.getScene())
+				|| !StringUtils.hasText(entity.getResultJson())) {
+			return null;
+		}
+		try {
+			AiGradeBatchView view = support.json().readValue(entity.getResultJson(), AiGradeBatchView.class);
+			if (view == null || !token.equals(view.getUndoToken()) || CollectionUtils.isEmpty(view.getUndoAnswers())) {
+				return null;
+			}
+			long baseTime = entity.getFinishedAt() != null ? entity.getFinishedAt().getTime()
+					: (entity.getUpdateAt() != null ? entity.getUpdateAt().getTime() : System.currentTimeMillis());
+			return new UndoRecord(entity.getOwnerId(), view.getUndoAnswers(), baseTime + UNDO_TTL_MILLIS);
+		}
+		catch (Exception e) {
+			log.warn("读取持久化 AI 批改撤销记录失败 jobId={}: {}", jobId, e.getMessage());
+			return null;
+		}
+	}
+
+	private void clearPersistedUndoToken(String token) {
+		int sep = token.indexOf(':');
+		if (sep <= 0) {
+			return;
+		}
+		String jobId = token.substring(0, sep);
+		try {
+			AiJobEntity entity = aiJobMapper.selectById(jobId);
+			if (entity == null || !StringUtils.hasText(entity.getResultJson())) {
+				return;
+			}
+			AiGradeBatchView view = support.json().readValue(entity.getResultJson(), AiGradeBatchView.class);
+			if (view != null && token.equals(view.getUndoToken())) {
+				view.setUndoToken(null);
+				view.setUndoAnswers(null);
+				aiJobMapper.update(null, Wrappers.<AiJobEntity>lambdaUpdate().eq(AiJobEntity::getId, jobId)
+						.set(AiJobEntity::getResultJson, support.json().writeValueAsString(view)));
+			}
+		}
+		catch (Exception e) {
+			log.warn("清理持久化 AI 批改撤销令牌失败 jobId={}: {}", jobId, e.getMessage());
+		}
 	}
 
 	/** ====== 内部：调模型 → 建议分 ====== */

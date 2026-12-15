@@ -48,8 +48,7 @@ public class FilePreviewServiceImpl implements PreviewService {
 
 	private static final Set<String> SLIDE_EXTENSIONS = Set.of("pptx", "ppt");
 
-	private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp", "ico",
-			"svg");
+	private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp", "ico");
 
 	private static final Set<String> INLINE_EXTENSIONS = Set.of("pdf", "txt", "log", "md", "mp3", "wav", "aac",
 			"ogg", "mp4", "webm", "m4a");

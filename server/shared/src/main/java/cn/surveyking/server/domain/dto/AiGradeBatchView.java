@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 
 
@@ -42,6 +43,8 @@ public class AiGradeBatchView {
 
 
 	private List<String> answerIds = new ArrayList<>();
+
+	private Map<String, List<String>> undoAnswers;
 
 	@Data
 	public static class Low {
