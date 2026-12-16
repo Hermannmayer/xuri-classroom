@@ -4,7 +4,8 @@ import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
-import cn.surveyking.server.core.exception.InternalServerError;
+import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.ExcelImportSecurity;
 import cn.surveyking.server.core.uitls.ExcelExporter;
@@ -573,7 +574,7 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 					});
 				}
 				catch (Exception e) {
-					throw new InternalServerError(String.format("模板第%d行解析失败", rowNum[0]), e);
+					throw new ErrorCodeException(ErrorCode.FileParseError, String.format("模板第%d行解析失败", rowNum[0]));
 				}
 			});
 		}

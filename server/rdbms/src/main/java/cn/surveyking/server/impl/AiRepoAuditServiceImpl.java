@@ -882,8 +882,10 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 					catch (RuntimeException e) {
 						failed++;
 						Map<String, String> f = new LinkedHashMap<>();
+						String errMsg = AiAssistSupport.messageOf(e);
 						f.put("id", templateId);
-						f.put("reason", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+						f.put("message", errMsg);
+						f.put("reason", errMsg);
 						failures.add(f);
 					}
 					if (done % 10 == 0 || done == total) {

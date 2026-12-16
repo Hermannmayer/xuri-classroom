@@ -3,6 +3,7 @@ package cn.surveyking.server.core.config;
 import cn.surveyking.server.core.security.JwtTokenFilter;
 import cn.surveyking.server.core.security.PasswordEncoder;
 import cn.surveyking.server.core.security.RateLimitFilter;
+import cn.surveyking.server.core.security.RestAccessDeniedHandler;
 import cn.surveyking.server.core.security.RestAuthenticationEntryPoint;
 import cn.surveyking.server.core.uitls.IPUtils;
 import cn.surveyking.server.core.extension.spi.PublicEndpointProvider;
@@ -46,6 +47,8 @@ public class WebSecurityConfig {
 
 	private final RestAuthenticationEntryPoint authenticationEntryPoint;
 
+	private final RestAccessDeniedHandler accessDeniedHandler;
+
 	private final RateLimitFilter rateLimitFilter;
 
 	private final cn.surveyking.server.core.security.AccessLogFilter accessLogFilter;
@@ -53,12 +56,14 @@ public class WebSecurityConfig {
 	private final PublicEndpointProvider publicEndpointProvider;
 
 	public WebSecurityConfig(JwtTokenFilter jwtTokenFilter, UserService userService,
-			RestAuthenticationEntryPoint authenticationEntryPoint, RateLimitFilter rateLimitFilter,
+			RestAuthenticationEntryPoint authenticationEntryPoint, RestAccessDeniedHandler accessDeniedHandler,
+			RateLimitFilter rateLimitFilter,
 			cn.surveyking.server.core.security.AccessLogFilter accessLogFilter,
 			PublicEndpointProvider publicEndpointProvider) {
 		this.jwtTokenFilter = jwtTokenFilter;
 		this.userService = userService;
 		this.authenticationEntryPoint = authenticationEntryPoint;
+		this.accessDeniedHandler = accessDeniedHandler;
 		this.rateLimitFilter = rateLimitFilter;
 		this.accessLogFilter = accessLogFilter;
 		this.publicEndpointProvider = publicEndpointProvider;
@@ -89,7 +94,8 @@ public class WebSecurityConfig {
 		});
 		http.csrf(csrf -> csrf.disable());
 		http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-		http.exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint));
+		http.exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint)
+			.accessDeniedHandler(accessDeniedHandler));
 
 		http.authorizeHttpRequests(registry -> {
 			registry.requestMatchers("/api/public/**")

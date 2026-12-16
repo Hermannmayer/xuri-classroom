@@ -30,8 +30,52 @@ public enum ErrorCode {
 	AnswerChangeDisabled(4020, "答案不允许修改"),
 	/** 导出密码错误（题库/答卷导出受导出密码保护） */
 	ExportPasswordError(4030, "导出密码错误，请向管理员索取导出密码"),
+	/** 缺少必填请求参数 */
+	REQUEST_PARAM_MISSING(40001, "缺少必填请求参数"),
+	/** 请求参数类型不正确 */
+	REQUEST_PARAM_TYPE_MISMATCH(40002, "请求参数类型不正确"),
+	/** 请求参数校验未通过 */
+	REQUEST_VALIDATION_FAILED(40003, "请求参数校验未通过"),
+	/** 请求体格式错误（JSON 语法错误、缺失或传输中断） */
+	REQUEST_BODY_MALFORMED(40004, "请求体格式错误"),
+	/** 请求字段格式或类型错误（如日期时间格式不匹配） */
+	REQUEST_FIELD_FORMAT_ERROR(40005, "请求字段格式错误"),
+	/** 请求参数不合法 */
+	REQUEST_ARGUMENT_INVALID(40006, "请求参数不合法"),
+
+	/** 未登录或缺少认证凭证 */
+	AUTH_REQUIRED(40101, "请先登录后再操作"),
+	/** 登录已过期或凭证无效 */
+	AUTH_TOKEN_EXPIRED(40102, "登录已过期，请重新登录"),
+	/** 账号已被停用、锁定或待审核 */
+	AUTH_ACCOUNT_UNAVAILABLE(40103, "账号已被停用或暂不可用，请联系管理员"),
+	/** 登录凭证已失效（如密码已修改或被强制下线） */
+	AUTH_CREDENTIALS_EXPIRED(40104, "登录凭证已失效，请重新登录"),
+
 	/** 演示环境受限操作 */
 	OPERATION_RESTRICTED(40301, "当前环境已锁定该操作"),
+	/** 角色或功能权限不足 */
+	PERMISSION_DENIED(40302, "没有权限执行该操作"),
+	/** 数据归属或跨资源越权 */
+	RESOURCE_FORBIDDEN(40303, "无权访问该资源"),
+	/** 请求来源或 IP 受限 */
+	SOURCE_RESTRICTED(40304, "当前访问来源受限"),
+
+	/** 数据已存在（唯一键冲突） */
+	DATA_DUPLICATE(40901, "数据已存在，请勿重复提交"),
+	/** 数据约束冲突或内容超出长度限制 */
+	DATA_INTEGRITY_VIOLATION(40902, "数据约束冲突或内容超出长度限制"),
+	/** 数据并发冲突（锁超时或死锁） */
+	DATA_CONCURRENCY_CONFLICT(40903, "操作并发冲突，请稍后重试"),
+	/** 当前状态不允许执行该操作 */
+	STATE_CONFLICT(40904, "当前状态不允许执行该操作"),
+
+	/** 上传文件超出服务器大小限制 */
+	REQUEST_UPLOAD_TOO_LARGE(41301, "上传文件超出服务器大小限制"),
+	/** 请求过于频繁 */
+	TOO_MANY_REQUESTS(42901, "请求过于频繁，请稍后再试"),
+	/** 服务繁忙或异步任务队列已满 */
+	SERVICE_BUSY(50301, "当前服务繁忙，请稍后再试"),
 	/** 附件不存在 */
 	FileNotExists(4040, "附件不存在"),
 	/** 文件上传失败 */

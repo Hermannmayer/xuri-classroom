@@ -1,4 +1,4 @@
-// AI 标签整理方案：逐项展示合并/删除/归组/重打，用户勾选确认后才同步到题目
+// AI 标签整理方案：逐项展示合并/删除/归组/重打，用户勾选确认后才同步到题目并落库分组
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Empty, Modal, Space, Tag } from 'antd';
 
@@ -24,6 +24,7 @@ export interface OrganizeRetag {
   useCount?: number;
 }
 export interface OrganizePlan {
+  repoId?: string;
   merges?: OrganizeMerge[];
   drops?: OrganizeDrop[];
   groups?: OrganizeGroup[];
@@ -42,13 +43,14 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
   const [merges, setMerges] = useState<string[]>([]);
   const [drops, setDrops] = useState<string[]>([]);
   const [retag, setRetag] = useState<string[]>([]);
+  const [applyGroups, setApplyGroups] = useState(true);
 
   useEffect(() => {
     if (!plan) return;
-    // 默认全不勾：AI 建议不等于用户同意，必须逐项确认
     setMerges([]);
     setDrops([]);
     setRetag([]);
+    setApplyGroups((plan.groups ?? []).length > 0);
   }, [plan]);
 
   const toggle = (list: string[], setList: (next: string[]) => void, key: string) => {
@@ -58,21 +60,23 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
   const submit = () => {
     if (!plan) return;
     onApply({
+      repoId: plan.repoId,
       merges: (plan.merges ?? []).filter((item) => merges.includes(item.from)),
       drops: (plan.drops ?? []).filter((item) => drops.includes(item.name)),
       retag: (plan.retag ?? []).filter((item) => retag.includes(item.tag)),
-      groups: plan.groups,
+      groups: applyGroups ? plan.groups : [],
       summary: plan.summary,
     });
   };
 
-  const total = merges.length + drops.length + retag.length;
+  const groupCount = applyGroups ? (plan?.groups ?? []).length : 0;
+  const total = merges.length + drops.length + retag.length + groupCount;
 
   return (
     <Modal
       open={Boolean(plan)}
       onCancel={onClose}
-      width={760}
+      width={780}
       title="AI 标签整理方案"
       footer={
         <Space>
@@ -89,15 +93,28 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
         style={{ marginBottom: 12 }}
         title={plan?.summary || '模型没有给出总结'}
         description={
-          '涉及约 ' + (plan?.affectedQuestions ?? 0) + ' 道题。默认一项都不勾，逐条确认后才会改题目。' +
-          '使用次数多的标签不会被删除，只能合并。'
+          '涉及约 ' + (plan?.affectedQuestions ?? 0) + ' 道题。合并/删除/重打默认不勾选，确认后才改题目；' +
+          '使用次数 ≥ 3 的标签不会被删除，只能合并。'
         }
       />
 
       <div style={{ maxHeight: 460, overflowY: 'auto' }}>
         {(plan?.merges ?? []).length > 0 && (
           <section style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>合并同义标签</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>合并同义/低频标签（{(plan?.merges ?? []).length}）</span>
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  setMerges(
+                    merges.length === (plan?.merges ?? []).length ? [] : (plan?.merges ?? []).map((m) => m.from),
+                  )
+                }
+              >
+                {merges.length === (plan?.merges ?? []).length ? '取消全选' : '全选合并'}
+              </Button>
+            </div>
             {(plan?.merges ?? []).map((item) => (
               <label key={item.from} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0' }}>
                 <Checkbox
@@ -134,7 +151,20 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
 
         {(plan?.drops ?? []).length > 0 && (
           <section style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>删除无信息量的标签</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>删除无信息量/僵尸标签（{(plan?.drops ?? []).length}）</span>
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  setDrops(
+                    drops.length === (plan?.drops ?? []).length ? [] : (plan?.drops ?? []).map((d) => d.name),
+                  )
+                }
+              >
+                {drops.length === (plan?.drops ?? []).length ? '取消全选' : '全选删除'}
+              </Button>
+            </div>
             {(plan?.drops ?? []).map((item) => (
               <label key={item.name} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0' }}>
                 <Checkbox checked={drops.includes(item.name)} onChange={() => toggle(drops, setDrops, item.name)} />
@@ -149,7 +179,11 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
 
         {(plan?.groups ?? []).length > 0 && (
           <section>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>建议层级（仅展示，不改题目）</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Checkbox checked={applyGroups} onChange={(e) => setApplyGroups(e.target.checked)}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>写入标签二级分组（{(plan?.groups ?? []).length} 个大类）</span>
+              </Checkbox>
+            </div>
             {(plan?.groups ?? []).map((group) => (
               <div key={group.group} style={{ padding: '4px 0', fontSize: 12 }}>
                 <Tag color="purple">{group.group}</Tag>
@@ -159,9 +193,12 @@ export default function RepoTagOrganizeModal({ plan, onApply, onClose }: Props) 
           </section>
         )}
 
-        {total === 0 && (plan?.groups ?? []).length === 0 && (
-          <Empty description="这次没有需要调整的标签" style={{ padding: '24px 0' }} />
-        )}
+        {(plan?.merges ?? []).length === 0 &&
+          (plan?.drops ?? []).length === 0 &&
+          (plan?.retag ?? []).length === 0 &&
+          (plan?.groups ?? []).length === 0 && (
+            <Empty description="这次没有需要调整的标签" style={{ padding: '24px 0' }} />
+          )}
       </div>
     </Modal>
   );

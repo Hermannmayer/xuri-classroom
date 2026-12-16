@@ -179,15 +179,19 @@ export interface AiRepoAuditApplyResult {
   succeeded?: number;
   skipped?: number;
   failed?: number;
-  failures?: Array<{ id: string; message: string }>;
+  failures?: Array<{ id: string; message?: string; reason?: string }>;
 }
 
 export const auditAiRepo = (data: AiRepoAuditRequest) =>
   post<{ jobId: string }>('/api/ai/repo/audit', data);
 
-/** 应用体检建议：只写填了值的字段 */
+/** 应用体检建议（同步，适合小批量）：只写填了值的字段 */
 export const applyAiRepoAudit = (data: { repoId: string; patches: AiRepoPatch[] }) =>
   post<AiRepoAuditApplyResult>('/api/ai/repo/audit/apply', data);
+
+/** 应用体检建议（异步后台任务，适合大批量，避免反向代理 60s 超时） */
+export const applyAiRepoAuditAsync = (data: { repoId: string; patches: AiRepoPatch[] }) =>
+  post<{ jobId: string; async?: boolean }>('/api/ai/repo/audit/apply/async', data);
 
 
 

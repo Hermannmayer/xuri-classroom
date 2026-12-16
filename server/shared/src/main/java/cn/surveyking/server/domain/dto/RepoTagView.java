@@ -10,7 +10,13 @@ public class RepoTagView {
 
 	private String repoId;
 
+	/** 所属题库名；repoId 为空时为「全局通用」 */
+	private String repoName;
+
 	private String name;
+
+	/** 标签分组/大类 */
+	private String groupName;
 
 	/** approved 已确认 / pending 待确认（AI 新建） */
 	private String status;

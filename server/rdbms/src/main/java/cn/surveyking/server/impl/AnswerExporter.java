@@ -1,6 +1,7 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AttachmentNameVariableEnum;
+import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.exception.InternalServerError;
@@ -289,11 +290,11 @@ public class AnswerExporter {
 				}
 				catch (IOException ignored) {
 				}
-				throw new InternalServerError("当前附件打包任务过多，请稍后再试");
+				throw new ErrorCodeException(ErrorCode.SERVICE_BUSY, "当前附件打包任务过多，请稍后再试");
 			}
 			return inputStream;
 		}
-		catch (InternalServerError e) {
+		catch (ErrorCodeException | InternalServerError e) {
 			throw e;
 		}
 		catch (Exception e) {

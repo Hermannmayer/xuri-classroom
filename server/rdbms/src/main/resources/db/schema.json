@@ -396,6 +396,14 @@
       "_comment": "2.11.1 主题反馈、课表题库联动与溢出修复（无结构变更）",
       "version": "2.11.1",
       "requires": []
+    },
+    {
+      "_comment": "2.11.2 题库标签字典新增 group_name 分组列与联合索引，支持全局+题库双层标签体系",
+      "version": "2.11.2",
+      "requires": [
+        "column:t_repo_tag.group_name",
+        "index:t_repo_tag.idx_repo_tag_group"
+      ]
     }
   ]
 }

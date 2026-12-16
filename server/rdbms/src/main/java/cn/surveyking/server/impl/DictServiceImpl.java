@@ -1,7 +1,8 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.common.PaginationResponse;
-import cn.surveyking.server.core.exception.InternalServerError;
+import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.ExcelImportSecurity;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
@@ -128,7 +129,7 @@ public class DictServiceImpl extends BaseService<CommDictMapper, CommDict> imple
 					}
 				}
 				catch (IOException e) {
-					throw new InternalServerError("模板解析失败");
+					throw new ErrorCodeException(ErrorCode.FileParseError, "模板解析失败");
 				}
 			});
 		}

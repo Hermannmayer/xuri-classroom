@@ -6,7 +6,10 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { post } from '../../../api';
 import {
   applyAiRepoAudit,
+  applyAiRepoAuditAsync,
   auditAiRepo,
+  getAiJob,
+  type AiRepoAuditApplyResult,
   type AiRepoAuditResult,
   type AiRepoPatch,
 } from '../../../api/ai';
@@ -243,6 +246,7 @@ export default function AiRepoAuditDrawer({
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string>();
   const [applying, setApplying] = useState(false);
+  const [applyProgress, setApplyProgress] = useState<number | null>(null);
 
   const [updatedCount, setUpdatedCount] = useState(0);
 
@@ -390,18 +394,44 @@ export default function AiRepoAuditDrawer({
     setChecked(value ? new Set(patches.map((patch) => patch.id as string)) : new Set());
   };
 
+  const runApplyWithAsyncFallback = async (
+    payload: { repoId: string; patches: AiRepoPatch[] },
+  ): Promise<AiRepoAuditApplyResult> => {
+    // 超过 30 题走后端异步任务 + 轮询，避免 400+ 题同步写库触发网关 60s 超时
+    if (payload.patches.length <= 30) {
+      return applyAiRepoAudit(payload);
+    }
+    setApplyProgress(0);
+    const { jobId } = await applyAiRepoAuditAsync(payload);
+    for (let i = 0; i < 600; i++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      const job = await getAiJob<AiRepoAuditApplyResult>(jobId);
+      if (typeof job.progress === 'number') {
+        setApplyProgress(job.progress);
+      }
+      if (job.status === 'done') {
+        return job.result ?? { updated: payload.patches.length, succeeded: payload.patches.length, failed: 0 };
+      }
+      if (job.status === 'failed' || job.status === 'canceled') {
+        throw new Error(job.error || '批量应用建议失败，请重试');
+      }
+    }
+    throw new Error('批量应用仍在后台运行，请稍后刷新题库查看结果');
+  };
+
   const apply = async () => {
     if (!picked.length) {
       message.warning('先勾选要应用的建议');
       return;
     }
     setApplying(true);
+    setApplyProgress(null);
     try {
-      const res = await applyAiRepoAudit({ repoId, patches: picked.map(toApplyPatch) });
+      const res = await runApplyWithAsyncFallback({ repoId, patches: picked.map(toApplyPatch) });
       const updated = res?.succeeded ?? res?.updated ?? picked.length;
       const failedCount = res?.failed ?? 0;
       if (failedCount > 0) {
-        const firstErr = res?.failures?.[0]?.message;
+        const firstErr = res?.failures?.[0]?.message || res?.failures?.[0]?.reason;
         message.warning(`已更新 ${updated} 道题，${failedCount} 道失败${firstErr ? '：' + firstErr : ''}`);
       } else {
         message.success('已更新 ' + updated + ' 道题');
@@ -420,6 +450,7 @@ export default function AiRepoAuditDrawer({
       message.error((e as Error).message);
     } finally {
       setApplying(false);
+      setApplyProgress(null);
     }
   };
 
@@ -465,7 +496,9 @@ export default function AiRepoAuditDrawer({
           disabled={!canApply || picked.length === 0}
           onClick={() => void apply()}
         >
-          应用选中建议{picked.length ? '（' + picked.length + '）' : ''}
+          {applying && applyProgress !== null
+            ? `应用中 ${applyProgress}%`
+            : `应用选中建议${picked.length ? '（' + picked.length + '）' : ''}`}
         </Button>
       </Space>
     </Space>

@@ -31,6 +31,8 @@ public class RepoTag {
 
 	private String normalized;
 
+	private String groupName;
+
 	private String status;
 
 	private String source;

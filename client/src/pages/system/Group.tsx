@@ -205,8 +205,8 @@ export default function SystemGroup({ embedded = false }: { embedded?: boolean }
 
       deptType: 'org',
       ...(omitRoleIds ? {} : { roleIds: nextRoleIds }),
-      validFrom: from ? from.startOf('day').toISOString() : null,
-      validTo: to ? to.endOf('day').toISOString() : null,
+      validFrom: from ? from.startOf('day').format('YYYY-MM-DD HH:mm:ss') : null,
+      validTo: to ? to.endOf('day').format('YYYY-MM-DD HH:mm:ss') : null,
     };
     setSaving(true);
     try {

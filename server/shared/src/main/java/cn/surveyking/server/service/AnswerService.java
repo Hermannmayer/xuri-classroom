@@ -2,7 +2,7 @@ package cn.surveyking.server.service;
 
 import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
-import cn.surveyking.server.core.exception.InternalServerError;
+import jakarta.validation.ValidationException;
 import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.HTTPUtils;
 import cn.surveyking.server.core.uitls.IPUtils;
@@ -85,7 +85,7 @@ public interface AnswerService {
 			download = downloadAttachment(query);
 		}
 		else {
-			throw new InternalServerError("未知下载类型");
+			throw new ValidationException("未知下载类型");
 		}
 		return ResponseEntity.ok()
 				.header(HttpHeaders.CONTENT_DISPOSITION, HTTPUtils.getContentDispositionValue(download.getFileName()))

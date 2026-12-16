@@ -24,8 +24,17 @@ export function isRestrictedOperationError(err: unknown): err is ApiError {
   return err instanceof ApiError && err.isRestricted;
 }
 
-/** 统一接口错误提示：受限操作（40301）走温和的橙色 warning，其余走 error */
+export function isAbortError(err: unknown): boolean {
+  return (err instanceof ApiError && err.code === -2) || (err instanceof DOMException && err.name === 'AbortError');
+}
+
+function isUnauthorizedCode(code: number): boolean {
+  return code === 401 || (code >= 40100 && code < 40200);
+}
+
+/** 统一接口错误提示：取消请求静默，受限操作（40301）走温和的橙色 warning，其余走 error */
 export function notifyApiError(err: unknown, fallback = '操作失败'): void {
+  if (isAbortError(err)) return;
   const msg = err instanceof Error && err.message ? err.message : fallback;
   if (isRestrictedOperationError(err)) {
     message.warning(msg);
@@ -58,8 +67,20 @@ export function humanizeApiError(code: number, backendMessage?: string): string 
   if (code === RESTRICTED_OPERATION_CODE) {
     return trimmed || '当前环境已锁定该操作';
   }
-  if (code === 401) return '登录已过期，请重新登录';
-  if (code === 403) {
+  if (code === 40103) {
+    return trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)
+      ? trimmed
+      : '账号已被停用或暂不可用，请联系管理员';
+  }
+  if (isUnauthorizedCode(code)) {
+    if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+      return trimmed;
+    }
+    if (code === 40101) return '请先登录后再操作';
+    if (code === 40104) return '登录凭证已失效，请重新登录';
+    return '登录已过期，请重新登录';
+  }
+  if (code === 403 || (code >= 40302 && code <= 40399)) {
     if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
       return trimmed;
     }
@@ -72,7 +93,28 @@ export function humanizeApiError(code: number, backendMessage?: string): string 
   if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
     return trimmed;
   }
-  if (code === 500 || code >= 5000) {
+  const fallbackByCode: Record<number, string> = {
+    40001: '缺少必填请求参数（40001）',
+    40002: '请求参数类型不正确（40002）',
+    40003: '请求参数校验未通过（40003）',
+    40004: '请求数据格式无法解析（40004）',
+    40005: '提交字段格式不正确（40005）',
+    40006: '请求参数不合法（40006）',
+    405: '不支持的请求方式（405）',
+    40901: '数据已存在，请勿重复提交（40901）',
+    40902: '数据约束冲突或内容超出长度限制（40902）',
+    40903: '操作并发冲突，请稍后重试（40903）',
+    40904: '当前状态不允许执行该操作（40904）',
+    41301: '上传文件超出服务器大小限制（41301）',
+    415: '不支持的请求内容类型（415）',
+    4290: '请求过于频繁，请稍后再试',
+    42901: '请求过于频繁，请稍后再试',
+    50301: '当前服务繁忙，请稍后再试（50301）',
+  };
+  if (fallbackByCode[code]) {
+    return fallbackByCode[code];
+  }
+  if (code === 500 || (code >= 5000 && code < 6000) || (code >= 50000 && code < 60000)) {
     const traceMatch = trimmed?.match(/编号\s*[A-Za-z0-9_-]+|traceId\s*[=:]\s*[A-Za-z0-9_-]+/i);
     if (traceMatch) {
       return `服务器内部错误（${traceMatch[0]}），请稍后重试`;
@@ -101,8 +143,16 @@ function statusError(status: number, url: string): ApiError {
   }
   if (status === 403) return new ApiError(403, humanizeApiError(403));
   if (status === 404) return new ApiError(404, `接口不存在（${url}）`);
+  if (status === 405) return new ApiError(405, '不支持的请求方式（HTTP 405）');
+  if (status === 413) return new ApiError(41301, '上传文件超出服务器大小限制（HTTP 413）');
+  if (status === 415) return new ApiError(415, '不支持的请求内容类型（HTTP 415）');
   if (status === 429) return new ApiError(4290, '请求过于频繁，请稍后再试');
-
+  if (status === 502 || status === 503) {
+    return new ApiError(status, `服务正在重启或升级中（HTTP ${status}），请稍后重试`);
+  }
+  if (status === 504) {
+    return new ApiError(504, '请求处理超时（HTTP 504），如为导出或 AI 任务请稍后重试');
+  }
   if (status >= 500) return new ApiError(status, `服务暂时不可用（HTTP ${status}：${url}），请稍后重试`);
   if (status >= 400) return new ApiError(status, humanizeApiError(status));
   return new ApiError(-1, `接口返回非 JSON（${url}），请检查后端是否已启动`);
@@ -152,19 +202,20 @@ export async function http<T>(method: string, url: string, data?: unknown, optio
   if (!json || typeof json.code !== 'number') {
     throw statusError(res.status, url);
   }
-  switch (json.code) {
-    case 200:
-      return json.data;
-    case 401:
-      onUnauthorized();
-      throw new ApiError(401, humanizeApiError(401, json.message));
-    case 403:
-      throw new ApiError(403, humanizeApiError(403, json.message));
-    case RESTRICTED_OPERATION_CODE:
-      throw new ApiError(RESTRICTED_OPERATION_CODE, humanizeApiError(RESTRICTED_OPERATION_CODE, json.message));
-    default:
-      throw new ApiError(json.code, humanizeApiError(json.code, json.message));
+  if (json.code === 200) {
+    return json.data;
   }
+  if (isUnauthorizedCode(json.code)) {
+    onUnauthorized();
+    throw new ApiError(json.code, humanizeApiError(json.code, json.message));
+  }
+  if (json.code === 403) {
+    throw new ApiError(403, humanizeApiError(403, json.message));
+  }
+  if (json.code === RESTRICTED_OPERATION_CODE) {
+    throw new ApiError(RESTRICTED_OPERATION_CODE, humanizeApiError(RESTRICTED_OPERATION_CODE, json.message));
+  }
+  throw new ApiError(json.code, humanizeApiError(json.code, json.message));
 }
 
 export const get = <T>(url: string, params?: Record<string, unknown>, options?: { signal?: AbortSignal }) =>
@@ -220,7 +271,7 @@ export async function download(
   if (contentType.includes('application/json')) {
     const json = (await res.json().catch(() => undefined)) as ApiResponse | undefined;
     const code = json?.code ?? res.status;
-    if (code === 401) onUnauthorized();
+    if (isUnauthorizedCode(code)) onUnauthorized();
     throw new ApiError(code, humanizeApiError(code, json?.message));
   }
   if (!res.ok) throw new ApiError(res.status, `下载失败（HTTP ${res.status}）`);

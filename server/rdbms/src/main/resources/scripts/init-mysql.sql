@@ -695,6 +695,7 @@ CREATE TABLE `t_repo_tag` (
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属题库；NULL 表示全站通用',
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '标签名（展示用）',
   `normalized` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '规范化后的名字，用于去重匹配',
+  `group_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '标签分组/大类',
   `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'approved' COMMENT 'approved 已确认 / pending 待确认（AI 新建）',
   `source` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'manual 人工 / ai 体检自动',
   `merged_to` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '被合并到的标签 id',
@@ -703,7 +704,8 @@ CREATE TABLE `t_repo_tag` (
   `create_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_repo_tag` (`repo_id`, `normalized`),
-  KEY `idx_repo_tag_status` (`repo_id`, `status`)
+  KEY `idx_repo_tag_status` (`repo_id`, `status`),
+  KEY `idx_repo_tag_group` (`repo_id`, `group_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='题库标签字典';
 
 

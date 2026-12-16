@@ -3,7 +3,6 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.exception.ErrorCodeException;
-import cn.surveyking.server.core.exception.InternalServerError;
 import cn.surveyking.server.core.uitls.ExcelImportSecurity;
 import cn.surveyking.server.core.uitls.PinyinUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -63,7 +62,7 @@ public class UserImportService {
 			throw new AccessDeniedException("无权限导入用户");
 		}
 		if (request.getFile() == null || request.getFile().isEmpty()) {
-			throw new InternalServerError(userAuthService.i18n("user.import.fileRequired"));
+			throw new ValidationException(userAuthService.i18n("user.import.fileRequired"));
 		}
 		ExcelImportSecurity.validateFile(request.getFile());
 		ExcelImportSecurity.RowGuard rowGuard = ExcelImportSecurity.newRowGuard();
@@ -94,10 +93,10 @@ public class UserImportService {
 						userRequest.setUsername(
 								getCellValue(r, 1).orElse(PinyinUtils.chineseToPinyin(userRequest.getName())));
 						if (existingUsernames.contains(userRequest.getUsername())) {
-							throw new InternalServerError(userAuthService.i18n("user.import.usernameExists", rowNum[0]));
+							throw new ValidationException(userAuthService.i18n("user.import.usernameExists", rowNum[0]));
 						}
 						if (!usernameSet.add(userRequest.getUsername())) {
-							throw new InternalServerError(userAuthService.i18n("user.import.usernameDuplicate", rowNum[0]));
+							throw new ValidationException(userAuthService.i18n("user.import.usernameDuplicate", rowNum[0]));
 						}
 
 						String password = getCellValue(r, 2).orElse("12345678");
@@ -112,7 +111,7 @@ public class UserImportService {
 						if (deptName != null) {
 							String deptId = deptName2Id.get(deptName);
 							if (deptId == null) {
-								throw new InternalServerError(userAuthService.i18n("user.import.deptNotFound", rowNum[0], deptName));
+								throw new ValidationException(userAuthService.i18n("user.import.deptNotFound", rowNum[0], deptName));
 							}
 							userRequest.setDeptId(deptId);
 						}
@@ -120,13 +119,13 @@ public class UserImportService {
 						if (roles != null) {
 							List<String> roleNames = parseImportRoleNames(roles, roleName2Id);
 							if (CollectionUtils.isEmpty(roleNames)) {
-								throw new InternalServerError(userAuthService.i18n("user.import.roleNotFound", rowNum[0], roles));
+								throw new ValidationException(userAuthService.i18n("user.import.roleNotFound", rowNum[0], roles));
 							}
 							List<String> missingRoleNames = roleNames.stream()
 									.filter(roleName -> !roleName2Id.containsKey(roleName))
 									.collect(Collectors.toList());
 							if (!CollectionUtils.isEmpty(missingRoleNames)) {
-								throw new InternalServerError(userAuthService.i18n("user.import.roleNotFound", rowNum[0],
+								throw new ValidationException(userAuthService.i18n("user.import.roleNotFound", rowNum[0],
 										String.join("、", missingRoleNames)));
 							}
 							List<String> roleIds = roleNames.stream().map(roleName2Id::get).distinct()
@@ -140,9 +139,7 @@ public class UserImportService {
 					});
 				}
 				catch (Exception e) {
-					if (e instanceof InternalServerError) {
-						throw (InternalServerError) e;
-					}
+
 
 
 					if (e instanceof AccessDeniedException) {
@@ -155,9 +152,9 @@ public class UserImportService {
 						throw (ValidationException) e;
 					}
 					if (e instanceof DuplicateKeyException) {
-						throw new InternalServerError(userAuthService.i18n("user.import.userExists", rowNum[0]), e);
+						throw new ValidationException(userAuthService.i18n("user.import.userExists", rowNum[0]), e);
 					}
-					throw new InternalServerError(userAuthService.i18n("user.import.parseError", rowNum[0]), e);
+					throw new ValidationException(userAuthService.i18n("user.import.parseError", rowNum[0]), e);
 				}
 			});
 		}
@@ -191,7 +188,7 @@ public class UserImportService {
 			}
 		});
 		if (!duplicateNames.isEmpty()) {
-			throw new InternalServerError(userAuthService.i18n(duplicateMessageKey, duplicateNames.iterator().next()));
+			throw new ValidationException(userAuthService.i18n(duplicateMessageKey, duplicateNames.iterator().next()));
 		}
 		return name2Id;
 	}

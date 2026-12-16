@@ -9,6 +9,9 @@ import java.util.List;
 @Data
 public class RepoTagOrganizeView {
 
+	/** 整理作用域：有值表示仅作用于该题库，为空表示全局通用标签池 */
+	private String repoId;
+
 	/** 同义标签合并 */
 	private List<Merge> merges = new ArrayList<>();
 

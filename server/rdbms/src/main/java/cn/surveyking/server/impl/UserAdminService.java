@@ -3,7 +3,6 @@ package cn.surveyking.server.impl;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.extension.spi.OperationGuard;
-import cn.surveyking.server.core.exception.InternalServerError;
 import cn.surveyking.server.core.security.PasswordEncoder;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.UserProfileRequest;
@@ -227,11 +226,11 @@ public class UserAdminService {
 			if (account != null) {
 				if (isNotBlank(request.getPassword()) && Objects.equals(request.getId(), SecurityContextUtils.getUserId())
 						&& !SecurityContextUtils.isAdmin() && isBlank(request.getOldPassword())) {
-					throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
+					throw new ValidationException(userAuthService.i18n("user.password.invalid"));
 				}
 				if (isNotBlank(request.getPassword()) && isNotBlank(request.getOldPassword())) {
 					if (!passwordEncoder.matches(request.getOldPassword(), account.getAuthSecret())) {
-						throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
+						throw new ValidationException(userAuthService.i18n("user.password.invalid"));
 					}
 				}
 				if (isNotBlank(request.getUsername())) {
@@ -288,12 +287,12 @@ public class UserAdminService {
 		if (isNotBlank(request.getPassword())) {
 			validateStrongPassword(request.getPassword(), null);
 			if (isBlank(request.getOldPassword())) {
-				throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
+				throw new ValidationException(userAuthService.i18n("user.password.invalid"));
 			}
 			Account account = accountMapper.selectOne(Wrappers.<Account>lambdaQuery().eq(Account::getUserId, userId)
 					.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name()));
 			if (account == null || !passwordEncoder.matches(request.getOldPassword(), account.getAuthSecret())) {
-				throw new InternalServerError(userAuthService.i18n("user.password.invalid"));
+				throw new ValidationException(userAuthService.i18n("user.password.invalid"));
 			}
 			account.setAuthSecret(passwordEncoder.encode(request.getPassword()));
 			accountMapper.updateById(account);
@@ -422,9 +421,9 @@ public class UserAdminService {
 			return;
 		}
 		if (rowNum != null) {
-			throw new InternalServerError(userAuthService.i18n("user.import.passwordWeak", rowNum));
+			throw new ValidationException(userAuthService.i18n("user.import.passwordWeak", rowNum));
 		}
-		throw new InternalServerError(userAuthService.i18n("user.password.strong"));
+		throw new ValidationException(userAuthService.i18n("user.password.strong"));
 	}
 
 	public void evictUserAfterCommit(String userId) {

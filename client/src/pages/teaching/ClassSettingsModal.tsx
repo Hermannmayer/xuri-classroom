@@ -138,8 +138,8 @@ export default function ClassSettingsModal({
       parentId: values.parentId || undefined,
       classKind: values.classKind || 'teaching',
       allowRegister: values.classKind === 'group' ? false : Boolean(values.allowRegister),
-      validFrom: from ? from.startOf('day').toISOString() : null,
-      validTo: to ? to.endOf('day').toISOString() : null,
+      validFrom: from ? from.startOf('day').format('YYYY-MM-DD HH:mm:ss') : null,
+      validTo: to ? to.endOf('day').format('YYYY-MM-DD HH:mm:ss') : null,
     };
     setSaving(true);
     try {
