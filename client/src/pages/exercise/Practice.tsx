@@ -1,8 +1,8 @@
 import { appMessage as message, appModal as modal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, Empty, Segmented, Spin, Tag } from 'antd';
+import { Button, Drawer, Empty, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MoonOutlined, RightOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { get, getWithPagination, post } from '../../api';
 import ZoomControl from '../../components/ZoomControl';
@@ -22,7 +22,8 @@ import { readMarks, writeMarks } from '../../utils/answerStorage';
 import { flattenSchema } from '../../schema/flatten';
 import type { SurveySchema } from '../../schema/types';
 import { buildView, QuestionCard } from '../../features/exam/ExamResult';
-import { PRACTICE_CHOICE_TYPES, PracticeFeedback } from '../../components/PracticeFeedback';
+import { PRACTICE_CHOICE_TYPES, PracticeFeedback, practiceVerdict } from '../../components/PracticeFeedback';
+import '../../styles/answer.css';
 
 
 interface TemplateView {
@@ -199,6 +200,9 @@ export default function Practice() {
   const [initialized, setInitialized] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [marks, setMarks] = useState<Record<string, boolean>>(() => readMarks(repoId));
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const autoNextRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(autoNextRef.current), []);
   useEffect(() => {
     setMarks(readMarks(repoId));
   }, [repoId]);
@@ -298,6 +302,7 @@ export default function Practice() {
   /** 跳题：未加载的先补加载，加载完再切页（一页一题）或滚过去（瀑布流） */
   const goTo = useCallback(
     async (target: number) => {
+      window.clearTimeout(autoNextRef.current);
       const limit = Math.max(totalRef.current, flatOf(questionsRef.current).length);
       if (target < 0 || target >= limit) return;
       if (flatOf(questionsRef.current).length <= target) {
@@ -611,8 +616,30 @@ export default function Practice() {
     writeMarks(repoId, next);
   };
 
+  const autoNextStateRef = useRef({
+    layout,
+    instantMode,
+    currentIndex,
+    sheetTotal,
+    currentQuestion,
+    goTo,
+  });
+  autoNextStateRef.current = { layout, instantMode, currentIndex, sheetTotal, currentQuestion, goTo };
+
   const handleValueChange = useCallback((qId: string, value: AnswerValue) => {
     setValues((prev) => ({ ...prev, [qId]: value }));
+    const st = autoNextStateRef.current;
+    if (st.layout !== 'single' || !st.currentQuestion || st.currentQuestion.id !== qId) return;
+    if (isEmptyAnswer(value, true) || st.currentIndex >= st.sheetTotal - 1) return;
+    const qType = st.currentQuestion.schema.type;
+    if (qType !== 'Radio' && qType !== 'Judge' && qType !== 'Select') return;
+    // 练习模式答错时停留在当前题查看解析，不自动跳下一题
+    if (st.instantMode && practiceVerdict(st.currentQuestion.schema, value) === false) return;
+    const nextIdx = st.currentIndex + 1;
+    window.clearTimeout(autoNextRef.current);
+    autoNextRef.current = window.setTimeout(() => {
+      void autoNextStateRef.current.goTo(nextIdx);
+    }, st.instantMode ? 450 : 350);
   }, []);
 
   const markApi = useMemo<QuestionMarkApi>(
@@ -743,19 +770,13 @@ export default function Practice() {
     );
   }
 
+  const markedCount = Object.values(marks).filter(Boolean).length;
+
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto' }}>
-      <div
-        className="bp-card"
-        style={{
-          padding: 14,
-          marginBottom: 14,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
+    <div
+      className={`sk-answer sk-practice-wrap${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad--with-tabbar' : ''}`}
+    >
+      <div className="bp-card sk-practice-topbar">
         <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />
         <div style={{ minWidth: 0, flex: '1 1 220px' }}>
           <div className="bp-title" style={{ fontSize: 16, overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -803,69 +824,7 @@ export default function Practice() {
       </div>
 
 
-      {sheetTotal > 1 && (
-        <div className="bp-card" style={{ padding: 12, marginBottom: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 8,
-              flexWrap: 'wrap',
-              marginBottom: 8,
-            }}
-          >
-            <span style={{ fontSize: 10, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>
-              ANSWER SHEET / 答题卡
-            </span>
-            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-              已答 {answeredCount} / {sheetTotal}
-            </span>
-            <span style={{ fontSize: 11, color: 'var(--bp-hint)', marginLeft: 'auto' }}>
-              {hasMore
-                ? `已加载 ${flat.length} / 共 ${sheetTotal} 题 · 灰色序号点击后再取题`
-                : `已加载 ${flat.length} / 共 ${sheetTotal} 题`}
-            </span>
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(34px, 1fr))',
-              gap: 6,
-              maxHeight: 170,
-              overflowY: 'auto',
-            }}
-          >
-            {Array.from({ length: sheetTotal }, (_, itemIndex) => {
-              const question = itemIndex < flat.length ? flat[itemIndex] : undefined;
-              const loaded = Boolean(question);
-              const answered = question ? answeredIds.has(question.id) : false;
-              const isCurrent = itemIndex === currentIndex;
-              const isJumping = jumpingTo === itemIndex;
-              return (
-                <button
-                  key={itemIndex}
-                  type="button"
-                  disabled={isJumping}
-                  onClick={() => void goTo(itemIndex)}
-                  title={
-                    loaded
-                      ? `第 ${itemIndex + 1} 题${answered ? ' · 已答' : ''}`
-                      : `第 ${itemIndex + 1} 题 · 未加载，点击后先取题`
-                  }
-                  style={sheetButtonStyle({ answered, isCurrent, loaded, loading: isJumping })}
-                >
-                  {itemIndex + 1}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div
-        className="bp-card"
-        style={{ padding: 18, minHeight: 260 }}
-      >
+      <div className="bp-card sk-practice-card">
         <QuestionFavoriteContext.Provider value={favoriteApi}>
           <QuestionMarkContext.Provider value={markApi}>
         {jumpingTo !== undefined && (
@@ -978,59 +937,135 @@ export default function Practice() {
         </QuestionFavoriteContext.Provider>
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: 10,
-          marginTop: 14,
-          flexWrap: 'wrap',
-        }}
-      >
-        {layout === 'single' ? (
-          <>
+      {layout === 'single' ? (
+        <div className="sk-onepage-bar sk-onepage-bar--with-tabbar">
+          <Button
+            icon={<LeftOutlined />}
+            disabled={currentIndex <= 0 || jumpingTo !== undefined}
+            onClick={() => void goTo(currentIndex - 1)}
+            style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
+          >
+            {isMobile ? '上题' : '上一题'}
+          </Button>
+          {currentQuestion && (
             <Button
-              icon={<LeftOutlined />}
-              disabled={currentIndex <= 0 || jumpingTo !== undefined}
-              onClick={() => void goTo(currentIndex - 1)}
+              icon={marks[currentQuestion.schema.id] ? <FlagFilled /> : <FlagOutlined />}
+              onClick={() => toggleMark(currentQuestion.schema)}
+              title={marks[currentQuestion.schema.id] ? '已标记' : '标记'}
+              style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
             >
-              上一题
+              {!isMobile && (marks[currentQuestion.schema.id] ? '已标记' : '标记')}
             </Button>
+          )}
+          {currentQuestion && (
             <Button
-              icon={<RightOutlined />}
-              iconPosition="end"
-              disabled={currentIndex >= sheetTotal - 1 || jumpingTo !== undefined}
-              onClick={() => void goTo(currentIndex + 1)}
+              icon={favorites.has(currentQuestion.schema.id) ? <StarFilled /> : <StarOutlined />}
+              onClick={() => void toggleFavorite(currentQuestion.schema)}
+              title={favorites.has(currentQuestion.schema.id) ? '已收藏' : '收藏'}
+              style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
             >
-              下一题
+              {!isMobile && (favorites.has(currentQuestion.schema.id) ? '已收藏' : '收藏')}
             </Button>
-            {currentQuestion && (
-              <Button
-                icon={marks[currentQuestion.schema.id] ? <FlagFilled /> : <FlagOutlined />}
-                onClick={() => toggleMark(currentQuestion.schema)}
-              >
-                {marks[currentQuestion.schema.id] ? '已标记' : '标记'}
-              </Button>
-            )}
-            {currentQuestion && (
-              <Button
-                icon={favorites.has(currentQuestion.schema.id) ? <StarFilled /> : <StarOutlined />}
-                onClick={() => void toggleFavorite(currentQuestion.schema)}
-              >
-                {favorites.has(currentQuestion.schema.id) ? '已收藏' : '收藏'}
-              </Button>
-            )}
-            <Button type="primary" loading={submitting} onClick={confirmSubmit}>
-              提交
-            </Button>
-          </>
-        ) : (
+          )}
+          <Button
+            icon={<RightOutlined />}
+            iconPosition="end"
+            disabled={currentIndex >= sheetTotal - 1 || jumpingTo !== undefined}
+            onClick={() => void goTo(currentIndex + 1)}
+            style={{ flexShrink: 0, paddingInline: isMobile ? 8 : undefined }}
+          >
+            {isMobile ? '下题' : '下一题'}
+          </Button>
+          <Button
+            type="primary"
+            loading={submitting}
+            onClick={confirmSubmit}
+            style={{ flexShrink: 0, paddingInline: isMobile ? 10 : undefined }}
+          >
+            提交
+          </Button>
+        </div>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 10,
+            marginTop: 14,
+            flexWrap: 'wrap',
+          }}
+        >
           <Button type="primary" loading={submitting} onClick={confirmSubmit}>
             标记完成
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+
+      {sheetTotal > 1 && (
+        <>
+          <button
+            type="button"
+            className="sk-sheet-fab sk-sheet-fab--always"
+            onClick={() => setSheetOpen(true)}
+            aria-label="打开答题卡"
+          >
+            <MenuOutlined style={{ fontSize: 15 }} />
+            <span className="sk-sheet-fab-label">题卡</span>
+            <span className="sk-sheet-fab-count">
+              {answeredCount}/{sheetTotal}
+            </span>
+            {markedCount > 0 && <span className="sk-sheet-fab-dot" aria-hidden="true" />}
+          </button>
+          <Drawer
+            title={markedCount > 0 ? `答题卡 · 已答 ${answeredCount}/${sheetTotal} · 标记 ${markedCount}` : `答题卡 · 已答 ${answeredCount}/${sheetTotal}`}
+            placement="right"
+            width={isMobile ? '84vw' : 340}
+            open={sheetOpen}
+            onClose={() => setSheetOpen(false)}
+          >
+            <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginBottom: 10 }}>
+              {hasMore
+                ? `已加载 ${flat.length} / 共 ${sheetTotal} 题 · 灰色序号点击后再取题`
+                : `共 ${sheetTotal} 题`}
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))',
+                gap: 8,
+              }}
+            >
+              {Array.from({ length: sheetTotal }, (_, itemIndex) => {
+                const question = itemIndex < flat.length ? flat[itemIndex] : undefined;
+                const loaded = Boolean(question);
+                const answered = question ? answeredIds.has(question.id) : false;
+                const isCurrent = itemIndex === currentIndex;
+                const isJumping = jumpingTo === itemIndex;
+                return (
+                  <button
+                    key={itemIndex}
+                    type="button"
+                    disabled={isJumping}
+                    onClick={() => {
+                      setSheetOpen(false);
+                      void goTo(itemIndex);
+                    }}
+                    title={
+                      loaded
+                        ? `第 ${itemIndex + 1} 题${answered ? ' · 已答' : ''}`
+                        : `第 ${itemIndex + 1} 题 · 未加载，点击后先取题`
+                    }
+                    style={sheetButtonStyle({ answered, isCurrent, loaded, loading: isJumping })}
+                  >
+                    {itemIndex + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </Drawer>
+        </>
+      )}
     </div>
   );
 }

@@ -408,6 +408,11 @@
       "requires": [
         "column:t_user.ui_locale"
       ]
+    },
+    {
+      "_comment": "2.12.1 练习与错题本体验、题库目录修复（无结构变更）",
+      "version": "2.12.1",
+      "requires": []
     }
   ]
 }

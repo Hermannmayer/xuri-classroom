@@ -144,8 +144,6 @@ interface ReportData {
 export default function SurveyOverview() {
   const { id = '' } = useParams();
   const [form] = Form.useForm();
-  const exerciseMode = Form.useWatch('exerciseMode', form);
-  const passMode = Form.useWatch('passMode', form);
   const whitelistType = Form.useWatch('whitelistType', form);
 
 
@@ -279,7 +277,7 @@ export default function SurveyOverview() {
         progressBar: value.answerSetting?.progressBar,
         autoSave: value.answerSetting?.autoSave ?? true,
         onePageOneQuestion: value.answerSetting?.onePageOneQuestion,
-        autoNextAfterAnswer: value.answerSetting?.autoNextAfterAnswer,
+        autoNextAfterAnswer: value.answerSetting?.autoNextAfterAnswer ?? true,
         answerSheetVisible: value.answerSetting?.answerSheetVisible,
         questionNumber: value.answerSetting?.questionNumber ?? true,
         answererNameRequired: value.answerSetting?.answererNameRequired ?? false,
@@ -434,7 +432,7 @@ export default function SurveyOverview() {
       progressBar: Boolean(v.progressBar),
       autoSave: Boolean(v.autoSave),
       onePageOneQuestion: Boolean(v.onePageOneQuestion),
-      autoNextAfterAnswer: Boolean(v.autoNextAfterAnswer) && !Boolean(v.exerciseMode) && !Boolean(v.passMode),
+      autoNextAfterAnswer: Boolean(v.autoNextAfterAnswer),
       answerSheetVisible: Boolean(v.answerSheetVisible),
       questionNumber: Boolean(v.questionNumber),
 
@@ -856,8 +854,7 @@ export default function SurveyOverview() {
                 {switchItem(
                   'autoNextAfterAnswer',
                   '答题后自动下一题',
-                  '一页一题和瀑布流都生效；练习模式、闯关模式不生效',
-                  Boolean(exerciseMode || passMode),
+                  '默认开启；一页一题、瀑布流、练习模式和闯关模式均生效（练习模式答错时停留在当前题）',
                 )}
                 {switchItem('answerSheetVisible', '显示答题卡')}
                 {switchItem('questionNumber', '显示题目序号')}

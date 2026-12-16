@@ -1,8 +1,9 @@
 import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Empty, Segmented, Spin, Tag } from 'antd';
+import { Button, Drawer, Empty, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, LeftOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
+import '../../styles/answer.css';
 import dayjs from 'dayjs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
@@ -311,6 +312,9 @@ export default function BookPractice() {
   const isMobile = useIsMobile();
   const { mode, toggle: toggleTheme } = useThemeMode();
   const [zoom, setZoom] = useState(() => readZoom());
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const autoNextRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(autoNextRef.current), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -770,13 +774,26 @@ export default function BookPractice() {
       )}
 
       {phase === 'answer' ? (
-        <>
-          <div className="bp-card" style={{ padding: 18, minHeight: 260 }}>
+        <div className={`sk-answer${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad--with-tabbar' : ''}`}>
+          <div className="bp-card sk-practice-card">
             {(() => {
-              const handleInstantChange = (qId: string, value: AnswerValue, qType?: SurveySchema['type']) => {
+              const handleInstantChange = (qId: string, value: AnswerValue, qType?: SurveySchema['type'], qSchema?: SurveySchema) => {
                 setValues((prev) => ({ ...prev, [qId]: value }));
-                if (reviewMode === 'instant' && qType && SINGLE_CHOICE_TYPES.has(qType) && !isEmptyAnswer(value, true)) {
+                const isSingle = Boolean(qType && SINGLE_CHOICE_TYPES.has(qType));
+                const hasVal = !isEmptyAnswer(value, true);
+                if (reviewMode === 'instant' && isSingle && hasVal) {
                   setRevealed((prev) => (prev.has(qId) ? prev : new Set(prev).add(qId)));
+                }
+                if (layout === 'single' && isSingle && hasVal && qIndex < flat.length - 1) {
+                  // 练习/即时模式答错停留在当前题看解析，不自动跳下一题
+                  if (reviewMode === 'instant' && qSchema && gradeAnswer(qSchema, value) === 'wrong') {
+                    return;
+                  }
+                  const targetIdx = Math.min(flat.length - 1, qIndex + 1);
+                  window.clearTimeout(autoNextRef.current);
+                  autoNextRef.current = window.setTimeout(() => {
+                    setIndex(targetIdx);
+                  }, reviewMode === 'instant' ? 450 : 350);
                 }
               };
               const renderInstantFeedback = (curQ: FlatQuestion) => {
@@ -837,7 +854,7 @@ export default function BookPractice() {
                     <SchemaRenderer
                       schema={pageSchema}
                       values={values}
-                      onChange={(qId, value) => handleInstantChange(qId, value, curQ.type)}
+                      onChange={(qId, value) => handleInstantChange(qId, value, curQ.type, curQ.schema)}
                       mode="answer"
                       numberOffset={qIndex}
                     />
@@ -848,11 +865,11 @@ export default function BookPractice() {
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                   {flat.map((q, idx) => (
-                    <div key={q.id}>
+                    <div key={q.id} data-qid={q.id}>
                       <SchemaRenderer
                         schema={{ ...(root as SurveySchema), children: [q.schema] }}
                         values={values}
-                        onChange={(qId, value) => handleInstantChange(qId, value, q.type)}
+                        onChange={(qId, value) => handleInstantChange(qId, value, q.type, q.schema)}
                         mode="answer"
                         numberOffset={idx}
                       />
@@ -864,12 +881,74 @@ export default function BookPractice() {
             })()}
           </div>
 
-          {layout === 'single' && (
-            <div className="bp-card" style={{ padding: 12, marginTop: 12 }}>
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
-                答题卡 · 已答 {answeredCount} / {flat.length}
-              </div>
-              <div style={{ maxHeight: 168, overflowY: 'auto' }}>
+          {layout === 'single' ? (
+            <div className="sk-onepage-bar sk-onepage-bar--with-tabbar">
+              <Button
+                icon={<LeftOutlined />}
+                disabled={qIndex <= 0}
+                onClick={() => {
+                  window.clearTimeout(autoNextRef.current);
+                  setIndex(Math.max(0, qIndex - 1));
+                }}
+              >
+                上一题
+              </Button>
+              <span style={{ fontSize: 12, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap' }}>
+                {qIndex + 1} / {flat.length}
+              </span>
+              <Button
+                icon={<RightOutlined />}
+                iconPosition="end"
+                disabled={qIndex >= flat.length - 1}
+                onClick={() => {
+                  window.clearTimeout(autoNextRef.current);
+                  setIndex(Math.min(flat.length - 1, qIndex + 1));
+                }}
+              >
+                下一题
+              </Button>
+              <Button type="primary" onClick={finish}>
+                完成练习
+              </Button>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: 10,
+                marginTop: 14,
+                flexWrap: 'wrap',
+              }}
+            >
+              <Button type="primary" onClick={finish}>
+                完成练习
+              </Button>
+            </div>
+          )}
+
+          {flat.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="sk-sheet-fab sk-sheet-fab--always"
+                onClick={() => setSheetOpen(true)}
+                aria-label="打开答题卡"
+              >
+                <MenuOutlined style={{ fontSize: 15 }} />
+                <span className="sk-sheet-fab-label">题卡</span>
+                <span className="sk-sheet-fab-count">
+                  {answeredCount}/{flat.length}
+                </span>
+              </button>
+              <Drawer
+                title={`答题卡 · 已答 ${answeredCount} / ${flat.length}`}
+                placement="right"
+                width={isMobile ? '84vw' : 340}
+                open={sheetOpen}
+                onClose={() => setSheetOpen(false)}
+              >
                 <div className="sk-sheet">
                   {flat.map((q, i) => {
                     const cls = [
@@ -879,50 +958,33 @@ export default function BookPractice() {
                       .filter(Boolean)
                       .join(' ');
                     return (
-                      <button key={q.id} type="button" className={cls} title={q.title} onClick={() => setIndex(i)}>
+                      <button
+                        key={q.id}
+                        type="button"
+                        className={cls}
+                        title={q.title}
+                        onClick={() => {
+                          window.clearTimeout(autoNextRef.current);
+                          setIndex(i);
+                          setSheetOpen(false);
+                          if (layout === 'scroll') {
+                            window.requestAnimationFrame(() => {
+                              document
+                                .querySelector(`[data-qid="${q.id}"]`)
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            });
+                          }
+                        }}
+                      >
                         {i + 1}
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            </div>
+              </Drawer>
+            </>
           )}
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 10,
-              marginTop: 14,
-              flexWrap: 'wrap',
-            }}
-          >
-            {layout === 'single' && (
-              <>
-                <Button
-                  icon={<LeftOutlined />}
-                  disabled={qIndex <= 0}
-                  onClick={() => setIndex(Math.max(0, qIndex - 1))}
-                >
-                  上一题
-                </Button>
-                <Button
-                  icon={<RightOutlined />}
-                  iconPosition="end"
-                  disabled={qIndex >= flat.length - 1}
-                  onClick={() => setIndex(Math.min(flat.length - 1, qIndex + 1))}
-                >
-                  下一题
-                </Button>
-              </>
-            )}
-            <Button type="primary" onClick={finish}>
-              完成练习
-            </Button>
-          </div>
-        </>
+        </div>
       ) : (
         <>
           <div

@@ -52,6 +52,7 @@ import {
 } from '../../utils/answerStorage';
 import { buildView, QuestionCard } from '../../features/exam/ExamResult';
 import AnonymousAnswersDrawer from './AnonymousAnswersDrawer';
+import { practiceVerdict } from '../../components/PracticeFeedback';
 import '../../styles/answer.css';
 
 
@@ -476,7 +477,7 @@ export default function PublicAnswer() {
 
   const onePage = Boolean(project?.setting?.answerSetting?.onePageOneQuestion) || passMode;
   const autoNextRef = useRef<number | undefined>(undefined);
-  const autoNext = project?.setting?.answerSetting?.autoNextAfterAnswer === true && !exerciseMode && !passMode;
+  const autoNext = project?.setting?.answerSetting?.autoNextAfterAnswer !== false;
 
   useEffect(() => () => window.clearTimeout(autoNextRef.current), []);
 
@@ -1517,7 +1518,13 @@ export default function PublicAnswer() {
       if (autoNext && !isEmptyAnswer(v, true)) {
         const question = visibleQuestions.find((item) => item.id === qId);
         if (question && (!onePage || qId === currentQuestion?.id)) {
-          if (question.type === 'Radio' || question.type === 'Judge' || question.type === 'Select') {
+          const isSingle = question.type === 'Radio' || question.type === 'Judge' || question.type === 'Select';
+          if (exerciseMode) {
+            // 练习模式：答错停留在当前题看解析，不自动跳下一题；答对或无标准答案时自动跳
+            if (isSingle && practiceVerdict(question.schema, v) !== false) {
+              scheduleAutoNext(qId, 450);
+            }
+          } else if (isSingle) {
             scheduleAutoNext(qId, 350);
           } else if (question.type === 'Checkbox') {
             scheduleAutoNext(qId, 900);
@@ -1528,9 +1535,12 @@ export default function PublicAnswer() {
     }
     const type = currentQuestion?.type;
     const singleChoice = type === 'Radio' || type === 'Judge' || type === 'Select';
-    if (qId === currentQuestion?.id && singleChoice && !isEmptyAnswer(v, true)) {
-      window.clearTimeout(passTimerRef.current);
-      passTimerRef.current = window.setTimeout(() => finishPassQuestion(false), exerciseMode ? 1200 : 350);
+    if (autoNext && qId === currentQuestion?.id && singleChoice && !isEmptyAnswer(v, true)) {
+      // 闯关模式：若同时开启练习模式且本题答错，不自动跳下一题（留给用户看解析）
+      if (!exerciseMode || practiceVerdict(currentQuestion.schema, v) !== false) {
+        window.clearTimeout(passTimerRef.current);
+        passTimerRef.current = window.setTimeout(() => finishPassQuestion(false), exerciseMode ? 600 : 350);
+      }
     }
   };
   const handleChangeRef = useRef(handleChangeImpl);
@@ -1849,7 +1859,7 @@ export default function PublicAnswer() {
 
   return (
     <div
-      className="sk-answer"
+      className={`sk-answer${onePage ? ' sk-onepage-compact' : ''}`}
       style={{
         minHeight: '100vh',
         paddingBottom: 96,
@@ -2218,22 +2228,7 @@ export default function PublicAnswer() {
             </QuestionFavoriteContext.Provider>
           )}
           {onePage && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: isMobile ? 6 : 10,
-                flexWrap: 'nowrap',
-                marginTop: isMobile ? 12 : 24,
-                paddingTop: isMobile ? 10 : 16,
-                paddingBottom: isMobile ? 8 : 0,
-                borderTop: '1px dashed var(--bp-line)',
-                position: isMobile ? 'sticky' : 'static',
-                bottom: 0,
-                background: isMobile ? 'var(--xuri-bg-canvas)' : 'transparent',
-                zIndex: 10,
-              }}
-            >
+            <div className="sk-onepage-bar">
               <Button
                 size={isMobile ? 'middle' : 'large'}
                 disabled={passMode || currentIndex <= 0}
@@ -2295,7 +2290,7 @@ export default function PublicAnswer() {
               {t('answer.reachedBottomHint', '到底了 · 检查无误后再提交')}
             </div>
           )}
-          <div style={{ paddingBottom: onePage ? 16 : 84 }}>
+          <div className={onePage ? 'sk-onepage-pad' : undefined} style={{ paddingBottom: onePage ? undefined : 84 }}>
             <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="answer" />} />
           </div>
         </div>

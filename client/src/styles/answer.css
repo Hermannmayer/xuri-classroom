@@ -177,7 +177,7 @@
 
 @media (min-width: 861px) {
   .sk-answer-sheet-btn,
-  .sk-sheet-fab {
+  .sk-sheet-fab:not(.sk-sheet-fab--always) {
     display: none !important;
   }
 }
@@ -206,6 +206,9 @@
   cursor: pointer;
   touch-action: manipulation;
   transition: background 120ms, border-color 120ms, transform 120ms;
+}
+.sk-sheet-fab:hover {
+  border-color: var(--bp-orange);
 }
 .sk-sheet-fab:active {
   transform: translateY(-50%) scale(0.96);
@@ -583,4 +586,83 @@
 }
 .sk-answer .ant-select .ant-select-selection-search-input:focus-visible {
   outline: none;
+}
+
+/* 一页一题模式：吸底操作条，保证「上一题 / 下一题 / 标记 / 收藏 / 提交」无需滚动即可触达 */
+.sk-onepage-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-top: 14px;
+  border: 1px solid var(--bp-line);
+  background: var(--bp-nav-solid);
+  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+}
+
+.sk-practice-wrap {
+  max-width: 900px;
+  margin: 0 auto;
+}
+.sk-practice-topbar {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sk-practice-card {
+  padding: 18px;
+  min-height: 240px;
+}
+
+@media (max-width: 767.98px) {
+  .sk-onepage-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin-top: 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .sk-onepage-bar.sk-onepage-bar--with-tabbar {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 10px;
+  }
+  .sk-onepage-pad {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+  .sk-onepage-pad--with-tabbar {
+    padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+  .sk-practice-topbar {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+  .sk-practice-card {
+    padding: 12px;
+    min-height: 0;
+  }
+  .sk-onepage-compact .sk-option {
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+  .sk-onepage-compact .sk-question-head {
+    row-gap: 6px;
+    margin-bottom: 8px;
+  }
+  .sk-onepage-compact .sk-question-head .sk-question-title {
+    font-size: 16px !important;
+    line-height: 1.5;
+  }
 }

@@ -79,10 +79,27 @@ function buildBreadcrumbs(
   if (pathname === '/system/notice') return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.notice', '公告管理') }];
   if (pathname === '/system/audit') return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.audit', '操作日志') }];
   if (pathname.startsWith('/account')) return [{ title: tr('breadcrumb.personalCenter', '个人中心') }];
+  const extMenu = ExtensionRegistry.getMenus().find(
+    (m) => pathname === m.path || pathname.startsWith(`${m.path}/`),
+  );
+  if (extMenu) {
+    const label = extMenu.labelKey ? tr(extMenu.labelKey, extMenu.label) : extMenu.label;
+    if (extMenu.section === 'teaching') {
+      return [{ title: tr('menu.teaching', '教学') }, { title: label }];
+    }
+    if (extMenu.section === 'system') {
+      return [{ title: tr('menu.system', '系统管理') }, { title: label }];
+    }
+    return [{ title: label }];
+  }
   return [{ title: tr('breadcrumb.workspace', '工作台') }];
 }
 
 function resolveSelectedKey(pathname: string, _search: string): string {
+  const extMenu = ExtensionRegistry.getMenus().find(
+    (m) => pathname === m.path || pathname.startsWith(`${m.path}/`),
+  );
+  if (extMenu) return extMenu.key;
   if (pathname.startsWith('/teaching/classes')) return '/teaching/classes';
   if (pathname === '/teaching/schedule') return '/teaching/schedule';
   if (pathname.startsWith('/teaching/')) return '/teaching/exam';

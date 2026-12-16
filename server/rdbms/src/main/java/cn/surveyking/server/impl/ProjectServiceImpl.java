@@ -240,7 +240,8 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 		roots.forEach(node -> fillTreeNodeCount(node, filterMode));
 		if (filterMode != null) {
-			roots.removeIf(node -> node.getCount() == null || node.getCount() == 0);
+			roots.removeIf(node -> !ProjectModeEnum.folder.equals(node.getMode())
+					&& (node.getCount() == null || node.getCount() == 0));
 		}
 		return roots;
 	}
@@ -303,7 +304,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		return trimmed.isEmpty() ? null : trimmed;
 	}
 
-	/** 递归回填 count，返回该子树里的非 folder 项目数；mode 非空时只数该类型，并剪掉变空的文件夹 */
+	/** 递归回填 count，返回该子树里的非 folder 项目数；mode 非空时只数该类型，保留空文件夹以便用户继续归类 */
 	private int fillTreeNodeCount(ProjectTreeNode node, ProjectModeEnum mode) {
 		int total = 0;
 		if (!ProjectModeEnum.folder.equals(node.getMode())) {
@@ -314,7 +315,8 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				total += fillTreeNodeCount(child, mode);
 			}
 			if (mode != null) {
-				node.getChildren().removeIf(child -> Integer.valueOf(0).equals(child.getCount()));
+				node.getChildren().removeIf(child -> !ProjectModeEnum.folder.equals(child.getMode())
+						&& Integer.valueOf(0).equals(child.getCount()));
 			}
 		}
 		node.setCount(total);

@@ -32,6 +32,7 @@
 <p align="center">
 <strong>
 <a href="https://hermannmayer.github.io/xuri-classroom/">Documentation</a> ·
+<a href="https://exem.1618030.xyz">Live Demo</a> ·
 <a href="#-30-second-quick-start">Quick Start</a> ·
 <a href="#-product-tour">Product Tour</a> ·
 <a href="#-key-features">Key Features</a> ·
@@ -232,6 +233,27 @@ Xuri Classroom follows an **Open-Core** model: the open-source edition delivers 
 | **Build Prerequisites** | **JDK 25** (enforced by Gradle Toolchain) · **Node ≥ 20.19** · **Python ≥ 3.8** (release & validation scripts) |
 
 > See [docs/README.md](docs/README.md) for the module map and developer documentation (`npm run docs:dev` for local preview).
+
+## 💬 Community & Contact
+
+For deployment help, feature discussions, Pro edition inquiries, or custom enterprise delivery:
+
+<table>
+  <tr>
+    <td align="center" width="240">
+      <img src="docs/readme/wechat-qr.png" width="180" alt="WeChat QR Code" /><br />
+      <b>WeChat</b><br />
+      <sub>Scan to add on WeChat (Pro &amp; Enterprise Inquiries)</sub>
+    </td>
+    <td align="center" width="240">
+      <img src="docs/readme/qq-group-qr.png" width="180" alt="QQ Group QR Code" /><br />
+      <b>QQ Community Group</b><br />
+      <sub>Group ID: <code>1132931823</code> (旭日云课堂交流群)</sub>
+    </td>
+  </tr>
+</table>
+
+* Bug reports & feature requests: [GitHub Issues](https://github.com/Hermannmayer/xuri-classroom/issues)
 
 ## 📄 License & Acknowledgements
 

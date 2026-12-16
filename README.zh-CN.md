@@ -32,6 +32,7 @@
 <p align="center">
   <strong>
     <a href="https://hermannmayer.github.io/xuri-classroom/">在线文档</a>　·　
+    <a href="https://exem.1618030.xyz">在线演示</a>　·　
     <a href="#-30-秒快速部署">快速部署</a>　·　
     <a href="#-界面巡览">界面巡览</a>　·　
     <a href="#-核心能力">核心能力</a>　·　
@@ -217,6 +218,29 @@ sudo bash install.sh --port 8080 --db-password '改成强密码'   # 无 Java �
 | **本地构建环境** | **JDK 25**（Gradle Toolchain 强校验）· **Node ≥ 20.19** · **Python ≥ 3.8**（校验与发版脚本） |
 
 > 模块地图与开发者手册见 [docs/README.md](docs/README.md)，本地文档预览：`npm run docs:dev`。
+
+<br>
+
+## 💬 交流与联系
+
+欢迎加入社区交流部署经验、反馈需求，或咨询 Pro 商业版授权与私有化定制交付：
+
+<table>
+  <tr>
+    <td align="center" width="240">
+      <img src="docs/readme/wechat-qr.png" width="180" alt="微信联系方式" /><br />
+      <b>作者微信</b><br />
+      <sub>扫码添加微信（Pro 商业版 / 企业定制咨询）</sub>
+    </td>
+    <td align="center" width="240">
+      <img src="docs/readme/qq-group-qr.png" width="180" alt="旭日云课堂交流群 QQ 群二维码" /><br />
+      <b>旭日云课堂交流群（QQ 群）</b><br />
+      <sub>群号：<code>1132931823</code></sub>
+    </td>
+  </tr>
+</table>
+
+- Bug 反馈与功能建议：[GitHub Issues](https://github.com/Hermannmayer/xuri-classroom/issues)
 
 <br>
 
