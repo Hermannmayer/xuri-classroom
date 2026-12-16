@@ -46,6 +46,8 @@ public class UserView {
 
 	private String uiTheme;
 
+	private String uiLocale;
+
 
 	private List<String> deptNames;
 

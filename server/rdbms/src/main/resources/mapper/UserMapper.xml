@@ -12,7 +12,7 @@
     </select>
 
     <select id="selectUiPrefs" resultType="java.util.Map">
-        select ui_zoom as uiZoom, ui_theme as uiTheme from t_user where id = #{id}
+        select ui_zoom as uiZoom, ui_theme as uiTheme, ui_locale as uiLocale from t_user where id = #{id}
     </select>
 
 </mapper>

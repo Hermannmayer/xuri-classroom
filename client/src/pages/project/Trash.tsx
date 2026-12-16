@@ -9,9 +9,12 @@ import { can, loadAuthorities } from '../../auth/permissions';
 import type { Project } from '../../schema/project';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
+import MobileCardList from '../../components/MobileCardList';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 /** 项目回收站：软删除的试卷/问卷在这里，可恢复或彻底删除 */
 export default function ProjectTrash() {
+  const isMobile = useIsMobile();
   const [rows, setRows] = useState<Project[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -84,6 +87,33 @@ export default function ProjectTrash() {
       </div>
 
       <Card className="bp-corners" style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}>
+        {isMobile ? (
+          <MobileCardList<Project>
+            items={rows}
+            rowKey={(row) => row.id}
+            loading={loading}
+            emptyText="回收站是空的"
+            renderCard={(row) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{row.name || '未命名'}</span>
+                  {row.mode === 'exam' ? <Tag style={{ margin: 0, flexShrink: 0 }}>考试</Tag> : <Tag color="blue" style={{ margin: 0, flexShrink: 0 }}>问卷</Tag>}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>删除时间：{row.updateAt || '—'}</div>
+                {(canRestore || canDestroy) && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
+                    {canRestore && <LinkAction onClick={() => void restore(row)}>恢复</LinkAction>}
+                    {canDestroy && (
+                      <Popconfirm title="彻底删除后无法恢复，确认？" okText="彻底删除" cancelText="取消" onConfirm={() => void destroy(row)}>
+                        <LinkAction style={{ color: 'var(--bp-orange)' }}>彻底删除</LinkAction>
+                      </Popconfirm>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          />
+        ) : (
         <Table<Project>
           rowKey="id"
           size="small"
@@ -139,6 +169,7 @@ export default function ProjectTrash() {
               : []),
           ]}
         />
+        )}
       </Card>
     </div>
   );

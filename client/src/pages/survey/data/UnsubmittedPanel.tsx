@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { CopyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { get } from '../../../api';
 import { EMPTY } from '../../../utils/answerFormat';
+import MobileCardList from '../../../components/MobileCardList';
 
 
 interface UnsubmittedMember {
@@ -160,6 +161,22 @@ export default function UnsubmittedPanel({
 
       {error ? (
         <Alert type="error" showIcon title={error} />
+      ) : mobile ? (
+        <MobileCardList<UnsubmittedMember>
+          items={list}
+          rowKey={(row) => row.id}
+          loading={loading}
+          emptyText="这个班的人都交了"
+          renderCard={(row, index) => (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>
+                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginRight: 6 }}>#{index + 1}</span>
+                {row.name || EMPTY}
+              </span>
+              <span style={{ fontSize: 13, color: 'var(--bp-text-soft)' }}>{row.phone || EMPTY}</span>
+            </div>
+          )}
+        />
       ) : (
         <Spin spinning={loading}>
           <Table<UnsubmittedMember>

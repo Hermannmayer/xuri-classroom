@@ -10,7 +10,8 @@ import { formatOAuthError, startOAuthLogin, type OAuthStartResponse } from '../.
 import type { RegisterOptions, SystemInfo } from '../../api';
 import { notifyAuthChanged } from '../../auth/permissions';
 import { encryptPassword } from '../../utils/crypto';
-import { t } from '../../i18n';
+import { useI18n } from '../../i18n/I18nProvider';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
 import LoginCaptcha from '../../components/LoginCaptcha';
 import BrandFooter from '../../components/BrandFooter';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
@@ -39,6 +40,7 @@ export default function Login() {
   const [wechatQr, setWechatQr] = useState<OAuthStartResponse['qr']>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t } = useI18n();
   const captchaEnabled = Boolean(system?.setting?.captchaEnabled);
 
   useEffect(() => {
@@ -170,15 +172,18 @@ export default function Login() {
             boxShadow: 'inset 0 0 0 1px var(--bp-fill-soft)',
           }}
         >
-          <div
-            style={{
-              fontSize: 11,
-              letterSpacing: '0.2em',
-              color: 'var(--bp-text-soft)',
-              textTransform: 'uppercase',
-            }}
-          >
-            Sign in / 登录
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div
+              style={{
+                fontSize: 11,
+                letterSpacing: '0.2em',
+                color: 'var(--bp-text-soft)',
+                textTransform: 'uppercase',
+              }}
+            >
+              {t('pages.login.heading', 'Sign in / 登录')}
+            </div>
+            <LanguageSwitcher />
           </div>
           <h1
             className="bp-title"
@@ -202,12 +207,16 @@ export default function Login() {
           <hr className="bp-dim" style={{ margin: '0 0 22px' }} />
 
           <Form form={form} layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
-            <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
-              <Input prefix={<UserOutlined />} placeholder="请输入用户名" autoComplete="username" />
+            <Form.Item
+              name="username"
+              label={t('pages.login.username.label', '用户名')}
+              rules={[{ required: true, message: t('pages.login.username.required', '请输入用户名') }]}
+            >
+              <Input prefix={<UserOutlined />} placeholder={t('pages.login.username.placeholder', '请输入用户名')} autoComplete="username" />
             </Form.Item>
             <Form.Item
               name="password"
-              label="密码"
+              label={t('pages.login.password.label', '密码')}
               rules={[{ required: true, message: t('pages.login.password.required', '请输入密码！') }]}
             >
               <Input.Password
@@ -234,14 +243,14 @@ export default function Login() {
             </Button>
             {registerOptions?.enabled && (
               <div style={{ marginTop: 12, textAlign: 'center', fontSize: 12 }}>
-                还没有账号？
+                {t('pages.login.noAccount', '还没有账号？')}
                 <LinkAction onClick={() => navigate('/user/register')} style={{ marginLeft: 4 }}>
-                  注册
+                  {t('pages.login.register', '注册')}
                 </LinkAction>
               </div>
             )}
             <div style={{ marginTop: 10, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-              忘记密码？请联系管理员在系统管理中重置
+              {t('pages.login.forgotHint', '忘记密码？请联系管理员在系统管理中重置')}
             </div>
           </Form>
 

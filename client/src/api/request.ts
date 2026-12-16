@@ -1,5 +1,5 @@
 import { appMessage as message } from '../utils/antdFeedback';
-import { getLocale } from '../i18n';
+import { getLocale, t } from '../i18n';
 
 export const RESTRICTED_OPERATION_CODE = 40301;
 
@@ -13,7 +13,7 @@ export class ApiError extends Error {
   code: number;
   isRestricted: boolean;
   constructor(code: number, msg?: string) {
-    super(msg || `请求失败 (${code})`);
+    super(msg || t('errors.requestFailed', { code }, `请求失败 (${code})`));
     this.name = 'ApiError';
     this.code = code;
     this.isRestricted = code === RESTRICTED_OPERATION_CODE;
@@ -33,7 +33,7 @@ function isUnauthorizedCode(code: number): boolean {
 }
 
 /** 统一接口错误提示：取消请求静默，受限操作（40301）走温和的橙色 warning，其余走 error */
-export function notifyApiError(err: unknown, fallback = '操作失败'): void {
+export function notifyApiError(err: unknown, fallback = t('common.operationFailed', '操作失败')): void {
   if (isAbortError(err)) return;
   const msg = err instanceof Error && err.message ? err.message : fallback;
   if (isRestrictedOperationError(err)) {
@@ -61,55 +61,63 @@ const RAW_STACK_TRACE = /stack\s*trace|caused by|\bat\s+[\w$.]+\s*\(/i;
 
 const TRACE_OR_ACTIONABLE_HINT = /编号\s*[A-Za-z0-9_-]+|traceId|数据库|升级数据库|检查并升级|重启服务/i;
 
-/** 把后端 code/message 归一成「能直接给用户看」的中文 */
+function isUserFacingBackendMessage(msg?: string): boolean {
+  if (!msg || INTERNAL_ERROR.test(msg)) return false;
+  if (getLocale() === 'en-US') {
+    return /[A-Za-z]/.test(msg) || CHINESE.test(msg);
+  }
+  return CHINESE.test(msg);
+}
+
+/** 把后端 code/message 归一成面向当前语言的可读提示 */
 export function humanizeApiError(code: number, backendMessage?: string): string {
   const trimmed = backendMessage?.trim();
   if (code === RESTRICTED_OPERATION_CODE) {
-    return trimmed || '当前环境已锁定该操作';
+    return trimmed || t('errors.restricted', '当前环境已锁定该操作');
   }
   if (code === 40103) {
-    return trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)
+    return trimmed && isUserFacingBackendMessage(trimmed)
       ? trimmed
-      : '账号已被停用或暂不可用，请联系管理员';
+      : t('errors.accountDisabled', '账号已被停用或暂不可用，请联系管理员');
   }
   if (isUnauthorizedCode(code)) {
-    if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+    if (trimmed && isUserFacingBackendMessage(trimmed)) {
       return trimmed;
     }
-    if (code === 40101) return '请先登录后再操作';
-    if (code === 40104) return '登录凭证已失效，请重新登录';
-    return '登录已过期，请重新登录';
+    if (code === 40101) return t('errors.loginRequired', '请先登录后再操作');
+    if (code === 40104) return t('errors.tokenInvalid', '登录凭证已失效，请重新登录');
+    return t('errors.sessionExpired', '登录已过期，请重新登录');
   }
   if (code === 403 || (code >= 40302 && code <= 40399)) {
-    if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+    if (trimmed && isUserFacingBackendMessage(trimmed)) {
       return trimmed;
     }
-    return '没有权限执行该操作（如为导出，请检查导出密码）';
+    return t('errors.forbidden', '没有权限执行该操作（如为导出，请检查导出密码）');
   }
-  if (code === -1) return trimmed || '无法连接后端服务，请确认后端已启动';
+  if (code === -1) return trimmed || t('errors.network', '无法连接后端服务，请确认后端已启动');
   if (trimmed && TRACE_OR_ACTIONABLE_HINT.test(trimmed) && !RAW_STACK_TRACE.test(trimmed)) {
     return trimmed;
   }
-  if (trimmed && CHINESE.test(trimmed) && !INTERNAL_ERROR.test(trimmed)) {
+  if (trimmed && isUserFacingBackendMessage(trimmed)) {
     return trimmed;
   }
   const fallbackByCode: Record<number, string> = {
-    40001: '缺少必填请求参数（40001）',
-    40002: '请求参数类型不正确（40002）',
-    40003: '请求参数校验未通过（40003）',
-    40004: '请求数据格式无法解析（40004）',
-    40005: '提交字段格式不正确（40005）',
-    40006: '请求参数不合法（40006）',
-    405: '不支持的请求方式（405）',
-    40901: '数据已存在，请勿重复提交（40901）',
-    40902: '数据约束冲突或内容超出长度限制（40902）',
-    40903: '操作并发冲突，请稍后重试（40903）',
-    40904: '当前状态不允许执行该操作（40904）',
-    41301: '上传文件超出服务器大小限制（41301）',
-    415: '不支持的请求内容类型（415）',
-    4290: '请求过于频繁，请稍后再试',
-    42901: '请求过于频繁，请稍后再试',
-    50301: '当前服务繁忙，请稍后再试（50301）',
+    40001: t('errors.40001'),
+    40002: t('errors.40002'),
+    40003: t('errors.40003'),
+    40004: t('errors.40004'),
+    40005: t('errors.40005'),
+    40006: t('errors.40006'),
+    405: t('errors.405'),
+    40901: t('errors.40901'),
+    40902: t('errors.40902'),
+    40903: t('errors.40903'),
+    40904: t('errors.40904'),
+    41301: t('errors.41301'),
+    415: t('errors.415'),
+    4290: t('errors.429'),
+    42901: t('errors.429'),
+    50301: t('errors.50301'),
   };
   if (fallbackByCode[code]) {
     return fallbackByCode[code];
@@ -117,11 +125,11 @@ export function humanizeApiError(code: number, backendMessage?: string): string 
   if (code === 500 || (code >= 5000 && code < 6000) || (code >= 50000 && code < 60000)) {
     const traceMatch = trimmed?.match(/编号\s*[A-Za-z0-9_-]+|traceId\s*[=:]\s*[A-Za-z0-9_-]+/i);
     if (traceMatch) {
-      return `服务器内部错误（${traceMatch[0]}），请稍后重试`;
+      return t('errors.internalWithTrace', { trace: traceMatch[0] }, `服务器内部错误（${traceMatch[0]}），请稍后重试`);
     }
-    return '服务器内部错误，请稍后重试';
+    return t('errors.internal', '服务器内部错误，请稍后重试');
   }
-  return `操作失败（${code}）`;
+  return t('errors.unknownCode', { code }, `操作失败（${code}）`);
 }
 
 function qs(params?: Record<string, unknown>): string {
@@ -142,20 +150,20 @@ function statusError(status: number, url: string): ApiError {
     return new ApiError(401, humanizeApiError(401));
   }
   if (status === 403) return new ApiError(403, humanizeApiError(403));
-  if (status === 404) return new ApiError(404, `接口不存在（${url}）`);
-  if (status === 405) return new ApiError(405, '不支持的请求方式（HTTP 405）');
-  if (status === 413) return new ApiError(41301, '上传文件超出服务器大小限制（HTTP 413）');
-  if (status === 415) return new ApiError(415, '不支持的请求内容类型（HTTP 415）');
-  if (status === 429) return new ApiError(4290, '请求过于频繁，请稍后再试');
+  if (status === 404) return new ApiError(404, t('errors.404', { url }));
+  if (status === 405) return new ApiError(405, t('errors.405'));
+  if (status === 413) return new ApiError(41301, t('errors.41301'));
+  if (status === 415) return new ApiError(415, t('errors.415'));
+  if (status === 429) return new ApiError(4290, t('errors.429'));
   if (status === 502 || status === 503) {
-    return new ApiError(status, `服务正在重启或升级中（HTTP ${status}），请稍后重试`);
+    return new ApiError(status, t('errors.502', { status }));
   }
   if (status === 504) {
-    return new ApiError(504, '请求处理超时（HTTP 504），如为导出或 AI 任务请稍后重试');
+    return new ApiError(504, t('errors.504'));
   }
-  if (status >= 500) return new ApiError(status, `服务暂时不可用（HTTP ${status}：${url}），请稍后重试`);
+  if (status >= 500) return new ApiError(status, t('errors.5xx', { status, url }));
   if (status >= 400) return new ApiError(status, humanizeApiError(status));
-  return new ApiError(-1, `接口返回非 JSON（${url}），请检查后端是否已启动`);
+  return new ApiError(-1, t('errors.nonJson', { url }));
 }
 
 /** 后端契约：**HTTP 状态码与 body.code 对齐**（S3-7 起） */
@@ -181,9 +189,9 @@ export async function http<T>(method: string, url: string, data?: unknown, optio
     res = await fetch(full, { method, headers, body, credentials: 'include', signal: options?.signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError(-2, '已停止生成');
+      throw new ApiError(-2, t('errors.aborted', '已停止生成'));
     }
-    throw new ApiError(-1, '无法连接后端服务，请确认后端已启动');
+    throw new ApiError(-1, t('errors.network', '无法连接后端服务，请确认后端已启动'));
   }
 
 

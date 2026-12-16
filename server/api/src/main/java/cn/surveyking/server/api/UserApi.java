@@ -207,6 +207,12 @@ public class UserApi {
 		userService.updateUiTheme(request);
 	}
 
+	@PostMapping("/user/ui-locale")
+	@PreAuthorize("isAuthenticated()")
+	public void updateUiLocale(@RequestBody UserRequest request) {
+		userService.updateUiLocale(request);
+	}
+
 	@GetMapping("/listUserTask")
 	@PreAuthorize("isAuthenticated()")
 	public PaginationResponse<MyTaskView> myTask(MyTaskQuery query) {

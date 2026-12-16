@@ -43,6 +43,9 @@ public interface UserService extends UserDetailsService {
 	/** 保存当前账号的主题（light / dark） */
 	void updateUiTheme(UserRequest request);
 
+	/** 保存当前账号的界面语言偏好（zh-CN / en-US） */
+	void updateUiLocale(UserRequest request);
+
 	void deleteUser(String id);
 
 	boolean checkUsernameExist(String username);

@@ -401,6 +401,13 @@
       "_comment": "2.11.3 统一选择器、练习即时反馈与班级资源授权修复（无结构变更）",
       "version": "2.11.3",
       "requires": []
+    },
+    {
+      "_comment": "2.12.0 用户界面语言偏好 ui_locale，多语言底座与移动端体验升级",
+      "version": "2.12.0",
+      "requires": [
+        "column:t_user.ui_locale"
+      ]
     }
   ]
 }

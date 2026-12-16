@@ -1991,11 +1991,6 @@ export default function PublicAnswer() {
           icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
           onClick={toggleTheme}
         />
-        {showSheet && (
-          <Button size="small" icon={<MenuOutlined />} onClick={() => setSheetOpen(true)} className="sk-answer-sheet-btn">
-            答题卡
-          </Button>
-        )}
       </div>
 
 
@@ -2305,15 +2300,31 @@ export default function PublicAnswer() {
       </div>
 
 
+      {showSheet && (
+        <button
+          type="button"
+          className="sk-sheet-fab"
+          onClick={() => setSheetOpen(true)}
+          aria-label="打开答题卡"
+        >
+          <MenuOutlined style={{ fontSize: 15 }} />
+          <span className="sk-sheet-fab-label">题卡</span>
+          <span className="sk-sheet-fab-count">
+            {Object.values(answered).filter(Boolean).length}/{total}
+          </span>
+          {markedCount > 0 && <span className="sk-sheet-fab-dot" aria-hidden="true" />}
+        </button>
+      )}
+
       <Drawer
         title={markedCount > 0 ? `答题卡 · 已标记 ${markedCount} 题` : '答题卡'}
         placement="right"
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        size={320}
+        size={isMobile ? '82vw' : 320}
       >
         {Sheet}
-        <div style={{ marginTop: 14, fontSize: 11, color: 'var(--bp-text-soft)' }}>
+        <div style={{ marginTop: 14, fontSize: 12, color: 'var(--bp-text-soft)' }}>
           已答 {Object.values(answered).filter(Boolean).length} / {total}
         </div>
       </Drawer>

@@ -340,6 +340,19 @@ public class UserAdminService {
 		evictUserAfterCommit(SecurityContextUtils.getUserId());
 	}
 
+	public void updateUiLocale(UserRequest request) {
+		if (request == null || request.getUiLocale() == null) {
+			return;
+		}
+		String raw = request.getUiLocale().trim();
+		String normalized = raw.toLowerCase(java.util.Locale.ROOT).startsWith("en") ? "en-US" : "zh-CN";
+		User update = new User();
+		update.setId(SecurityContextUtils.getUserId());
+		update.setUiLocale(normalized);
+		userMapper.updateById(update);
+		evictUserAfterCommit(SecurityContextUtils.getUserId());
+	}
+
 	public void deleteUser(String id) {
 		operationGuard.checkUserDelete(id, findPwdUsername(id));
 		permissionGuard.assertManageableUser(id);

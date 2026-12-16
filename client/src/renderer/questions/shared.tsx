@@ -112,7 +112,15 @@ export function QuestionFrame({
           <div
             id={labelId}
             className="sk-question-title"
-            style={{ flex: 1, minWidth: 0, fontSize: 'var(--sk-stem-size, 14px)', letterSpacing: '0.02em' }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 'var(--sk-stem-size, 16px)',
+              fontWeight: 600,
+              lineHeight: 1.65,
+              color: 'var(--bp-text)',
+              letterSpacing: '0.02em',
+            }}
           >
             {schema.attribute?.required && (
               <>
@@ -149,12 +157,11 @@ export function QuestionFrame({
           )}
         </div>
         {schema.description && descId && (
-          <div id={descId}>
+          <div id={descId} className="sk-question-desc" style={{ paddingLeft: indent }}>
             <RichTextContent
               html={schema.description}
               style={{
                 marginTop: 6,
-                paddingLeft: indent,
                 fontSize: 12,
                 lineHeight: 1.7,
                 color: 'var(--bp-text-soft)',
@@ -163,7 +170,7 @@ export function QuestionFrame({
             />
           </div>
         )}
-        <div style={{ marginTop: 'var(--sk-stem-gap, 10px)', paddingLeft: indent }}>{children}</div>
+        <div className="sk-question-body" style={{ marginTop: 'var(--sk-stem-gap, 12px)', paddingLeft: indent }}>{children}</div>
       </div>
     </QuestionA11yContext.Provider>
   );

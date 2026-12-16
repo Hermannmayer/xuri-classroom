@@ -54,4 +54,6 @@ public class User extends BaseModel {
 
 	private String uiTheme;
 
+	private String uiLocale;
+
 }

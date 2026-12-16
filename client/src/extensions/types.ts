@@ -19,6 +19,7 @@ export interface ExtensionRoute {
 export interface ExtensionMenu {
   key: string;
   label: string;
+  labelKey?: string;
   path: string;
   order?: number;
   section?: 'root' | 'teaching';

@@ -20,6 +20,7 @@ import { PERMISSION_CODES } from '../../auth/permission-codes';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
 import LinkAction from '../../components/LinkAction';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import MobileCardList from '../../components/MobileCardList';
 import {
   AreaTrend,
   BarSeries,
@@ -518,6 +519,7 @@ export function AdminHome() {
 
 export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [tick, setTick] = useState(0);
   const board = useSection(() => fetchTeacherBoard(), [tick]);
   // 老师看的是「我的可见范围」，不是全站：/trend 会把别人的答卷画到这张图上
@@ -614,52 +616,81 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
             extra={<span style={NOTE}>最近 {recent.length} 个</span>}
             note={board.error}
           >
-            <Table<TeacherRecentRow>
-              rowKey={(row) => row.projectId ?? row.projectName ?? 'row'}
-              size="small"
-
-              scroll={{ x: 520 }}
-              loading={board.loading}
-              pagination={recent.length > 8 ? { pageSize: 8, size: 'small', showSizeChanger: false } : false}
-              dataSource={recent}
-              locale={{ emptyText: '还没有发布过考试' }}
-              columns={[
-                {
-                  title: '考试',
-                  dataIndex: 'projectName',
-                  render: (value: string | undefined, row) => (
-                    <LinkAction onClick={() => navigate(`/survey/${row.projectId}`)}>
-                      {value || '(未命名)'}
-                    </LinkAction>
-                  ),
-                },
-                {
-                  title: '状态',
-                  dataIndex: 'status',
-                  width: 90,
-                  render: (value: number | undefined) =>
-                    value === 1 ? <Tag color="success">已发布</Tag> : <Tag>未发布</Tag>,
-                },
-                { title: '答卷', dataIndex: 'answerCount', width: 80, render: (value?: number) => fmtInt(value ?? 0) },
-                { title: '平均分', dataIndex: 'avgScore', width: 90, render: (value?: number | null) => fmtDecimal(value, 1) },
-                {
-                  title: '待批改',
-                  dataIndex: 'pendingGrading',
-                  width: 90,
-                  render: (value?: number) => (
-                    <span style={{ color: (value ?? 0) > 0 ? 'var(--bp-orange)' : undefined }}>{fmtInt(value ?? 0)}</span>
-                  ),
-                },
-                {
-                  title: '最近交卷',
-                  dataIndex: 'lastAnswerAt',
-                  width: 160,
-                  render: (value?: string | number | null) => (
-                    <span style={NOTE}>{fmtDateTime(value)}</span>
-                  ),
-                },
-              ]}
-            />
+            {isMobile ? (
+              <MobileCardList<TeacherRecentRow>
+                items={recent}
+                rowKey={(row, idx) => row.projectId ?? row.projectName ?? `row-${idx}`}
+                loading={board.loading}
+                emptyText="还没有发布过考试"
+                renderCard={(row) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <LinkAction
+                        style={{ fontSize: 15, fontWeight: 600, textAlign: 'left' }}
+                        onClick={() => navigate(`/survey/${row.projectId}`)}
+                      >
+                        {row.projectName || '(未命名)'}
+                      </LinkAction>
+                      {row.status === 1 ? <Tag color="success" style={{ margin: 0, flexShrink: 0 }}>已发布</Tag> : <Tag style={{ margin: 0, flexShrink: 0 }}>未发布</Tag>}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, ...SOFT }}>
+                      <span>答卷 {fmtInt(row.answerCount ?? 0)}</span>
+                      <span>平均分 {fmtDecimal(row.avgScore, 1)}</span>
+                      <span style={{ color: (row.pendingGrading ?? 0) > 0 ? 'var(--bp-orange)' : undefined }}>
+                        待批改 {fmtInt(row.pendingGrading ?? 0)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, ...NOTE }}>最近交卷：{fmtDateTime(row.lastAnswerAt)}</div>
+                  </div>
+                )}
+              />
+            ) : (
+              <Table<TeacherRecentRow>
+                rowKey={(row) => row.projectId ?? row.projectName ?? 'row'}
+                size="small"
+                scroll={{ x: 520 }}
+                loading={board.loading}
+                pagination={recent.length > 8 ? { pageSize: 8, size: 'small', showSizeChanger: false } : false}
+                dataSource={recent}
+                locale={{ emptyText: '还没有发布过考试' }}
+                columns={[
+                  {
+                    title: '考试',
+                    dataIndex: 'projectName',
+                    render: (value: string | undefined, row) => (
+                      <LinkAction onClick={() => navigate(`/survey/${row.projectId}`)}>
+                        {value || '(未命名)'}
+                      </LinkAction>
+                    ),
+                  },
+                  {
+                    title: '状态',
+                    dataIndex: 'status',
+                    width: 90,
+                    render: (value: number | undefined) =>
+                      value === 1 ? <Tag color="success">已发布</Tag> : <Tag>未发布</Tag>,
+                  },
+                  { title: '答卷', dataIndex: 'answerCount', width: 80, render: (value?: number) => fmtInt(value ?? 0) },
+                  { title: '平均分', dataIndex: 'avgScore', width: 90, render: (value?: number | null) => fmtDecimal(value, 1) },
+                  {
+                    title: '待批改',
+                    dataIndex: 'pendingGrading',
+                    width: 90,
+                    render: (value?: number) => (
+                      <span style={{ color: (value ?? 0) > 0 ? 'var(--bp-orange)' : undefined }}>{fmtInt(value ?? 0)}</span>
+                    ),
+                  },
+                  {
+                    title: '最近交卷',
+                    dataIndex: 'lastAnswerAt',
+                    width: 160,
+                    render: (value?: string | number | null) => (
+                      <span style={NOTE}>{fmtDateTime(value)}</span>
+                    ),
+                  },
+                ]}
+              />
+            )}
           </Panel>
         </Col>
       </Row>
@@ -671,6 +702,7 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
 
 export function StudentHome({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const canAnswer = can(authorities, PERMISSION_CODES.projectAnswer);
   const [tick, setTick] = useState(0);
   const board = useSection(() => fetchStudentBoard(), [tick]);
@@ -794,35 +826,70 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
             extra={<span style={NOTE}>共 {projects.length} 个，显示前 5 个</span>}
             note={projectsError}
           >
-            <Table<ProjectView>
-              rowKey="id"
-              size="small"
-              pagination={false}
-              loading={projectsLoading}
-              scroll={{ x: 520 }}
-              dataSource={projects.slice(0, 5)}
-              locale={{ emptyText: '暂时没有安排给你的考试' }}
-              columns={[
-                { title: '考试', dataIndex: 'name', render: (_: unknown, row) => row.name || '(未命名)' },
-                {
-                  title: '状态',
-                  dataIndex: 'status',
-                  width: 100,
-                  render: (_: unknown, row) =>
-                    row.status === 1 ? <Tag color="success">已发布</Tag> : <Tag>未发布</Tag>,
-                },
-                {
-                  title: '操作',
-                  width: 90,
-                  render: (_: unknown, row) =>
-                    canAnswer ? (
-                      <LinkAction onClick={() => navigate(`/s/${row.id}`)}>开始答题</LinkAction>
-                    ) : (
-                      <span style={{ fontSize: 11, ...SOFT }}>未开放</span>
-                    ),
-                },
-              ]}
-            />
+            {isMobile ? (
+              <MobileCardList<ProjectView>
+                items={projects.slice(0, 5)}
+                rowKey={(row) => row.id}
+                loading={projectsLoading}
+                emptyText="暂时没有安排给你的考试"
+                renderCard={(row) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--bp-text)', lineHeight: 1.45 }}>
+                        {row.name || '(未命名)'}
+                      </span>
+                      {row.status === 1 ? (
+                        <Tag color="success" style={{ margin: 0, flexShrink: 0 }}>已发布</Tag>
+                      ) : (
+                        <Tag style={{ margin: 0, flexShrink: 0 }}>未发布</Tag>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+                      {canAnswer ? (
+                        <LinkAction
+                          style={{ fontSize: 14, fontWeight: 600, padding: '4px 0' }}
+                          onClick={() => navigate(`/s/${row.id}`)}
+                        >
+                          开始答题 →
+                        </LinkAction>
+                      ) : (
+                        <span style={{ fontSize: 12, ...SOFT }}>未开放</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              />
+            ) : (
+              <Table<ProjectView>
+                rowKey="id"
+                size="small"
+                pagination={false}
+                loading={projectsLoading}
+                scroll={{ x: 520 }}
+                dataSource={projects.slice(0, 5)}
+                locale={{ emptyText: '暂时没有安排给你的考试' }}
+                columns={[
+                  { title: '考试', dataIndex: 'name', render: (_: unknown, row) => row.name || '(未命名)' },
+                  {
+                    title: '状态',
+                    dataIndex: 'status',
+                    width: 100,
+                    render: (_: unknown, row) =>
+                      row.status === 1 ? <Tag color="success">已发布</Tag> : <Tag>未发布</Tag>,
+                  },
+                  {
+                    title: '操作',
+                    width: 90,
+                    render: (_: unknown, row) =>
+                      canAnswer ? (
+                        <LinkAction onClick={() => navigate(`/s/${row.id}`)}>开始答题</LinkAction>
+                      ) : (
+                        <span style={{ fontSize: 11, ...SOFT }}>未开放</span>
+                      ),
+                  },
+                ]}
+              />
+            )}
           </Panel>
         </Col>
       </Row>

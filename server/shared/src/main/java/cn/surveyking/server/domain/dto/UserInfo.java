@@ -57,6 +57,8 @@ public class UserInfo implements UserDetails, Serializable {
 
 	private String uiTheme;
 
+	private String uiLocale;
+
 	private Integer status;
 
 

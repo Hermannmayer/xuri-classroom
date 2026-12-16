@@ -10,7 +10,8 @@ import { AUTH_CHANGED_KEY, can, notifyAuthChanged } from '../auth/permissions';
 import ZoomControl from '../components/ZoomControl';
 import { applyZoom, readZoom, snapZoom } from '../utils/uiZoom';
 import { post } from '../api';
-import { t } from '../i18n';
+import { useI18n } from '../i18n/I18nProvider';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useThemeMode } from '../theme/ThemeProvider';
 import MobileTabBar from './MobileTabBar';
 import NoticeBell from '../components/NoticeBell';
@@ -34,43 +35,51 @@ interface CrumbItem {
   path?: string;
 }
 
-function buildBreadcrumbs(pathname: string, _search: string): CrumbItem[] {
-  if (pathname === '/' || pathname === '/home') return [{ title: '首页' }];
-  if (pathname === '/teaching/exam') return [{ title: '教学' }, { title: '试卷' }];
-  if (pathname === '/teaching/classes') return [{ title: '教学' }, { title: '班级' }];
+function buildBreadcrumbs(
+  pathname: string,
+  _search: string,
+  tr: (key: string, fallback?: string) => string,
+): CrumbItem[] {
+  if (pathname === '/' || pathname === '/home') return [{ title: tr('menu.home', '首页') }];
+  if (pathname === '/teaching/exam') return [{ title: tr('menu.teaching', '教学') }, { title: tr('menu.teaching.exam', '试卷') }];
+  if (pathname === '/teaching/classes') return [{ title: tr('menu.teaching', '教学') }, { title: tr('menu.teaching.classes', '班级') }];
   if (pathname.startsWith('/teaching/classes/')) {
-    return [{ title: '教学' }, { title: '班级', path: '/teaching/classes' }, { title: '班级详情' }];
+    return [
+      { title: tr('menu.teaching', '教学') },
+      { title: tr('menu.teaching.classes', '班级'), path: '/teaching/classes' },
+      { title: tr('breadcrumb.classDetail', '班级详情') },
+    ];
   }
-  if (pathname === '/survey/list') return [{ title: '问卷' }];
+  if (pathname === '/survey/list') return [{ title: tr('menu.survey', '问卷') }];
   if (pathname.startsWith('/survey/')) {
     const parts = pathname.split('/').filter(Boolean);
     const id = parts[1];
     const sub = parts[2];
-    const base = { title: '问卷/试卷', path: '/survey/list' };
-    if (!sub) return [base, { title: '项目设置' }];
+    const base = { title: tr('breadcrumb.project', '问卷/试卷'), path: '/survey/list' };
+    if (!sub) return [base, { title: tr('breadcrumb.projectSetting', '项目设置') }];
     const subMap: Record<string, string> = {
-      edit: '题目设计',
-      data: '答卷数据',
-      report: '统计报表',
-      print: '打印预览',
+      edit: tr('breadcrumb.edit', '题目设计'),
+      data: tr('breadcrumb.data', '答卷数据'),
+      report: tr('breadcrumb.report', '统计报表'),
+      print: tr('breadcrumb.print', '打印预览'),
     };
-    return [base, { title: '项目设置', path: `/survey/${id}` }, { title: subMap[sub] || sub }];
+    return [base, { title: tr('breadcrumb.projectSetting', '项目设置'), path: `/survey/${id}` }, { title: subMap[sub] || sub }];
   }
-  if (pathname === '/tasks') return [{ title: '我的任务' }];
-  if (pathname === '/repo/index') return [{ title: '题库中心' }];
-  if (pathname === '/repo/book') return [{ title: '练习册' }];
+  if (pathname === '/tasks') return [{ title: tr('menu.tasks', '我的任务') }];
+  if (pathname === '/repo/index') return [{ title: tr('menu.repo', '题库中心') }];
+  if (pathname === '/repo/book') return [{ title: tr('menu.repo.book', '练习册') }];
   if (pathname.startsWith('/repo/')) {
-    return [{ title: '题库中心', path: '/repo/index' }, { title: '题库详情' }];
+    return [{ title: tr('menu.repo', '题库中心'), path: '/repo/index' }, { title: tr('breadcrumb.repoDetail', '题库详情') }];
   }
-  if (pathname === '/file') return [{ title: '文件管理' }];
-  if (pathname.startsWith('/system/access')) return [{ title: '系统管理' }, { title: '用户与权限' }];
+  if (pathname === '/file') return [{ title: tr('menu.file', '文件管理') }];
+  if (pathname.startsWith('/system/access')) return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.access', '用户与权限') }];
   if (pathname === '/system/setting') {
-    return [{ title: '系统管理' }, { title: '系统设置' }];
+    return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.setting', '系统设置') }];
   }
-  if (pathname === '/system/notice') return [{ title: '系统管理' }, { title: '公告管理' }];
-  if (pathname === '/system/audit') return [{ title: '系统管理' }, { title: '操作日志' }];
-  if (pathname.startsWith('/account')) return [{ title: '个人中心' }];
-  return [{ title: '工作台' }];
+  if (pathname === '/system/notice') return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.notice', '公告管理') }];
+  if (pathname === '/system/audit') return [{ title: tr('menu.system', '系统管理') }, { title: tr('menu.system.audit', '操作日志') }];
+  if (pathname.startsWith('/account')) return [{ title: tr('breadcrumb.personalCenter', '个人中心') }];
+  return [{ title: tr('breadcrumb.workspace', '工作台') }];
 }
 
 function resolveSelectedKey(pathname: string, _search: string): string {
@@ -108,6 +117,7 @@ export default function BasicLayout() {
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
   const { mode, setMode, toggle } = useThemeMode();
+  const { t, setLocale } = useI18n();
   // 页面缩放：整体放大，方便年长老师看清。
   const [zoom, setZoom] = useState<number>(() => readZoom());
   // 缩放跟着账号走：登录后优先用账号里存的档位，没有才用本机上次的值
@@ -141,6 +151,9 @@ export default function BasicLayout() {
 
         if (u?.uiTheme === 'light' || u?.uiTheme === 'dark') {
           setMode(u.uiTheme);
+        }
+        if (u?.uiLocale) {
+          setLocale(u.uiLocale);
         }
         document.title = getBrandName(s);
       })
@@ -208,30 +221,30 @@ export default function BasicLayout() {
 
       const teachingChildren: NonNullable<MenuProps['items']> = [];
       if (allow(PERMISSION_CODES.projectList)) {
-        teachingChildren.push({ key: '/teaching/exam', label: '试卷' });
+        teachingChildren.push({ key: '/teaching/exam', label: t('menu.teaching.exam', '试卷') });
       }
       for (const extMenu of ExtensionRegistry.getMenus()) {
         if (extMenu.section !== 'teaching') continue;
         const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
         if (perms.length === 0 || perms.some((code) => allow(code))) {
-          teachingChildren.push({ key: extMenu.path, label: extMenu.label });
+          teachingChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
         }
       }
       if (allow(PERMISSION_CODES.classList)) {
-        teachingChildren.push({ key: '/teaching/classes', label: '班级' });
+        teachingChildren.push({ key: '/teaching/classes', label: t('menu.teaching.classes', '班级') });
       }
       if (teachingChildren.length > 0) {
-        menu.push({ key: '/teaching', icon: <ProjectOutlined />, label: '教学', children: teachingChildren });
+        menu.push({ key: '/teaching', icon: <ProjectOutlined />, label: t('menu.teaching', '教学'), children: teachingChildren });
       }
     }
 
     if (allow(PERMISSION_CODES.projectList) && !studentOnly) {
-      menu.push({ key: '/survey/list', icon: <FileTextOutlined />, label: '问卷' });
+      menu.push({ key: '/survey/list', icon: <FileTextOutlined />, label: t('menu.survey', '问卷') });
     }
 
 
     if (!canTeach && !isAdmin && allow(PERMISSION_CODES.portalStudent)) {
-      menu.push({ key: '/tasks', icon: <ProjectOutlined />, label: '我的任务' });
+      menu.push({ key: '/tasks', icon: <ProjectOutlined />, label: t('menu.tasks', '我的任务') });
     }
 
 
@@ -246,7 +259,7 @@ export default function BasicLayout() {
 
     // 学员不给「文件」入口：他们的资料在考试/班级详情里看，个人空间只对老师开放
     if (allow(PERMISSION_CODES.fileList) && !studentOnly) {
-      menu.push({ key: '/file', icon: <FolderOpenOutlined />, label: '文件' });
+      menu.push({ key: '/file', icon: <FolderOpenOutlined />, label: t('menu.file', '文件管理') });
     }
 
 
@@ -257,14 +270,14 @@ export default function BasicLayout() {
       allow(PERMISSION_CODES.systemRoleList) ||
       allow(PERMISSION_CODES.systemDeptList)
     ) {
-      systemChildren.push({ key: '/system/access', label: '用户与权限' });
+      systemChildren.push({ key: '/system/access', label: t('menu.system.access', '用户与权限') });
     }
     if (allow(PERMISSION_CODES.systemSettingUpdate)) {
       systemChildren.push({ key: '/system/setting', label: t('menu.system.setting', '系统设置') });
     }
 
     if (allow(PERMISSION_CODES.noticeManageSystem) || allow(PERMISSION_CODES.noticeManageClass)) {
-      systemChildren.push({ key: '/system/notice', label: '公告管理' });
+      systemChildren.push({ key: '/system/notice', label: t('menu.system.notice', '公告管理') });
     }
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
     if (systemChildren.length > 0) {
@@ -275,7 +288,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user]);
+  }, [user, t]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];
@@ -317,7 +330,7 @@ export default function BasicLayout() {
 
   const selectedKey = resolveSelectedKey(location.pathname, location.search);
   const breadcrumbs = useMemo(
-    () => buildBreadcrumbs(location.pathname, location.search),
+    () => buildBreadcrumbs(location.pathname, location.search, t),
     [location.pathname, location.search],
   );
 
@@ -539,11 +552,17 @@ export default function BasicLayout() {
             )}
             <NoticeBell authorities={authorities} />
             <ZoomControl value={zoom} onChange={changeZoom} hideLabel={isMobile} compact={isMobile} />
+            <LanguageSwitcher
+              compact={isMobile}
+              onChange={(next) => {
+                void post('/api/user/ui-locale', { uiLocale: next }).catch(() => undefined);
+              }}
+            />
             <Button
               type="text"
               size="small"
-              aria-label={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-              title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+              aria-label={mode === 'dark' ? t('layout.switchToLight', '切换到亮色模式') : t('layout.switchToDark', '切换到暗色模式')}
+              title={mode === 'dark' ? t('layout.switchToLight', '切换到亮色模式') : t('layout.switchToDark', '切换到暗色模式')}
               icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
               onClick={changeTheme}
             />

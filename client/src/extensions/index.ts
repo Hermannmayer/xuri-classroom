@@ -12,3 +12,12 @@ export {
 } from './ActionGuard';
 export { FeatureFlagProvider, useBrand, useFeature, DEFAULT_BRAND_META } from './FeatureFlagContext';
 export type { BrandMeta, ExtensionMenu, ExtensionRoute, ExtensionWrapper, XuriExtension } from './types';
+export {
+  getLocale,
+  setLocale,
+  registerLocaleMessages,
+  t,
+  type LocaleMessages,
+  type SupportedLocale,
+} from '../i18n';
+export { useI18n } from '../i18n/I18nProvider';

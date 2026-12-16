@@ -5,6 +5,8 @@ import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
+import MobileCardList from '../../components/MobileCardList';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { updateProjectStatus } from '../../api';
 import type { ProjectView } from '../../api';
 
@@ -45,7 +47,7 @@ export function ProjectTable({
   canManage?: boolean;
 }) {
   const navigate = useNavigate();
-
+  const isMobile = useIsMobile();
 
   const [data, setData] = useState(rows);
   const [togglingId, setTogglingId] = useState<string>();
@@ -66,6 +68,47 @@ export function ProjectTable({
       setTogglingId(undefined);
     }
   };
+
+  if (isMobile) {
+    return (
+      <MobileCardList<ProjectView>
+        items={data}
+        rowKey={(row) => row.id}
+        loading={loading}
+        emptyText={`还没有${label}，去「我的项目」新建`}
+        renderCard={(row) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+              <LinkAction
+                style={{ fontSize: 15, fontWeight: 600, textAlign: 'left' }}
+                onClick={() => navigate(`/survey/${row.id}`)}
+              >
+                {row.name || '(未命名)'}
+              </LinkAction>
+              <Tag color={row.status === 1 ? 'success' : 'default'} style={{ margin: 0, flexShrink: 0 }}>
+                {row.status === 1 ? '已发布' : '未发布'}
+              </Tag>
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, ...SOFT }}>
+              <span>{row.total ?? 0} 份答卷</span>
+              <span>{fmtTime(row.createAt)}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'flex-end', fontSize: 13 }}>
+              {canManage ? (
+                <>
+                  <LinkAction onClick={() => navigate(`/survey/${row.id}/setting`)}>设置</LinkAction>
+                  <LinkAction onClick={() => navigate(`/survey/${row.id}/edit`)}>编辑</LinkAction>
+                  <LinkAction onClick={() => navigate(`/survey/${row.id}/data`)}>数据</LinkAction>
+                </>
+              ) : (
+                <LinkAction onClick={() => navigate(`/s/${row.id}`)}>去答题 →</LinkAction>
+              )}
+            </div>
+          </div>
+        )}
+      />
+    );
+  }
 
   return (
     <TableScrollRegion label={`${label}列表（可横向滚动）`}>
@@ -158,6 +201,49 @@ export function RecordTable({
   exam?: boolean;
 }) {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
+
+  if (isMobile) {
+    return (
+      <MobileCardList<MyTask>
+        items={rows}
+        rowKey={(row) => row.id}
+        loading={loading}
+        emptyText={`还没有作答过${exam ? '考试' : '问卷'}`}
+        renderCard={(row) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>{row.name || '(未命名)'}</span>
+              <Tag color="success" style={{ margin: 0, flexShrink: 0 }}>已完成</Tag>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
+              <span style={SOFT}>{fmtTime(row.startTime)}</span>
+              {exam && (
+                <span style={{ color: 'var(--bp-orange)', fontSize: 14, fontWeight: 600 }}>
+                  {row.examScore ?? '—'}
+                  {row.examTotal != null ? ` / ${row.examTotal}` : ''} 分
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <LinkAction
+                onClick={() =>
+                  navigate(
+                    exam
+                      ? `/s/${row.projectId}/exam-result/${row.answerId}`
+                      : `/s/${row.projectId}/${row.answerId}`,
+                  )
+                }
+              >
+                {exam ? '查看结果 →' : '查看答案 →'}
+              </LinkAction>
+            </div>
+          </div>
+        )}
+      />
+    );
+  }
+
   return (
     <TableScrollRegion label="记录列表（可横向滚动）">
       <Table<MyTask>

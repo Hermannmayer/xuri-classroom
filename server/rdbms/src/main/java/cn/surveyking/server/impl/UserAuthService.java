@@ -104,8 +104,10 @@ public class UserAuthService {
 		if (prefs != null) {
 			Object zoom = prefs.get("uiZoom");
 			Object theme = prefs.get("uiTheme");
+			Object uiLocale = prefs.get("uiLocale");
 			userInfo.setUiZoom(zoom == null ? null : String.valueOf(zoom));
 			userInfo.setUiTheme(theme == null ? null : String.valueOf(theme));
+			userInfo.setUiLocale(uiLocale == null ? null : String.valueOf(uiLocale));
 		}
 
 		List<String> extraDeptIds = deptService.listExtraDeptIds(user.getId());

@@ -104,6 +104,7 @@ export interface UserInfo {
   uiZoom?: number | string;
 
   uiTheme?: 'light' | 'dark';
+  uiLocale?: string;
   correctTimes?: number;
 }
 

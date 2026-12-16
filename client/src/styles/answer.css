@@ -176,9 +176,61 @@
 
 
 @media (min-width: 861px) {
-  .sk-answer-sheet-btn {
+  .sk-answer-sheet-btn,
+  .sk-sheet-fab {
     display: none !important;
   }
+}
+
+/* 手机/窄屏右侧悬浮耳标：贴边不遮挡题干，单手拇指随时呼出右侧答题卡抽屉 */
+.sk-sheet-fab {
+  position: fixed;
+  right: 0;
+  top: 52%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  padding: 10px 7px 10px 9px;
+  border: 1px solid var(--bp-line);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: var(--bp-nav-solid);
+  color: var(--bp-text);
+  font-family: inherit;
+  box-shadow: -2px 4px 14px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 120ms, border-color 120ms, transform 120ms;
+}
+.sk-sheet-fab:active {
+  transform: translateY(-50%) scale(0.96);
+  border-color: var(--bp-orange);
+}
+.sk-sheet-fab-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+}
+.sk-sheet-fab-count {
+  font-size: 10px;
+  line-height: 1.1;
+  color: var(--bp-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.sk-sheet-fab-dot {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bp-orange);
 }
 
 
@@ -433,24 +485,68 @@
 
 
 @media (max-width: 767.98px) {
+  .sk-answer {
+    --sk-stem-size: 18px;
+    --sk-stem-gap: 14px;
+  }
+  .sk-answer-top {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .sk-answer-layout {
+    padding: 12px 12px 16px;
+  }
   .sk-mark-text {
-    display: none;
+    display: inline;
   }
   .sk-mark {
-    padding: 1px 5px;
+    min-height: 36px;
+    padding: 6px 12px;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .sk-mark .anticon {
+    font-size: 15px;
   }
   .sk-question-head {
     flex-wrap: wrap;
+    row-gap: 10px;
   }
-  .sk-question-head .sk-question-title {
-    order: 3;
-    flex: 1 1 100% !important;
+  .sk-question-head .sk-question-number,
+  .sk-question-head .bp-tag {
+    order: 1;
+    margin-right: auto;
   }
   .sk-question-head .sk-mark {
     order: 2;
   }
-  .sk-question-head .bp-tag {
-    order: 1;
+  .sk-question-head .sk-question-title {
+    order: 3;
+    flex: 1 1 100% !important;
+    font-size: var(--sk-stem-size, 18px) !important;
+    font-weight: 600;
+    line-height: 1.65;
+  }
+  .sk-question-body,
+  .sk-question-desc {
+    padding-left: 0 !important;
+  }
+  .sk-option {
+    font-size: 15px;
+    font-weight: 400;
+    padding: 13px 14px;
+    line-height: 1.6;
+  }
+  .sk-option-key {
+    flex: 0 0 26px;
+    height: 26px;
+    line-height: 24px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sk-matrix-wrap {
+    -webkit-overflow-scrolling: touch;
   }
 }
 

@@ -65,4 +65,6 @@ public class UserRequest {
 
 	private String uiTheme;
 
+	private String uiLocale;
+
 }

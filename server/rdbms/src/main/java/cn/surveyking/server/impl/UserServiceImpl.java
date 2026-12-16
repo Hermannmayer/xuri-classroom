@@ -130,6 +130,11 @@ public class UserServiceImpl extends BaseService<UserMapper, User> implements Us
 	}
 
 	@Override
+	public void updateUiLocale(UserRequest request) {
+		userAdminService.updateUiLocale(request);
+	}
+
+	@Override
 	@CacheEvict(cacheNames = "userCache", key = "#id")
 	public void deleteUser(String id) {
 		userAdminService.deleteUser(id);

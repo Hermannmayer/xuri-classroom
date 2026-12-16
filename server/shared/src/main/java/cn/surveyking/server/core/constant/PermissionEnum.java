@@ -233,6 +233,8 @@ public enum PermissionEnum {
 
 		private final String group;
 
+		private final String i18nKey;
+
 		private final String description;
 
 		private final boolean suggested;
@@ -244,6 +246,7 @@ public enum PermissionEnum {
 			this.code = permission.getCode();
 			this.name = permission.getName();
 			this.group = permission.getGroup().getLabel();
+			this.i18nKey = "perm." + permission.getCode().replace(':', '.');
 			this.description = permission.getDescription();
 			this.suggested = permission.isSuggested();
 			this.studentOnly = permission.isStudentOnly();
@@ -254,6 +257,7 @@ public enum PermissionEnum {
 			this.code = code;
 			this.name = name;
 			this.group = group;
+			this.i18nKey = code == null ? null : "perm." + code.replace(':', '.');
 			this.description = description;
 			this.suggested = suggested;
 			this.studentOnly = studentOnly;
@@ -269,12 +273,19 @@ public enum PermissionEnum {
 
 		private final String group;
 
+		private final String groupKey;
+
 		private final int total;
 
 		private final List<PermissionItem> permissions;
 
 		public PermissionGroupView(String group, List<PermissionItem> permissions) {
+			this(group, null, permissions);
+		}
+
+		public PermissionGroupView(String group, String groupKey, List<PermissionItem> permissions) {
 			this.group = group;
+			this.groupKey = groupKey;
 			this.total = permissions.size();
 			this.permissions = permissions;
 		}
@@ -295,7 +306,7 @@ public enum PermissionEnum {
 			if (entry.getValue().isEmpty()) {
 				continue;
 			}
-			result.add(new PermissionGroupView(entry.getKey().getLabel(), entry.getValue()));
+			result.add(new PermissionGroupView(entry.getKey().getLabel(), "perm.group." + entry.getKey().name().toLowerCase(java.util.Locale.ROOT), entry.getValue()));
 		}
 		return result;
 	}
