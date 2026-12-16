@@ -4,6 +4,7 @@ import { AutoComplete, Checkbox, DatePicker, InputNumber, Modal, Segmented, Sele
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { Dayjs } from 'dayjs';
 import { get, post } from '../../api';
+import ClassTreeSelect from '../../components/ClassTreeSelect';
 import type {
   AnswerFreqEnum,
   AnswerSetting,
@@ -20,10 +21,6 @@ export interface BatchProject {
   setting?: ProjectSetting;
 }
 
-interface Dept {
-  id: string;
-  name?: string;
-}
 
 interface ProjectTreeNode {
   id: string;
@@ -314,7 +311,6 @@ export default function BatchSettingModal({
   const [maxSwitchScreenTimes, setMaxSwitchScreenTimes] = useState<ValueState<number | null>>(valueState(null));
   const [passModePerSeconds, setPassModePerSeconds] = useState<ValueState<number | null>>(valueState(null));
 
-  const [depts, setDepts] = useState<Dept[]>([]);
   const [authDeptIds, setAuthDeptIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -351,10 +347,6 @@ export default function BatchSettingModal({
 
   useEffect(() => {
     if (!open) return;
-    get<Dept[]>('/api/system/dept/list')
-      .then((list) => setDepts(Array.isArray(list) ? list : []))
-      .catch((e: Error) => message.error(e.message));
-
     get<{ name?: string }[]>('/api/project/categories')
       .then((list) =>
         setCategoryOptions(
@@ -663,16 +655,12 @@ export default function BatchSettingModal({
       <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10, lineHeight: 1.7 }}>
         追加授权：只会在现有授权上增加，不会撤销已有授权。授权后该班学员可在「我的考试」看到这些项目。
       </div>
-      <Select
-        mode="multiple"
-        allowClear
-        showSearch
-        optionFilterProp="label"
+      <ClassTreeSelect
+        multiple
         value={authDeptIds}
-        onChange={setAuthDeptIds}
-        placeholder="选择要授权的班级/用户组"
+        onChange={(next: string[]) => setAuthDeptIds(next ?? [])}
+        placeholder="选择要授权的教学班（支持按目录/班级名搜索）"
         style={{ width: '100%' }}
-        options={depts.map((dept) => ({ value: dept.id, label: dept.name || dept.id }))}
       />
       <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 8 }}>
         已选 {authDeptIds.length} 个班级 · 未选择则不执行授权

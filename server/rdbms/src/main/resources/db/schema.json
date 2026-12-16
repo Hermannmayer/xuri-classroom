@@ -404,6 +404,11 @@
         "column:t_repo_tag.group_name",
         "index:t_repo_tag.idx_repo_tag_group"
       ]
+    },
+    {
+      "_comment": "2.11.3 统一选择器、练习即时反馈与班级资源授权修复（无结构变更）",
+      "version": "2.11.3",
+      "requires": []
     }
   ]
 }

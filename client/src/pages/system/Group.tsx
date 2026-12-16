@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
+import OrgTreeSelect from '../../components/OrgTreeSelect';
 import DeleteDeptDialog from '../../features/teaching/DeleteDeptDialog';
 import { ApiError, get, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
@@ -43,9 +44,6 @@ function buildTree(list: Dept[]): Dept[] {
   return roots;
 }
 
-function flattenDepts(list: Dept[], depth = 0): { id: string; name: string; depth: number }[] {
-  return list.flatMap((d) => [{ id: d.id, name: d.name, depth }, ...flattenDepts(d.children ?? [], depth + 1)]);
-}
 
 function flattenDeptNodes(list: Dept[], depth = 0): { node: Dept; depth: number }[] {
   return list.flatMap((node) => [{ node, depth }, ...flattenDeptNodes(node.children ?? [], depth + 1)]);
@@ -399,12 +397,10 @@ export default function SystemGroup({ embedded = false }: { embedded?: boolean }
             <Input placeholder="例如：教务处 / 护理教研组" />
           </Form.Item>
           <Form.Item name="parentId" label="上级用户组" extra="留空表示顶层">
-            <Select
-              allowClear
+            <OrgTreeSelect
+              nodes={tree}
+              excludeId={editing?.id}
               placeholder="顶层（不选）"
-              options={flattenDepts(tree)
-                .filter((d) => d.id !== editing?.id)
-                .map((d) => ({ value: d.id, label: `${'　'.repeat(d.depth)}${d.name}` }))}
             />
           </Form.Item>
           <Form.Item

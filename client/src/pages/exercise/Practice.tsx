@@ -1,4 +1,4 @@
-import { appMessage as message } from '../../utils/antdFeedback';
+import { appMessage as message, appModal as modal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, Empty, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
@@ -22,6 +22,7 @@ import { readMarks, writeMarks } from '../../utils/answerStorage';
 import { flattenSchema } from '../../schema/flatten';
 import type { SurveySchema } from '../../schema/types';
 import { buildView, QuestionCard } from '../../features/exam/ExamResult';
+import { PRACTICE_CHOICE_TYPES, PracticeFeedback } from '../../components/PracticeFeedback';
 
 
 interface TemplateView {
@@ -150,6 +151,10 @@ export default function Practice() {
     return '题库练习';
   });
   const [phase, setPhase] = useState<'answer' | 'result'>('answer');
+  /** 默认开启练习模式：选完选项立即展示对错与解析；可切换为测验模式（交卷后统一看答案） */
+  const [instantMode, setInstantMode] = useState(true);
+  const [practiceTouched, setPracticeTouched] = useState<Record<string, boolean>>({});
+  const [resultFilter, setResultFilter] = useState<'wrong' | 'unanswered' | 'all'>('wrong');
   const mode = search.get('mode') || 'full';
 
   useEffect(() => {
@@ -550,6 +555,30 @@ export default function Practice() {
     }
   };
 
+  const confirmSubmit = () => {
+    if (!root || submitting) return;
+    const unanswered = Math.max(0, sheetTotal - answeredCount);
+    const title =
+      answeredCount === 0
+        ? '尚未作答，确认提交？'
+        : unanswered > 0
+          ? `还有 ${unanswered} 题未作答，确认提交？`
+          : '确认提交本次练习？';
+    const content =
+      answeredCount === 0
+        ? '您还没有作答任何题目，直接提交不会产生错题记录。'
+        : unanswered > 0
+          ? `当前已答 ${answeredCount} / ${sheetTotal} 题，还有 ${unanswered} 题未答。仅答错的客观题会加入错题本，未作答的题目不会记入错题本。`
+          : `全部 ${sheetTotal} 题已作答，提交后可查看完整复盘与解析。`;
+    modal.confirm({
+      title,
+      content,
+      okText: '确认提交',
+      cancelText: '继续练习',
+      onOk: () => submit(),
+    });
+  };
+
   useEffect(() => {
     void get<string[]>('/api/repo/book/favorites')
       .then((ids) => setFavorites(new Set(ids ?? [])))
@@ -639,9 +668,21 @@ export default function Practice() {
   if (phase === 'result' && root) {
     const reviewViews = flat.map((q) => buildView(q, values[q.id]));
     const correctCount = reviewViews.filter((v) => v.status === 'correct').length;
-    const wrongViews = reviewViews.filter((v) => v.judgeable && (v.status === 'wrong' || v.status === 'unanswered'));
+    const onlyWrongViews = reviewViews.filter((v) => v.judgeable && v.status === 'wrong');
+    const unansweredViews = reviewViews.filter((v) => v.status === 'unanswered');
+    const activeFilter =
+      resultFilter === 'wrong' && onlyWrongViews.length === 0
+        ? unansweredViews.length > 0
+          ? 'unanswered'
+          : 'all'
+        : resultFilter === 'unanswered' && unansweredViews.length === 0
+          ? 'all'
+          : resultFilter;
+    const shownViews =
+      activeFilter === 'wrong' ? onlyWrongViews : activeFilter === 'unanswered' ? unansweredViews : reviewViews;
     const restartPractice = () => {
       setValues({});
+      setPracticeTouched({});
       setIndex(0);
       setPhase('answer');
     };
@@ -664,13 +705,18 @@ export default function Practice() {
               {repoName} · 练习复盘
             </div>
             <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-              共 {reviewViews.length} 题 · 答对 {correctCount} 题 · 错题/未答 {wrongViews.length} 题
+              共 {reviewViews.length} 题 · 答对 {correctCount} 题 · 答错 {onlyWrongViews.length} 题 · 未答 {unansweredViews.length} 题
             </div>
+            {unansweredViews.length > 0 && (
+              <div style={{ fontSize: 11, color: 'var(--bp-hint)', marginTop: 4 }}>
+                注：仅答错的客观题已自动记入错题本，未作答的题目不会记入错题本。
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {wrongViews.length > 0 && (
+            {onlyWrongViews.length > 0 && (
               <Button onClick={() => navigate(`/repo/book?type=1&repoId=${encodeURIComponent(repoId)}`)}>
-                去错题本复刷
+                去错题本复刷（{onlyWrongViews.length}）
               </Button>
             )}
             <Button onClick={restartPractice}>再练一遍</Button>
@@ -679,7 +725,18 @@ export default function Practice() {
             </Button>
           </div>
         </div>
-        {(wrongViews.length > 0 ? wrongViews : reviewViews).map((view) => (
+        <div style={{ marginBottom: 12 }}>
+          <Segmented
+            value={activeFilter}
+            onChange={(value) => setResultFilter(value as 'wrong' | 'unanswered' | 'all')}
+            options={[
+              { label: `答错 (${onlyWrongViews.length})`, value: 'wrong', disabled: onlyWrongViews.length === 0 },
+              { label: `未答 (${unansweredViews.length})`, value: 'unanswered', disabled: unansweredViews.length === 0 },
+              { label: `全部 (${reviewViews.length})`, value: 'all' },
+            ]}
+          />
+        </div>
+        {shownViews.map((view) => (
           <QuestionCard key={view.q.id} view={view} />
         ))}
       </div>
@@ -718,6 +775,14 @@ export default function Practice() {
             )}
           </div>
         </div>
+        <Segmented
+          value={instantMode ? 'practice' : 'exam'}
+          onChange={(value) => setInstantMode(value === 'practice')}
+          options={[
+            { label: '练习模式', value: 'practice' },
+            { label: '测验模式', value: 'exam' },
+          ]}
+        />
         <Segmented
           value={layout}
           onChange={(value) => setLayout(value as Layout)}
@@ -809,14 +874,39 @@ export default function Practice() {
           </div>
         )}
         {layout === 'single' ? (
-          pageSchema ? (
-            <SchemaRenderer
-              schema={pageSchema}
-              values={values}
-              onChange={handleValueChange}
-              mode="answer"
-              numberOffset={currentIndex}
-            />
+          pageSchema && currentQuestion ? (
+            <>
+              <SchemaRenderer
+                schema={pageSchema}
+                values={values}
+                onChange={handleValueChange}
+                mode="answer"
+                numberOffset={currentIndex}
+              />
+              {instantMode && (
+                <>
+                  {!PRACTICE_CHOICE_TYPES.has(currentQuestion.schema.type) &&
+                    !practiceTouched[currentQuestion.schema.id] &&
+                    !isEmptyAnswer(values[currentQuestion.schema.id]) && (
+                      <div style={{ marginTop: 10 }}>
+                        <Button
+                          size="small"
+                          onClick={() =>
+                            setPracticeTouched((prev) => ({ ...prev, [currentQuestion.schema.id]: true }))
+                          }
+                        >
+                          核对答案
+                        </Button>
+                      </div>
+                    )}
+                  <PracticeFeedback
+                    schema={currentQuestion.schema}
+                    value={values[currentQuestion.schema.id]}
+                    touched={Boolean(practiceTouched[currentQuestion.schema.id])}
+                  />
+                </>
+              )}
+            </>
           ) : (
             <div style={{ padding: 24, textAlign: 'center' }}>
               <Spin />
@@ -824,12 +914,43 @@ export default function Practice() {
           )
         ) : (
           <>
-            <SchemaRenderer
-              schema={root}
-              values={values}
-              onChange={handleValueChange}
-              mode="answer"
-            />
+            {instantMode ? (
+              flat.map((item, idx) => (
+                <div key={item.id} data-qid={item.id} style={{ marginBottom: 14 }}>
+                  <SchemaRenderer
+                    schema={{ ...root, children: [item.schema] }}
+                    values={values}
+                    onChange={handleValueChange}
+                    mode="answer"
+                    numberOffset={idx}
+                  />
+                  {!PRACTICE_CHOICE_TYPES.has(item.schema.type) &&
+                    !practiceTouched[item.schema.id] &&
+                    !isEmptyAnswer(values[item.schema.id]) && (
+                      <div style={{ marginTop: 8 }}>
+                        <Button
+                          size="small"
+                          onClick={() => setPracticeTouched((prev) => ({ ...prev, [item.schema.id]: true }))}
+                        >
+                          核对答案
+                        </Button>
+                      </div>
+                    )}
+                  <PracticeFeedback
+                    schema={item.schema}
+                    value={values[item.schema.id]}
+                    touched={Boolean(practiceTouched[item.schema.id])}
+                  />
+                </div>
+              ))
+            ) : (
+              <SchemaRenderer
+                schema={root}
+                values={values}
+                onChange={handleValueChange}
+                mode="answer"
+              />
+            )}
             {hasMore && (
               <div
                 ref={sentinelRef}
@@ -900,12 +1021,12 @@ export default function Practice() {
                 {favorites.has(currentQuestion.schema.id) ? '已收藏' : '收藏'}
               </Button>
             )}
-            <Button type="primary" loading={submitting} onClick={() => void submit()}>
+            <Button type="primary" loading={submitting} onClick={confirmSubmit}>
               提交
             </Button>
           </>
         ) : (
-          <Button type="primary" loading={submitting} onClick={() => void submit()}>
+          <Button type="primary" loading={submitting} onClick={confirmSubmit}>
             标记完成
           </Button>
         )}

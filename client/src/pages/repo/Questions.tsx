@@ -161,13 +161,7 @@ export default function RepoQuestions() {
   const [questionType, setQuestionType] = useState<string>();
   const [tagFilter, setTagFilter] = useState<string[]>([]);
 
-  const [typeOptions, setTypeOptions] = useState<string[]>([
-    'Radio',
-    'Checkbox',
-    'Judge',
-    'FillBlank',
-    'Textarea',
-  ]);
+  const [typeOptions, setTypeOptions] = useState<string[]>([]);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
   const [tagFilterOptions, setTagFilterOptions] = useState<string[]>([]);
   const [tagFilterLoading, setTagFilterLoading] = useState(false);
@@ -285,6 +279,30 @@ export default function RepoQuestions() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setTypeOptions([]);
+    if (!repoId) return;
+    let alive = true;
+    void getWithPagination<{ id: string; repoQuestionTypes?: { questionType: string; total: number }[] }>(
+      '/api/repo/list',
+      { current: 1, pageSize: 200 },
+    )
+      .then((res) => {
+        if (!alive) return;
+        const hit = (res.data ?? []).find((item) => item.id === repoId);
+        const existing = (hit?.repoQuestionTypes ?? [])
+          .filter((item) => Number(item.total ?? 0) > 0 && item.questionType)
+          .map((item) => item.questionType);
+        if (existing.length > 0) {
+          setTypeOptions((prev) => Array.from(new Set([...existing, ...prev])));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [repoId]);
 
   useEffect(() => {
     setTagFilter((prev) => (prev.length ? [] : prev));

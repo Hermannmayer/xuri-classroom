@@ -46,6 +46,7 @@ interface RepoView {
   priority?: number;
   setting?: string;
   total?: number;
+  repoQuestionTypes?: { questionType: string; total: number }[];
   shared?: boolean;
   category?: string;
   isPractice?: boolean;
@@ -275,14 +276,55 @@ export default function RepoList() {
     },
   });
 
+  const getAvailableRandomTypes = (row?: RepoView | null) => {
+    const raw = row?.repoQuestionTypes ?? [];
+    const byType = new Map(raw.map((item) => [item.questionType, Number(item.total ?? 0)]));
+    if (raw.length > 0) {
+      return Object.entries(PRACTICE_TYPE_LABEL)
+        .map(([type, label]) => ({ type, label, total: byType.get(type) ?? 0 }))
+        .filter((item) => item.total > 0);
+    }
+    return Object.entries(PRACTICE_TYPE_LABEL).map(([type, label]) => ({
+      type,
+      label,
+      total: Number(row?.total ?? 0),
+    }));
+  };
+
+  const buildRandomDefaults = (row: RepoView, targetTotal: number) => {
+    const available = getAvailableRandomTypes(row);
+    const next: Record<string, number> = { Radio: 0, Checkbox: 0, Judge: 0, FillBlank: 0, Textarea: 0 };
+    if (!available.length) return next;
+    const sumTotal = available.reduce((acc, item) => acc + item.total, 0);
+    const cap = Math.max(1, Math.min(targetTotal, sumTotal || targetTotal));
+    let left = cap;
+    available.forEach((item, index) => {
+      const isLast = index === available.length - 1;
+      const proportional = sumTotal > 0 ? Math.max(1, Math.round((cap * item.total) / sumTotal)) : Math.max(1, Math.floor(cap / available.length));
+      const take = isLast ? Math.min(left, item.total || left) : Math.min(proportional, item.total || proportional, left);
+      next[item.type] = Math.max(0, take);
+      left -= next[item.type];
+    });
+    return next;
+  };
+
   const openRandom = (row: RepoView) => {
+    const repoTotal = Number(row.total ?? 0);
+    const defaultTarget = Math.min(20, Math.max(1, repoTotal || 20));
+    randomForm.setFieldsValue(buildRandomDefaults(row, defaultTarget));
     setRandomRepo(row);
+  };
+
+  const applyRandomPreset = (targetTotal: number) => {
+    if (!randomRepo) return;
+    randomForm.setFieldsValue(buildRandomDefaults(randomRepo, targetTotal));
   };
 
   const submitRandom = async () => {
     if (!randomRepo) return;
     const values = await randomForm.validateFields();
-    const counts = ['Radio', 'Checkbox', 'Judge', 'FillBlank', 'Textarea']
+    const availableTypes = getAvailableRandomTypes(randomRepo).map((item) => item.type);
+    const counts = availableTypes
       .map((type) => ({ type, count: Number(values[type] ?? 0) }))
       .filter((item) => item.count > 0)
       .map((item) => `${item.type}:${item.count}`)
@@ -1260,23 +1302,60 @@ export default function RepoList() {
         width={520}
         destroyOnHidden
       >
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-          选择题型并填写题数，题数为 0 的题型不会抽取。
-        </div>
-        <Form
-          form={randomForm}
-          layout="vertical"
-          preserve={false}
-          initialValues={{ Radio: 0, Checkbox: 0, Judge: 0, FillBlank: 0, Textarea: 0 }}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-            {Object.entries(PRACTICE_TYPE_LABEL).map(([type, label]) => (
-              <Form.Item key={type} name={type} label={label}>
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} placeholder="0" />
-              </Form.Item>
-            ))}
-          </div>
-        </Form>
+        {(() => {
+          const availableTypes = getAvailableRandomTypes(randomRepo);
+          const repoTotal = Number(randomRepo?.total ?? 0);
+          const presets = [10, 20, 50, 100].filter((n) => repoTotal <= 0 || n < repoTotal);
+          return (
+            <>
+              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
+                仅展示本题库实际包含的题型；可点快捷题量一键分配，也可手动填写各题型数量（0 表示不抽）。
+              </div>
+              {availableTypes.length > 0 && (
+                <Space size={6} wrap style={{ marginBottom: 12 }}>
+                  <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>快捷填充：</span>
+                  {presets.map((n) => (
+                    <Button key={n} size="small" onClick={() => applyRandomPreset(n)}>
+                      {n} 题
+                    </Button>
+                  ))}
+                  {repoTotal > 0 && (
+                    <Button size="small" onClick={() => applyRandomPreset(repoTotal)}>
+                      全部（{repoTotal} 题）
+                    </Button>
+                  )}
+                </Space>
+              )}
+              {availableTypes.length === 0 ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该题库暂无可练习的题目" />
+              ) : (
+                <Form
+                  form={randomForm}
+                  layout="vertical"
+                  preserve={false}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+                    {availableTypes.map((item) => (
+                      <Form.Item
+                        key={item.type}
+                        name={item.type}
+                        label={item.total > 0 ? `${item.label}（共 ${item.total} 题）` : item.label}
+                      >
+                        <InputNumber
+                          min={0}
+                          max={item.total > 0 ? item.total : undefined}
+                          precision={0}
+                          style={{ width: '100%' }}
+                          placeholder="0"
+                        />
+                      </Form.Item>
+                    ))}
+                  </div>
+                </Form>
+              )}
+            </>
+          );
+        })()}
       </Modal>
 
       <Modal

@@ -529,13 +529,25 @@ export default function RepoBook() {
             type="primary"
             icon={<PlayCircleOutlined />}
             disabled={loading || total === 0}
+            title="按当前筛选条件开始练习"
             onClick={() => startPractice('filter')}
           >
-            {projectId ? '练本场错题' : '继续练习'}
+            {projectId
+              ? `练本场错题（${total}）`
+              : repoId || typeFilter !== 'all' || nameKeyword.trim() || noteKeyword.trim()
+                ? `练当前筛选（${total}）`
+                : `开始练习（${total}）`}
           </Button>
-          <Button icon={<PlayCircleOutlined />} disabled={loading} onClick={() => startPractice('all')}>
-            全部练习
-          </Button>
+          {(projectId || repoId || typeFilter !== 'all' || nameKeyword.trim() || noteKeyword.trim()) && (
+            <Button
+              icon={<PlayCircleOutlined />}
+              disabled={loading}
+              title="忽略当前筛选，练习错题本/收藏夹里的全部题目"
+              onClick={() => startPractice('all')}
+            >
+              练全部
+            </Button>
+          )}
         </Space>
       </div>
 

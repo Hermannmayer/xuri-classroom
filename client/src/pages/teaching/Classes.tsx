@@ -25,6 +25,8 @@ import type { TreeDataNode } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ArrowLeftOutlined, DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { get, post } from '../../api';
+import ClassTreeSelect from '../../components/ClassTreeSelect';
+import StaffSelect from '../../components/StaffSelect';
 import { can, loadAuthorities } from '../../auth/permissions';
 import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
@@ -212,20 +214,6 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
   }, [visibleTree]);
 
   const treeData = useMemo<TreeDataNode[]>(() => toTreeData(visibleTree), [visibleTree]);
-  const targetClassOptions = useMemo(() => {
-    const result: { value: string; label: string }[] = [];
-    const walk = (nodes: ClassNode[], prefix: string) => {
-      for (const node of nodes) {
-        const label = prefix ? prefix + ' / ' + node.name : node.name;
-        if (node.id !== selectedId && node.accessible !== false && node.manageable !== false && node.classKind !== 'group') {
-          result.push({ value: node.id, label });
-        }
-        walk(node.children ?? [], label);
-      }
-    };
-    walk(tree, '');
-    return result;
-  }, [tree, selectedId]);
   /** 手机端班级卡片：容器班当分组标题，教学班一张卡一行，点击进详情 */
   const mobileClassList = useMemo(() => {
     const out: Array<{ node: ClassNode; depth: number }> = [];
@@ -402,19 +390,18 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
       width: 220,
       render: (_: unknown, row) =>
         canApprove ? (
-          <Select
+          <ClassTreeSelect
             size="small"
-            showSearch
-            optionFilterProp="label"
+            nodes={tree}
+            allowClear={false}
             value={
               pendingDept[row.id] ||
               (classOptions.some((option) => option.value === row.deptId) ? row.deptId : undefined)
             }
             placeholder={row.deptName ? '原申请：' + row.deptName + '（请改选教学班）' : '选择教学班'}
             style={{ width: '100%' }}
-            options={classOptions}
             onChange={(value: string) => setPendingDept((prev) => ({ ...prev, [row.id]: value }))}
-            aria-label={'为 ' + (row.name || '该学员') + ' 选择班级'}
+            ariaLabel={'为 ' + (row.name || '该学员') + ' 选择班级'}
           />
         ) : (
           row.deptName || '—'
@@ -927,18 +914,6 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
   };
 
   // 已授权的老师不再出现在候选里，避免重复提交
-  const teacherOptionData = useMemo(() => {
-    const granted = new Set(teachers.map((t) => t.userId));
-    return options
-      .filter((o) => !granted.has(o.id))
-      .map((o) => ({
-        value: o.id,
-        label:
-          (o.name || '(未命名)') +
-          (o.username ? '（' + o.username + '）' : '') +
-          (o.deptName ? ' · ' + o.deptName : ''),
-      }));
-  }, [options, teachers]);
 
   const selectedMembers = members.filter((row) => selectedMemberKeys.includes(row.id || row.username || ''));
 
@@ -1726,18 +1701,17 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
           description="不改变学员的主班；兼报班能看到本班分配的考试/题库，成绩仍记主班。每人最多 3 个班（1 主班 + 2 兼报）。"
         />
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-          <Select
-            showSearch
-            optionFilterProp="label"
+          <ClassTreeSelect
+            nodes={tree}
+            excludeIds={selected?.id ? [selected.id] : undefined}
             style={{ minWidth: 240, flex: '1 1 240px' }}
             placeholder="1. 选择来源班级"
             value={candidateSource}
-            options={classOptions.filter((option) => option.value !== selected?.id)}
             onChange={(value: string) => {
               setCandidateSource(value);
               setCandidateSelected([]);
             }}
-            aria-label="选择来源班级"
+            ariaLabel="选择来源班级"
           />
           <Input
             allowClear
@@ -1796,33 +1770,30 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
           description="主班决定学籍、资料维护和成绩归属；兼报班能看到该班分配的考试/题库。只能选择你有管理权限的教学班。"
         />
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 6 }}>主班（必选）</div>
-        <Select
-          showSearch
-          optionFilterProp="label"
+        <ClassTreeSelect
+          nodes={tree}
+          allowClear={false}
           style={{ width: '100%', marginBottom: 14 }}
           value={assignPrimary}
           placeholder="选择主班"
-          options={classOptions}
           onChange={(value: string) => {
             setAssignPrimary(value);
             setAssignExtras((prev) => prev.filter((deptId) => deptId !== value));
           }}
-          aria-label="选择主班"
+          ariaLabel="选择主班"
         />
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 6 }}>
           兼报班（最多 2 个，可不选）
         </div>
-        <Select
-          mode="multiple"
-          showSearch
-          optionFilterProp="label"
+        <ClassTreeSelect
+          nodes={tree}
+          multiple
+          excludeIds={assignPrimary ? [assignPrimary] : undefined}
           style={{ width: '100%', marginBottom: 14 }}
           value={assignExtras}
-          placeholder="选择兼报班"
-          maxCount={2}
-          options={classOptions.filter((option) => option.value !== assignPrimary)}
-          onChange={(values: string[]) => setAssignExtras(values)}
-          aria-label="选择兼报班"
+          placeholder="选择兼报班（最多 2 个）"
+          onChange={(values: string[]) => setAssignExtras((values ?? []).slice(0, 2))}
+          ariaLabel="选择兼报班"
         />
         {assignTarget && (
           <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
@@ -1971,27 +1942,25 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
         ) : batchAction === 'transfer' ? (
           <>
             <p style={{ color: 'var(--bp-orange)' }}>只转移主班学员；兼报学员会被跳过。转移后原主班不再保留该学员。</p>
-            <Select
-              showSearch
+            <ClassTreeSelect
+              nodes={tree}
+              excludeIds={selected?.id ? [selected.id] : undefined}
               placeholder="选择目标班级"
               style={{ width: '100%' }}
               value={batchTarget}
               onChange={setBatchTarget}
-              optionFilterProp="label"
-              options={targetClassOptions}
             />
           </>
         ) : (
           <>
             <p>把选中的学员加入目标班作为<b>兼报班</b>，原主班不变；每人最多 1 个主班 + 2 个兼报班。</p>
-            <Select
-              showSearch
+            <ClassTreeSelect
+              nodes={tree}
+              excludeIds={selected?.id ? [selected.id] : undefined}
               placeholder="选择要添加到的班级"
               style={{ width: '100%' }}
               value={batchTarget}
               onChange={setBatchTarget}
-              optionFilterProp="label"
-              options={targetClassOptions}
             />
           </>
         )}
@@ -2113,20 +2082,24 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
             <Radio value={2}>可管理</Radio>
           </Space>
         </Radio.Group>
-        <Select
-          mode="multiple"
-          showSearch
-          allowClear
+        <StaffSelect
+          multiple
+          users={options.map((item) => ({
+            id: item.id,
+            name: item.name,
+            username: item.username,
+            deptName: item.deptName,
+            disabled: teachers.some((t) => t.userId === item.id),
+          }))}
           style={{ width: '100%' }}
           placeholder="输入姓名搜索老师，可多选"
           value={selectedUserIds}
-          onChange={(value: string[]) => setSelectedUserIds(value)}
+          onChange={(value: string[]) => setSelectedUserIds(value ?? [])}
           onSearch={searchTeacherOptions}
           filterOption={false}
           loading={optionLoading}
-          options={teacherOptionData}
           notFoundContent={optionLoading ? <Spin size="small" /> : '没有匹配的老师'}
-          aria-label="选择要授权的老师"
+          ariaLabel="选择要授权的老师"
         />
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
@@ -2207,12 +2180,13 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                       注册时间 {(row as { createAt?: string }).createAt || '—'}
                     </div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Select
+                      <ClassTreeSelect
+                        nodes={tree}
+                        allowClear={false}
                         style={{ flex: 1, minWidth: 140 }}
                         placeholder="选择教学班"
                         value={picked}
-                        onChange={(v) => setPendingDept((prev) => ({ ...prev, [row.id]: v }))}
-                        options={classOptions}
+                        onChange={(v: string) => setPendingDept((prev) => ({ ...prev, [row.id]: v }))}
                       />
                       <Button
                         type="primary"

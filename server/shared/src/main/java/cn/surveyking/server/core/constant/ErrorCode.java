@@ -12,6 +12,10 @@ public enum ErrorCode {
 	RegisterError(1401, "注册失败"),
 	/** 账号已存在 */
 	UsernameExists(1025, "账号已存在"),
+	/** 注册待审核 */
+	AccountPendingApproval(1026, "您的注册申请正在审核中，请等待班主任或管理员审核通过后再登录"),
+	/** 账号已停用 */
+	AccountDisabled(1027, "该账号已被停用或不在有效期内，请联系管理员"),
 	/** 暂停回收 */
 	SurveySuspend(4000, "问卷已暂停回收"),
 	/** 页面不存在 */

@@ -1,10 +1,11 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Drawer, Empty, Input, Select, Spin, Table, Tag } from 'antd';
+import { Alert, Button, Card, DatePicker, Drawer, Empty, Input, Spin, Table, Tag } from 'antd';
 import { ReadOutlined, ReloadOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { useParams, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import BackButton from '../../components/BackButton';
+import ClassTreeSelect from '../../components/ClassTreeSelect';
 import RichTextContent from '../../components/RichTextContent';
 import { formatRichOrMarkdownHtml } from '../../utils/markdown';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -651,16 +652,12 @@ export default function SurveyReport() {
         </span>
 
         {canListClasses ? (
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
+          <ClassTreeSelect
+            loading={classLoading}
             placeholder="全部班级"
             value={classId}
-            loading={classLoading}
+            fallbackOption={classId ? { id: classId, label: className || classId } : undefined}
             style={{ width: isMobile ? '100%' : 240 }}
-            options={classSelectOptions}
-            notFoundContent={classLoading ? '加载中…' : '没有可筛选的班级'}
             onChange={(value?: string) => pickClass(value)}
           />
         ) : null}

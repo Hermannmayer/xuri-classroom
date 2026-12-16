@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, App, Button, Empty, Modal, Popconfirm, Segmented, Select, Spin, Table, Tag, TreeSelect } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, App, Button, Empty, Modal, Popconfirm, Segmented, Select, Table, Tag } from 'antd';
 import { get, getWithPagination, post } from '../../api';
 import type { UserInfo } from '../../api';
 import LinkAction from '../../components/LinkAction';
+import OrgTreeSelect from '../../components/OrgTreeSelect';
+import StaffSelect from '../../components/StaffSelect';
 
 interface Dept {
   id: string;
@@ -181,15 +183,6 @@ export default function GrantModal({
     ]);
 
   /** 树形数据：保留层级，group 多的时候靠树 + 搜索定位，不再靠缩进空格硬凑 */
-  const deptTree = useMemo(() => {
-    const toTree = (list: Dept[]): { value: string; title: string; children?: any[] }[] =>
-      list.map((dept) => ({
-        value: dept.id,
-        title: dept.name,
-        children: dept.children && dept.children.length ? toTree(dept.children) : undefined,
-      }));
-    return toTree(depts);
-  }, [depts]);
 
   const grant = async () => {
     if (targets.length === 0) return;
@@ -439,17 +432,12 @@ export default function GrantModal({
             />
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <TreeSelect
+            <OrgTreeSelect
+              nodes={depts}
               style={{ flex: '1 1 260px', minWidth: 220 }}
-              placeholder="选择教师用户组"
+              placeholder="选择教师用户组 / 教研组"
               value={deptId}
               onChange={setDeptId}
-              treeData={deptTree}
-              showSearch
-              treeNodeFilterProp="title"
-              treeDefaultExpandAll
-              allowClear
-              styles={{ popup: { root: { maxHeight: 420, overflow: 'auto' } } }}
             />
             <Button type="primary" loading={saving} onClick={() => void grant()}>
               授权该用户组
@@ -467,20 +455,15 @@ export default function GrantModal({
             />
           ) : (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Select
-                mode="multiple"
+              <StaffSelect
+                multiple
+                users={users}
+                loading={usersLoading}
                 style={{ flex: '1 1 320px', minWidth: 260 }}
-                placeholder="选择用户（可多选）"
+                placeholder="按姓名、账号或教研组搜索老师（可多选）"
                 value={userIds}
-                onChange={setUserIds}
-                showSearch
-                optionFilterProp="label"
+                onChange={(next: string[]) => setUserIds(next ?? [])}
                 maxTagCount={4}
-                options={users.map((user) => ({
-                  value: user.id,
-                  label: `${user.name || user.username || user.id}${user.deptName ? ` · ${user.deptName}` : ''}`,
-                }))}
-                notFoundContent={usersLoading ? <Spin size="small" /> : users.length ? undefined : '没有可选用户'}
               />
               <Button type="primary" loading={saving} onClick={() => void grant()}>
                 授权所选用户

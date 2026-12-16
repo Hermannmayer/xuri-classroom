@@ -251,13 +251,38 @@ export default function RepoPracticeHome() {
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
           本次从题库抽 {randomCount} 题，按各题型占比分配。
         </div>
-        <InputNumber
-          min={1}
-          max={Math.max(1, total)}
-          value={randomCount}
-          onChange={(value) => setRandomCount(Number(value ?? 1))}
-          style={{ width: 160 }}
-        />
+        <Space size={6} wrap style={{ marginBottom: 12 }}>
+          {[10, 20, 30, 50, 100]
+            .filter((n) => total <= 0 || n < total)
+            .map((n) => (
+              <Button
+                key={n}
+                size="small"
+                type={randomCount === n ? 'primary' : 'default'}
+                onClick={() => setRandomCount(n)}
+              >
+                {n} 题
+              </Button>
+            ))}
+          {total > 0 && (
+            <Button
+              size="small"
+              type={randomCount === total ? 'primary' : 'default'}
+              onClick={() => setRandomCount(total)}
+            >
+              全部（{total}）
+            </Button>
+          )}
+        </Space>
+        <div>
+          <InputNumber
+            min={1}
+            max={Math.max(1, total)}
+            value={randomCount}
+            onChange={(value) => setRandomCount(Number(value ?? 1))}
+            style={{ width: 160 }}
+          />
+        </div>
       </Modal>
 
       <Modal
@@ -277,10 +302,12 @@ export default function RepoPracticeHome() {
               const hit = types.find((item) => item.questionType === value);
               setTypeCount(Math.min(20, hit?.total ?? 1));
             }}
-            options={types.map((item) => ({
-              value: item.questionType,
-              label: (TYPE_LABEL[item.questionType] ?? item.questionType) + '（' + item.total + ' 题）',
-            }))}
+            options={types
+              .filter((item) => item.total > 0)
+              .map((item) => ({
+                value: item.questionType,
+                label: (TYPE_LABEL[item.questionType] ?? item.questionType) + '（' + item.total + ' 题）',
+              }))}
           />
           <InputNumber
             min={1}

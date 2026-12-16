@@ -1,9 +1,12 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, Modal, Popconfirm, Segmented, Select, Table, Tag, TreeSelect } from 'antd';
+import { Button, Empty, Modal, Popconfirm, Segmented, Select, Table, Tag } from 'antd';
 import { PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import { get, getWithPagination, post } from '../../api';
+import ClassTreeSelect from '../../components/ClassTreeSelect';
+import OrgTreeSelect from '../../components/OrgTreeSelect';
+import StaffSelect from '../../components/StaffSelect';
 import type { UserInfo } from '../../api';
 
 interface Partner {
@@ -72,7 +75,7 @@ export default function PartnerPanel({
   const [collabGroup, setCollabGroup] = useState<string>();
 
   const [grantOpen, setGrantOpen] = useState(false);
-  const [grantDept, setGrantDept] = useState<string>();
+  const [grantDepts, setGrantDepts] = useState<string[]>([]);
 
   const [saving, setSaving] = useState(false);
 
@@ -175,16 +178,18 @@ export default function PartnerPanel({
   };
 
   const addGrant = async () => {
-    if (!grantDept) {
-      message.warning('先选一个班级');
+    if (!grantDepts.length) {
+      message.warning('请至少选择一个教学班');
       return;
     }
     setSaving(true);
     try {
-      await post('/api/project/partner/create', { projectId, type: 3, groupId: grantDept });
-      message.success('已授权给该班级，组内学员可在「我的考试」看到这份卷子');
+      for (const groupId of grantDepts) {
+        await post('/api/project/partner/create', { projectId, type: 3, groupId });
+      }
+      message.success(`已授权给 ${grantDepts.length} 个班级，班内学员可在「我的考试」看到这份卷子`);
       setGrantOpen(false);
-      setGrantDept(undefined);
+      setGrantDepts([]);
       await load();
     } catch (e) {
       message.error((e as Error).message);
@@ -354,30 +359,19 @@ export default function PartnerPanel({
           style={{ marginBottom: 10 }}
         />
         {collabMode === 'group' ? (
-          <TreeSelect
-            style={{ width: '100%' }}
-            placeholder="选择教师工作部 / 用户组"
+          <OrgTreeSelect
+            nodes={teacherGroups}
+            placeholder="选择教师工作部 / 教研组"
             value={collabGroup}
             onChange={setCollabGroup}
-            treeData={groupTreeData(teacherGroups)}
-            showSearch
-            treeNodeFilterProp="title"
-            treeDefaultExpandAll
-            allowClear
-            styles={{ popup: { root: { maxHeight: 420, overflow: 'auto' } } }}
           />
         ) : (
-          <Select
-            mode="multiple"
-            style={{ width: '100%' }}
-            placeholder="选择用户（可多选）"
+          <StaffSelect
+            multiple
+            users={users}
+            placeholder="按姓名、账号或教研组搜索老师（可多选）"
             value={selectedUsers}
-            onChange={setSelectedUsers}
-            optionFilterProp="label"
-            options={users.map((u) => ({
-              value: u.userId,
-              label: `${u.name || u.username || u.userId}${u.deptName ? ` · ${u.deptName}` : ''}`,
-            }))}
+            onChange={(next: string[]) => setSelectedUsers(next ?? [])}
           />
         )}
         <div style={{ marginTop: 14 }}>
@@ -410,17 +404,11 @@ export default function PartnerPanel({
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
           授权后，该班级的学员登录后能在「我的考试」里看到这份卷子；未注册的人仍可通过公开链接作答。
         </div>
-        <TreeSelect
-          style={{ width: '100%' }}
-          placeholder="选择班级 / 用户组"
-          value={grantDept}
-          onChange={setGrantDept}
-          treeData={depts.map((d) => ({ value: d.id, title: d.name, children: d.children?.map((c) => ({ value: c.id, title: c.name })) }))}
-          showSearch
-          treeNodeFilterProp="title"
-          treeDefaultExpandAll
-          allowClear
-          styles={{ popup: { root: { maxHeight: 420, overflow: 'auto' } } }}
+        <ClassTreeSelect
+          multiple
+          placeholder="选择要授权的教学班（支持按目录路径搜索，可多选）"
+          value={grantDepts}
+          onChange={(next: string[]) => setGrantDepts(next ?? [])}
         />
       </Modal>
     </div>

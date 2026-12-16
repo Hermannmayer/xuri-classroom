@@ -20,6 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -81,6 +82,26 @@ public class UserApi {
 					user.getUserId(), request.getUsername(), clientAddress);
 			return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString())
 					.header(HttpHeaders.AUTHORIZATION, token).build();
+		}
+		catch (AccountStatusException e) {
+			boolean pendingApproval = false;
+			try {
+				org.springframework.security.core.userdetails.UserDetails details = userService
+						.loadUserByUsername(request.getUsername());
+				if (details instanceof UserInfo ui && Integer.valueOf(0).equals(ui.getStatus())) {
+					pendingApproval = true;
+				}
+			}
+			catch (Exception ignored) {
+				// 读取状态失败时回退为停用提示
+			}
+			org.slf4j.LoggerFactory.getLogger(UserApi.class).warn("登录被拒 username={} ip={} reason={} pending={}",
+					request.getUsername(), clientAddress, e.getClass().getSimpleName(), pendingApproval);
+			auditRecorder.record("AUTH_LOGIN_FAILED", null, loginTargetName(null, request.getUsername()),
+					(pendingApproval ? "待审核账号尝试登录" : "停用账号尝试登录") + " username=" + request.getUsername() + " ip="
+							+ clientAddress,
+					false, e.getMessage());
+			throw new ErrorCodeException(pendingApproval ? ErrorCode.AccountPendingApproval : ErrorCode.AccountDisabled);
 		}
 		catch (Exception e) {
 			org.slf4j.LoggerFactory.getLogger(UserApi.class).warn("登录失败 username={} ip={} reason={}",

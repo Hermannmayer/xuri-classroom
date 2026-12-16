@@ -3,6 +3,7 @@ package cn.surveyking.server.service;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
+import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.NanoIdUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -22,6 +23,7 @@ import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.ProjectPartner;
 import cn.surveyking.server.domain.model.Repo;
 import cn.surveyking.server.domain.model.User;
 import cn.surveyking.server.domain.model.UserDept;
@@ -32,6 +34,7 @@ import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.FileMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
+import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.mapper.RepoMapper;
 import cn.surveyking.server.mapper.UserDeptMapper;
 import cn.surveyking.server.mapper.UserMapper;
@@ -106,6 +109,8 @@ public class ClassResourceService {
 	private final DeptMapper deptMapper;
 
 	private final ProjectMapper projectMapper;
+
+	private final ProjectPartnerMapper projectPartnerMapper;
 
 	private final RepoMapper repoMapper;
 
@@ -537,24 +542,78 @@ public class ClassResourceService {
 			return;
 		}
 		List<String> classIds = studentClassIds(student);
-		if (classIds.isEmpty()) {
-			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
-		}
-		List<ClassResource> rows = loadAssignments(ClassResource.TYPE_PROJECT, project.getId(), classIds);
-		if (rows.isEmpty()) {
-			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
-		}
-		ErrorCode reason = null;
-		for (ClassResource row : rows) {
-			ErrorCode invalid = invalidReason(row, project.getStatus(), project.getSetting());
-			if (invalid == null) {
-				return;
+		List<ClassResource> rows = classIds.isEmpty() ? Collections.emptyList()
+				: loadAssignments(ClassResource.TYPE_PROJECT, project.getId(), classIds);
+		if (!rows.isEmpty()) {
+			ErrorCode reason = null;
+			for (ClassResource row : rows) {
+				ErrorCode invalid = invalidReason(row, project.getStatus(), project.getSetting());
+				if (invalid == null) {
+					return;
+				}
+				if (reason == null) {
+					reason = invalid;
+				}
 			}
-			if (reason == null) {
-				reason = invalid;
+			throw new ErrorCodeException(reason == null ? ErrorCode.ProjectNotFound : reason);
+		}
+		// 兼容通过「授权给班级 / 文件夹授权 / 系统用户白名单」写入 t_project_partner 的授权记录
+		if (hasPartnerRespondentGrant(project.getId(), student.getId(), classIds)) {
+			if (!Integer.valueOf(1).equals(project.getStatus())) {
+				throw new ErrorCodeException(ErrorCode.SurveySuspend);
+			}
+			return;
+		}
+		throw new ErrorCodeException(ErrorCode.ProjectNotFound);
+	}
+
+	/** 检查试卷（或其上级文件夹）是否通过 t_project_partner 授权给了学员本人或所在班级（含上级容器班） */
+	private boolean hasPartnerRespondentGrant(String projectId, String studentId, List<String> classIds) {
+		if (!StringUtils.hasText(projectId)) {
+			return false;
+		}
+		Set<String> targetProjectIds = new LinkedHashSet<>();
+		String cursor = projectId;
+		for (int hop = 0; hop < 10 && StringUtils.hasText(cursor); hop++) {
+			if (!targetProjectIds.add(cursor)) {
+				break;
+			}
+			Project node = projectMapper.selectById(cursor);
+			cursor = node == null ? null : node.getParentId();
+		}
+		Set<String> groupIds = new LinkedHashSet<>();
+		if (!CollectionUtils.isEmpty(classIds)) {
+			for (String cid : classIds) {
+				String dCursor = cid;
+				for (int hop = 0; hop < 6 && StringUtils.hasText(dCursor); hop++) {
+					if (!groupIds.add(dCursor)) {
+						break;
+					}
+					Dept dept = deptMapper.selectById(dCursor);
+					dCursor = dept == null ? null : dept.getParentId();
+				}
 			}
 		}
-		throw new ErrorCodeException(reason == null ? ErrorCode.ProjectNotFound : reason);
+		if (!StringUtils.hasText(studentId) && groupIds.isEmpty()) {
+			return false;
+		}
+		Long count = projectPartnerMapper.selectCount(Wrappers.<ProjectPartner>lambdaQuery()
+				.in(ProjectPartner::getProjectId, targetProjectIds)
+				.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType())
+				.and(w -> {
+					boolean hasLeft = false;
+					if (!groupIds.isEmpty()) {
+						w.in(ProjectPartner::getGroupId, groupIds);
+						hasLeft = true;
+					}
+					if (StringUtils.hasText(studentId)) {
+						if (hasLeft) {
+							w.or();
+						}
+						w.eq(ProjectPartner::getUserId, studentId);
+					}
+				}));
+		return count != null && count > 0;
 	}
 
 	/** 资源本身被删除时清理它的班级分配（例如题库删除） */

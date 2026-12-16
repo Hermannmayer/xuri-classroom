@@ -5,6 +5,7 @@ import type { TableProps } from 'antd';
 import { TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
 import { getWithPagination, post } from '../../api';
+import UserPickerModal from '../../components/UserPickerModal';
 
 interface Partner {
   id: string;
@@ -81,6 +82,7 @@ export default function WhitelistPanel({
   const [users, setUsers] = useState<SysUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [namesText, setNamesText] = useState('');
 
   const loadRows = useCallback(
@@ -148,9 +150,10 @@ export default function WhitelistPanel({
     }
   };
 
-  const addUsers = async () => {
+  const addUsers = async (explicitIds?: string[]) => {
+    const targetIds = explicitIds ?? selectedUsers;
     const exists = new Set(systemRows.map((row) => row.userId));
-    const userIds = selectedUsers.filter((id) => !exists.has(id));
+    const userIds = targetIds.filter((id) => !exists.has(id));
     if (userIds.length === 0) {
       message.warning(selectedUsers.length ? '所选账号已经在名单里' : '先选要添加的账号');
       return;
@@ -346,7 +349,24 @@ export default function WhitelistPanel({
               >
                 添加
               </Button>
+              <Button onClick={() => setPickerOpen(true)}>
+                按班级/部门选人
+              </Button>
             </div>
+            <UserPickerModal
+              open={pickerOpen}
+              title="按班级 / 部门选择白名单人员"
+              users={users}
+              loading={usersLoading}
+              existingIds={systemRows.map((row) => row.userId).filter((id): id is string => Boolean(id))}
+              confirmLoading={saving}
+              okText="添加到白名单"
+              onCancel={() => setPickerOpen(false)}
+              onConfirm={async (ids) => {
+                await addUsers(ids);
+                setPickerOpen(false);
+              }}
+            />
             <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
               已选 {selectedUsers.length} 人；已经在名单里的账号不会重复添加。只显示系统用户白名单，班级授权在「协作管理员」里管理。
             </div>

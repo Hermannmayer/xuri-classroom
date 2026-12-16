@@ -15,6 +15,8 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { get } from '../../../api';
+import ClassTreeSelect from '../../../components/ClassTreeSelect';
+import StaffSelect, { type StaffOption } from '../../../components/StaffSelect';
 import {
   listClassSchedules,
   listCourses,
@@ -66,7 +68,7 @@ export default function ScheduleWorkspace() {
   const [classSchedules, setClassSchedules] = useState<ClassScheduleView[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>();
 
-  const [teachers, setTeachers] = useState<{ id: string; name: string }[]>([]);
+  const [teachers, setTeachers] = useState<StaffOption[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>();
 
   const [courses, setCourses] = useState<CourseView[]>([]);
@@ -104,7 +106,7 @@ export default function ScheduleWorkspace() {
     try {
       const [clsList, teacherList, courseRes, periodList] = await Promise.all([
         get<{ id: string; name: string }[]>('/api/system/dept/list', { deptType: 'class' }).catch(() => []),
-        get<{ id: string; name: string }[]>('/api/system/user/options', { userType: 'staff' }).catch(() => []),
+        get<StaffOption[]>('/api/system/user/options', { userType: 'staff' }).catch(() => []),
         listCourses({ current: 1, pageSize: 200, selectableOnly: true }).catch(() => ({ data: [], total: 0 })),
         listSchedulePeriods().catch(() => []),
       ]);
@@ -404,15 +406,12 @@ export default function ScheduleWorkspace() {
             />
             {viewMode === 'CLASS' ? (
               <>
-                <Select
+                <ClassTreeSelect
                   size="small"
-                  style={{ width: 170 }}
-                  showSearch
-                  optionFilterProp="label"
+                  style={{ width: 210 }}
                   placeholder="选择班级"
                   value={selectedClassId}
                   onChange={setSelectedClassId}
-                  options={classes.map((c) => ({ value: c.id, label: c.name }))}
                 />
                 <Select
                   size="small"
@@ -433,15 +432,13 @@ export default function ScheduleWorkspace() {
               </>
             ) : null}
             {viewMode === 'TEACHER' ? (
-              <Select
+              <StaffSelect
                 size="small"
-                style={{ width: 170 }}
-                showSearch
-                optionFilterProp="label"
-                placeholder="选择老师"
+                style={{ width: 200 }}
+                users={teachers}
+                placeholder="选择授课老师"
                 value={selectedTeacherId}
                 onChange={setSelectedTeacherId}
-                options={teachers.map((t) => ({ value: t.id, label: t.name }))}
               />
             ) : null}
           </Space>
@@ -721,11 +718,7 @@ export default function ScheduleWorkspace() {
       >
         <Form form={scheduleForm} layout="vertical">
           <Form.Item name="classId" label="所属班级" rules={[{ required: true, message: '请选择班级' }]}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              options={classes.map((c) => ({ value: c.id, label: c.name }))}
-            />
+            <ClassTreeSelect placeholder="选择教学班" />
           </Form.Item>
           <Form.Item name="name" label="课表名称" rules={[{ required: true, message: '请输入课表名称' }]}>
             <Input placeholder="如：2026秋·电工1班课表" />

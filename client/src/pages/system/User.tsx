@@ -6,6 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { DownloadOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
+import OrgTreeSelect from '../../components/OrgTreeSelect';
 import ActionGuard, { useRuntimeGuard } from '../../extensions/ActionGuard';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
@@ -610,10 +611,9 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             label="主组 / 用户组"
             extra="决定能看到哪些题库和考试（数据可见范围按主组算）"
           >
-            <Select
-              allowClear
+            <OrgTreeSelect
+              nodes={deptTree}
               placeholder="不选则不属于任何组"
-              options={deptFlat.map((d) => ({ value: d.id, label: d.name || d.id }))}
             />
           </Form.Item>
           <Form.Item
@@ -621,14 +621,11 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
             label="附加组"
             extra="用于权限/角色继承与组有效期校验，可多选；主组不用再选一次"
           >
-            <Select
-              mode="multiple"
-              allowClear
+            <OrgTreeSelect
+              nodes={deptTree}
+              multiple
+              excludeIds={mainDeptId ? [mainDeptId] : undefined}
               placeholder="可多选（不选表示只有主组）"
-              optionFilterProp="label"
-              options={deptFlat
-                .filter((d) => d.id !== mainDeptId)
-                .map((d) => ({ value: d.id, label: d.name || d.id }))}
             />
           </Form.Item>
           <Form.Item

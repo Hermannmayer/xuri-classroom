@@ -13,7 +13,9 @@ import {
   Switch,
   Tabs,
   Tag,
+  TimePicker,
 } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   checkScheduleConflicts,
   deleteScheduleItem,
@@ -25,6 +27,7 @@ import {
   type SchedulePeriodView,
 } from '../../../api/schedule';
 import { getWithPagination } from '../../../api';
+import StaffSelect, { type StaffOption } from '../../../components/StaffSelect';
 import { formatHm } from '../../../utils/scheduleDateUtils';
 import { publishClassScheduleNotice } from './scheduleExport';
 
@@ -36,7 +39,7 @@ interface Props {
   defaultDate?: string;
   defaultPeriodNo?: number;
   courses: CourseView[];
-  teachers: { id: string; name: string }[];
+  teachers: StaffOption[];
   periods: SchedulePeriodView[];
   canManageSchedule: boolean;
   canAssignTeacher: boolean;
@@ -97,8 +100,8 @@ export default function ScheduleItemDrawer({
         lessonTitle: item.lessonTitle,
         lessonDate: item.lessonDate,
         periodNo: item.periodNo,
-        startTime: formatHm(item.startAt),
-        endTime: formatHm(item.endAt),
+        startTime: dayjs(formatHm(item.startAt), 'HH:mm'),
+        endTime: dayjs(formatHm(item.endAt), 'HH:mm'),
         location: item.location,
         summary: item.config?.summary,
         fileIds: item.config?.fileIds || [],
@@ -108,12 +111,13 @@ export default function ScheduleItemDrawer({
       });
     } else {
       form.resetFields();
-      const matchedPeriod = defaultPeriodNo ? periods.find((p) => p.periodNo === defaultPeriodNo) : undefined;
+      const matchedPeriod =
+        (defaultPeriodNo ? periods.find((p) => p.periodNo === defaultPeriodNo) : undefined) ?? periods[0];
       form.setFieldsValue({
         lessonDate: defaultDate,
         periodNo: matchedPeriod?.periodNo,
-        startTime: matchedPeriod?.startTime || '08:30',
-        endTime: matchedPeriod?.endTime || '10:00',
+        startTime: dayjs(matchedPeriod?.startTime || '08:30', 'HH:mm'),
+        endTime: dayjs(matchedPeriod?.endTime || '10:00', 'HH:mm'),
         allowTeacherOverlap: false,
         fileIds: [],
         repoIds: [],
@@ -122,7 +126,11 @@ export default function ScheduleItemDrawer({
     }
   }, [open, item, defaultDate, defaultPeriodNo, periods, form]);
 
-  const buildDateTimeStr = (dateStr: string, hm: string) => `${dateStr} ${hm}:00`;
+  const toHm = (val: string | Dayjs | undefined): string => {
+    if (!val) return '';
+    return typeof val === 'string' ? val : val.format('HH:mm');
+  };
+  const buildDateTimeStr = (dateStr: string, hm: string | Dayjs) => `${dateStr} ${toHm(hm)}:00`;
 
   const runConflictCheck = async () => {
     const values = form.getFieldsValue();
@@ -146,7 +154,7 @@ export default function ScheduleItemDrawer({
     if (!periodNo) return;
     const p = periods.find((entry) => entry.periodNo === periodNo);
     if (p) {
-      form.setFieldsValue({ startTime: p.startTime, endTime: p.endTime });
+      form.setFieldsValue({ startTime: dayjs(p.startTime, 'HH:mm'), endTime: dayjs(p.endTime, 'HH:mm') });
       void runConflictCheck();
     }
   };
@@ -280,13 +288,11 @@ export default function ScheduleItemDrawer({
       </Form.Item>
 
       <Form.Item name="teacherId" label="授课老师">
-        <Select
-          allowClear
+        <StaffSelect
+          users={teachers}
           disabled={!canEditScheduleFields || !canAssignTeacher}
-          showSearch
-          optionFilterProp="label"
+          placeholder="选择授课老师"
           onChange={() => void runConflictCheck()}
-          options={teachers.map((t) => ({ value: t.id, label: t.name }))}
         />
       </Form.Item>
 
@@ -305,18 +311,24 @@ export default function ScheduleItemDrawer({
             />
           </Form.Item>
         ) : null}
-        <Form.Item name="startTime" label="开始 (HH:mm)" rules={[{ required: true, message: '必填' }]}>
-          <Input
+        <Form.Item name="startTime" label="开始时间" rules={[{ required: true, message: '必填' }]}>
+          <TimePicker
+            format="HH:mm"
+            minuteStep={5}
+            allowClear={false}
             disabled={!canEditScheduleFields}
-            style={{ width: 95 }}
-            onBlur={() => void runConflictCheck()}
+            style={{ width: 110 }}
+            onChange={() => void runConflictCheck()}
           />
         </Form.Item>
-        <Form.Item name="endTime" label="结束 (HH:mm)" rules={[{ required: true, message: '必填' }]}>
-          <Input
+        <Form.Item name="endTime" label="结束时间" rules={[{ required: true, message: '必填' }]}>
+          <TimePicker
+            format="HH:mm"
+            minuteStep={5}
+            allowClear={false}
             disabled={!canEditScheduleFields}
-            style={{ width: 95 }}
-            onBlur={() => void runConflictCheck()}
+            style={{ width: 110 }}
+            onChange={() => void runConflictCheck()}
           />
         </Form.Item>
       </Space>

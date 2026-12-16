@@ -1,8 +1,10 @@
 // 老师与教辅手机端日时间轴课表视图组件。
 import { useEffect, useState } from 'react';
-import { Button, Empty, Segmented, Select, Space, Tag } from 'antd';
+import { Button, Empty, Segmented, Space, Tag } from 'antd';
 import { BookOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
 import type { ScheduleItemView } from '../../../api/schedule';
+import ClassTreeSelect from '../../../components/ClassTreeSelect';
+import StaffSelect, { type StaffOption } from '../../../components/StaffSelect';
 import { formatHm, formatYmd, getWeekDays, getWeekTitle } from '../../../utils/scheduleDateUtils';
 
 interface Props {
@@ -12,7 +14,7 @@ interface Props {
   classes: { id: string; name: string }[];
   selectedClassId?: string;
   onClassChange: (id: string) => void;
-  teachers: { id: string; name: string }[];
+  teachers: StaffOption[];
   selectedTeacherId?: string;
   onTeacherChange: (id: string) => void;
   weekStart: Date;
@@ -30,7 +32,6 @@ export default function ScheduleMobileTimeline({
   viewMode,
   onViewModeChange,
   canViewAllTeacher,
-  classes,
   selectedClassId,
   onClassChange,
   teachers,
@@ -79,26 +80,21 @@ export default function ScheduleMobileTimeline({
       </div>
 
       {viewMode === 'CLASS' ? (
-        <Select
+        <ClassTreeSelect
           style={{ width: '100%', marginBottom: 8 }}
-          showSearch
-          optionFilterProp="label"
           placeholder="选择班级"
           value={selectedClassId}
           onChange={onClassChange}
-          options={classes.map((c) => ({ value: c.id, label: c.name }))}
         />
       ) : null}
 
       {viewMode === 'TEACHER' ? (
-        <Select
+        <StaffSelect
+          users={teachers}
           style={{ width: '100%', marginBottom: 8 }}
-          showSearch
-          optionFilterProp="label"
           placeholder="选择授课老师"
           value={selectedTeacherId}
           onChange={onTeacherChange}
-          options={teachers.map((t) => ({ value: t.id, label: t.name }))}
         />
       ) : null}
 

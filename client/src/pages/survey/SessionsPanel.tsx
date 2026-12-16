@@ -1,13 +1,14 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 /** 考试场次面板：一份试卷的多个场次（各自的分发链接、时间窗、班级与答卷数） */
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, ConfigProvider, DatePicker, Empty, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag } from 'antd';
+import { Alert, Button, ConfigProvider, DatePicker, Empty, Input, Modal, Popconfirm, Space, Switch, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import LinkAction from '../../components/LinkAction';
 import { get } from '../../api';
+import ClassTreeSelect from '../../components/ClassTreeSelect';
 import {
   createProjectSession,
   deleteProjectSession,
@@ -381,17 +382,12 @@ export default function SessionsPanel({
           </div>
           <div>
             <div style={{ fontSize: 12, marginBottom: 6 }}>班级</div>
-            <Select
-              mode="multiple"
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              maxTagCount="responsive"
+            <ClassTreeSelect
+              multiple
               style={{ width: '100%' }}
               placeholder="留空表示所有班都能用"
               value={form.classIds}
-              onChange={(next: string[]) => setForm((prev) => ({ ...prev, classIds: next }))}
-              options={classes}
+              onChange={(next: string[]) => setForm((prev) => ({ ...prev, classIds: next ?? [] }))}
             />
             {classes.length === 0 && (
               <div style={{ marginTop: 4, fontSize: 11, color: 'var(--bp-orange)' }}>
