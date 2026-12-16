@@ -8,6 +8,11 @@ public interface ExportDecoratorSpi {
 
 	WatermarkSpec watermark(ExportContext ctx);
 
+	/** 导出文件元信息中的生成应用名（如 Excel Workbook applicationName），商业版可按白标覆盖 */
+	default String creator(ExportContext ctx) {
+		return "Xuri Classroom";
+	}
+
 	record ExportContext(String projectId, String projectName, String exportType, String operatorId) {
 	}
 

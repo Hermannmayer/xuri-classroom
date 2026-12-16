@@ -8,7 +8,9 @@ import cn.surveyking.server.service.FeatureFlagService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -20,6 +22,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class FeatureFlagInterceptor implements HandlerInterceptor, WebMvcConfigurer {
 
 	private final FeatureFlagService featureFlagService;
+
+	private final MessageSource messageSource;
 
 	@org.springframework.beans.factory.annotation.Value("${api.prefix:/api}")
 	private String apiPrefix;
@@ -39,7 +43,12 @@ public class FeatureFlagInterceptor implements HandlerInterceptor, WebMvcConfigu
 		RequireFeature typeAnn = AnnotationUtils.findAnnotation(handlerMethod.getBeanType(), RequireFeature.class);
 		RequireFeature target = methodAnn != null ? methodAnn : typeAnn;
 		if (target != null && !featureFlagService.isEnabled(target.value())) {
-			throw new ErrorCodeException(ErrorCode.PermVerifyFailed, "该功能模块未启用：" + target.value());
+			String msg = messageSource.getMessage(
+					"feature.disabled",
+					new Object[] { target.value() },
+					"该功能模块未启用：" + target.value(),
+					LocaleContextHolder.getLocale());
+			throw new ErrorCodeException(ErrorCode.PermVerifyFailed, msg);
 		}
 		return true;
 	}

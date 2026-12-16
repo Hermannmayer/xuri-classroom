@@ -130,6 +130,21 @@ public class SystemInfo {
 
 		private String favicon;
 
+		/** 品牌主色调（#RRGGBB，可选） */
+		private String brandPrimaryColor;
+
+		/** 登录页副标题 / 品牌标语（可选） */
+		private String brandSlogan;
+
+		/** 导出文件页脚是否显示（可选） */
+		private Boolean exportFooterEnabled;
+
+		/** 导出文件页脚文案（可选） */
+		private String exportFooterText;
+
+		/** 导出文件水印文案（可选） */
+		private String exportWatermarkText;
+
 
 
 

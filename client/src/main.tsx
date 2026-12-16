@@ -130,22 +130,46 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void ensureFreshBuild();
 });
 
-void fetch('/api/system')
-  .then((res) => res.json())
-  .then((body: { data?: { name?: string; avatar?: string; setting?: { favicon?: string } } }) => {
-
-    if (body?.data?.name) document.title = body.data.name;
-    const avatar = body?.data?.setting?.favicon || body?.data?.avatar;
-    if (!avatar) return;
-    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'icon';
-      document.head.appendChild(link);
-    }
-    link.href = avatar;
-  })
-  .catch(() => undefined);
+function syncSystemBrand() {
+  void fetch('/api/system')
+    .then((res) => res.json())
+    .then(
+      (body: {
+        data?: {
+          name?: string;
+          avatar?: string;
+          setting?: { favicon?: string; brandPrimaryColor?: string };
+        };
+      }) => {
+        if (body?.data?.name) document.title = body.data.name;
+        const avatar = body?.data?.setting?.favicon || body?.data?.avatar;
+        if (avatar) {
+          let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+          if (!link) {
+            link = document.createElement('link');
+            link.rel = 'icon';
+            document.head.appendChild(link);
+          }
+          link.href = avatar;
+        }
+        const primary = body?.data?.setting?.brandPrimaryColor?.trim();
+        if (primary && /^#[0-9a-fA-F]{6}$/.test(primary)) {
+          document.documentElement.dataset.brandPrimary = primary;
+          document.documentElement.style.setProperty('--xuri-btn-primary-bg', primary);
+          document.documentElement.style.setProperty('--xuri-btn-primary-border', primary);
+          window.dispatchEvent(new CustomEvent('sk-brand-primary-updated', { detail: primary }));
+        } else {
+          delete document.documentElement.dataset.brandPrimary;
+          document.documentElement.style.removeProperty('--xuri-btn-primary-bg');
+          document.documentElement.style.removeProperty('--xuri-btn-primary-border');
+          window.dispatchEvent(new CustomEvent('sk-brand-primary-updated', { detail: '' }));
+        }
+      },
+    )
+    .catch(() => undefined);
+}
+syncSystemBrand();
+window.addEventListener('sk-system-updated', syncSystemBrand);
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <I18nProvider>

@@ -72,7 +72,7 @@ export default function Login() {
         window.location.href = res.authorizationUrl;
         return;
       }
-      message.error('未能获取第三方授权链接');
+      message.error(t('pages.login.oauthUrlError', '未能获取第三方授权链接'));
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -91,7 +91,7 @@ export default function Login() {
 
     getSystem()
       .then(setSystem)
-      .catch(() => message.error('系统信息加载失败，请确认后端已启动'));
+      .catch(() => message.error(t('pages.login.systemLoadError', '系统信息加载失败，请确认后端已启动')));
 
     get<RegisterOptions>('/api/public/registerOptions')
       .then(setRegisterOptions)
@@ -100,11 +100,11 @@ export default function Login() {
 
   const onFinish = async (values: { username: string; password: string }) => {
     if (!system?.publicKey) {
-      message.error('系统信息未就绪，请刷新页面');
+      message.error(t('pages.login.systemNotReady', '系统信息未就绪，请刷新页面'));
       return;
     }
     if (captchaEnabled && !captchaVerification) {
-      message.error('请先完成滑块验证');
+      message.error(t('pages.login.captchaRequired', '请先完成滑块验证'));
       return;
     }
     setLoading(true);
@@ -158,7 +158,7 @@ export default function Login() {
             marginBottom: 8,
           }}
         >
-          <span>{system?.name || '考试与学习平台'}</span>
+          <span>{system?.name || t('pages.login.subtitle', '考试与学习平台')}</span>
           <span>{(system?.description || 'EXAM & PRACTICE').toUpperCase()}</span>
         </div>
 
@@ -195,12 +195,12 @@ export default function Login() {
               letterSpacing: '0.06em',
             }}
           >
-            {system?.name || '考试与学习平台'}
+            {system?.name || t('pages.login.subtitle', '考试与学习平台')}
           </h1>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 20 }}>
             <span className="bp-tag">{versionTag(system?.version)}</span>
             <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-              {t('pages.login.slogan', '让问卷与考试更简单高效')}
+              {system?.setting?.brandSlogan || t('pages.login.slogan', '让问卷与考试更简单高效')}
             </span>
           </div>
 
@@ -260,7 +260,7 @@ export default function Login() {
             <>
               <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
               <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', textAlign: 'center', marginBottom: 10 }}>
-                第三方账号登录
+                {t('pages.login.oauthTitle', '第三方账号登录')}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                 {availableOAuth.map((item) => (
@@ -279,7 +279,7 @@ export default function Login() {
           <ExtensionSlot name="login.footer" />
         </div>
 
-        <WechatQrModal open={Boolean(wechatQr)} title="微信扫码登录" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
+        <WechatQrModal open={Boolean(wechatQr)} title={t('pages.login.wechatQrTitle', '微信扫码登录')} qr={wechatQr} onClose={() => setWechatQr(undefined)} />
 
         <div
           style={{

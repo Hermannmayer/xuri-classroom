@@ -1,6 +1,7 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useFeatureFlags } from '../../contexts/FeatureFlagContext';
 import { Alert, Button, Card, Descriptions, Form, Input, Result, Space, Spin, Steps, Switch } from 'antd';
 import { get, post } from '../../api';
 import { encryptPassword } from '../../utils/crypto';
@@ -17,6 +18,7 @@ interface SetupStatusView {
 /** 首次部署初始化向导：未初始化站点配置品牌与管理员密码，已初始化站点自动锁定 */
 export default function SetupWizard() {
   const navigate = useNavigate();
+  const { flags } = useFeatureFlags();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
@@ -110,12 +112,14 @@ export default function SetupWizard() {
       }}
     >
       <div style={{ width: '100%', maxWidth: 560 }}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          title="旭日云课堂为免费开源项目（AGPL-3.0），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。"
-        />
+        {!flags.pro && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="旭日云课堂为免费开源项目（AGPL-3.0），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。"
+          />
+        )}
         <div
           style={{
             display: 'flex',

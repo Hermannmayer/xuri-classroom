@@ -69,6 +69,18 @@ export function useThemeMode() {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeId, setThemeIdState] = useState<ThemeId>(readThemeId);
   const [mode, setModeState] = useState<ThemeMode>(readMode);
+  const [brandPrimary, setBrandPrimary] = useState<string>(
+    () => document.documentElement.dataset.brandPrimary || '',
+  );
+
+  useEffect(() => {
+    const onPrimary = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      setBrandPrimary(typeof detail === 'string' ? detail : '');
+    };
+    window.addEventListener('sk-brand-primary-updated', onPrimary);
+    return () => window.removeEventListener('sk-brand-primary-updated', onPrimary);
+  }, []);
 
   useEffect(() => {
     applyThemeAttributes(themeId, mode);
@@ -98,7 +110,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setMode(mode === 'dark' ? 'light' : 'dark');
   }, [mode, setMode]);
 
-  const antdTheme = useMemo(() => buildThemeConfig(themeId, mode), [themeId, mode]);
+  const antdTheme = useMemo(() => {
+    const base = buildThemeConfig(themeId, mode);
+    if (brandPrimary && /^#[0-9a-fA-F]{6}$/.test(brandPrimary)) {
+      return {
+        ...base,
+        token: {
+          ...base.token,
+          colorPrimary: brandPrimary,
+        },
+      };
+    }
+    return base;
+  }, [themeId, mode, brandPrimary]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

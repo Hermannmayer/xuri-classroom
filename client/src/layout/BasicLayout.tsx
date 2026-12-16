@@ -164,7 +164,7 @@ export default function BasicLayout() {
           navigate(`/user/login?redirect=${redirect}`, { replace: true });
           return;
         }
-        setLoadError(err instanceof Error && err.message ? err.message : '服务暂时不可用，请稍后重试');
+        setLoadError(err instanceof Error && err.message ? err.message : t('layout.serviceUnavailable', '服务暂时不可用，请稍后重试'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -304,7 +304,7 @@ export default function BasicLayout() {
       }
     };
     walk(items);
-    out.push({ key: '/account/settings', label: '个人资料与密码' });
+    out.push({ key: '/account/settings', label: t('layout.profileAndPassword', '个人资料与密码') });
     return out;
   }, [items]);
 
@@ -347,11 +347,11 @@ export default function BasicLayout() {
       <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Result
           status="error"
-          title="无法加载用户信息"
+          title={t('layout.loadUserFailed', '无法加载用户信息')}
           subTitle={loadError}
           extra={
             <Button type="primary" onClick={() => setReloadTick((v) => v + 1)}>
-              重试
+              {t('layout.retry', '重试')}
             </Button>
           }
         />
@@ -486,8 +486,8 @@ export default function BasicLayout() {
                 type="text"
                 size="small"
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                aria-label={collapsed ? '展开侧栏菜单' : '收起侧栏菜单'}
-                title={collapsed ? '展开侧栏菜单' : '收起侧栏菜单'}
+                aria-label={collapsed ? t('layout.expandSidebar', '展开侧栏菜单') : t('layout.collapseSidebar', '收起侧栏菜单')}
+                title={collapsed ? t('layout.expandSidebar', '展开侧栏菜单') : t('layout.collapseSidebar', '收起侧栏菜单')}
                 onClick={() => setCollapsed((c) => !c)}
               />
               <Breadcrumb
@@ -513,8 +513,8 @@ export default function BasicLayout() {
             <Button
               type="text"
               size="small"
-              aria-label="快速跳转 (Ctrl+K)"
-              title="快速跳转 (Ctrl+K)"
+              aria-label={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
+              title={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
               icon={<SearchOutlined />}
               onClick={() => {
                 setQuickKeyword('');
@@ -525,8 +525,8 @@ export default function BasicLayout() {
             <Button
               type="text"
               size="small"
-              aria-label="帮助与文档"
-              title="帮助与文档"
+              aria-label={t('layout.helpAndDocs', '帮助与文档')}
+              title={t('layout.helpAndDocs', '帮助与文档')}
               icon={<QuestionCircleOutlined />}
               onClick={() => setHelpOpen(true)}
             />
@@ -544,8 +544,8 @@ export default function BasicLayout() {
               <Button
                 type="text"
                 size="small"
-                aria-label="最近导出任务"
-                title="最近导出任务"
+                aria-label={t('layout.recentExports', '最近导出任务')}
+                title={t('layout.recentExports', '最近导出任务')}
                 icon={<DownloadOutlined />}
                 onClick={() => setRecentExportsOpen(true)}
               />
@@ -603,7 +603,7 @@ export default function BasicLayout() {
         />
 
         <Modal
-          title="快速跳转（Ctrl+K）"
+          title={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
           open={quickOpen}
           onCancel={() => setQuickOpen(false)}
           footer={null}
@@ -614,7 +614,7 @@ export default function BasicLayout() {
             autoFocus
             allowClear
             prefix={<SearchOutlined />}
-            placeholder="输入菜单名称或路径关键词"
+            placeholder={t('layout.quickJumpPlaceholder', '输入页面名称快速跳转...')}
             value={quickKeyword}
             onChange={(e) => setQuickKeyword(e.target.value)}
             onPressEnter={() => {
@@ -643,7 +643,7 @@ export default function BasicLayout() {
             ))}
             {filteredQuickItems.length === 0 && (
               <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                没有匹配的菜单项
+                {t('layout.quickJumpEmpty', '没有匹配的菜单项')}
               </div>
             )}
           </div>

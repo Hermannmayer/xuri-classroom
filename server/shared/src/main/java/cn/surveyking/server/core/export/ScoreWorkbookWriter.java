@@ -76,7 +76,10 @@ public final class ScoreWorkbookWriter {
 		ExportDecoratorSpi.ExportContext exportCtx = new ExportDecoratorSpi.ExportContext(projectId, projectName,
 				"excel", operatorId);
 		ExportDataMasker.MaskContext maskCtx = new ExportDataMasker.MaskContext(projectId, "excel", operatorId);
-		try (Workbook wb = new Workbook(out, "Xuri Classroom", "2.10")) {
+		String creator = (decorator != null && decorator.creator(exportCtx) != null && !decorator.creator(exportCtx).isBlank())
+				? decorator.creator(exportCtx)
+				: "Xuri Classroom";
+		try (Workbook wb = new Workbook(out, creator, "2.12")) {
 			writeSummarySheet(wb, projectName, rows, decorator, exportCtx, masker, maskCtx);
 			writeDistributionSheet(wb, rows);
 			writeDetailSheet(wb, project, eff, rows, masker, maskCtx);
@@ -177,7 +180,7 @@ public final class ScoreWorkbookWriter {
 		if (decorator != null) {
 			ExportDecoratorSpi.ExportFooterSpec footer = decorator.footer(exportCtx);
 			if (footer != null && footer.visible() && footer.text() != null && !footer.text().isBlank()) {
-				ws.value(r + 2, 0, safeText("导出自 旭日云课堂 · " + footer.text()));
+				ws.value(r + 2, 0, safeText(footer.text()));
 			}
 		}
 		ws.flush();

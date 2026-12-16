@@ -39,6 +39,11 @@ export interface SystemInfo {
     policeRecordNum?: string;
     footerNote?: string;
     favicon?: string;
+    brandPrimaryColor?: string;
+    brandSlogan?: string;
+    exportFooterEnabled?: boolean;
+    exportFooterText?: string;
+    exportWatermarkText?: string;
     amapKey?: string;
     amapSecurityJsCode?: string;
 

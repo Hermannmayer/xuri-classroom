@@ -1,6 +1,7 @@
 // 导出运行日志与详尽系统诊断报告的 ZIP 打包组件。
 package cn.surveyking.server.core.diag;
 
+import cn.surveyking.server.core.extension.spi.SystemCapabilityProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -127,9 +128,17 @@ public class DiagnosticsExporter {
 		return buffer.toByteArray();
 	}
 
+	@Autowired(required = false)
+	private SystemCapabilityProvider capabilityProvider;
+
 	private String describe(Path root, int days, int matched, List<String> manifest, List<String> skipped) {
+		String appName = (capabilityProvider != null && capabilityProvider.brandMeta() != null
+				&& capabilityProvider.brandMeta().appName() != null
+				&& !capabilityProvider.brandMeta().appName().isBlank())
+				? capabilityProvider.brandMeta().appName()
+				: "旭日云课堂";
 		StringBuilder text = new StringBuilder();
-		text.append("旭日云课堂 诊断日志包\n");
+		text.append(appName).append(" 诊断日志包\n");
 		text.append("========================================\n");
 		text.append("生成时间：")
 			.append(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")))

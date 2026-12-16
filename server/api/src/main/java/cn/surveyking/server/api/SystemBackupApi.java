@@ -1,6 +1,7 @@
 package cn.surveyking.server.api;
 
 import cn.surveyking.server.core.diag.DiagnosticsExporter;
+import cn.surveyking.server.core.extension.spi.SystemCapabilityProvider;
 import cn.surveyking.server.impl.AnonymousCleanupService;
 import cn.surveyking.server.impl.FullSiteBackupService;
 import cn.surveyking.server.service.ExportGuardService;
@@ -39,13 +40,19 @@ public class SystemBackupApi {
 
 	private final AnonymousCleanupService anonymousCleanupService;
 
+	private final SystemCapabilityProvider capabilityProvider;
+
 	@GetMapping("/backup")
 	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
 	public void fullSiteBackup(jakarta.servlet.http.HttpServletResponse response) throws IOException {
 		Path file = fullSiteBackupService.createBackup();
 		try {
 			String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-			String fileName = "xuri-classroom-backup-" + stamp + ".zip";
+			String rawPrefix = capabilityProvider.backupFilePrefix();
+			String safePrefix = (rawPrefix != null && rawPrefix.matches("^[a-zA-Z0-9_-]{1,48}$"))
+					? rawPrefix
+					: "xuri-classroom";
+			String fileName = safePrefix + "-backup-" + stamp + ".zip";
 			response.setContentType("application/zip");
 			response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
 			response.setContentLengthLong(Files.size(file));

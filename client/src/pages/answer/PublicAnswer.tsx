@@ -303,7 +303,7 @@ export default function PublicAnswer() {
         }),
       );
     } catch (e) {
-      setFatal((e as Error).message || '加载失败');
+      setFatal((e as Error).message || t('answer.loadFailed', '加载失败'));
     } finally {
       setLoading(false);
     }
@@ -318,7 +318,7 @@ export default function PublicAnswer() {
     const draftValues = draft?.values as Record<string, AnswerValue> | undefined;
     if (draftValues && Object.keys(draftValues).length > 0) {
       setValues(draftValues);
-      message.info('已恢复上次未提交的答案');
+      message.info(t('answer.restoredDraft', '已恢复上次未提交的答案'));
     }
   }, [project, id, result]);
 
@@ -404,7 +404,7 @@ export default function PublicAnswer() {
   const toggleFavorite = useCallback(
     async (schema: SurveySchema) => {
       if (loggedIn !== true) {
-        message.warning('登录后才能收藏题目');
+        message.warning(t('answer.loginToFavorite', '登录后才能收藏题目'));
         return;
       }
       try {
@@ -419,9 +419,9 @@ export default function PublicAnswer() {
           else copy.delete(schema.id);
           return copy;
         });
-        message.success(next ? '已收藏，可在练习册里继续做' : '已取消收藏');
+        message.success(next ? t('answer.favoritedToast', '已收藏，可在练习册里继续做') : t('answer.unfavoritedToast', '已取消收藏'));
       } catch (e) {
-        message.error((e as Error).message || '收藏失败');
+        message.error((e as Error).message || t('answer.favoriteFailed', '收藏失败'));
       }
     },
     [loggedIn, project?.mode, id],
@@ -718,7 +718,7 @@ export default function PublicAnswer() {
         return schema;
       } catch (error) {
         setQuestionErrors((prev) => ({ ...prev, [questionId]: true }));
-        message.error((error as Error).message || '题目加载失败，请重试');
+        message.error((error as Error).message || t('answer.questionsLoadFailed', '题目加载失败，请重试'));
         return undefined;
       } finally {
         questionPendingRef.current.delete(questionId);
@@ -1202,18 +1202,18 @@ export default function PublicAnswer() {
 
       setMarks({});
       writeMarks(id, {});
-      message.success('已提交');
+      message.success(t('answer.submittedToast', '已提交'));
     } catch (e) {
       submittedRef.current = false;
       idempotencyKeyRef.current = null;
       if (e instanceof ApiError && e.code === ERROR_ANSWER_CHANGE_DISABLED) {
 
         message.error({
-          content: '提交失败：这份问卷未开启「允许修改答案」，已有答卷无法再次保存。请联系问卷发布者。',
+          content: t('answer.modifyNotAllowed', '提交失败：这份问卷未开启「允许修改答案」，已有答卷无法再次保存。请联系问卷发布者。'),
           duration: 5,
         });
       } else {
-        message.error((e as Error).message || '提交失败，请稍后重试');
+        message.error((e as Error).message || t('answer.submitFailedRetry', '提交失败，请稍后重试'));
       }
     } finally {
       submittingRef.current = false;
@@ -1321,12 +1321,12 @@ export default function PublicAnswer() {
   /** 提交：必填没填直接拦下并跳过去；填全了才出二次确认 */
   const confirmSubmit = () => {
     if (previewMode) {
-      message.info('预览模式不能交卷；要实际作答请用正式链接打开。');
+      message.info(t('answer.previewCannotSubmit', '预览模式不能交卷；要实际作答请用正式链接打开。'));
       return;
     }
 
     if (examLocked) {
-      message.error('本次作答已按规则自动交卷，不能再修改或重新提交');
+      message.error(t('answer.autoSubmittedLocked', '本次作答已按规则自动交卷，不能再修改或重新提交'));
       return;
     }
 
@@ -1345,7 +1345,7 @@ export default function PublicAnswer() {
 
 
     if (submittedOnceRef.current && !project?.setting?.submittedSetting?.enableUpdate) {
-      message.error('你已提交过这份问卷，且发布方未开启「允许修改答案」');
+      message.error(t('answer.alreadySubmittedLocked', '你已提交过这份问卷，且发布方未开启「允许修改答案」'));
       return;
     }
     if (unansweredRequired.length) {
@@ -1384,9 +1384,9 @@ export default function PublicAnswer() {
     }
     confirmModalRef.current?.destroy();
     confirmModalRef.current = modal.confirm({
-      title: '确认提交这份答卷？',
-      content: '提交后不可再修改（除非问卷允许修改答案）。',
-      okText: '确认提交',
+      title: t('answer.confirmSubmitTitle', '确认提交这份答卷？'),
+      content: t('answer.confirmSubmitContent', '提交后不可再修改（除非问卷允许修改答案）。'),
+      okText: t('answer.confirmSubmitOk', '确认提交'),
       cancelText: '再检查一下',
 
       onOk: () => doSubmit('manual'),
@@ -2292,7 +2292,7 @@ export default function PublicAnswer() {
 
           {!onePage && (
             <div style={{ paddingTop: 24, paddingBottom: 8, textAlign: 'center', color: 'var(--bp-hint)', fontSize: 11 }}>
-              到底了 · 检查无误后再提交
+              {t('answer.reachedBottomHint', '到底了 · 检查无误后再提交')}
             </div>
           )}
           <div style={{ paddingBottom: onePage ? 16 : 84 }}>

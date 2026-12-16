@@ -1,6 +1,7 @@
 package cn.surveyking.server.mcp;
 
 import cn.surveyking.server.core.audit.AuditRecorder;
+import cn.surveyking.server.core.extension.spi.SystemCapabilityProvider;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.domain.dto.DownloadQuery;
 import cn.surveyking.server.domain.dto.ProjectQuery;
@@ -104,6 +105,8 @@ public class McpServer {
 
 	private final ApiIdempotencyService idempotencyService;
 
+	private final SystemCapabilityProvider capabilityProvider;
+
 	private final AuditRecorder auditRecorder;
 
 
@@ -191,12 +194,16 @@ public class McpServer {
 		Map<String, Object> serverInfo = new LinkedHashMap<>();
 		serverInfo.put("name", SERVER_NAME);
 		serverInfo.put("version", StringUtils.hasText(serverVersion) ? serverVersion : "unknown");
-		serverInfo.put("title", "旭日云课堂");
+		String brandTitle = (capabilityProvider != null && capabilityProvider.brandMeta() != null
+				&& StringUtils.hasText(capabilityProvider.brandMeta().appName()))
+				? capabilityProvider.brandMeta().appName()
+				: "旭日云课堂";
+		serverInfo.put("title", brandTitle);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("protocolVersion", PROTOCOL_VERSION);
 		result.put("capabilities", capabilities);
 		result.put("serverInfo", serverInfo);
-		result.put("instructions", "旭日云课堂 MCP：9 类工具（导出拆成 create/get，共 10 个）。"
+		result.put("instructions", brandTitle + " MCP：9 类工具（导出拆成 create/get，共 10 个）。"
 				+ "先调 sk_capabilities 看当前令牌能用什么；写工具必须带 idempotencyKey。");
 		return result;
 	}
