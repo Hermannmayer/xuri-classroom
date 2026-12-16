@@ -29,6 +29,7 @@ import ComposePanel from '../compose/ComposePage';
 import { recordPaperImport } from '../../api/import';
 import FolderAuthModal from './FolderAuthModal';
 import ProjectExportModal, { type ProjectExportTarget } from './ProjectExportModal';
+import ProjectCopyModal, { type ProjectCopyTarget } from './ProjectCopyModal';
 import ProjectTree, { type ProjectTreeNode } from './ProjectTree';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
@@ -422,6 +423,21 @@ function ManagerProjectList({
   const [renaming, setRenaming] = useState<ProjectRow | null>(null);
   const [folderAuth, setFolderAuth] = useState<ProjectRow | null>(null);
   const [exportTarget, setExportTarget] = useState<ProjectExportTarget | null>(null);
+  const [copyTarget, setCopyTarget] = useState<ProjectCopyTarget | null>(null);
+  const copyFolders = useMemo(() => {
+    const out: { id: string; name: string }[] = [];
+    const walk = (nodes: ProjectTreeNode[], prefix: string) => {
+      for (const n of nodes) {
+        if (n.mode === 'folder') {
+          const label = prefix ? `${prefix} / ${n.name || '未命名文件夹'}` : (n.name || '未命名文件夹');
+          out.push({ id: n.id, name: label });
+          if (n.children?.length) walk(n.children, label);
+        }
+      }
+    };
+    walk(treeNodes, '');
+    return out;
+  }, [treeNodes]);
 
   const [treeOpen, setTreeOpen] = useState(false);
 
@@ -796,6 +812,7 @@ function ManagerProjectList({
               <>
                 {canDetail && <LinkAction onClick={() => navigate(`/survey/${row.id}`)}>设置</LinkAction>}
                 {canUpdate && <LinkAction onClick={() => navigate(`/survey/${row.id}/edit`)}>编辑</LinkAction>}
+                {canCreate && <LinkAction onClick={() => setCopyTarget(row)}>复制</LinkAction>}
                 {canDetail && <LinkAction onClick={() => setExportTarget(row)}>导出</LinkAction>}
                 {canData && (
                   <LinkAction
@@ -1193,6 +1210,7 @@ function ManagerProjectList({
                                 items: [
                                   canDetail ? { key: 'setting', label: '设置' } : null,
                                   canUpdate ? { key: 'edit', label: '编辑' } : null,
+                                  canCreate ? { key: 'copy', label: '复制' } : null,
                                   canDetail ? { key: 'export', label: '导出' } : null,
                                   canPartner ? { key: 'auth', label: '授权' } : null,
                                   canPublish
@@ -1203,6 +1221,7 @@ function ManagerProjectList({
                                 onClick: ({ key }) => {
                                   if (key === 'setting') navigate(`/survey/${row.id}`);
                                   if (key === 'edit') navigate(`/survey/${row.id}/edit`);
+                                  if (key === 'copy') setCopyTarget(row);
                                   if (key === 'export') setExportTarget(row);
                                   if (key === 'auth') navigate(`/survey/${row.id}`);
                                   if (key === 'status') void setStatus(row, row.status === 1 ? 0 : 1);
@@ -1374,6 +1393,9 @@ function ManagerProjectList({
                     )}
                     {canUpdate && (
                       <LinkAction onClick={() => navigate(`/survey/${row.id}/edit`)}>编辑</LinkAction>
+                    )}
+                    {canCreate && (
+                      <LinkAction onClick={() => setCopyTarget(row)}>复制</LinkAction>
                     )}
                     {canDetail && (
                       <LinkAction onClick={() => setExportTarget(row)}>导出</LinkAction>
@@ -1555,6 +1577,22 @@ function ManagerProjectList({
       />
 
       <ProjectExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
+
+      <ProjectCopyModal
+        target={copyTarget}
+        categories={categoryOptions}
+        folders={copyFolders}
+        onClose={() => setCopyTarget(null)}
+        onCopied={(created, openEditor) => {
+          setCopyTarget(null);
+          setTreeToken((token) => token + 1);
+          if (openEditor && created?.id) {
+            navigate(`/survey/${created.id}/edit`);
+          } else {
+            void load();
+          }
+        }}
+      />
 
       <Modal
         title="重命名"

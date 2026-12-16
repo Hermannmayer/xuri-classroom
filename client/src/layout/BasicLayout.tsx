@@ -25,6 +25,7 @@ import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
+import { ExtensionRegistry } from '../extensions/registry';
 
 const { Header, Sider, Content } = Layout;
 
@@ -36,7 +37,6 @@ interface CrumbItem {
 function buildBreadcrumbs(pathname: string, _search: string): CrumbItem[] {
   if (pathname === '/' || pathname === '/home') return [{ title: '首页' }];
   if (pathname === '/teaching/exam') return [{ title: '教学' }, { title: '试卷' }];
-  if (pathname === '/teaching/schedule') return [{ title: '教学' }, { title: '课程表' }];
   if (pathname === '/teaching/classes') return [{ title: '教学' }, { title: '班级' }];
   if (pathname.startsWith('/teaching/classes/')) {
     return [{ title: '教学' }, { title: '班级', path: '/teaching/classes' }, { title: '班级详情' }];
@@ -103,7 +103,6 @@ export default function BasicLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
-  const scheduleEnabled = useFeatureFlag('schedule');
   const aiEnabled = useFeatureFlag('ai');
   const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
@@ -211,8 +210,12 @@ export default function BasicLayout() {
       if (allow(PERMISSION_CODES.projectList)) {
         teachingChildren.push({ key: '/teaching/exam', label: '试卷' });
       }
-      if (scheduleEnabled && allow(PERMISSION_CODES.scheduleList)) {
-        teachingChildren.push({ key: '/teaching/schedule', label: '课程表' });
+      for (const extMenu of ExtensionRegistry.getMenus()) {
+        if (extMenu.section !== 'teaching') continue;
+        const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
+        if (perms.length === 0 || perms.some((code) => allow(code))) {
+          teachingChildren.push({ key: extMenu.path, label: extMenu.label });
+        }
       }
       if (allow(PERMISSION_CODES.classList)) {
         teachingChildren.push({ key: '/teaching/classes', label: '班级' });
@@ -272,7 +275,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user, scheduleEnabled]);
+  }, [user]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];

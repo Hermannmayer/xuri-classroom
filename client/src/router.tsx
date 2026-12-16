@@ -5,6 +5,7 @@ import BasicLayout from './layout/BasicLayout';
 import RequirePerm from './components/RequirePerm';
 import Placeholder from './pages/Placeholder';
 import { PERMISSION_CODES } from './auth/permission-codes';
+import { ExtensionRegistry } from './extensions/registry';
 
 /** 页面全部按路由懒加载 */
 const Login = lazy(() => import('./pages/user/Login'));
@@ -81,23 +82,31 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/home" replace /> },
       { path: 'home', element: <Home /> },
+      ...ExtensionRegistry.getRoutes().map((r) => {
+        const Comp = r.element;
+        const node = withSuspense(<Comp />);
+        return {
+          path: r.path,
+          element: r.perm ? guard(r.perm, node, Boolean(r.requireTeacher)) : node,
+        };
+      }),
 
       { path: 'ai', element: <Navigate to="/system/setting?tab=ai" replace /> },
 
       { path: 'notice', element: guard(PERMISSION_CODES.noticeList, <NoticeCenter />) },
 
-      { path: 'teaching', element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true) },
+      { path: 'teaching', element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />, true) },
 
       { path: 'survey/list', element: guard(PERMISSION_CODES.projectList, <SurveyList />, true) },
 
       {
         path: 'teaching/:tab',
-        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true),
+        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />, true),
       },
 
       {
         path: 'teaching/:tab/:classId',
-        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.scheduleList, PERMISSION_CODES.classList], <TeachingHome />, true),
+        element: guard([PERMISSION_CODES.projectList, PERMISSION_CODES.classList], <TeachingHome />, true),
       },
 
       { path: 'tasks', element: guard(PERMISSION_CODES.projectAnswer, <TaskCenter />) },

@@ -2,6 +2,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.PermissionEnum;
+import cn.surveyking.server.core.extension.PermissionExtensionProvider;
 import cn.surveyking.server.domain.dto.AuthRequest;
 import cn.surveyking.server.domain.dto.SystemInfo;
 import cn.surveyking.server.domain.dto.UserInfo;
@@ -52,6 +53,9 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @RequiredArgsConstructor
 @Slf4j
 public class UserAuthService {
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private List<PermissionExtensionProvider> permissionExtensionProviders;
 
 	private final AccountMapper accountMapper;
 
@@ -186,6 +190,14 @@ public class UserAuthService {
 
 				if (!permission.isStudentOnly()) {
 					authorities.add(permission.getCode());
+				}
+			}
+			if (permissionExtensionProviders != null) {
+				for (PermissionExtensionProvider provider : permissionExtensionProviders) {
+					Set<String> extra = provider.getExtraAdminAuthorities();
+					if (extra != null) {
+						authorities.addAll(extra);
+					}
 				}
 			}
 		}

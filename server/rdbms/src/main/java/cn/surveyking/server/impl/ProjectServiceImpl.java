@@ -7,6 +7,7 @@ import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.ClassUtils;
+import cn.surveyking.server.core.uitls.ContextHelper;
 import cn.surveyking.server.core.uitls.NanoIdUtils;
 import cn.surveyking.server.core.uitls.RichTextSanitizer;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -14,8 +15,10 @@ import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.ProjectViewMapper;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.Project;
+import cn.surveyking.server.domain.model.ProjectPartner;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ProjectMapper;
+import cn.surveyking.server.mapper.ProjectPartnerMapper;
 import cn.surveyking.server.service.BaseService;
 import cn.surveyking.server.service.FileRefService;
 import cn.surveyking.server.service.ProjectPartnerService;
@@ -376,6 +379,130 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		partnerRequest.setUserIds(Collections.singletonList(SecurityContextUtils.getUserId()));
 		projectPartnerService.addProjectPartner(partnerRequest);
 		return projectViewMapper.toView(project);
+	}
+
+	@Override
+	public ProjectView copyProject(ProjectCopyRequest request) {
+		if (request == null || isBlank(request.getSourceId())) {
+			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
+		}
+		Project source = getById(request.getSourceId().trim());
+		if (source == null || ProjectModeEnum.folder.equals(source.getMode())) {
+			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
+		}
+		int level = projectPartnerService.accessLevel(source.getId());
+		if (level < 1) {
+			throw new org.springframework.security.access.AccessDeniedException("没有查看该项目的权限");
+		}
+
+		String rawName = request.getName() == null ? "" : request.getName().trim();
+		String finalName = rawName.isEmpty()
+				? ((source.getName() == null ? "未命名" : source.getName().trim()) + "（副本）")
+				: rawName;
+		String category = request.getCategory() != null
+				? normalizeCategory(request.getCategory())
+				: source.getCategory();
+		String parentId;
+		if (request.getParentId() != null) {
+			String pid = request.getParentId().trim();
+			parentId = pid.isEmpty() || "0".equals(pid) ? "0" : pid;
+		}
+		else {
+			parentId = source.getParentId();
+		}
+
+		String projectId = generateProjectId();
+		SurveySchema surveyCopy = null;
+		if (source.getSurvey() != null) {
+			surveyCopy = objectMapper.readValue(objectMapper.writeValueAsString(source.getSurvey()),
+					SurveySchema.class);
+			surveyCopy.setId(projectId);
+			surveyCopy.setTitle(finalName);
+			RichTextSanitizer.sanitizeSchema(surveyCopy);
+		}
+
+		boolean shouldCopySetting = !Boolean.FALSE.equals(request.getCopySetting());
+		ProjectSetting settingCopy;
+		if (shouldCopySetting && source.getSetting() != null) {
+			settingCopy = completeSetting(objectMapper
+					.readValue(objectMapper.writeValueAsString(source.getSetting()), ProjectSetting.class));
+			if (settingCopy.getAnswerSetting() != null
+					&& settingCopy.getAnswerSetting().getEndTime() != null
+					&& settingCopy.getAnswerSetting().getEndTime() < System.currentTimeMillis()) {
+				settingCopy.getAnswerSetting().setEndTime(null);
+			}
+		}
+		else {
+			settingCopy = completeSetting(null);
+		}
+		// 复制出的新试卷一律默认为未发布草稿，防止未修改完就暴露给学员
+		settingCopy.setStatus(0);
+		settingCopy.setMode(source.getMode());
+
+		Project copy = new Project();
+		copy.setId(projectId);
+		copy.setName(finalName);
+		copy.setCategory(category);
+		copy.setParentId(parentId);
+		copy.setMode(source.getMode());
+		copy.setSurvey(surveyCopy);
+		copy.setSetting(settingCopy);
+		copy.setStatus(0);
+		copy.setPriority(
+				count(Wrappers.<Project>lambdaQuery().ne(Project::getMode, ProjectModeEnum.folder)) + 1000);
+		save(copy);
+		syncOwnerRefs(copy.getId(), copy.getSurvey());
+
+		ProjectPartnerRequest ownerReq = new ProjectPartnerRequest();
+		ownerReq.setType(ProjectPartnerTypeEnum.OWNER.getType());
+		ownerReq.setProjectId(copy.getId());
+		ownerReq.setUserIds(Collections.singletonList(SecurityContextUtils.getUserId()));
+		projectPartnerService.addProjectPartner(ownerReq);
+
+		if (Boolean.TRUE.equals(request.getCopyPartners())) {
+			copyRespondentPartners(source.getId(), copy.getId());
+		}
+		evictProjectPermissionCache();
+		return projectViewMapper.toView(copy);
+	}
+
+	private void copyRespondentPartners(String sourceProjectId, String targetProjectId) {
+		ProjectPartnerMapper partnerMapper;
+		try {
+			partnerMapper = ContextHelper.getBean(ProjectPartnerMapper.class);
+		}
+		catch (Exception ex) {
+			return;
+		}
+		if (partnerMapper == null) {
+			return;
+		}
+		List<ProjectPartner> partners = partnerMapper.selectList(Wrappers.<ProjectPartner>lambdaQuery()
+				.eq(ProjectPartner::getProjectId, sourceProjectId)
+				.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType()));
+		if (partners == null || partners.isEmpty()) {
+			return;
+		}
+		List<String> userIds = new ArrayList<>();
+		for (ProjectPartner p : partners) {
+			if (isNotBlank(p.getGroupId())) {
+				ProjectPartnerRequest req = new ProjectPartnerRequest();
+				req.setProjectId(targetProjectId);
+				req.setType(ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
+				req.setGroupId(p.getGroupId());
+				projectPartnerService.addProjectPartner(req);
+			}
+			else if (isNotBlank(p.getUserId())) {
+				userIds.add(p.getUserId());
+			}
+		}
+		if (!userIds.isEmpty()) {
+			ProjectPartnerRequest req = new ProjectPartnerRequest();
+			req.setProjectId(targetProjectId);
+			req.setType(ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
+			req.setUserIds(userIds);
+			projectPartnerService.addProjectPartner(req);
+		}
 	}
 
 	/** 把 ProjectSetting 补齐成完整结构：缺整份就给默认值，缺某一层子结构就补该层 */

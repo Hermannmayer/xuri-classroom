@@ -144,6 +144,14 @@ public class ProjectApi {
 		return projectService.addProject(project);
 	}
 
+	/** 复制试卷 / 问卷为新草稿副本 */
+	@PostMapping("/copy")
+	@PreAuthorize("hasAuthority('project:create')")
+	@EnableDataPerm(key = "#request.sourceId")
+	public ProjectView copyProject(@RequestBody ProjectCopyRequest request) {
+		return projectService.copyProject(request);
+	}
+
 
 
 

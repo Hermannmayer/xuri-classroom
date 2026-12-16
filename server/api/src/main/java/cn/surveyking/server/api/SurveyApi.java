@@ -209,6 +209,14 @@ public class SurveyApi {
 	}
 
 	/** 登录后把当前 sk-anon 主体下的匿名答卷认领到账号，返回认领条数 */
+	@GetMapping("/anonymous/claimable")
+	public int countClaimableAnonymousAnswers() {
+		if (SecurityContextUtils.isAnonymous()) {
+			return 0;
+		}
+		return anonymousIdentityService.countClaimable();
+	}
+
 	@PostMapping("/anonymous/claim")
 	public int claimAnonymousAnswers() {
 		if (!SecurityContextUtils.isAuthenticated()) {

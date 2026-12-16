@@ -21,6 +21,9 @@ public interface AnonymousIdentityService {
 	String currentSubjectId();
 
 	/** 把当前 cookie 主体下的匿名答卷认领到登录用户：create_by=userId、is_anonymous=0、 anonymous_subject_id=null，并按班级资源重新解析 class_id；返回 实际认领的答卷条数。 */
+	/** 统计当前浏览器 cookie 主体下尚未认领的匿名答卷条数 */
+	int countClaimable();
+
 	int claim(String userId);
 
 	/** 清理过期匿名主体及其匿名答卷；暂未接调度，供运维/定时任务调用 */

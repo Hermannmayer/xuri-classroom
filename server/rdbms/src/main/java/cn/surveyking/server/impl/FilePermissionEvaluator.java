@@ -1,19 +1,15 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.StorageTypeEnum;
+import cn.surveyking.server.core.extension.FileAccessExtension;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
-import cn.surveyking.server.domain.dto.ScheduleItemConfig;
 import cn.surveyking.server.domain.model.Answer;
 import cn.surveyking.server.domain.model.ClassResource;
-import cn.surveyking.server.domain.model.Course;
 import cn.surveyking.server.domain.model.File;
 import cn.surveyking.server.domain.model.FileAcl;
-import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.mapper.AnswerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
-import cn.surveyking.server.mapper.CourseMapper;
 import cn.surveyking.server.mapper.FileAclMapper;
-import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.service.AnonymousIdentityService;
 import cn.surveyking.server.service.UserDeptScopeService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -23,13 +19,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /** 文件可见性的唯一求值入口：所有读路径都走 canRead，避免判定散落成多份各说各话 */
 @Component
@@ -59,13 +52,7 @@ public class FilePermissionEvaluator {
 	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
 
 	@Autowired(required = false)
-	private CourseMapper courseMapper;
-
-	@Autowired(required = false)
-	private ScheduleItemMapper scheduleItemMapper;
-
-	@Autowired(required = false)
-	private ObjectMapper objectMapper;
+	private List<FileAccessExtension> fileAccessExtensions;
 
 	/** 读权限求值：匿名走匿名分支，登录用户走归属 / 权限 / 答卷附件 / 可见性 / 班级资料逐级判定 */
 	public boolean canRead(File file) {
@@ -127,7 +114,7 @@ public class FilePermissionEvaluator {
 		if (Objects.equals(visibility, 2) && matchesAcl(file, userId)) {
 			return true;
 		}
-		return isClassResourceFile(file, userId) || isScheduleMaterialFile(file, userId);
+		return isClassResourceFile(file, userId) || isExtensionAllowedFile(file, userId);
 	}
 
 	private boolean isAnswerAttachment(File file) {
@@ -187,60 +174,16 @@ public class FilePermissionEvaluator {
 			.apply(CLASS_SCOPE_SQL, userId)) > 0;
 	}
 
-	private boolean isScheduleMaterialFile(File file, String userId) {
-		if (StringUtils.isBlank(file.getId()) || scheduleItemMapper == null
-				|| !SecurityContextUtils.hasAuthority("course:resource:read")) {
+	private boolean isExtensionAllowedFile(File file, String userId) {
+		if (StringUtils.isBlank(file.getId()) || fileAccessExtensions == null || fileAccessExtensions.isEmpty()) {
 			return false;
 		}
-		if (matchesScheduleCourseFolder(file, userId)) {
-			return true;
-		}
-		if (objectMapper == null) {
-			return false;
-		}
-		List<ScheduleItem> candidates = scheduleItemMapper.selectList(Wrappers.<ScheduleItem>lambdaQuery()
-			.like(ScheduleItem::getConfigJson, file.getId())
-			.ne(ScheduleItem::getStatus, "CANCELLED")
-			.and(w -> w.eq(ScheduleItem::getTeacherId, userId)
-				.or(sw -> sw.apply(CLASS_SCOPE_SQL, userId)
-					.apply("EXISTS (SELECT 1 FROM t_class_schedule cs WHERE cs.id = t_schedule_item.schedule_id AND cs.status = 'PUBLISHED')"))));
-		for (ScheduleItem item : candidates) {
-			if (containsFileId(item.getConfigJson(), file.getId())) {
+		for (FileAccessExtension ext : fileAccessExtensions) {
+			if (ext.canReadFile(userId, file.getId(), file.getFolderId())) {
 				return true;
 			}
 		}
 		return false;
-	}
-
-	private boolean matchesScheduleCourseFolder(File file, String userId) {
-		if (StringUtils.isBlank(file.getFolderId()) || courseMapper == null) {
-			return false;
-		}
-		List<Course> courses = courseMapper
-			.selectList(Wrappers.<Course>lambdaQuery().eq(Course::getFolderId, file.getFolderId()));
-		if (courses.isEmpty()) {
-			return false;
-		}
-		Set<String> courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
-		return scheduleItemMapper.selectCount(Wrappers.<ScheduleItem>lambdaQuery()
-			.in(ScheduleItem::getCourseId, courseIds)
-			.ne(ScheduleItem::getStatus, "CANCELLED")
-			.and(w -> w.eq(ScheduleItem::getTeacherId, userId)
-				.or(sw -> sw.apply(CLASS_SCOPE_SQL, userId)
-					.apply("EXISTS (SELECT 1 FROM t_class_schedule cs WHERE cs.id = t_schedule_item.schedule_id AND cs.status = 'PUBLISHED')")))) > 0;
-	}
-
-	private boolean containsFileId(String configJson, String fileId) {
-		if (StringUtils.isBlank(configJson)) {
-			return false;
-		}
-		try {
-			ScheduleItemConfig config = objectMapper.readValue(configJson, ScheduleItemConfig.class);
-			return config != null && config.getFileIds() != null && config.getFileIds().contains(fileId);
-		}
-		catch (Exception ignored) {
-			return false;
-		}
 	}
 
 }

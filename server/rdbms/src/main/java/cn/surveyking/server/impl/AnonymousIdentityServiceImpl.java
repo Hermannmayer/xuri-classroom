@@ -115,6 +115,18 @@ public class AnonymousIdentityServiceImpl implements AnonymousIdentityService {
 	}
 
 	@Override
+	public int countClaimable() {
+		String subjectId = currentSubjectId();
+		if (!StringUtils.hasText(subjectId)) {
+			return 0;
+		}
+		Long count = answerMapper.selectCount(Wrappers.<Answer>lambdaQuery()
+			.eq(Answer::getAnonymousSubjectId, subjectId)
+			.eq(Answer::getIsAnonymous, true));
+		return count == null ? 0 : count.intValue();
+	}
+
+	@Override
 	public int claim(String userId) {
 		if (!StringUtils.hasText(userId)) {
 			return 0;

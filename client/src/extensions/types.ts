@@ -12,6 +12,8 @@ export interface BrandMeta {
 export interface ExtensionRoute {
   path: string;
   element: ComponentType;
+  perm?: string | string[];
+  requireTeacher?: boolean;
 }
 
 export interface ExtensionMenu {
@@ -19,6 +21,8 @@ export interface ExtensionMenu {
   label: string;
   path: string;
   order?: number;
+  section?: 'root' | 'teaching';
+  perm?: string | string[];
 }
 
 export type ExtensionWrapper = ComponentType<{ children: ReactNode }>;

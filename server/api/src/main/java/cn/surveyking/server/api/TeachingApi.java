@@ -139,7 +139,7 @@ public class TeachingApi {
 	/** 某班已分配的资源面板 */
 	/** 学员视角：我所在班级分配给我的考试/题库/资料 */
 	@GetMapping("/classes/my-resources")
-	@PreAuthorize("hasAuthority('course:resource:read') or hasAuthority('class:list') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('file:detail') or hasAuthority('class:list') or hasRole('admin')")
 	public List<ClassResourceView> myClassResources(@RequestParam(required = false) String resourceType) {
 		return classResourceService.listForStudent(resourceType);
 	}

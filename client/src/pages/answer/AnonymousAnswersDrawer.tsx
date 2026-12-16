@@ -34,20 +34,25 @@ export default function AnonymousAnswersDrawer({
   const [rows, setRows] = useState<PublicAttempt[]>([]);
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [claimableCount, setClaimableCount] = useState(0);
 
   const load = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
     try {
-      const list = await get<PublicAttempt[]>('/api/public/anonymous/answers', { projectId });
+      const [list, claimable] = await Promise.all([
+        get<PublicAttempt[]>('/api/public/anonymous/answers', { projectId }),
+        loggedIn ? get<number>('/api/public/anonymous/claimable').catch(() => 0) : Promise.resolve(0),
+      ]);
       setRows(Array.isArray(list) ? list : []);
+      setClaimableCount(typeof claimable === 'number' && claimable > 0 ? claimable : 0);
     } catch (e) {
       message.error((e as Error).message);
       setRows([]);
     } finally {
       setLoading(false);
     }
-  }, [projectId, message]);
+  }, [projectId, loggedIn, message]);
 
   useEffect(() => {
     if (open) void load();
@@ -77,7 +82,7 @@ export default function AnonymousAnswersDrawer({
       size="min(520px, 94vw)"
       destroyOnHidden
     >
-      {loggedIn && (
+      {loggedIn && claimableCount > 0 && (
         <div
           style={{
             display: 'flex',
@@ -90,7 +95,7 @@ export default function AnonymousAnswersDrawer({
           }}
         >
           <Button type="primary" size="small" loading={claiming} onClick={() => void claim()}>
-            绑定到我的账号
+            绑定到我的账号（{claimableCount} 份）
           </Button>
           <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
             把本设备未登录时答过的卷子挂到当前账号

@@ -6,21 +6,14 @@ import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import ProjectList from '../../features/project/ProjectListView';
 import TeachingClasses from './Classes';
-import ScheduleWorkspace from './schedule/ScheduleWorkspace';
 
-type TabKey = 'exam' | 'schedule' | 'classes';
+type TabKey = 'exam' | 'classes';
 
-
-const TAB_ORDER: TabKey[] = ['exam', 'schedule', 'classes'];
+const TAB_ORDER: TabKey[] = ['exam', 'classes'];
 const TAB_PERMISSION: Record<TabKey, string> = {
   exam: PERMISSION_CODES.projectList,
-  schedule: PERMISSION_CODES.scheduleList,
   classes: PERMISSION_CODES.classList,
 };
-
-
-
-
 
 const LEGACY_TAB: Record<string, TabKey> = { insight: 'classes', class: 'classes' };
 
@@ -38,25 +31,16 @@ export default function TeachingHome() {
 
   const tabs: TabKey[] = authorities ? TAB_ORDER.filter((key) => can(authorities, TAB_PERMISSION[key])) : [];
 
-
-
-
   const pathTab = params.tab;
   const requestedParam =
-    pathTab === 'exam' || pathTab === 'schedule' || pathTab === 'classes' ? pathTab : searchParams.get('tab');
+    pathTab === 'exam' || pathTab === 'classes' ? pathTab : searchParams.get('tab');
   const requested: TabKey | undefined =
-    requestedParam === 'exam' || requestedParam === 'schedule' || requestedParam === 'classes'
+    requestedParam === 'exam' || requestedParam === 'classes'
       ? requestedParam
       : requestedParam
         ? LEGACY_TAB[requestedParam]
         : undefined;
   const active: TabKey | undefined = requested && tabs.includes(requested) ? requested : tabs[0];
-
-
-
-
-
-
 
   useEffect(() => {
     if (!active || searchParams.get('tab') === active) return;
@@ -83,7 +67,7 @@ export default function TeachingHome() {
       <Result
         status="403"
         title="没有访问权限"
-        subTitle="当前账号缺少考试/问卷（project:list）、课程表（schedule:list）与班级（class:list）的查看权限，请联系管理员分配角色。"
+        subTitle="当前账号缺少考试/问卷（project:list）与班级（class:list）的查看权限，请联系管理员分配角色。"
       />
     );
   }
@@ -96,7 +80,7 @@ export default function TeachingHome() {
           教学与班级
         </h2>
         <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-          {isMobile ? '上方' : '左侧'}「试卷」管考试与练习，「课程表」管排课与随堂发卷，「班级」管成员与班级资源。
+          {isMobile ? '上方' : '左侧'}「试卷」管考试与练习，「班级」管成员与班级资源。
         </div>
         {isMobile && authorities && can(authorities, PERMISSION_CODES.projectList) ? (
           <Button type="link" size="small" onClick={() => navigate('/survey/list')} style={{ paddingLeft: 0, marginTop: 2 }}>
@@ -121,24 +105,13 @@ export default function TeachingHome() {
               className={active === key ? 'is-active' : ''}
               onClick={() => navigate('/teaching/' + key)}
             >
-              {key === 'exam' ? '试卷' : key === 'schedule' ? '课程表' : '班级'}
+              {key === 'exam' ? '试卷' : '班级'}
             </button>
           ))}
         </div>
       ) : null}
 
-
-
-
-
-
-      {active === 'exam' ? (
-        <ProjectList embedded mode="exam" />
-      ) : active === 'schedule' ? (
-        <ScheduleWorkspace />
-      ) : (
-        <TeachingClasses embedded />
-      )}
+      {active === 'exam' ? <ProjectList embedded mode="exam" /> : <TeachingClasses embedded />}
     </div>
   );
 }

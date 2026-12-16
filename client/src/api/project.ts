@@ -1,5 +1,6 @@
 /** 试卷维度的接口封装：考试场次的增删改查、分发链接与公开作答页带回的场次字段 */
 import { get, http, post } from './request';
+import type { ProjectView } from './index';
 
 export interface ProjectSessionView {
   id: string;
@@ -46,3 +47,14 @@ export function sessionShareUrl(projectId: string, token?: string): string {
   const base = location.origin + '/s/' + encodeURIComponent(projectId);
   return token ? base + '?s=' + encodeURIComponent(token) : base;
 }
+
+export interface ProjectCopyRequest {
+  sourceId: string;
+  name?: string;
+  category?: string;
+  parentId?: string;
+  copySetting?: boolean;
+  copyPartners?: boolean;
+}
+
+export const copyProject = (data: ProjectCopyRequest) => post<ProjectView>('/api/project/copy', data);

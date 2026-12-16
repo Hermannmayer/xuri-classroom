@@ -5,7 +5,6 @@ export type FeatureFlags = Record<string, boolean>;
 
 const DEFAULT_FLAGS: FeatureFlags = {
   ai: true,
-  schedule: true,
   advancedReport: true,
   whiteLabel: true,
 };

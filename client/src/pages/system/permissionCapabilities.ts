@@ -219,7 +219,6 @@ export const STAFF_CAPABILITY_CARDS: readonly CapabilityCardDef[] = [
         codes: [
           PERMISSION_CODES.fileList,
           PERMISSION_CODES.fileDetail,
-          PERMISSION_CODES.courseResourceRead,
         ],
       },
       {
@@ -356,48 +355,6 @@ export const STAFF_CAPABILITY_CARDS: readonly CapabilityCardDef[] = [
       },
     ],
   },
-  {
-    id: 'schedule',
-    title: '排课与课表',
-    summary: '管理课程目录、班级课表排课、指派授课老师与定时自动发卷',
-    tiers: [
-      {
-        level: 0,
-        label: '关闭',
-        description: '不能查看或管理课程表',
-        codes: [],
-      },
-      {
-        level: 1,
-        label: '查看课表',
-        description: '查看课程列表与班级课程表',
-        codes: [PERMISSION_CODES.courseList, PERMISSION_CODES.scheduleList],
-      },
-      {
-        level: 2,
-        label: '排课与发卷',
-        description: '编辑课次安排与绑定定时自动发卷',
-        codes: [
-          PERMISSION_CODES.courseList,
-          PERMISSION_CODES.scheduleList,
-          PERMISSION_CODES.scheduleExamDispatch,
-        ],
-      },
-      {
-        level: 3,
-        label: '全面管理',
-        description: '维护课程目录、排课、指派老师与定时发卷',
-        codes: [
-          PERMISSION_CODES.courseList,
-          PERMISSION_CODES.courseManage,
-          PERMISSION_CODES.scheduleList,
-          PERMISSION_CODES.scheduleManage,
-          PERMISSION_CODES.scheduleAssignTeacher,
-          PERMISSION_CODES.scheduleExamDispatch,
-        ],
-      },
-    ],
-  },
 ];
 
 /** 学员 5 个能力开关（严格隔离，绝不包含 system:* 或教师门户码） */
@@ -442,11 +399,9 @@ export const STUDENT_CAPABILITY_SWITCHES: readonly StudentSwitchDef[] = [
     summary: '查看课程表、课程资料下载与班级公告',
     defaultEnabled: true,
     codes: [
-      PERMISSION_CODES.courseResourceRead,
       PERMISSION_CODES.fileList,
       PERMISSION_CODES.fileDetail,
       PERMISSION_CODES.noticeList,
-      PERMISSION_CODES.scheduleStudentView,
     ],
   },
   {
@@ -492,7 +447,6 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 3,
         class: 3,
-        schedule: 3,
         file: 2,
         notice: 3,
         ai: 1,
@@ -516,7 +470,6 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 2,
         class: 2,
-        schedule: 2,
         file: 2,
         notice: 2,
         ai: 1,
@@ -540,7 +493,6 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 2,
         repo: 1,
         class: 1,
-        schedule: 1,
         file: 1,
         notice: 1,
         ai: 1,
@@ -564,7 +516,6 @@ export const STANDARD_ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
         answer: 0,
         repo: 2,
         class: 0,
-        schedule: 0,
         file: 2,
         notice: 1,
         ai: 1,
@@ -762,9 +713,6 @@ export function previewSidebarMenus(
     const teachingChildren: PreviewMenuItem[] = [];
     if (allow(PERMISSION_CODES.projectList)) {
       teachingChildren.push({ key: '/teaching/exam', label: '试卷' });
-    }
-    if (allow(PERMISSION_CODES.scheduleList)) {
-      teachingChildren.push({ key: '/teaching/schedule', label: '课程表' });
     }
     if (allow(PERMISSION_CODES.classList)) {
       teachingChildren.push({ key: '/teaching/classes', label: '班级' });

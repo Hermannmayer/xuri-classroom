@@ -6,10 +6,9 @@ import { can, loadAuthorities } from '../../auth/permissions';
 import ProjectList from '../../features/project/ProjectListView';
 import ExerciseList from '../../features/exercise/ExerciseListView';
 import MyReport from './MyReport';
-import StudentSchedule from './StudentSchedule';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
-/** 我的任务：纯学员视角统一收敛课表、考试、问卷、练习与成绩 */
+/** 我的任务：纯学员视角统一收敛考试、问卷、练习与成绩 */
 export default function TaskCenter() {
   const [params, setParams] = useSearchParams();
   const [authorities, setAuthorities] = useState<string[]>([]);
@@ -26,16 +25,12 @@ export default function TaskCenter() {
   if (teachingView || can(authorities, PERMISSION_CODES.portalAdmin)) {
     return <Navigate to="/teaching/exam" replace />;
   }
-  const canSchedule = can(authorities, PERMISSION_CODES.scheduleStudentView);
   const canExam = can(authorities, PERMISSION_CODES.projectList);
   const canPractice = can(authorities, PERMISSION_CODES.exerciseList);
   const canReport = can(authorities, PERMISSION_CODES.projectReport);
 
   const items = useMemo(() => {
     const tabs: { key: string; label: string; children: JSX.Element }[] = [];
-    if (canSchedule) {
-      tabs.push({ key: 'schedule', label: '我的课表', children: <StudentSchedule /> });
-    }
     if (canExam) {
       tabs.push({ key: 'exam', label: '考试', children: <ProjectList mode="exam" embedded /> });
       tabs.push({ key: 'survey', label: '问卷', children: <ProjectList mode="survey" embedded /> });
@@ -47,7 +42,7 @@ export default function TaskCenter() {
       tabs.push({ key: 'report', label: '我的成绩', children: <MyReport /> });
     }
     return tabs;
-  }, [canSchedule, canExam, canPractice, canReport]);
+  }, [canExam, canPractice, canReport]);
 
   if (!ready) {
     return <div style={{ padding: 40, textAlign: 'center', color: 'var(--bp-text-soft)' }}>加载中…</div>;

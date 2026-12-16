@@ -3,9 +3,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Card, Col, Row, Table, Tag } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { listProjects } from '../../api';
-import { getStudentScheduleWeek, listScheduleItems } from '../../api/schedule';
-import type { ScheduleItemView, StudentScheduleItemView } from '../../api/schedule';
-import { addDays, formatHm, formatYmd } from '../../utils/scheduleDateUtils';
 import type { ProjectView } from '../../api';
 import type { DashboardOverview, DashboardSection, TeacherRecentRow } from '../../api/dashboard';
 import {
@@ -20,6 +17,7 @@ import {
 } from '../../api/dashboard';
 import { can } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import LinkAction from '../../components/LinkAction';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import {
@@ -518,179 +516,6 @@ export function AdminHome() {
   );
 }
 
-interface UpcomingLessonItem {
-  id: string;
-  courseName?: string;
-  lessonTitle?: string;
-  lessonDate: string;
-  startAt: string;
-  endAt: string;
-  location?: string;
-  className?: string;
-  teacherName?: string;
-  status: 'NORMAL' | 'CANCELLED' | 'RESCHEDULED';
-  scheduleStatus?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
-  hasExam: boolean;
-}
-
-function UpcomingSchedulePanel({
-  mode,
-  tick,
-  canView,
-}: {
-  mode: 'teacher' | 'student';
-  tick: number;
-  canView: boolean;
-}) {
-  const navigate = useNavigate();
-  const [items, setItems] = useState<UpcomingLessonItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const todayStr = formatYmd(new Date());
-  const tomorrowStr = formatYmd(addDays(new Date(), 1));
-
-  useEffect(() => {
-    if (!canView) return;
-    let alive = true;
-    setLoading(true);
-    const req =
-      mode === 'teacher'
-        ? listScheduleItems({ viewMode: 'MY', startDate: todayStr, endDate: tomorrowStr }).then(
-            (list: ScheduleItemView[]) =>
-              (list ?? []).map<UpcomingLessonItem>((it) => ({
-                id: it.id,
-                courseName: it.courseName,
-                lessonTitle: it.lessonTitle,
-                lessonDate: it.lessonDate,
-                startAt: it.startAt,
-                endAt: it.endAt,
-                location: it.location,
-                className: it.className,
-                teacherName: it.teacherName,
-                status: it.status,
-                scheduleStatus: it.scheduleStatus,
-                hasExam: (it.examCount ?? 0) > 0,
-              })),
-          )
-        : getStudentScheduleWeek(todayStr, tomorrowStr).then((list: StudentScheduleItemView[]) =>
-            (list ?? []).map<UpcomingLessonItem>((it) => ({
-              id: it.id,
-              courseName: it.courseName,
-              lessonTitle: it.lessonTitle,
-              lessonDate: it.lessonDate,
-              startAt: it.startAt,
-              endAt: it.endAt,
-              location: it.location,
-              className: it.className,
-              teacherName: it.teacherName,
-              status: it.status,
-              hasExam: (it.exams?.length ?? 0) > 0,
-            })),
-          );
-
-    req
-      .then((normalized) => {
-        if (!alive) return;
-        const sorted = [...normalized].sort((a, b) => a.startAt.localeCompare(b.startAt));
-        setItems(sorted.slice(0, 6));
-        setError(null);
-      })
-      .catch((err: Error) => {
-        if (!alive) return;
-        setItems([]);
-        setError(err.message || '读取近期课表失败');
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-
-    return () => {
-      alive = false;
-    };
-  }, [canView, mode, tick, todayStr, tomorrowStr]);
-
-  if (!canView) return null;
-
-  const targetPath = mode === 'teacher' ? '/teaching/schedule' : '/tasks?tab=schedule';
-
-  return (
-    <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
-      <Col span={24}>
-        <Panel
-          title="近期课表（今明两天）"
-          extra={<LinkAction onClick={() => navigate(targetPath)}>查看完整课表 →</LinkAction>}
-          note={error}
-        >
-          <Table<UpcomingLessonItem>
-            rowKey="id"
-            size="small"
-            pagination={false}
-            loading={loading}
-            scroll={{ x: 520 }}
-            dataSource={items}
-            locale={{ emptyText: '今明两天暂无排课' }}
-            columns={[
-              {
-                title: '时间',
-                width: 155,
-                render: (_: unknown, row) => {
-                  const dayTag = row.lessonDate === todayStr ? '今天' : '明天';
-                  return (
-                    <span>
-                      <Tag color={row.lessonDate === todayStr ? 'blue' : 'default'} style={{ marginRight: 6 }}>
-                        {dayTag}
-                      </Tag>
-                      {formatHm(row.startAt)}-{formatHm(row.endAt)}
-                    </span>
-                  );
-                },
-              },
-              {
-                title: '课程',
-                render: (_: unknown, row) => (
-                  <span style={{ textDecoration: row.status === 'CANCELLED' ? 'line-through' : 'none' }}>
-                    <strong>{row.courseName || '未命名课程'}</strong>
-                    {row.lessonTitle ? <span style={{ marginLeft: 6, ...SOFT }}>{row.lessonTitle}</span> : null}
-                  </span>
-                ),
-              },
-              {
-                title: mode === 'teacher' ? '班级 / 地点' : '老师 / 地点',
-                width: 200,
-                render: (_: unknown, row) => {
-                  const meta =
-                    mode === 'teacher'
-                      ? [row.className, row.location].filter(Boolean).join(' · ')
-                      : [row.teacherName, row.location].filter(Boolean).join(' · ');
-                  return <span style={NOTE}>{meta || '待定'}</span>;
-                },
-              },
-              {
-                title: '状态',
-                width: 120,
-                render: (_: unknown, row) => (
-                  <span>
-                    {row.status === 'CANCELLED' ? <Tag>已停课</Tag> : null}
-                    {row.status === 'RESCHEDULED' ? <Tag color="orange">已调课</Tag> : null}
-                    {row.scheduleStatus === 'DRAFT' ? <Tag color="orange">草稿</Tag> : null}
-                    {row.hasExam ? <Tag color="gold">含考试</Tag> : null}
-                    {row.status === 'NORMAL' && row.scheduleStatus !== 'DRAFT' && !row.hasExam ? (
-                      <Tag color="success">正常</Tag>
-                    ) : null}
-                  </span>
-                ),
-              },
-            ]}
-          />
-        </Panel>
-      </Col>
-    </Row>
-  );
-}
-
-/** ------ 老师 */
-
 export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
   const navigate = useNavigate();
   const [tick, setTick] = useState(0);
@@ -701,7 +526,6 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
   const data = board.data;
   const recent = data?.recent ?? [];
   const trend = normalizeTrend(trendState.data, DAYS);
-  const canSchedule = authorities.length === 0 || can(authorities, PERMISSION_CODES.scheduleList);
   const busy = board.loading || trendState.loading;
 
   return (
@@ -763,7 +587,7 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
         </Col>
       </Row>
 
-      <UpcomingSchedulePanel mode="teacher" tick={tick} canView={canSchedule} />
+      <ExtensionSlot name="dashboard.teacher.extra" slotProps={{ authorities, tick }} />
 
       <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
         <Col span={24}>
@@ -848,7 +672,6 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
 export function StudentHome({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
   const canAnswer = can(authorities, PERMISSION_CODES.projectAnswer);
-  const canSchedule = can(authorities, PERMISSION_CODES.scheduleStudentView);
   const [tick, setTick] = useState(0);
   const board = useSection(() => fetchStudentBoard(), [tick]);
   const [projects, setProjects] = useState<ProjectView[]>([]);
@@ -942,7 +765,7 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
         </Col>
       </Row>
 
-      <UpcomingSchedulePanel mode="student" tick={tick} canView={canSchedule} />
+      <ExtensionSlot name="dashboard.student.top" slotProps={{ authorities, tick }} />
 
       <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
         <Col span={24}>
@@ -1014,9 +837,6 @@ function StaffWorkbenchHome({ authorities }: { authorities: string[] }) {
     can(authorities, PERMISSION_CODES.repoList)
       ? { key: 'repo', title: '题库中心', desc: '维护题库、录题、导入导出与试题管理', path: '/repo/index' }
       : null,
-    can(authorities, PERMISSION_CODES.scheduleList)
-      ? { key: 'schedule', title: '课程表', desc: '查看排课安排与随堂发卷计划', path: '/teaching/schedule' }
-      : null,
     can(authorities, PERMISSION_CODES.projectList)
       ? { key: 'exam', title: '教学与试卷', desc: '管理考试、问卷与练习项目', path: '/teaching/exam' }
       : null,
@@ -1050,11 +870,7 @@ function StaffWorkbenchHome({ authorities }: { authorities: string[] }) {
           </Col>
         ))}
       </Row>
-      <UpcomingSchedulePanel
-        mode="teacher"
-        canView={can(authorities, PERMISSION_CODES.scheduleList)}
-        tick={tick}
-      />
+      <ExtensionSlot name="dashboard.teacher.extra" slotProps={{ authorities, tick }} />
     </Shell>
   );
 }

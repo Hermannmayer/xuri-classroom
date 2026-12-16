@@ -52,7 +52,6 @@ source_globs:
   - server/shared/src/main/java/cn/surveyking/server/preview/**
   - server/shared/src/main/java/cn/surveyking/server/service/FileFolderService.java
   - server/shared/src/main/java/cn/surveyking/server/service/FileIngestService.java
-  - server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java
   - client/src/api/file.ts
   - client/src/pages/file/**
   - client/src/pages/file/**
@@ -158,7 +157,6 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
 | 存量纳管 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileIngestServiceImpl.java` | 按 marker 分页扫平台对象，按 `(platform, path)` 幂等登记；排除 `update/`/`export/`/`logs/`/`backup/`/`temp/` |
 | 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService` 全方法带平台维度；`file-storage.provider=local\|xfile` 选择实现，默认 local |
 | 预览契约 | `server/api/src/main/java/cn/surveyking/server/api/PreviewApi.java`、`server/shared/src/main/java/cn/surveyking/server/preview/` | `GET /api/file/preview/{id}` 返回 `{enabled, url}`；sidecar 未部署时 `enabled=false`，前端回退下载 |
-| 课程契约 | `server/shared/src/main/java/cn/surveyking/server/service/CourseFileService.java` | 课程资料接口与 DTO；课程实体落地前不建表、不写 `t_file_ref` |
 | 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService`、`AbstractStorageService`、`LocalStorageService`、`StorageProperties`、`StorageAutoConfiguration` |
 | 请求/查询 DTO | `server/shared/src/main/java/cn/surveyking/server/domain/dto/UploadFileRequest.java`、`FileQuery.java` | `UploadFileRequest.publicUpload` 标了 `@JsonIgnore`；`ownerType`/`ownerId` 标富文本图片的归属（project/repo）；`FileQuery.id` 带 `@` 时读缩略图 |
 | 常量 | `StorageTypeEnum`、`AttachmentNameVariableEnum`、`FileUtils.ALLOWED_EXTENSIONS` | 存储类型 1~5、导出命名变量、默认扩展名白名单 |
@@ -640,7 +638,6 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
 - **存量纳管是同步且有上限的**：`POST /api/file/ingest` 单次最多扫 `max-ingest-objects`（默认 5000）个对象，超了返回 `truncated=true`；对象多于上限要分批（用 `prefix` 收窄）。幂等判据是 `(storage_platform, file_path)`，同时把 `thumb_file_path` 算作已存在的对象（否则 `_640x480` 缩略图会被登记成独立文件），并且包含已进回收站的行，所以不会把用户删掉的文件又「恢复」出来。
 - **两个平台的列举语义不一致**：当地实现是「整棵树按 key 排序后 marker 翻页」，能扫全量；x-file-storage 适配器的 `listFiles` 对 local-plus 是目录单层、对 S3 是 `delimiter("/")` 单层，而且 marker 的语义也不同（local-plus 是文件名、S3 是 continuation token）。所以 `provider=xfile` 时纳管目前只能扫到给定 prefix 的下一层，接真实 OSS 前必须改造成「分目录递归 + 平台原生 nextMarker」，否则会误判为「扫完了」。
 - **预览是可选组件**：`file-preview.enabled` 默认 false，`GET /api/file/preview/{id}` 返回 `{enabled:false}`，前端必须回退到 `fileUrl(id)` 下载。`NoopPreviewService` 是普通 `@Service` 兜底，将来加真实实现时要先把它改成 `@Bean @ConditionalOnMissingBean`，否则会出现两个 `PreviewService` bean 启动失败。
-- **课程资料只有契约**：`CourseFileService` 没有实现类，课程实体落地前不要注入它；`t_file_ref` 里不允许出现 `owner_type='course'`。
 - **加表/加列必须三处同源**：`init-mysql.sql`（空库建库）+ `db/migration/V<版本>__*.sql`（幂等增量）+ `db/schema.json`（探针契约），并且 `VERSION` 不能低于迁移脚本版本——否则 `SchemaUpgradeService` 会以「发现版本高于当前程序的迁移脚本」拒绝启动。
 
 ## 验证

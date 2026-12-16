@@ -2,6 +2,7 @@ package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
+import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.constant.ProjectPartnerTypeEnum;
 import cn.surveyking.server.core.constant.ErrorCode;
@@ -157,6 +158,9 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 				partner.setAccessLevel(level);
 				save(partner);
 			}
+			if (type == ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType()) {
+				syncClassProjectResource(request.getGroupId(), request.getProjectId(), true);
+			}
 			else if (type == ProjectPartnerTypeEnum.COLLABORATOR.getType()
 					&& !Objects.equals(exist.getAccessLevel(), level)) {
 
@@ -263,6 +267,12 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 		}
 		if (!partners.isEmpty()) {
 			removeByIds(partners.stream().map(ProjectPartner::getId).collect(Collectors.toList()));
+			for (ProjectPartner partner : partners) {
+				if (Objects.equals(partner.getType(), ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType())
+						&& StringUtils.hasText(partner.getGroupId()) && StringUtils.hasText(partner.getProjectId())) {
+					syncClassProjectResource(partner.getGroupId(), partner.getProjectId(), false);
+				}
+			}
 		}
 		evictProjectPermissions(partners);
 	}
@@ -593,4 +603,58 @@ public class ProjectPartnerServiceImpl extends BaseService<ProjectPartnerMapper,
 		return Optional.of(cellValue);
 	}
 
+
+	/** 试卷页「授权给班级」与班级资源面板 t_class_resource 保持同步 */
+	private void syncClassProjectResource(String classId, String projectId, boolean grant) {
+		if (!StringUtils.hasText(classId) || !StringUtils.hasText(projectId)) {
+			return;
+		}
+		try {
+			cn.surveyking.server.mapper.DeptMapper deptMapper = ContextHelper
+					.getBean(cn.surveyking.server.mapper.DeptMapper.class);
+			cn.surveyking.server.mapper.ClassResourceMapper classResourceMapper = ContextHelper
+					.getBean(cn.surveyking.server.mapper.ClassResourceMapper.class);
+			ProjectMapper projectMapper = ContextHelper.getBean(ProjectMapper.class);
+			if (deptMapper == null || classResourceMapper == null) {
+				return;
+			}
+			cn.surveyking.server.domain.model.Dept dept = deptMapper.selectById(classId);
+			if (dept == null || !"class".equals(dept.getDeptType())) {
+				return;
+			}
+			if (projectMapper != null) {
+				Project proj = projectMapper.selectById(projectId);
+				if (proj == null || ProjectModeEnum.folder.equals(proj.getMode())) {
+					return;
+				}
+			}
+			if (grant) {
+				Long exists = classResourceMapper.selectCount(Wrappers.<cn.surveyking.server.domain.model.ClassResource>lambdaQuery()
+						.eq(cn.surveyking.server.domain.model.ClassResource::getClassId, classId)
+						.eq(cn.surveyking.server.domain.model.ClassResource::getResourceType,
+								cn.surveyking.server.domain.model.ClassResource.TYPE_PROJECT)
+						.eq(cn.surveyking.server.domain.model.ClassResource::getResourceId, projectId));
+				if (exists == null || exists == 0) {
+					cn.surveyking.server.domain.model.ClassResource row = new cn.surveyking.server.domain.model.ClassResource();
+					row.setId(cn.surveyking.server.core.uitls.NanoIdUtils.randomNanoId());
+					row.setClassId(classId);
+					row.setResourceType(cn.surveyking.server.domain.model.ClassResource.TYPE_PROJECT);
+					row.setResourceId(projectId);
+					row.setStatus(1);
+					row.setAssignedBy(SecurityContextUtils.getUserId());
+					classResourceMapper.insert(row);
+				}
+			}
+			else {
+				classResourceMapper.delete(Wrappers.<cn.surveyking.server.domain.model.ClassResource>lambdaQuery()
+						.eq(cn.surveyking.server.domain.model.ClassResource::getClassId, classId)
+						.eq(cn.surveyking.server.domain.model.ClassResource::getResourceType,
+								cn.surveyking.server.domain.model.ClassResource.TYPE_PROJECT)
+						.eq(cn.surveyking.server.domain.model.ClassResource::getResourceId, projectId));
+			}
+		}
+		catch (Exception ignored) {
+			// 单元测试无 Spring 上下文时跳过同步
+		}
+	}
 }

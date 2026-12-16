@@ -4,6 +4,7 @@ import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.CacheConsts;
 import cn.surveyking.server.core.constant.PermissionEnum;
+import cn.surveyking.server.core.extension.PermissionExtensionProvider;
 import cn.surveyking.server.core.uitls.OutboundUrlGuard;
 import cn.surveyking.server.core.uitls.RSAUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
@@ -65,6 +66,9 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @Transactional(rollbackFor = Exception.class)
 @RequiredArgsConstructor
 public class SystemServiceImpl implements SystemService {
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private List<PermissionExtensionProvider> permissionExtensionProviders;
 
 	@Value("${sk.ai.allow-private-endpoints:false}")
 	private boolean allowPrivateAiEndpoints;
@@ -721,6 +725,14 @@ public class SystemServiceImpl implements SystemService {
 				}
 			}
 		}
+		if ("admin".equals(role.getCode()) && permissionExtensionProviders != null) {
+			for (PermissionExtensionProvider provider : permissionExtensionProviders) {
+				Set<String> extra = provider.getExtraAdminAuthorities();
+				if (extra != null) {
+					auths.addAll(extra);
+				}
+			}
+		}
 		return auths;
 	}
 
@@ -809,7 +821,16 @@ public class SystemServiceImpl implements SystemService {
 	public List<PermissionEnum.PermissionGroupView> getPermissionCatalog() {
 
 
-		return PermissionEnum.grouped();
+		List<PermissionEnum.PermissionGroupView> groups = new ArrayList<>(PermissionEnum.grouped());
+		if (permissionExtensionProviders != null) {
+			for (PermissionExtensionProvider provider : permissionExtensionProviders) {
+				List<PermissionEnum.PermissionGroupView> extra = provider.getExtraPermissionGroups();
+				if (extra != null && !extra.isEmpty()) {
+					groups.addAll(extra);
+				}
+			}
+		}
+		return groups;
 	}
 
 	@Override

@@ -12,9 +12,6 @@ import cn.surveyking.server.domain.dto.SelectDeptRequest;
 import cn.surveyking.server.domain.mapper.DeptDtoMapper;
 import cn.surveyking.server.domain.model.ClassPartner;
 import cn.surveyking.server.domain.model.ClassResource;
-import cn.surveyking.server.domain.model.ClassSchedule;
-import cn.surveyking.server.domain.model.ScheduleExamBinding;
-import cn.surveyking.server.domain.model.ScheduleItem;
 import cn.surveyking.server.domain.model.Dept;
 import cn.surveyking.server.domain.model.DeptRole;
 import cn.surveyking.server.domain.model.File;
@@ -27,9 +24,6 @@ import cn.surveyking.server.domain.model.UserDept;
 import cn.surveyking.server.domain.model.UserPosition;
 import cn.surveyking.server.mapper.ClassPartnerMapper;
 import cn.surveyking.server.mapper.ClassResourceMapper;
-import cn.surveyking.server.mapper.ClassScheduleMapper;
-import cn.surveyking.server.mapper.ScheduleExamBindingMapper;
-import cn.surveyking.server.mapper.ScheduleItemMapper;
 import cn.surveyking.server.mapper.DeptMapper;
 import cn.surveyking.server.mapper.DeptRoleMapper;
 import cn.surveyking.server.mapper.FileFolderMapper;
@@ -51,6 +45,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import cn.surveyking.server.core.extension.event.BizAssetLifecycleEvent;
+import cn.surveyking.server.core.extension.event.ClassDeletedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.GrantedAuthority;
@@ -128,11 +123,8 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 
 	private final ClassResourceMapper classResourceMapper;
 
-	private final ClassScheduleMapper classScheduleMapper;
 
-	private final ScheduleItemMapper scheduleItemMapper;
 
-	private final ScheduleExamBindingMapper scheduleExamBindingMapper;
 
 	private final FileFolderMapper fileFolderMapper;
 
@@ -510,10 +502,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		classPartnerMapper.delete(Wrappers.<ClassPartner>lambdaQuery().eq(ClassPartner::getDeptId, id));
 
 		classResourceMapper.hardDeleteByClassId(id);
-		scheduleExamBindingMapper
-				.delete(Wrappers.<ScheduleExamBinding>lambdaQuery().eq(ScheduleExamBinding::getClassId, id));
-		scheduleItemMapper.delete(Wrappers.<ScheduleItem>lambdaQuery().eq(ScheduleItem::getClassId, id));
-		classScheduleMapper.delete(Wrappers.<ClassSchedule>lambdaQuery().eq(ClassSchedule::getClassId, id));
+		eventPublisher.publishEvent(new ClassDeletedEvent(id));
 		if (Dept.TYPE_CLASS.equals(deptTypeOf(dept))) {
 			archiveClassFolder(dept, Boolean.TRUE.equals(request.getDeleteFiles()));
 		}

@@ -107,8 +107,6 @@ public enum PermissionEnum {
 	FILE_SHARE("file:share", "文件分享链接", Group.FILE, "生成或撤销匿名下载链接；链接独立于文件 id，撤销即失效", false),
 	FILE_MANAGE("file:manage", "管理全站文件", Group.FILE, "查看、删除、还原任意用户的文件；不含系统设置", false),
 	FILE_RESTORE("file:restore", "回收站还原与清空", Group.FILE, "从回收站还原或彻底删除文件", false),
-	COURSE_RESOURCE_READ("course:resource:read", "查看课程资料", Group.FILE,
-			"按课程成员身份查看课程文件；课程实体落地前只保留权限点", false),
 
 	/** ---------------------------------------------------------------- 用户 */
 
@@ -152,6 +150,7 @@ public enum PermissionEnum {
 	PORTAL_STUDENT("portal:student", "学员视角", Group.PORTAL, "显示「我的任务」：考试安排 / 练习记录 / 我的成绩", false, true),
 	PORTAL_TEACHER("portal:teacher", "教师视角", Group.PORTAL, "显示「教学管理」与「班级学情」", false),
 	PORTAL_ADMIN("portal:admin", "管理视角", Group.PORTAL, "显示系统管理（用户 / 用户组 / 系统设置 / 权限 / 日志）", false),
+
 	/** ------ 公告 */
 
 	NOTICE_LIST("notice:list", "查看公告", Group.NOTICE, "站内公告中心与顶栏未读数；全角色可见"),
@@ -161,16 +160,6 @@ public enum PermissionEnum {
 	/** ------ AI */
 
 	AI_USE("ai:use", "使用 AI 助手", Group.AI, "AI 出卷 / 改题 / 批改建议 / 学情总结；默认给 admin 与 teacher，学员不给", false),
-
-	/** ------ 课程与课表 */
-
-	COURSE_LIST("course:list", "查看课程目录", Group.SCHEDULE, "浏览可用课程与课程配置"),
-	COURSE_MANAGE("course:manage", "管理课程目录", Group.SCHEDULE, "新建/编辑/归档课程与关联题库/资料"),
-	SCHEDULE_LIST("schedule:list", "查看班级课表", Group.SCHEDULE, "教师/教务查看可见班级或本人授课课表"),
-	SCHEDULE_MANAGE("schedule:manage", "管理班级课表", Group.SCHEDULE, "创建/编辑/发布/调课/停课班级课表"),
-	SCHEDULE_ASSIGN_TEACHER("schedule:assignTeacher", "分配课表授课老师", Group.SCHEDULE, "在课次中指派或更换授课老师"),
-	SCHEDULE_EXAM_DISPATCH("schedule:exam:dispatch", "课表安排试卷", Group.SCHEDULE, "在课次中立即或定时向班级下发试卷"),
-	SCHEDULE_STUDENT_VIEW("schedule:student:view", "学员查看我的课表", Group.SCHEDULE, "学员工作台「我的课表」入口与学习资料/考试", false, true),
 
 	CONTENT_PROTECT("content:protect", "水印与防复制策略", Group.CONTENT, "全站水印与防复制开关；文档里标注可与修改系统设置二选一", true);
 
@@ -221,7 +210,7 @@ public enum PermissionEnum {
 	@Getter
 	public enum Group {
 
-		PORTAL("视角"), EXAM("考试"), ANSWER("答卷"), REPO("题库"), TEMPLATE("题目"), EXERCISE("练习"), CLASS("班级"), SCHEDULE("课程与课表"), FILE("文件"), USER("用户"),
+		PORTAL("视角"), EXAM("考试"), ANSWER("答卷"), REPO("题库"), TEMPLATE("题目"), EXERCISE("练习"), CLASS("班级"), FILE("文件"), USER("用户"),
 		SYSTEM("系统"), NOTICE("公告"), AI("AI"), CONTENT("内容保护"), OTHER("其它");
 
 		private final String label;
@@ -260,6 +249,16 @@ public enum PermissionEnum {
 			this.studentOnly = permission.isStudentOnly();
 		}
 
+		public PermissionItem(String code, String name, String group, String description, boolean suggested,
+				boolean studentOnly) {
+			this.code = code;
+			this.name = name;
+			this.group = group;
+			this.description = description;
+			this.suggested = suggested;
+			this.studentOnly = studentOnly;
+		}
+
 	}
 
 
@@ -274,7 +273,7 @@ public enum PermissionEnum {
 
 		private final List<PermissionItem> permissions;
 
-		PermissionGroupView(String group, List<PermissionItem> permissions) {
+		public PermissionGroupView(String group, List<PermissionItem> permissions) {
 			this.group = group;
 			this.total = permissions.size();
 			this.permissions = permissions;
