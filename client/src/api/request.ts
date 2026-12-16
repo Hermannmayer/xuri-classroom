@@ -63,8 +63,8 @@ const TRACE_OR_ACTIONABLE_HINT = /编号\s*[A-Za-z0-9_-]+|traceId|数据库|升�
 
 function isUserFacingBackendMessage(msg?: string): boolean {
   if (!msg || INTERNAL_ERROR.test(msg)) return false;
-  if (getLocale() === 'en-US') {
-    return /[A-Za-z]/.test(msg) || CHINESE.test(msg);
+  if (getLocale() !== 'zh-CN') {
+    return /\p{L}/u.test(msg);
   }
   return CHINESE.test(msg);
 }

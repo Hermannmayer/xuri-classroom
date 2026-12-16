@@ -9,7 +9,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { can } from '../auth/permissions';
 import { isTeacherRole } from '../auth/roles';
-import { t } from '../i18n';
+import { useI18n } from '../i18n/I18nProvider';
 import { PERMISSION_CODES } from '../auth/permission-codes';
 
 interface TabItem {
@@ -26,6 +26,7 @@ const under = (pathname: string, base: string) => pathname === base || pathname.
 export default function MobileTabBar({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { t } = useI18n();
 
   const canTeach = isTeacherRole(authorities);
 
@@ -44,7 +45,7 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
     tabs.push({
       key: 'teaching',
       path: '/teaching',
-      label: '教学',
+      label: t('mobile.tab.teaching', '教学'),
       icon: <ProjectOutlined />,
       active: (p) => under(p, '/teaching'),
     });
@@ -53,7 +54,7 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
     tabs.push({
       key: 'tasks',
       path: '/tasks',
-      label: '我的任务',
+      label: t('menu.tasks', '我的任务'),
       icon: <ProjectOutlined />,
       active: (p) => under(p, '/tasks') || under(p, '/project') || under(p, '/exercise'),
     });
@@ -62,7 +63,7 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
     tabs.push({
       key: 'repo',
       path: '/repo/index',
-      label: '题库',
+      label: t('mobile.tab.repo', '题库'),
       icon: <DatabaseOutlined />,
       active: (p) => under(p, '/repo'),
     });
@@ -80,7 +81,7 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
     tabs.push({
       key: 'system',
       path: '/system',
-      label: '系统',
+      label: t('mobile.tab.system', '系统'),
       icon: <SettingOutlined />,
       active: (p) => under(p, '/system'),
     });
@@ -92,13 +93,13 @@ export default function MobileTabBar({ authorities }: { authorities: string[] })
   tabs.push({
     key: 'account',
     path: '/account/settings',
-    label: '我的',
+    label: t('mobile.tab.me', '我的'),
     icon: <UserOutlined />,
     active: (p) => under(p, '/account'),
   });
 
   return (
-    <nav className="sk-mobile-tabbar" aria-label="移动端导航">
+    <nav className="sk-mobile-tabbar" aria-label={t('mobile.navAria', '移动端导航')}>
       {tabs.map((tab) => {
         const active = tab.active(pathname);
         return (

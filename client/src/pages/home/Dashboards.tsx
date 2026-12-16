@@ -21,6 +21,7 @@ import ExtensionSlot from '../../extensions/ExtensionSlot';
 import LinkAction from '../../components/LinkAction';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import MobileCardList from '../../components/MobileCardList';
+import { useI18n } from '../../i18n/I18nProvider';
 import {
   AreaTrend,
   BarSeries,
@@ -702,6 +703,7 @@ export function TeacherHome({ authorities = [] }: { authorities?: string[] }) {
 
 export function StudentHome({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const isMobile = useIsMobile();
   const canAnswer = can(authorities, PERMISSION_CODES.projectAnswer);
   const [tick, setTick] = useState(0);
@@ -723,7 +725,7 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
       .catch((error: Error) => {
         if (!alive) return;
         setProjects([]);
-        setProjectsError(error.message || '读取考试安排失败');
+        setProjectsError(error.message || t('home.student.loadExamsFailed', '读取考试安排失败'));
       })
       .finally(() => {
         if (alive) setProjectsLoading(false);
@@ -822,8 +824,12 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
       <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
         <Col span={24}>
           <Panel
-            title="考试安排"
-            extra={<span style={NOTE}>共 {projects.length} 个，显示前 5 个</span>}
+            title={t('home.student.examsTitle', '考试安排')}
+            extra={
+              <span style={NOTE}>
+                {t('home.student.examsCount', { count: projects.length }, `共 ${projects.length} 个，显示前 5 个`)}
+              </span>
+            }
             note={projectsError}
           >
             {isMobile ? (
@@ -831,17 +837,21 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
                 items={projects.slice(0, 5)}
                 rowKey={(row) => row.id}
                 loading={projectsLoading}
-                emptyText="暂时没有安排给你的考试"
+                emptyText={t('home.student.examsEmpty', '暂时没有安排给你的考试')}
                 renderCard={(row) => (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--bp-text)', lineHeight: 1.45 }}>
-                        {row.name || '(未命名)'}
+                        {row.name || t('home.student.untitled', '(未命名)')}
                       </span>
                       {row.status === 1 ? (
-                        <Tag color="success" style={{ margin: 0, flexShrink: 0 }}>已发布</Tag>
+                        <Tag color="success" style={{ margin: 0, flexShrink: 0 }}>
+                          {t('home.student.published', '已发布')}
+                        </Tag>
                       ) : (
-                        <Tag style={{ margin: 0, flexShrink: 0 }}>未发布</Tag>
+                        <Tag style={{ margin: 0, flexShrink: 0 }}>
+                          {t('home.student.unpublished', '未发布')}
+                        </Tag>
                       )}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -850,10 +860,10 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
                           style={{ fontSize: 14, fontWeight: 600, padding: '4px 0' }}
                           onClick={() => navigate(`/s/${row.id}`)}
                         >
-                          开始答题 →
+                          {t('home.student.startExam', '开始答题')} →
                         </LinkAction>
                       ) : (
-                        <span style={{ fontSize: 12, ...SOFT }}>未开放</span>
+                        <span style={{ fontSize: 12, ...SOFT }}>{t('home.student.closed', '未开放')}</span>
                       )}
                     </div>
                   </div>
@@ -867,24 +877,34 @@ export function StudentHome({ authorities }: { authorities: string[] }) {
                 loading={projectsLoading}
                 scroll={{ x: 520 }}
                 dataSource={projects.slice(0, 5)}
-                locale={{ emptyText: '暂时没有安排给你的考试' }}
+                locale={{ emptyText: t('home.student.examsEmpty', '暂时没有安排给你的考试') }}
                 columns={[
-                  { title: '考试', dataIndex: 'name', render: (_: unknown, row) => row.name || '(未命名)' },
                   {
-                    title: '状态',
+                    title: t('home.student.examColumn', '考试'),
+                    dataIndex: 'name',
+                    render: (_: unknown, row) => row.name || t('home.student.untitled', '(未命名)'),
+                  },
+                  {
+                    title: t('home.student.statusColumn', '状态'),
                     dataIndex: 'status',
                     width: 100,
                     render: (_: unknown, row) =>
-                      row.status === 1 ? <Tag color="success">已发布</Tag> : <Tag>未发布</Tag>,
+                      row.status === 1 ? (
+                        <Tag color="success">{t('home.student.published', '已发布')}</Tag>
+                      ) : (
+                        <Tag>{t('home.student.unpublished', '未发布')}</Tag>
+                      ),
                   },
                   {
-                    title: '操作',
+                    title: t('home.student.actionColumn', '操作'),
                     width: 90,
                     render: (_: unknown, row) =>
                       canAnswer ? (
-                        <LinkAction onClick={() => navigate(`/s/${row.id}`)}>开始答题</LinkAction>
+                        <LinkAction onClick={() => navigate(`/s/${row.id}`)}>
+                          {t('home.student.startExam', '开始答题')}
+                        </LinkAction>
                       ) : (
-                        <span style={{ fontSize: 11, ...SOFT }}>未开放</span>
+                        <span style={{ fontSize: 11, ...SOFT }}>{t('home.student.closed', '未开放')}</span>
                       ),
                   },
                 ]}

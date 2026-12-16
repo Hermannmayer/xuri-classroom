@@ -9,7 +9,6 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Locale;
 
 @Configuration
@@ -18,12 +17,9 @@ public class WebConfig implements WebMvcConfigurer {
 	@Bean
 	public LocaleResolver localeResolver() {
 		AcceptHeaderLocaleResolver resolver = new AcceptHeaderLocaleResolver();
+		// Do not restrict supportedLocales here so dropping in new messages_<lang>.properties
+		// works automatically without modifying Java code.
 		resolver.setDefaultLocale(Locale.SIMPLIFIED_CHINESE);
-		resolver.setSupportedLocales(List.of(
-				Locale.SIMPLIFIED_CHINESE,
-				Locale.CHINESE,
-				Locale.US,
-				Locale.ENGLISH));
 		return resolver;
 	}
 

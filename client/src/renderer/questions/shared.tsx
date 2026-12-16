@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { FlagFilled, FlagOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
 import RichTextContent from '../../components/RichTextContent';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { QuestionType, SurveySchema } from '../../schema/types';
 import type { AnswerValue, QuestionComponentProps } from '../types';
 
@@ -76,8 +77,9 @@ export function useQuestionLabelId(): string | undefined {
 
 /** 题干：普通题直接出文本；带 richTitle 的题（Word 导入含图片）按富文本消毒后渲染 */
 export function TitleContent({ schema }: { schema: SurveySchema }) {
+  const { t } = useI18n();
   if (!schema.title) {
-    return <span style={{ color: 'var(--bp-text-soft)' }}>未命名题目</span>;
+    return <span style={{ color: 'var(--bp-text-soft)' }}>{t('answer.untitledQuestion', '未命名题目')}</span>;
   }
   if (schema.attribute?.richTitle) {
     return <RichTextContent className="rich-text-content sk-question-rich" html={schema.title} />;
@@ -95,6 +97,7 @@ export function QuestionFrame({
   number?: number;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const indent = number === undefined ? 0 : 34;
   const markApi = useContext(QuestionMarkContext);
   const favoriteApi = useContext(QuestionFavoriteContext);
@@ -126,7 +129,7 @@ export function QuestionFrame({
               <>
 
                 <span aria-hidden="true" style={{ color: 'var(--bp-orange)', marginRight: 4 }}>*</span>
-                <span className="sk-sr-only">（必填）</span>
+                <span className="sk-sr-only">{t('answer.requiredSr', '（必填）')}</span>
               </>
             )}
             <TitleContent schema={schema} />
@@ -137,10 +140,10 @@ export function QuestionFrame({
               className={marked ? 'sk-mark marked' : 'sk-mark'}
               onClick={() => markApi.toggle(schema.id)}
               aria-pressed={marked}
-              title={marked ? '取消标记' : '标记这道题，最后回来看'}
+              title={marked ? t('answer.unmarkTitle', '取消标记') : t('answer.markTitle', '标记这道题，最后回来看')}
             >
               {marked ? <FlagFilled /> : <FlagOutlined />}
-              <span className="sk-mark-text">{marked ? '已标记' : '标记'}</span>
+              <span className="sk-mark-text">{marked ? t('answer.marked', '已标记') : t('answer.mark', '标记')}</span>
             </button>
           )}
           {favoriteApi?.enabled && favoriteApi.showInline && (
@@ -149,10 +152,10 @@ export function QuestionFrame({
               className={favorited ? 'sk-mark marked' : 'sk-mark'}
               onClick={() => favoriteApi.toggleFavorite(schema)}
               aria-pressed={favorited}
-              title={favorited ? '取消收藏' : '收藏这道题，练习册里可以再做'}
+              title={favorited ? t('answer.unfavoriteTitle', '取消收藏') : t('answer.favoriteTitle', '收藏这道题，练习册里可以再做')}
             >
               {favorited ? <StarFilled /> : <StarOutlined />}
-              <span className="sk-mark-text">{favorited ? '已收藏' : '收藏'}</span>
+              <span className="sk-mark-text">{favorited ? t('answer.favorited', '已收藏') : t('answer.favorite', '收藏')}</span>
             </button>
           )}
         </div>

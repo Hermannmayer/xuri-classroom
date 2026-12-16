@@ -340,12 +340,21 @@ public class UserAdminService {
 		evictUserAfterCommit(SecurityContextUtils.getUserId());
 	}
 
+	private static final java.util.regex.Pattern BCP47_LOCALE =
+			java.util.regex.Pattern.compile("^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$");
+
 	public void updateUiLocale(UserRequest request) {
 		if (request == null || request.getUiLocale() == null) {
 			return;
 		}
-		String raw = request.getUiLocale().trim();
-		String normalized = raw.toLowerCase(java.util.Locale.ROOT).startsWith("en") ? "en-US" : "zh-CN";
+		String raw = request.getUiLocale().trim().replace('_', '-');
+		String normalized;
+		if (raw.length() <= 16 && BCP47_LOCALE.matcher(raw).matches()) {
+			String tag = java.util.Locale.forLanguageTag(raw).toLanguageTag();
+			normalized = (!"und".equals(tag) && tag.length() <= 16) ? tag : raw;
+		} else {
+			normalized = "zh-CN";
+		}
 		User update = new User();
 		update.setId(SecurityContextUtils.getUserId());
 		update.setUiLocale(normalized);

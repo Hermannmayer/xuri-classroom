@@ -15,9 +15,12 @@ export type { BrandMeta, ExtensionMenu, ExtensionRoute, ExtensionWrapper, XuriEx
 export {
   getLocale,
   setLocale,
+  getRegisteredLocales,
+  registerLocale,
   registerLocaleMessages,
   t,
+  type LocaleMeta,
   type LocaleMessages,
   type SupportedLocale,
 } from '../i18n';
-export { useI18n } from '../i18n/I18nProvider';
+export { useI18n, registerAntdLocale } from '../i18n/I18nProvider';

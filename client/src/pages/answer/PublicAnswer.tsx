@@ -11,6 +11,7 @@ import type { PublicSessionFields } from '../../api/project';
 import ZoomControl from '../../components/ZoomControl';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
+import { useI18n } from '../../i18n/I18nProvider';
 import BrandFooter from '../../components/BrandFooter';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { applyZoom, readZoom } from '../../utils/uiZoom';
@@ -82,6 +83,7 @@ export function pickQuestionNode(root: SurveySchema, id: string): SurveySchema |
 }
 
 export default function PublicAnswer() {
+  const { t } = useI18n();
   const { id = '', answerId: routeAnswerId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -2305,10 +2307,10 @@ export default function PublicAnswer() {
           type="button"
           className="sk-sheet-fab"
           onClick={() => setSheetOpen(true)}
-          aria-label="打开答题卡"
+          aria-label={t('answer.openSheet', '打开答题卡')}
         >
           <MenuOutlined style={{ fontSize: 15 }} />
-          <span className="sk-sheet-fab-label">题卡</span>
+          <span className="sk-sheet-fab-label">{t('answer.sheetShort', '题卡')}</span>
           <span className="sk-sheet-fab-count">
             {Object.values(answered).filter(Boolean).length}/{total}
           </span>
@@ -2317,7 +2319,11 @@ export default function PublicAnswer() {
       )}
 
       <Drawer
-        title={markedCount > 0 ? `答题卡 · 已标记 ${markedCount} 题` : '答题卡'}
+        title={
+          markedCount > 0
+            ? t('answer.sheetTitleMarked', { count: markedCount }, `答题卡 · 已标记 ${markedCount} 题`)
+            : t('answer.sheetTitle', '答题卡')
+        }
         placement="right"
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -2325,7 +2331,11 @@ export default function PublicAnswer() {
       >
         {Sheet}
         <div style={{ marginTop: 14, fontSize: 12, color: 'var(--bp-text-soft)' }}>
-          已答 {Object.values(answered).filter(Boolean).length} / {total}
+          {t(
+            'answer.answeredProgress',
+            { answered: Object.values(answered).filter(Boolean).length, total },
+            `已答 ${Object.values(answered).filter(Boolean).length} / ${total}`,
+          )}
         </div>
       </Drawer>
 
@@ -2334,21 +2344,31 @@ export default function PublicAnswer() {
         <div className="sk-answer-bar" style={examLocked ? { pointerEvents: 'none', opacity: 0.55 } : undefined}>
           <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', gap: 10, alignItems: 'center' }}>
             <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-              共 {total} 题 · 已答 {Object.values(answered).filter(Boolean).length}
-              {unansweredRequired.length ? ` · 必填未答 ${unansweredRequired.length}` : ''}
+              {t(
+                'answer.footerProgress',
+                { total, answered: Object.values(answered).filter(Boolean).length },
+                `共 ${total} 题 · 已答 ${Object.values(answered).filter(Boolean).length}`,
+              )}
+              {unansweredRequired.length
+                ? t(
+                    'answer.footerUnansweredRequired',
+                    { count: unansweredRequired.length },
+                    ` · 必填未答 ${unansweredRequired.length}`,
+                  )
+                : ''}
             </span>
             <div style={{ flex: 1 }} />
             {examLocked ? (
               <Button size="large" disabled>
-                已自动交卷
+                {t('answer.autoSubmitted', '已自动交卷')}
               </Button>
             ) : showSubmit ? (
               <Button type="primary" size="large" loading={submitting} onClick={confirmSubmit}>
-                提交
+                {t('answer.submit', '提交')}
               </Button>
             ) : (
               <Button size="large" disabled>
-                继续答题…
+                {t('answer.continueAnswering', '继续答题…')}
               </Button>
             )}
           </div>

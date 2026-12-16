@@ -2,11 +2,12 @@
 /**
  * i18n consistency & coverage gatekeeper for xuri-classroom.
  *
- * Checks:
- *  1. 100% key symmetry between client/src/i18n/locales/zh-CN.json and en-US.json.
- *  2. No empty string values in either locale file.
- *  3. Interpolation placeholder parity ({var}) between zh-CN and en-US.
- *  4. Per-module hardcoded Chinese coverage report (fails only with --strict).
+ * Automatically discovers ALL *.json locale packs under client/src/i18n/locales/
+ * and checks:
+ *  1. 100% key symmetry against the base locale (zh-CN.json).
+ *  2. No empty string values in any locale file.
+ *  3. Interpolation placeholder parity ({var}) across all locales.
+ *  4. Remaining hardcoded Chinese scan across client/src (fails only with --strict).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,48 +18,56 @@ const clientRoot = path.resolve(__dirname, '..');
 const localesDir = path.join(clientRoot, 'src', 'i18n', 'locales');
 const strict = process.argv.includes('--strict');
 
-const zhPath = path.join(localesDir, 'zh-CN.json');
-const enPath = path.join(localesDir, 'en-US.json');
+const localeFiles = fs
+  .readdirSync(localesDir)
+  .filter((f) => f.endsWith('.json'))
+  .sort();
 
-const zh = JSON.parse(fs.readFileSync(zhPath, 'utf8'));
-const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
+if (!localeFiles.includes('zh-CN.json')) {
+  console.error('[i18n] Base locale zh-CN.json not found in', localesDir);
+  process.exit(1);
+}
 
-const zhKeys = Object.keys(zh);
-const enKeys = Object.keys(en);
-const zhSet = new Set(zhKeys);
-const enSet = new Set(enKeys);
-
-const missingInEn = zhKeys.filter((k) => !enSet.has(k));
-const missingInZh = enKeys.filter((k) => !zhSet.has(k));
-const emptyInZh = zhKeys.filter((k) => typeof zh[k] !== 'string' || zh[k].trim() === '');
-const emptyInEn = enKeys.filter((k) => typeof en[k] !== 'string' || en[k].trim() === '');
-
-const placeholderRe = /\{(\w+)\}/g;
-const getPlaceholders = (s) => [...String(s).matchAll(placeholderRe)].map((m) => m[1]).sort().join(',');
-const placeholderMismatches = zhKeys.filter(
-  (k) => enSet.has(k) && getPlaceholders(zh[k]) !== getPlaceholders(en[k]),
+const packs = Object.fromEntries(
+  localeFiles.map((f) => [f.replace(/\.json$/, ''), JSON.parse(fs.readFileSync(path.join(localesDir, f), 'utf8'))]),
 );
 
+const baseLocale = 'zh-CN';
+const baseKeys = Object.keys(packs[baseLocale]);
+const baseSet = new Set(baseKeys);
+const placeholderRe = /\{(\w+)\}/g;
+const getPlaceholders = (s) => [...String(s).matchAll(placeholderRe)].map((m) => m[1]).sort().join(',');
+
 let failed = false;
-if (missingInEn.length) {
-  failed = true;
-  console.error(`[i18n] Missing in en-US.json (${missingInEn.length}):`, missingInEn.slice(0, 20));
-}
-if (missingInZh.length) {
-  failed = true;
-  console.error(`[i18n] Missing in zh-CN.json (${missingInZh.length}):`, missingInZh.slice(0, 20));
-}
-if (emptyInZh.length) {
-  failed = true;
-  console.error(`[i18n] Empty values in zh-CN.json (${emptyInZh.length}):`, emptyInZh.slice(0, 20));
-}
-if (emptyInEn.length) {
-  failed = true;
-  console.error(`[i18n] Empty values in en-US.json (${emptyInEn.length}):`, emptyInEn.slice(0, 20));
-}
-if (placeholderMismatches.length) {
-  failed = true;
-  console.error(`[i18n] Placeholder mismatch (${placeholderMismatches.length}):`, placeholderMismatches.slice(0, 20));
+
+for (const [code, dict] of Object.entries(packs)) {
+  const keys = Object.keys(dict);
+  const keySet = new Set(keys);
+  const empty = keys.filter((k) => typeof dict[k] !== 'string' || dict[k].trim() === '');
+  if (empty.length) {
+    failed = true;
+    console.error(`[i18n] Empty values in ${code}.json (${empty.length}):`, empty.slice(0, 20));
+  }
+  if (code === baseLocale) continue;
+
+  const missing = baseKeys.filter((k) => !keySet.has(k));
+  const extra = keys.filter((k) => !baseSet.has(k));
+  const mismatches = baseKeys.filter(
+    (k) => keySet.has(k) && getPlaceholders(packs[baseLocale][k]) !== getPlaceholders(dict[k]),
+  );
+
+  if (missing.length) {
+    failed = true;
+    console.error(`[i18n] Missing in ${code}.json (${missing.length}):`, missing.slice(0, 20));
+  }
+  if (extra.length) {
+    failed = true;
+    console.error(`[i18n] Extra keys in ${code}.json not in ${baseLocale}.json (${extra.length}):`, extra.slice(0, 20));
+  }
+  if (mismatches.length) {
+    failed = true;
+    console.error(`[i18n] Placeholder mismatch in ${code}.json (${mismatches.length}):`, mismatches.slice(0, 20));
+  }
 }
 
 // Scan hardcoded Chinese lines across client/src (excluding i18n/)
@@ -92,12 +101,11 @@ function walk(dir) {
 
 walk(path.join(clientRoot, 'src'));
 
-console.log(
-  `[i18n] Locale keys: zh-CN=${zhKeys.length}, en-US=${enKeys.length} | symmetry=${failed ? 'FAIL' : 'OK'}`,
-);
-console.log(
-  `[i18n] Remaining hardcoded Chinese scan: ${filesWithZh}/${totalFiles} files (${totalZhLines} lines)`,
-);
+const summary = Object.entries(packs)
+  .map(([k, v]) => `${k}=${Object.keys(v).length}`)
+  .join(', ');
+console.log(`[i18n] Discovered ${localeFiles.length} locale pack(s): ${summary} | symmetry=${failed ? 'FAIL' : 'OK'}`);
+console.log(`[i18n] Remaining hardcoded Chinese scan: ${filesWithZh}/${totalFiles} files (${totalZhLines} lines)`);
 
 if (failed || (strict && totalZhLines > 0)) {
   process.exit(1);
