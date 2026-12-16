@@ -280,6 +280,13 @@ export default function BasicLayout() {
       systemChildren.push({ key: '/system/notice', label: t('menu.system.notice', '公告管理') });
     }
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
+    for (const extMenu of ExtensionRegistry.getMenus()) {
+      if (extMenu.section !== 'system') continue;
+      const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
+      if (perms.length === 0 || perms.some((code) => allow(code))) {
+        systemChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
+      }
+    }
     if (systemChildren.length > 0) {
       menu.push({ key: '/system', icon: <SettingOutlined />, label: t('menu.system', '系统管理'), children: systemChildren });
     }

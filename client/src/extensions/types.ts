@@ -22,7 +22,7 @@ export interface ExtensionMenu {
   labelKey?: string;
   path: string;
   order?: number;
-  section?: 'root' | 'teaching';
+  section?: 'root' | 'teaching' | 'system';
   perm?: string | string[];
 }
 
