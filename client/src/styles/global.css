@@ -1253,3 +1253,17 @@ body {
 .perm-side-tabs .ant-tabs-tabpane {
   height: 100%;
 }
+
+.sk-class-tree-popup .ant-select-tree-treenode {
+  padding-inline: 4px;
+}
+.sk-class-tree-popup .ant-select-tree-switcher {
+  width: 16px;
+}
+.sk-class-tree-popup .ant-select-tree-indent-unit {
+  width: 14px;
+}
+.sk-class-tree-popup .ant-select-tree-node-content-wrapper {
+  min-width: 0;
+  white-space: nowrap;
+}

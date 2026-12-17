@@ -151,16 +151,30 @@ export default function ClassTreeSelect({
           selectable: !nodeDisabled,
           checkable: !nodeDisabled,
           title: (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
-              <span style={{ fontWeight: container ? 500 : 400 }}>{name}</span>
+            <span
+              title={pathLabel}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', whiteSpace: 'nowrap' }}
+            >
+              <span
+                style={{
+                  fontWeight: container ? 500 : 400,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {name}
+              </span>
               {container && (
-                <Tag style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>目录</Tag>
+                <Tag style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px', flexShrink: 0 }}>目录</Tag>
               )}
               {!container && typeof node.memberCount === 'number' && (
-                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{node.memberCount}人</span>
+                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {node.memberCount}人
+                </span>
               )}
               {statusTag && (
-                <Tag color="default" style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>
+                <Tag color="default" style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px', flexShrink: 0 }}>
                   {statusTag}
                 </Tag>
               )}
@@ -212,7 +226,9 @@ export default function ClassTreeSelect({
       onChange={onChange}
       placeholder={isLoading ? '班级加载中…' : placeholder}
       aria-label={ariaLabel}
-      styles={{ popup: { root: { maxHeight: 420, overflow: 'auto' } } }}
+      popupMatchSelectWidth={false}
+      classNames={{ popup: { root: 'sk-class-tree-popup' } }}
+      styles={{ popup: { root: { minWidth: 260, maxWidth: 'min(480px, calc(100vw - 24px))', maxHeight: 420, overflow: 'auto' } } }}
     />
   );
 }

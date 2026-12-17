@@ -103,31 +103,40 @@ export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
           borderBottom: '1px solid var(--bp-line-soft)',
         }}
       >
-        <RobotOutlined style={{ color: 'var(--bp-orange)' }} />
-        <span className="bp-title" style={{ fontSize: 12, letterSpacing: '0.08em' }}>
+        <RobotOutlined style={{ color: 'var(--bp-orange)', flexShrink: 0 }} />
+        <span className="bp-title" style={{ fontSize: 12, letterSpacing: '0.08em', whiteSpace: 'nowrap', flexShrink: 0 }}>
           AI 助手
         </span>
         {status?.ready ? (
           <Tooltip title={status.model ? '当前模型：' + status.model : undefined}>
-            <Tag color="green" style={{ marginInlineEnd: 0, fontSize: 10 }}>
+            <Tag
+              color="green"
+              style={{
+                marginInlineEnd: 0,
+                fontSize: 10,
+                maxWidth: 132,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                flexShrink: 1,
+              }}
+            >
               {status.model || '已就绪'}
             </Tag>
           </Tooltip>
         ) : status ? (
-          <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10 }}>
+          <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
             未配置
           </Tag>
         ) : null}
-        <div style={{ flex: 1 }} />
+        <div style={{ flex: 1, minWidth: 4 }} />
         <Tooltip title="AI 能力说明与模型设置（新标签打开）">
           <Button
             type="text"
             size="small"
             aria-label="AI 使用说明"
             icon={<BookOutlined />}
-
-
-            style={{ marginInlineEnd: 10 }}
+            style={{ flexShrink: 0 }}
             onClick={() => window.open('/system/setting?tab=ai', '_blank', 'noopener')}
           />
         </Tooltip>
@@ -138,11 +147,12 @@ export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
             aria-label="清空对话"
             icon={<DeleteOutlined />}
             disabled={!messages.length}
+            style={{ flexShrink: 0 }}
             onClick={clear}
           />
         </Tooltip>
         <Tooltip title="收起">
-          <Button type="text" size="small" aria-label="收起 AI 助手" icon={<CloseOutlined />} onClick={onClose} />
+          <Button type="text" size="small" aria-label="收起 AI 助手" icon={<CloseOutlined />} style={{ flexShrink: 0 }} onClick={onClose} />
         </Tooltip>
       </div>
 
