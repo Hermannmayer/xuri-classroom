@@ -36,6 +36,11 @@ export function FeatureFlagProvider({
   );
 }
 
+/** 读取当前后端已启用的所有能力特性列表（用于菜单/设置页动态门禁）。 */
+export function useEnabledFeatures(): string[] {
+  return useContext(FeatureFlagContext).enabledFeatures;
+}
+
 /** 判断指定能力开关是否启用。 */
 export function useFeature(key: string): boolean {
   const { enabledFeatures } = useContext(FeatureFlagContext);

@@ -10,8 +10,22 @@ export {
   type ProtectedAccountRef,
   type RuntimeGuardValue,
 } from './ActionGuard';
-export { FeatureFlagProvider, useBrand, useFeature, DEFAULT_BRAND_META } from './FeatureFlagContext';
-export type { BrandMeta, ExtensionMenu, ExtensionRoute, ExtensionWrapper, XuriExtension } from './types';
+export {
+  FeatureFlagProvider,
+  useBrand,
+  useEnabledFeatures,
+  useFeature,
+  DEFAULT_BRAND_META,
+} from './FeatureFlagContext';
+export type {
+  BrandMeta,
+  ExtensionMenu,
+  ExtensionRoute,
+  ExtensionSettingGroup,
+  ExtensionSettingTab,
+  ExtensionWrapper,
+  XuriExtension,
+} from './types';
 export {
   getLocale,
   setLocale,

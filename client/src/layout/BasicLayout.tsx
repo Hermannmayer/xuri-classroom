@@ -27,6 +27,7 @@ import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
 import { ExtensionRegistry } from '../extensions/registry';
+import { useEnabledFeatures } from '../extensions/FeatureFlagContext';
 
 const { Header, Sider, Content } = Layout;
 
@@ -130,6 +131,7 @@ export default function BasicLayout() {
   const location = useLocation();
   const isMobile = useIsMobile();
   const aiEnabled = useFeatureFlag('ai');
+  const enabledFeatures = useEnabledFeatures();
   const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
@@ -242,6 +244,7 @@ export default function BasicLayout() {
       }
       for (const extMenu of ExtensionRegistry.getMenus()) {
         if (extMenu.section !== 'teaching') continue;
+        if (extMenu.feature && !enabledFeatures.includes(extMenu.feature)) continue;
         const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
         if (perms.length === 0 || perms.some((code) => allow(code))) {
           teachingChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -299,6 +302,7 @@ export default function BasicLayout() {
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
     for (const extMenu of ExtensionRegistry.getMenus()) {
       if (extMenu.section !== 'system') continue;
+      if (extMenu.feature && !enabledFeatures.includes(extMenu.feature)) continue;
       const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
       if (perms.length === 0 || perms.some((code) => allow(code))) {
         systemChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -312,7 +316,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user, t]);
+  }, [user, t, enabledFeatures]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];
