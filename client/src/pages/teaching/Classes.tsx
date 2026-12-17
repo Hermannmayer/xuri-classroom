@@ -32,6 +32,7 @@ import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import ClassResourcesPanel from './ClassResourcesPanel';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import ClassSettingsModal from './ClassSettingsModal';
 import DeleteDeptDialog from '../../features/teaching/DeleteDeptDialog';
 import ImportMembersModal from './ImportMembersModal';
@@ -245,7 +246,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
   const [members, setMembers] = useState<ClassMember[]>([]);
   const [selectedMemberKeys, setSelectedMemberKeys] = useState<string[]>([]);
 
-  const [detailTab, setDetailTab] = useState<'members' | 'exams'>('members');
+  const [detailTab, setDetailTab] = useState<string>('members');
   const [batchAction, setBatchAction] = useState<'transfer' | 'add' | 'delete'>();
   const [batchTarget, setBatchTarget] = useState<string>();
   const [batchDeleteInput, setBatchDeleteInput] = useState('');
@@ -1438,6 +1439,17 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                 >
                   试卷
                 </button>
+                <ExtensionSlot
+                  name="class.detail.tab-buttons"
+                  slotProps={{
+                    classId: selected.id,
+                    className: selected.name,
+                    classKind: selected.classKind,
+                    manageable: selected.manageable === true,
+                    activeTab: detailTab,
+                    onSelectTab: setDetailTab,
+                  }}
+                />
               </div>
 
               {selected.classKind === 'group' && (
@@ -1665,6 +1677,18 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                   />
                 </div>
               )}
+
+              <ExtensionSlot
+                name="class.detail.tab-panels"
+                slotProps={{
+                  classId: selected.id,
+                  className: selected.name,
+                  classKind: selected.classKind,
+                  manageable: selected.manageable === true,
+                  activeTab: detailTab,
+                  onSelectTab: setDetailTab,
+                }}
+              />
             </>
           )}
         </Card>
