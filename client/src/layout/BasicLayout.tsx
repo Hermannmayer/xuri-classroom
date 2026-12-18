@@ -27,7 +27,6 @@ import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
 import { ExtensionRegistry } from '../extensions/registry';
-import { useEnabledFeatures } from '../extensions/FeatureFlagContext';
 
 const { Header, Sider, Content } = Layout;
 
@@ -131,7 +130,6 @@ export default function BasicLayout() {
   const location = useLocation();
   const isMobile = useIsMobile();
   const aiEnabled = useFeatureFlag('ai');
-  const enabledFeatures = useEnabledFeatures();
   const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
@@ -244,7 +242,6 @@ export default function BasicLayout() {
       }
       for (const extMenu of ExtensionRegistry.getMenus()) {
         if (extMenu.section !== 'teaching') continue;
-        if (extMenu.feature && !enabledFeatures.includes(extMenu.feature)) continue;
         const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
         if (perms.length === 0 || perms.some((code) => allow(code))) {
           teachingChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -302,7 +299,6 @@ export default function BasicLayout() {
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
     for (const extMenu of ExtensionRegistry.getMenus()) {
       if (extMenu.section !== 'system') continue;
-      if (extMenu.feature && !enabledFeatures.includes(extMenu.feature)) continue;
       const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
       if (perms.length === 0 || perms.some((code) => allow(code))) {
         systemChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -316,7 +312,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user, t, enabledFeatures]);
+  }, [user, t]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];
@@ -486,10 +482,12 @@ export default function BasicLayout() {
             background: 'var(--bp-nav)',
             height: 56,
             lineHeight: '56px',
-            padding: isMobile ? '0 14px' : '0 20px',
+            padding: isMobile ? '0 10px' : '0 20px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: isMobile ? 6 : 12,
+            overflow: 'hidden',
             borderBottom: '1px solid var(--bp-line-soft)',
           }}
         >
@@ -537,7 +535,7 @@ export default function BasicLayout() {
               />
             </div>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 2 : 8, flexShrink: 0 }}>
             <Button
               type="text"
               size="small"
@@ -550,14 +548,16 @@ export default function BasicLayout() {
               }}
             />
 
-            <Button
-              type="text"
-              size="small"
-              aria-label={t('layout.helpAndDocs', '帮助与文档')}
-              title={t('layout.helpAndDocs', '帮助与文档')}
-              icon={<QuestionCircleOutlined />}
-              onClick={() => setHelpOpen(true)}
-            />
+            {!isMobile && (
+              <Button
+                type="text"
+                size="small"
+                aria-label={t('layout.helpAndDocs', '帮助与文档')}
+                title={t('layout.helpAndDocs', '帮助与文档')}
+                icon={<QuestionCircleOutlined />}
+                onClick={() => setHelpOpen(true)}
+              />
+            )}
             <ExtensionSlot name="admin.header.actions" />
             <ExtensionSlot
               name="layout.top-bar"
@@ -568,7 +568,7 @@ export default function BasicLayout() {
                 onSwitched: () => void getCurrentUser().then(setUser).catch(() => undefined),
               }}
             />
-            {can(authorities, PERMISSION_CODES.answerExport) && (
+            {!isMobile && can(authorities, PERMISSION_CODES.answerExport) && (
               <Button
                 type="text"
                 size="small"
@@ -579,13 +579,15 @@ export default function BasicLayout() {
               />
             )}
             <NoticeBell authorities={authorities} />
-            <ZoomControl value={zoom} onChange={changeZoom} hideLabel={isMobile} compact={isMobile} />
-            <LanguageSwitcher
-              compact={isMobile}
-              onChange={(next) => {
-                void post('/api/user/ui-locale', { uiLocale: next }).catch(() => undefined);
-              }}
-            />
+            {!isMobile && <ZoomControl value={zoom} onChange={changeZoom} hideLabel={false} compact={false} />}
+            {!isMobile && (
+              <LanguageSwitcher
+                compact={false}
+                onChange={(next) => {
+                  void post('/api/user/ui-locale', { uiLocale: next }).catch(() => undefined);
+                }}
+              />
+            )}
             <Button
               type="text"
               size="small"
@@ -598,6 +600,14 @@ export default function BasicLayout() {
               menu={{
                 items: [
                   { key: 'account', icon: <UserOutlined />, label: t('menu.account', '账号设置') },
+                  ...(isMobile
+                    ? [
+                        { key: 'help', icon: <QuestionCircleOutlined />, label: t('layout.helpAndDocs', '帮助与文档') },
+                        ...(can(authorities, PERMISSION_CODES.answerExport)
+                          ? [{ key: 'exports', icon: <DownloadOutlined />, label: t('layout.recentExports', '最近导出任务') }]
+                          : []),
+                      ]
+                    : []),
                   { type: 'divider' },
                   { key: 'logout', icon: <LogoutOutlined />, label: t('menu.logout', '退出登录') },
                 ],
@@ -607,14 +617,22 @@ export default function BasicLayout() {
 
                     notifyAuthChanged();
                     navigate('/user/login', { replace: true });
+                  } else if (key === 'help') {
+                    setHelpOpen(true);
+                  } else if (key === 'exports') {
+                    setRecentExportsOpen(true);
                   } else {
                     navigate('/account/settings');
                   }
                 },
               }}
             >
-              <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <Avatar style={{ background: 'var(--bp-blue-weak)', border: '1px solid var(--bp-line)' }} src={user?.avatar || undefined}>
+              <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                <Avatar
+                  size={isMobile ? 28 : 32}
+                  style={{ background: 'var(--bp-blue-weak)', border: '1px solid var(--bp-line)', flexShrink: 0 }}
+                  src={user?.avatar || undefined}
+                >
                   {(user?.name || user?.userId || '?').slice(0, 1).toUpperCase()}
                 </Avatar>
                 {!isMobile && <span style={{ fontSize: 12 }}>{user?.name || user?.userId}</span>}
