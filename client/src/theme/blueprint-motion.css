@@ -1,0 +1,311 @@
+/* ============================================================================
+ * Xuri Classroom — Engineering Blueprint Motion System (OSS v2.12.4)
+ * 0px 锐角工程蓝图微动效 + 职培考务轻动效登录页 + 0.65s 极速载入过场
+ * 100% 纯 CSS（零外部依赖），尊重 prefers-reduced-motion 与考试静音模式。
+ * 商业版可通过 html[data-xuri-visual-theme='classic'] / [data-xuri-login-fx='off']
+ * / [data-xuri-orbit-fx='off'] 实现后台一键开关。
+ * ============================================================================ */
+
+:root {
+  --xuri-motion-fast: 140ms;
+  --xuri-motion-base: 200ms;
+  --xuri-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --xuri-orbit-line: rgba(30, 58, 95, 0.08);
+  --xuri-orbit-accent: rgba(194, 65, 12, 0.18);
+  --xuri-glass-bg: rgba(255, 253, 248, 0.88);
+  --xuri-glass-border: rgba(30, 58, 95, 0.22);
+}
+
+html[data-mode='dark'] {
+  --xuri-orbit-line: rgba(148, 163, 184, 0.11);
+  --xuri-orbit-accent: rgba(234, 88, 12, 0.26);
+  --xuri-glass-bg: rgba(18, 24, 33, 0.88);
+  --xuri-glass-border: rgba(148, 163, 184, 0.24);
+}
+
+/* ---------- 1. 0.65s 极速职培考务载入过场 ---------- */
+@keyframes xuriBootProgress {
+  0% { transform: scaleX(0.06); }
+  55% { transform: scaleX(0.76); }
+  100% { transform: scaleX(1); }
+}
+
+@keyframes xuriBootSweep {
+  0% { transform: translateX(-110%) skewX(-16deg); opacity: 0; }
+  30% { opacity: 0.55; }
+  100% { transform: translateX(160%) skewX(-16deg); opacity: 0; }
+}
+
+@keyframes xuriBootFadeIn {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.xuri-boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bp-bg, #f7f4ec);
+  background-image:
+    linear-gradient(to right, var(--xuri-orbit-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--xuri-orbit-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 220ms var(--xuri-motion-ease), visibility 220ms;
+}
+
+html[data-mode='dark'] .xuri-boot-splash {
+  background-color: var(--bp-bg, #11161d);
+}
+
+.xuri-boot-splash--leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.xuri-boot-splash__bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--xuri-color-primary, #c2410c);
+  transform-origin: left center;
+  animation: xuriBootProgress 620ms var(--xuri-motion-ease) forwards;
+}
+
+.xuri-boot-splash__card {
+  position: relative;
+  overflow: hidden;
+  min-width: 280px;
+  max-width: 90vw;
+  padding: 24px 32px;
+  border: 1px solid var(--xuri-glass-border);
+  background: var(--xuri-glass-bg);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  animation: xuriBootFadeIn 220ms var(--xuri-motion-ease) both;
+}
+
+.xuri-boot-splash__card::before,
+.xuri-boot-splash__card::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--xuri-color-primary, #c2410c);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.xuri-boot-splash__card::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+
+.xuri-boot-splash__card::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
+
+.xuri-boot-splash__sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(194, 65, 12, 0.16), transparent);
+  animation: xuriBootSweep 600ms var(--xuri-motion-ease) forwards;
+  pointer-events: none;
+}
+
+.xuri-boot-splash__title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--bp-text, #1a2433);
+}
+
+.xuri-boot-splash__sub {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--bp-text-soft, #5f6c7b);
+}
+
+.xuri-boot-splash__status {
+  margin-top: 14px;
+  font-family: var(--xuri-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--xuri-color-primary, #c2410c);
+  letter-spacing: 0.04em;
+}
+
+/* ---------- 2. 按钮机械按压手感 + 主按钮工程准星微动效 ---------- */
+html:not([data-xuri-visual-theme='classic']) .ant-btn {
+  transition:
+    transform var(--xuri-motion-fast) var(--xuri-motion-ease),
+    background-color var(--xuri-motion-fast) ease,
+    border-color var(--xuri-motion-fast) ease,
+    box-shadow var(--xuri-motion-fast) ease !important;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn:not(:disabled):not(.ant-btn-link):not(.ant-btn-text):active {
+  transform: translateY(1px);
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn-primary:not(:disabled) {
+  position: relative;
+  overflow: hidden;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn-primary:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 420ms var(--xuri-motion-ease);
+  pointer-events: none;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn-primary:not(:disabled):hover::after {
+  transform: translateX(120%);
+}
+
+/* 提交 / 加载中按钮顶部精密进度扫线 */
+@keyframes xuriBtnProgressSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn-loading {
+  position: relative;
+  overflow: hidden;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-btn-loading::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  animation: xuriBtnProgressSweep 900ms linear infinite;
+}
+
+/* ---------- 3. 卡片、表格行与抽屉/弹窗工程动效 ---------- */
+@keyframes xuriCardRise {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+html:not([data-xuri-visual-theme='classic']):not([data-xuri-exam-quiet='true']) .bp-card {
+  animation: xuriCardRise 220ms var(--xuri-motion-ease) both;
+  transition: border-color var(--xuri-motion-fast) ease, box-shadow var(--xuri-motion-fast) ease;
+}
+
+html:not([data-xuri-visual-theme='classic']):not([data-xuri-exam-quiet='true']) .bp-card:hover {
+  border-color: var(--xuri-border-strong, rgba(30, 58, 95, 0.35));
+}
+
+/* 表格行悬停左侧 2px 精密标尺高亮 */
+html:not([data-xuri-visual-theme='classic']) .ant-table-tbody > tr > td:first-child {
+  position: relative;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-table-tbody > tr > td:first-child::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--xuri-color-primary, #c2410c);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform var(--xuri-motion-fast) var(--xuri-motion-ease);
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-table-tbody > tr:hover > td:first-child::before {
+  transform: scaleY(1);
+}
+
+/* ---------- 4. 考试 / 刷题核心微动效（极轻、零干扰） ---------- */
+@keyframes xuriQuestionEnter {
+  0% { opacity: 0; transform: translateX(10px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+html:not([data-xuri-visual-theme='classic']) .sk-question-card,
+html:not([data-xuri-visual-theme='classic']) .answer-question-item {
+  animation: xuriQuestionEnter 160ms var(--xuri-motion-ease) both;
+}
+
+/* 选项选中左侧 3px 焦橙色条纵向展开 */
+html:not([data-xuri-visual-theme='classic']) .ant-radio-wrapper,
+html:not([data-xuri-visual-theme='classic']) .ant-checkbox-wrapper {
+  transition: background-color var(--xuri-motion-fast) ease, border-color var(--xuri-motion-fast) ease;
+}
+
+html:not([data-xuri-visual-theme='classic']) .ant-radio-wrapper-checked,
+html:not([data-xuri-visual-theme='classic']) .ant-checkbox-wrapper-checked {
+  position: relative;
+}
+
+/* ---------- 5. 登录页工程蓝图轻动效（可由 data-xuri-login-fx='off' 关闭） ---------- */
+@keyframes xuriOrbitRotate {
+  0% { transform: translate(-50%, -50%) rotate(0deg); }
+  100% { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']):not([data-xuri-orbit-fx='off']) .sk-login-page {
+  position: relative;
+  overflow: hidden;
+}
+
+html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']):not([data-xuri-orbit-fx='off']) .sk-login-page::before {
+  content: '';
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(82vw, 860px);
+  height: min(82vw, 860px);
+  border: 1px dashed var(--xuri-orbit-line);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  animation: xuriOrbitRotate 140s linear infinite;
+}
+
+html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk-login-card {
+  position: relative;
+  z-index: 1;
+  background: var(--xuri-glass-bg) !important;
+  backdrop-filter: blur(8px);
+  animation: xuriCardRise 260ms var(--xuri-motion-ease) both;
+}
+
+/* ---------- 6. 无障碍降级 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .xuri-boot-splash,
+  .xuri-boot-splash__bar,
+  .xuri-boot-splash__sweep,
+  .xuri-boot-splash__card,
+  .bp-card,
+  .sk-question-card,
+  .answer-question-item,
+  .sk-login-page::before,
+  .ant-btn,
+  .ant-btn-primary::after,
+  .ant-btn-loading::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

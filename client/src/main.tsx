@@ -15,6 +15,8 @@ import './renderer/registerAll';
 import './theme/tokens.css';
 import './styles/global.css';
 import './styles/answer.css';
+import './theme/blueprint-motion.css';
+import BlueprintBootSplash from './components/BlueprintBootSplash';
 import { applyStoredZoom } from './utils/uiZoom';
 import { setUnauthorizedHandler } from './api';
 import { AntdAppBridge } from './utils/antdFeedback';
@@ -183,6 +185,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <RouterProvider router={router} />
           </ErrorBoundary>
 
+          <BlueprintBootSplash />
           <Watermark />
           <CopyGuard />
         </AntApp>
