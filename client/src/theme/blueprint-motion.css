@@ -706,3 +706,81 @@ html[data-xuri-login-fx='off'] .sk-demo-role-card {
     transition: none !important;
   }
 }
+/* ============================================================================
+ * 9. Login Minimal Mode (Hide Left Hero -> Centered Login Box Only) & Pro School Facade
+ * ============================================================================ */
+.sk-login-compact-brand {
+  display: none;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-left: 2.5px solid var(--xuri-color-primary, #c2410c);
+  background: var(--xuri-fill-weak);
+}
+
+.sk-login-compact-brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--xuri-text-primary);
+  line-height: 1.35;
+}
+
+.sk-login-compact-brand-slogan {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--xuri-text-secondary);
+}
+
+/* 当 Pro 白标设置为 minimal（隐藏左侧，仅显示登录框）时居中单栏显示 */
+html[data-xuri-login-layout='minimal'] .sk-login-shell {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+  gap: 0;
+}
+
+html[data-xuri-login-layout='minimal'] .sk-login-hero {
+  display: none !important;
+}
+
+html[data-xuri-login-layout='minimal'] .sk-login-compact-brand {
+  display: block;
+}
+
+/* Pro 左侧学校自定义门面：校徽 + 眉标 + 特色条目 / 校园海报 */
+.sk-login-school-logo {
+  max-height: 44px;
+  max-width: 180px;
+  object-fit: contain;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.sk-login-poster-wrap {
+  position: relative;
+  border: 1px solid var(--xuri-border-color);
+  background: var(--xuri-bg-surface);
+  overflow: hidden;
+  box-shadow: 0 18px 36px -24px rgba(30, 58, 95, 0.35);
+}
+
+.sk-login-poster-img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+}
+
+.sk-login-poster-caption {
+  padding: 14px 16px;
+  border-top: 1px solid var(--xuri-border-color);
+  background: var(--xuri-bg-surface);
+}
+
+@media (max-width: 900px) {
+  .sk-login-compact-brand {
+    display: block;
+  }
+  .sk-login-hero-default,
+  .sk-login-pro-facade {
+    display: none;
+  }
+}

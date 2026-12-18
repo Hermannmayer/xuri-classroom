@@ -422,6 +422,23 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def update_schema_json(version: str) -> None:
+    """在 db/schema.json 登记发版版本，避免纯代码/前端发版时与 VERSION 脱节。"""
+    schema_path = ROOT / "server" / "rdbms" / "src" / "main" / "resources" / "db" / "schema.json"
+    if not schema_path.exists():
+        return
+    data = json.loads(schema_path.read_text(encoding="utf-8"))
+    versions = data.setdefault("versions", [])
+    if any(str(item.get("version", "")).strip() == version for item in versions):
+        return
+    versions.append({
+        "_comment": f"{version} 发版结构契约登记（无结构变更时 requires 为空）",
+        "version": version,
+        "requires": [],
+    })
+    schema_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def cmd_bump(args: argparse.Namespace) -> int:
     current = read_version()
     if args.version:
@@ -455,11 +472,13 @@ def cmd_bump(args: argparse.Namespace) -> int:
     update_package_json(version)
     update_pom(version)
     insert_changelog_section(version, section)
+    update_schema_json(version)
     print("已写入版本：" + version)
     print("  - VERSION")
     print("  - CHANGELOG.md")
     print("  - client/package.json")
     print("  - server/pom.xml")
+    print("  - server/rdbms/src/main/resources/db/schema.json")
     return 0
 
 
@@ -467,7 +486,13 @@ def cmd_tag(args: argparse.Namespace) -> int:
     version = args.version or read_version()
     parse_version(version)
 
-    files = ["VERSION", "CHANGELOG.md", "client/package.json", "server/pom.xml"]
+    files = [
+        "VERSION",
+        "CHANGELOG.md",
+        "client/package.json",
+        "server/pom.xml",
+        "server/rdbms/src/main/resources/db/schema.json",
+    ]
     existing = [f for f in files if (ROOT / f).exists()]
     git("add", *existing, check=True)
 

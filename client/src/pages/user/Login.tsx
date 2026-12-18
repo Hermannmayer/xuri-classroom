@@ -1,13 +1,7 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
 import { Button, Form, Input } from 'antd';
-import {
-  BookOutlined,
-  CheckCircleOutlined,
-  LockOutlined,
-  SafetyCertificateOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import WechatQrModal from '../../components/WechatQrModal';
@@ -143,7 +137,18 @@ export default function Login() {
 
   const siteTitle = system?.name || t('pages.login.subtitle', '考试与学习平台');
   const siteSlogan = system?.setting?.brandSlogan || t('pages.login.slogan', '让问卷与考试更简单高效');
-  const siteSub = (system?.description || 'VOCATIONAL TRAINING & EXAM').toUpperCase();
+
+  // 开源版极简默认门面：不写死任何系统功能推销文案，干净克制
+  const defaultHeroFallback = (
+    <div className="sk-login-hero-default">
+      <div className="sk-login-hero-kicker">
+        <span className="sk-login-hero-dot" />
+        <span className="bp-tag">{versionTag(system?.version)}</span>
+      </div>
+      <h1 className="sk-login-hero-title">{siteTitle}</h1>
+      <p className="sk-login-hero-slogan">{siteSlogan}</p>
+    </div>
+  );
 
   return (
     <div className="sk-login-page">
@@ -151,49 +156,19 @@ export default function Login() {
 
       <div className="sk-login-frame">
         <div className="sk-login-shell">
-          {/* 左侧：无框工程蓝图品牌区（Demo 模式下自动承接一键直登身份卡，正式模式下展示精简特性线） */}
-          <section className="sk-login-hero" aria-label="平台概览">
-            <div className="sk-login-hero-kicker">
-              <span className="sk-login-hero-dot" />
-              <span>{siteSub}</span>
-              <span className="bp-tag">{versionTag(system?.version)}</span>
-            </div>
-
-            <h1 className="sk-login-hero-title">{siteTitle}</h1>
-            <p className="sk-login-hero-slogan">{siteSlogan}</p>
-
-            {/* Demo 模式下这里渲染一键体验身份卡，右侧保持紧凑账号密码登录 */}
+          {/* 左侧：开放式品牌门面区（Pro 白标可自定义学校特色/宣传海报，或切换为 minimal 隐藏左侧） */}
+          <section className="sk-login-hero" aria-label="机构展示">
+            <ExtensionSlot
+              name="login.hero"
+              slotProps={{ system, siteTitle, siteSlogan, version: system?.version }}
+              fallback={defaultHeroFallback}
+            />
             <div className="sk-login-quick-slot">
               <ExtensionSlot name="login.quick-access" />
             </div>
-
-            {/* 非 Demo 正式站默认展示的无框精简特性线（CSS :has(.sk-demo-quick-panel) 在 Demo 模式下自动隐藏） */}
-            <div className="sk-login-hero-metrics">
-              <div className="sk-login-metric-item">
-                <BookOutlined className="sk-login-metric-icon" />
-                <div>
-                  <div className="sk-login-metric-title">题库精练与模拟考试</div>
-                  <div className="sk-login-metric-desc">多题型组卷、错题巩固、自动阅卷与学情分析</div>
-                </div>
-              </div>
-              <div className="sk-login-metric-item">
-                <CheckCircleOutlined className="sk-login-metric-icon" />
-                <div>
-                  <div className="sk-login-metric-title">班级教学与学习追踪</div>
-                  <div className="sk-login-metric-desc">班主任与讲师协同管理，考核与课表进度同步</div>
-                </div>
-              </div>
-              <div className="sk-login-metric-item">
-                <SafetyCertificateOutlined className="sk-login-metric-icon" />
-                <div>
-                  <div className="sk-login-metric-title">安全稳定的私有化交付</div>
-                  <div className="sk-login-metric-desc">非对称加密传输，细粒度权限隔离与操作审计</div>
-                </div>
-              </div>
-            </div>
           </section>
 
-          {/* 右侧：干净、紧凑、零复读的 2.5D 蓝图登录卡片 */}
+          {/* 右侧：干净紧凑的登录卡片（minimal 单栏模式或移动端时自动在卡片内显示机构名） */}
           <div className="sk-login-card-col">
             <div className="sk-login-card bp-corners">
               <div className="sk-login-card-head">
@@ -204,10 +179,10 @@ export default function Login() {
                 <LanguageSwitcher />
               </div>
 
-              {/* 移动端窄屏折叠左侧大标题时的精简抬头 */}
-              <div className="sk-login-mobile-brand">
-                <span>{siteTitle}</span>
-                <span className="bp-tag">{versionTag(system?.version)}</span>
+              {/* 仅在 minimal（隐藏左侧）模式或移动端折叠左侧时显示机构名，桌面双栏模式隐藏避免重复 */}
+              <div className="sk-login-compact-brand">
+                <div className="sk-login-compact-brand-title">{siteTitle}</div>
+                {siteSlogan ? <div className="sk-login-compact-brand-slogan">{siteSlogan}</div> : null}
               </div>
 
               <hr className="bp-dim" style={{ margin: '14px 0 20px' }} />
@@ -309,7 +284,6 @@ export default function Login() {
           </div>
         </div>
 
-        {/* 底部全宽居中页脚，避免挤在右侧卡片下破坏对称 */}
         <footer className="sk-login-global-footer">
           <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="app" />} />
         </footer>
