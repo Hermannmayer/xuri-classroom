@@ -16,40 +16,30 @@
 
 ## v2.12.7 (2026-12-18)
 
-### 新功能
-
-- **ui**: add login.hero slot, minimal mode, and sync schema.json on release (`d945c1d`)
+### 新功能与体验
+- **登录页扩展槽位与极简模式**：新增 `login.hero` 扩展槽位与极简模式支持，允许商业版/外部扩展自定义登录页主视觉区域，并优化登录动效样式。
 
 ### 修复
+- **答卷数据统计与导出份数**：修复答卷数据页左上角及导出弹窗“共 X 份”受分页 `pageSize` 截断的问题，改为展示服务端真实总份数；当总份数大于当前页条数时明确区分“本页含匿名 X 份”。
 
-- **client**: use server total for data export and count display [skip ci] (`3a777ca`)
-
-### 其他
-
-- **release**: enforce patch-only auto bump and lock major version [skip ci] (`e940494`)
 ## v2.12.6 (2026-12-18)
 
-### 新功能
+### 界面与体验
+- **登录页轨道动效优化**：重构登录页布局并去重，精细化 `LoginOrbitalCanvas` 轨道画布与 Blueprint 动效表现。
 
-- **ui**: deduplicate login layout and refine orbital canvas (`d79d3a4`)
 ## v2.12.5 (2026-12-18)
 
-### 新功能
+### 界面与体验
+- **高对比度状态标签与轨道登录页改版**：引入高对比度状态标签样式与主题 Token，全新升级轨道视觉风格登录页。
 
-- **ui**: add high-contrast status tags and orbital login redesign (`eb89c03`)
 ## v2.12.4 (2026-12-18)
 
-### 新功能
-
-- **ui**: add blueprint motion, boot splash and unified 5-tab settings (`dd1911d`)
-- apply v3.1.7 hotfix mobile topbar and v3.1.8 class exam setting override [skip ci] (`ddd3050`)
-- **extensions**: add feature menu gating and unified setting tabs [skip ci] (`0fd6cd1`)
-- **teaching**: add neutral extension slots to class detail tabs [skip ci] (`571f8aa`)
+### 新功能与架构
+- **Blueprint 动效与 5 标签统一设置**：新增启动闪屏 `BlueprintBootSplash` 与 Blueprint 动效样式；系统设置页升级为统一 5 标签布局，支持外部扩展按特性开关门控菜单与设置标签。
+- **班级详情与扩展插槽**：教学班级详情页与资源面板新增中性扩展插槽与权限/设置覆盖接口，支持移动端顶栏适配。
 
 ### 修复
-
-- apply core bugfixes for v3.1.6 (settings oauth, class batch update, schedule repo access) [skip ci] (`378a5df`)
-- **ui**: prevent nowrap overflow in ClassTreeSelect and AiAssistantPanel header (`85c95ae`)
+- **系统设置、班级资源与题库权限修复**：修复 OAuth 设置回显、班级批量更新、排课关联题库访问控制，以及 `ClassTreeSelect` 和 `AiAssistantPanel` 标题栏换行溢出问题。
 ## v2.12.1 (2026-12-16)
 
 ### 修复与体验
