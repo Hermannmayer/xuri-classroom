@@ -310,7 +310,7 @@ html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk
   }
 }
 /* ============================================================================
- * 8. Login Page — Asymmetric Blueprint Layout + 2.5D Glass Card + Micro-FX
+ * 8. Login Page — Balanced Editorial Blueprint 2-Column Layout + Micro-FX
  * Respects html[data-xuri-login-fx="off"] & prefers-reduced-motion
  * ============================================================================ */
 .sk-login-page {
@@ -319,8 +319,8 @@ html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px 24px;
-  overflow: hidden;
+  padding: 28px 28px 20px;
+  overflow-x: hidden;
 }
 
 .sk-login-orbital-canvas {
@@ -330,96 +330,101 @@ html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk
   z-index: 0;
 }
 
-.sk-login-shell {
+.sk-login-frame {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 980px;
+  max-width: 1040px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.sk-login-shell {
+  width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(360px, 430px);
-  gap: 44px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(370px, 420px);
+  gap: 56px;
   align-items: center;
 }
 
+/* 左侧开放式蓝图主视觉区（不套笨重外框底板，直接呼吸在工程网格与轨道上） */
 .sk-login-hero {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 28px 24px;
-  border-left: 2px solid var(--xuri-color-primary, #c2410c);
-  background: linear-gradient(
-    135deg,
-    rgba(255, 253, 248, 0.72),
-    rgba(247, 245, 240, 0.36)
-  );
-  backdrop-filter: blur(4px);
-}
-
-html[data-mode='dark'] .sk-login-hero,
-html[data-theme='dark'] .sk-login-hero {
-  background: linear-gradient(
-    135deg,
-    rgba(21, 42, 68, 0.72),
-    rgba(15, 28, 46, 0.42)
-  );
+  gap: 14px;
+  padding: 6px 0;
 }
 
 .sk-login-hero-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 11px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   color: var(--xuri-text-secondary);
 }
 
 .sk-login-hero-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   background: var(--xuri-color-primary, #c2410c);
   display: inline-block;
+  flex: none;
 }
 
 .sk-login-hero-title {
   margin: 0;
-  font-size: 28px;
-  line-height: 1.25;
+  font-size: 32px;
+  line-height: 1.22;
   font-weight: 700;
   color: var(--xuri-text-primary);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .sk-login-hero-slogan {
-  margin: 0;
+  margin: 0 0 6px;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--xuri-text-secondary);
+  max-width: 480px;
 }
 
+.sk-login-quick-slot:empty {
+  display: none;
+}
+
+/* Demo 模式下已展示一键体验身份卡时，自动隐藏 3 条通用特性宣传，避免冗余堆砌 */
+.sk-login-hero:has(.sk-demo-quick-panel) .sk-login-hero-metrics {
+  display: none;
+}
+
+/* 正式站默认无框工程标尺特性列表 */
 .sk-login-hero-metrics {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 4px;
+  gap: 14px;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--xuri-border-color);
 }
 
 .sk-login-metric-item {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--xuri-border-color);
-  background: var(--xuri-bg-surface);
+  padding: 4px 0 4px 12px;
+  border-left: 2px solid var(--xuri-border-color);
   transition: border-color 180ms ease, transform 180ms ease;
 }
 
 .sk-login-metric-item:hover {
-  border-color: var(--xuri-color-primary, #c2410c);
+  border-left-color: var(--xuri-color-primary, #c2410c);
   transform: translateX(3px);
 }
 
 .sk-login-metric-icon {
-  font-size: 17px;
+  font-size: 16px;
   color: var(--xuri-color-primary, #c2410c);
   margin-top: 2px;
   flex: none;
@@ -438,50 +443,114 @@ html[data-theme='dark'] .sk-login-hero {
   color: var(--xuri-text-secondary);
 }
 
-.sk-login-hero-foot {
+/* Demo 快捷身份卡（0px 工程蓝图风，紧凑高级） */
+.sk-demo-quick-panel {
+  margin-top: 6px;
   display: flex;
-  justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px dashed var(--xuri-border-color);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--xuri-text-muted);
+  flex-direction: column;
+  gap: 10px;
 }
 
+.sk-demo-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--xuri-border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--xuri-text-secondary);
+}
+
+.sk-demo-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk-demo-role-card {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--xuri-border-color);
+  border-left: 3px solid var(--xuri-btn-primary-bg, #1e3a5f);
+  border-radius: 0;
+  background: rgba(255, 253, 248, 0.86);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  transition: border-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+html[data-mode='dark'] .sk-demo-role-card,
+html[data-theme='dark'] .sk-demo-role-card {
+  background: rgba(21, 42, 68, 0.80);
+}
+
+.sk-demo-role-card:hover:not(:disabled) {
+  border-color: var(--xuri-color-primary, #c2410c);
+  border-left-color: var(--xuri-color-primary, #c2410c);
+  transform: translateX(4px);
+  box-shadow: 0 8px 20px -14px rgba(194, 65, 12, 0.45);
+}
+
+.sk-demo-role-card:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.sk-demo-role-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--xuri-text-primary);
+}
+
+.sk-demo-role-account {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--xuri-text-muted);
+  font-family: var(--xuri-font-mono);
+}
+
+.sk-demo-role-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--xuri-text-secondary);
+}
+
+/* 右侧登录卡片 */
 .sk-login-card-col {
   width: 100%;
-  max-width: 430px;
+  max-width: 420px;
   margin: 0 auto;
-}
-
-.sk-login-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  color: var(--bp-text-soft);
-  margin-bottom: 8px;
 }
 
 .sk-login-card {
   position: relative;
   border: 1px solid var(--bp-line);
-  background: rgba(255, 253, 248, 0.92);
+  background: rgba(255, 253, 248, 0.94);
   backdrop-filter: blur(10px);
-  padding: 30px 30px 26px;
+  padding: 28px 28px 24px;
   box-shadow:
     inset 0 0 0 1px var(--bp-fill-soft),
-    0 18px 36px -22px rgba(30, 58, 95, 0.34);
+    0 20px 40px -24px rgba(30, 58, 95, 0.34);
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 200ms ease;
 }
 
 html[data-mode='dark'] .sk-login-card,
 html[data-theme='dark'] .sk-login-card {
-  background: rgba(21, 42, 68, 0.88);
+  background: rgba(21, 42, 68, 0.90);
   box-shadow:
-    inset 0 0 0 1px rgba(147, 197, 253, 0.12),
-    0 20px 42px -20px rgba(0, 0, 0, 0.56);
+    inset 0 0 0 1px rgba(147, 197, 253, 0.14),
+    0 22px 44px -20px rgba(0, 0, 0, 0.58);
 }
 
 .sk-login-card::before,
@@ -493,41 +562,41 @@ html[data-theme='dark'] .sk-login-card {
 .sk-login-card-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .sk-login-heading {
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: var(--bp-text-soft);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--xuri-color-primary, #c2410c);
+  font-weight: 700;
   text-transform: uppercase;
 }
 
-.sk-login-title {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 10px 0 10px;
+.sk-login-card-title {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 700;
   line-height: 1.3;
-  letter-spacing: 0.06em;
+  color: var(--xuri-text-primary);
+  letter-spacing: 0.04em;
 }
 
-.sk-login-subline {
-  display: flex;
-  gap: 10px;
+.sk-login-mobile-brand {
+  display: none;
+  margin-top: 8px;
   align-items: center;
-  margin-bottom: 20px;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--xuri-text-secondary);
 }
 
-.sk-login-slogan {
-  font-size: 11px;
-  color: var(--bp-text-soft);
-}
-
-/* 输入框聚焦时左侧焦橙色强调条 */
 .sk-login-form .ant-input-affix-wrapper {
   border-left-width: 2px;
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
+
 .sk-login-form .ant-input-affix-wrapper-focused,
 .sk-login-form .ant-input-affix-wrapper:focus-within {
   border-left: 3px solid var(--xuri-color-primary, #c2410c) !important;
@@ -537,6 +606,40 @@ html[data-theme='dark'] .sk-login-card {
   margin-top: 4px;
   position: relative;
   overflow: hidden;
+}
+
+.sk-login-aux-links {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--bp-text-soft);
+}
+
+.sk-login-forgot {
+  font-size: 11px;
+  color: var(--xuri-text-muted);
+}
+
+.sk-login-card-footer:empty {
+  display: none;
+}
+
+.sk-login-scale-bar {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--bp-hint);
+  letter-spacing: 0.12em;
+}
+
+.sk-login-global-footer {
+  text-align: center;
+  padding-top: 6px;
 }
 
 @keyframes skLoginCardReveal {
@@ -555,16 +658,7 @@ html:not([data-xuri-login-fx='off']) .sk-login-hero {
 }
 
 html:not([data-xuri-login-fx='off']) .sk-login-card {
-  animation: skLoginCardReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both;
-}
-
-.sk-login-scale-bar {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  color: var(--bp-hint);
-  letter-spacing: 0.1em;
+  animation: skLoginCardReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
 }
 
 /* 关闭登录动效开关时回退为静默高对比模式 */
@@ -572,7 +666,8 @@ html[data-xuri-login-fx='off'] .sk-login-orbital-canvas {
   display: none !important;
 }
 html[data-xuri-login-fx='off'] .sk-login-hero,
-html[data-xuri-login-fx='off'] .sk-login-card {
+html[data-xuri-login-fx='off'] .sk-login-card,
+html[data-xuri-login-fx='off'] .sk-demo-role-card {
   animation: none !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
@@ -581,18 +676,32 @@ html[data-xuri-login-fx='off'] .sk-login-card {
 @media (max-width: 900px) {
   .sk-login-shell {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 430px;
-    gap: 0;
+    max-width: 440px;
+    margin: 0 auto;
+    gap: 20px;
+  }
+  .sk-login-card-col {
+    order: 1;
   }
   .sk-login-hero {
+    order: 2;
+  }
+  .sk-login-hero-kicker,
+  .sk-login-hero-title,
+  .sk-login-hero-slogan,
+  .sk-login-hero-metrics {
     display: none;
+  }
+  .sk-login-mobile-brand {
+    display: flex;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sk-login-hero,
   .sk-login-card,
-  .sk-login-metric-item {
+  .sk-login-metric-item,
+  .sk-demo-role-card {
     animation: none !important;
     transition: none !important;
   }

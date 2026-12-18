@@ -9,11 +9,9 @@ interface OrbitalNode {
 }
 
 /**
- * 工程蓝图轨道背景画布（登录页专用，轻量低开销）
- * 自动响应：
- *  - prefers-reduced-motion: reduce
- *  - html[data-xuri-login-fx="off"] / html[data-xuri-orbit-fx="off"]
- *  - 亮色 / 深色模式切换
+ * 工程蓝图分度盘与轨道背景画布（登录页专用）
+ * 特点：清晰克制的工程刻度线 + 缓慢旋转弧段 + 轻微鼠标视差
+ * 自动响应 prefers-reduced-motion 与 data-xuri-login-fx / data-xuri-orbit-fx 开关
  */
 export default function LoginOrbitalCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -29,14 +27,21 @@ export default function LoginOrbitalCanvas() {
     let width = 0;
     let height = 0;
     let dpr = 1;
+    let sweepAngle = 0;
+
+    // 轻微平滑视差（最大 ±14px）
+    let targetPx = 0;
+    let targetPy = 0;
+    let curPx = 0;
+    let curPy = 0;
 
     const nodes: OrbitalNode[] = [
-      { orbitIndex: 0, angle: 0.4, speed: 0.0011, size: 3.2, accent: true },
-      { orbitIndex: 0, angle: 3.5, speed: 0.0011, size: 2.2, accent: false },
-      { orbitIndex: 1, angle: 1.2, speed: -0.0008, size: 2.6, accent: false },
-      { orbitIndex: 1, angle: 4.3, speed: -0.0008, size: 3.0, accent: true },
-      { orbitIndex: 2, angle: 2.1, speed: 0.00055, size: 2.4, accent: false },
-      { orbitIndex: 2, angle: 5.2, speed: 0.00055, size: 2.8, accent: false },
+      { orbitIndex: 0, angle: 0.45, speed: 0.0014, size: 3.4, accent: true },
+      { orbitIndex: 0, angle: 3.6, speed: 0.0014, size: 2.3, accent: false },
+      { orbitIndex: 1, angle: 1.25, speed: -0.00095, size: 2.8, accent: false },
+      { orbitIndex: 1, angle: 4.35, speed: -0.00095, size: 3.2, accent: true },
+      { orbitIndex: 2, angle: 2.15, speed: 0.0006, size: 2.5, accent: false },
+      { orbitIndex: 2, angle: 5.25, speed: 0.0006, size: 2.8, accent: false },
     ];
 
     const isFxDisabled = () => {
@@ -54,6 +59,12 @@ export default function LoginOrbitalCanvas() {
       return ds.mode === 'dark' || ds.theme === 'dark';
     };
 
+    const onPointerMove = (e: PointerEvent) => {
+      if (width <= 0 || height <= 0) return;
+      targetPx = ((e.clientX / width) - 0.5) * 28;
+      targetPy = ((e.clientY / height) - 0.5) * 20;
+    };
+
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = window.innerWidth;
@@ -69,16 +80,22 @@ export default function LoginOrbitalCanvas() {
       ctx.clearRect(0, 0, width, height);
       const dark = isDarkMode();
 
-      const strokeMain = dark ? 'rgba(130, 185, 245, 0.14)' : 'rgba(30, 58, 95, 0.11)';
-      const strokeSub = dark ? 'rgba(130, 185, 245, 0.08)' : 'rgba(30, 58, 95, 0.065)';
-      const accentColor = dark ? 'rgba(255, 138, 92, 0.72)' : 'rgba(194, 65, 12, 0.68)';
-      const nodeColor = dark ? 'rgba(147, 197, 253, 0.6)' : 'rgba(30, 58, 95, 0.5)';
+      curPx += (targetPx - curPx) * 0.05;
+      curPy += (targetPy - curPy) * 0.05;
+      if (animate) {
+        sweepAngle += 0.0022;
+      }
 
-      // 轨道圆心偏向左侧品牌栏，在桌面端形成非对称蓝图视差
-      const cx = width >= 960 ? width * 0.28 : width * 0.5;
-      const cy = height * 0.52;
-      const baseR = Math.min(width, height) * 0.24;
-      const radii = [baseR * 0.72, baseR * 1.18, baseR * 1.68];
+      const strokeMain = dark ? 'rgba(130, 185, 245, 0.24)' : 'rgba(30, 58, 95, 0.20)';
+      const strokeSub = dark ? 'rgba(130, 185, 245, 0.12)' : 'rgba(30, 58, 95, 0.11)';
+      const accentColor = dark ? 'rgba(255, 138, 92, 0.84)' : 'rgba(194, 65, 12, 0.78)';
+      const accentSoft = dark ? 'rgba(255, 138, 92, 0.34)' : 'rgba(194, 65, 12, 0.30)';
+      const nodeColor = dark ? 'rgba(147, 197, 253, 0.72)' : 'rgba(30, 58, 95, 0.62)';
+
+      const cx = (width >= 960 ? width * 0.27 : width * 0.5) - curPx;
+      const cy = height * 0.5 - curPy;
+      const baseR = Math.min(width, height) * 0.25;
+      const radii = [baseR * 0.74, baseR * 1.2, baseR * 1.72];
 
       // 十字基准轴线
       ctx.save();
@@ -86,10 +103,10 @@ export default function LoginOrbitalCanvas() {
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
-      ctx.moveTo(cx - radii[2] * 1.25, cy);
-      ctx.lineTo(cx + radii[2] * 1.25, cy);
-      ctx.moveTo(cx, cy - radii[2] * 1.25);
-      ctx.lineTo(cx, cy + radii[2] * 1.25);
+      ctx.moveTo(cx - radii[2] * 1.22, cy);
+      ctx.lineTo(cx + radii[2] * 1.22, cy);
+      ctx.moveTo(cx, cy - radii[2] * 1.22);
+      ctx.lineTo(cx, cy + radii[2] * 1.22);
       ctx.stroke();
       ctx.restore();
 
@@ -97,20 +114,22 @@ export default function LoginOrbitalCanvas() {
       radii.forEach((r, idx) => {
         ctx.save();
         ctx.strokeStyle = idx === 1 ? strokeMain : strokeSub;
-        ctx.lineWidth = idx === 1 ? 1.2 : 1;
+        ctx.lineWidth = idx === 1 ? 1.3 : 1;
         if (idx === 2) {
-          ctx.setLineDash([6, 8]);
+          ctx.setLineDash([7, 8]);
         }
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.stroke();
 
-        // 12 方向刻度短线
+        // 24 方向细刻度
         ctx.setLineDash([]);
-        for (let k = 0; k < 12; k++) {
-          const theta = (k * Math.PI) / 6;
-          const inner = r - (k % 3 === 0 ? 6 : 3);
-          const outer = r + (k % 3 === 0 ? 6 : 3);
+        const ticks = idx === 1 ? 24 : 12;
+        for (let k = 0; k < ticks; k++) {
+          const theta = (k * Math.PI * 2) / ticks;
+          const major = k % 3 === 0;
+          const inner = r - (major ? 7 : 3);
+          const outer = r + (major ? 7 : 3);
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(theta) * inner, cy + Math.sin(theta) * inner);
           ctx.lineTo(cx + Math.cos(theta) * outer, cy + Math.sin(theta) * outer);
@@ -118,6 +137,18 @@ export default function LoginOrbitalCanvas() {
         }
         ctx.restore();
       });
+
+      // 中轨焦橙色分度扫描弧
+      ctx.save();
+      ctx.strokeStyle = accentSoft;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radii[1], sweepAngle, sweepAngle + Math.PI * 0.34);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radii[0], -sweepAngle * 1.2, -sweepAngle * 1.2 + Math.PI * 0.26);
+      ctx.stroke();
+      ctx.restore();
 
       // 轨道坐标节点
       const coords: { x: number; y: number; accent: boolean; size: number }[] = [];
@@ -131,7 +162,6 @@ export default function LoginOrbitalCanvas() {
         coords.push({ x, y, accent: n.accent, size: n.size });
       }
 
-      // 节点间极淡三角连线
       ctx.save();
       ctx.strokeStyle = strokeSub;
       ctx.lineWidth = 1;
@@ -144,15 +174,14 @@ export default function LoginOrbitalCanvas() {
       }
       ctx.restore();
 
-      // 绘制节点与十字取景框
       for (const p of coords) {
         ctx.save();
         ctx.fillStyle = p.accent ? accentColor : nodeColor;
         ctx.fillRect(p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
         if (p.accent) {
           ctx.strokeStyle = accentColor;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(p.x - 7, p.y - 7, 14, 14);
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(p.x - 8, p.y - 8, 16, 16);
         }
         ctx.restore();
       }
@@ -160,6 +189,7 @@ export default function LoginOrbitalCanvas() {
 
     resize();
     window.addEventListener('resize', resize);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
 
     const loop = () => {
       if (isFxDisabled()) {
@@ -190,6 +220,7 @@ export default function LoginOrbitalCanvas() {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
       observer.disconnect();
     };
   }, []);
