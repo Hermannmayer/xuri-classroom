@@ -69,6 +69,7 @@ public class FullSiteBackupService {
 			int tables = writeDatabase(zip);
 			int files = writeFiles(zip, root);
 			writeManifest(zip, tables, files);
+			writeReadme(zip);
 		}
 		catch (Exception e) {
 			Files.deleteIfExists(zipFile);
@@ -200,8 +201,24 @@ public class FullSiteBackupService {
 		String manifest = "{\n  \"format\": \"xuri-full-backup\",\n  \"version\": 1,\n"
 				+ "  \"generatedAt\": \"" + OffsetDateTime.now().format(TIME) + "\",\n"
 				+ "  \"tables\": " + tables + ",\n  \"files\": " + files + ",\n"
-				+ "  \"storagePlatforms\": [\"" + LOCAL_STORAGE_PLATFORM + "\"]\n}\n";
+				+ "  \"storagePlatforms\": [\"" + LOCAL_STORAGE_PLATFORM + "\"],\n"
+				+ "  \"source\": \"https://github.com/Hermannmayer/xuri-classroom\",\n"
+				+ "  \"mirror\": \"https://gitee.com/MayerHerman/xuri-classroom\"\n}\n";
 		zip.write(manifest.getBytes(StandardCharsets.UTF_8));
+		zip.closeEntry();
+	}
+
+	private void writeReadme(ZipOutputStream zip) throws IOException {
+		zip.putNextEntry(new ZipEntry("README.txt"));
+		String readme = "旭日云课堂（Xuri Classroom）整站备份包\n"
+				+ "========================================\n"
+				+ "项目作者：Hermannmayer（AGPL-3.0 开源项目）\n"
+				+ "GitHub  ：https://github.com/Hermannmayer/xuri-classroom\n"
+				+ "Gitee   ：https://gitee.com/MayerHerman/xuri-classroom\n"
+				+ "恢复文档：https://hermannmayer.github.io/xuri-classroom/\n"
+				+ "\n"
+				+ "提示：请勿直接修改 database.sql 与 manifest.json，恢复时在管理员后台「系统设置 -> 备份与恢复」上传本 ZIP 即可。\n";
+		zip.write(readme.getBytes(StandardCharsets.UTF_8));
 		zip.closeEntry();
 	}
 

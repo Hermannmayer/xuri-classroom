@@ -352,6 +352,10 @@ print_summary() {
   printf '  卸载    ：cd %q && docker compose -f docker-compose.release.yml down\n' "$XURI_HOME"
   printf '  彻底删除：cd %q && docker compose -f docker-compose.release.yml down -v\n' "$XURI_HOME"
   printf '            （-v 会删除数据库与上传文件，务必先备份）\n'
+  printf '\n开源项目（作者 Hermannmayer · AGPL-3.0）：\n'
+  printf '  GitHub  ：https://github.com/Hermannmayer/xuri-classroom\n'
+  printf '  Gitee   ：https://gitee.com/MayerHerman/xuri-classroom\n'
+  printf '  在线文档：https://hermannmayer.github.io/xuri-classroom/\n'
   printf '==========================================\n'
 }
 

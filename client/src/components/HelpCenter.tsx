@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Input, Modal, Segmented, Tag } from 'antd';
 import { ArrowLeftOutlined, SearchOutlined } from '@ant-design/icons';
 import { can } from '../auth/permissions';
+import { PERMISSION_CODES } from '../auth/permission-codes';
+import { useFeatureFlags } from '../contexts/FeatureFlagContext';
+import { OSS_META } from '../config/ossMeta';
 import { HELP_TOPICS, type HelpTopic } from '../help/helpContent';
 import '../styles/help.css';
 
@@ -35,6 +38,8 @@ export default function HelpCenter({ open, onClose, roles, authorities }: HelpCe
   const [selected, setSelected] = useState<HelpTopic>();
   const canPreviewRoles = roles.includes('admin');
   const [activeRole, setActiveRole] = useState<'admin' | 'teacher' | 'student'>('admin');
+  const { flags } = useFeatureFlags();
+  const showAdminOssLinks = can(authorities, PERMISSION_CODES.systemSettingUpdate) && !flags.pro && (!canPreviewRoles || activeRole === 'admin');
 
   const visibleTopics = useMemo(() => {
     const allowedRoles = canPreviewRoles ? [activeRole] : roles;
@@ -154,6 +159,38 @@ export default function HelpCenter({ open, onClose, roles, authorities }: HelpCe
               </button>
             ))}
             <div className="bp-help-side-tip">只展示当前角色有权限查看的内容。</div>
+            {showAdminOssLinks && (
+              <div
+                style={{
+                  marginTop: 12,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--bp-line-soft)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  fontSize: 11,
+                }}
+              >
+                <div style={{ color: 'var(--bp-text-soft)', fontWeight: 600 }}>开源仓库与支持</div>
+                <a href={OSS_META.githubUrl} target="_blank" rel="noopener noreferrer">
+                  GitHub 仓库（Star）
+                </a>
+                {OSS_META.giteeUrl.trim() ? (
+                  <a href={OSS_META.giteeUrl.trim()} target="_blank" rel="noopener noreferrer">
+                    Gitee 镜像仓库
+                  </a>
+                ) : null}
+                <a href={OSS_META.docsUrl} target="_blank" rel="noopener noreferrer">
+                  在线完整文档
+                </a>
+                <a href={OSS_META.issuesUrl} target="_blank" rel="noopener noreferrer">
+                  提交 Issue 反馈
+                </a>
+                <div style={{ color: 'var(--bp-hint)', fontSize: 10 }}>
+                  Author: {OSS_META.author} · {OSS_META.license}
+                </div>
+              </div>
+            )}
           </aside>
 
           <main className="bp-help-main">

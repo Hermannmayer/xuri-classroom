@@ -6,6 +6,8 @@ import { Alert, Button, Card, Descriptions, Form, Input, Result, Space, Spin, St
 import { get, post } from '../../api';
 import { encryptPassword } from '../../utils/crypto';
 import { DEFAULT_BRAND_NAME } from '../../config/brand';
+import { OssLinksRow } from '../../components/AdminOssModal';
+import { OSS_META } from '../../config/ossMeta';
 
 interface SetupStatusView {
   initialized: boolean;
@@ -117,7 +119,12 @@ export default function SetupWizard() {
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            title="旭日云课堂为免费开源项目（AGPL-3.0），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。"
+            title={`旭日云课堂为免费开源项目（${OSS_META.license} · 作者 ${OSS_META.author}），请通过官方开源仓库获取，谨防第三方倒卖免费安装包。`}
+            description={
+              <div style={{ marginTop: 6 }}>
+                <OssLinksRow compact />
+              </div>
+            }
           />
         )}
         <div

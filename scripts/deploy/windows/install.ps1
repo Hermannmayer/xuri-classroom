@@ -160,6 +160,7 @@ sc.exe 创建服务失败，且系统未安装 nssm。
     if ($envPairs.Count -gt 0) {
         & $nssm.Source set $ServiceName AppEnvironmentExtra @envPairs | Out-Null
     }
+    & $nssm.Source set $ServiceName Description "Xuri Classroom (by Hermannmayer) - https://github.com/Hermannmayer/xuri-classroom | https://gitee.com/MayerHerman/xuri-classroom" | Out-Null
     & $nssm.Source set $ServiceName Start SERVICE_AUTO_START | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "nssm 注册服务失败，exit=$LASTEXITCODE"
@@ -192,3 +193,5 @@ Write-Host "[INFO] 安装目录：$InstallDir"
 Write-Host "[INFO] 配置文件：$EnvFile（记得改 DB_PASSWORD）"
 Write-Host "[INFO] 查看服务：Get-Service $ServiceName"
 Write-Host "[INFO] 卸载：.\uninstall.ps1 -ServiceName $ServiceName -InstallDir `"$InstallDir`""
+Write-Host "[INFO] 开源仓库：GitHub https://github.com/Hermannmayer/xuri-classroom | Gitee https://gitee.com/MayerHerman/xuri-classroom"
+Write-Host "[INFO] 在线文档：https://hermannmayer.github.io/xuri-classroom/（如觉得好用，欢迎点个 Star 支持作者 Hermannmayer）"

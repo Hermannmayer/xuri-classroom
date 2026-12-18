@@ -13,6 +13,9 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
+import { useFeatureFlags } from '../../contexts/FeatureFlagContext';
+import { OssLinksRow } from '../../components/AdminOssModal';
+import { OSS_META } from '../../config/ossMeta';
 
 interface Entry {
   key: string;
@@ -76,6 +79,7 @@ const ENTRIES: Entry[] = [
 
 export default function SystemHome() {
   const navigate = useNavigate();
+  const { flags } = useFeatureFlags();
   const [authorities, setAuthorities] = useState<string[]>();
 
   useEffect(() => {
@@ -122,6 +126,17 @@ export default function SystemHome() {
           </button>
         ))}
       </div>
+      {can(authorities, PERMISSION_CODES.systemSettingUpdate) && !flags.pro && (
+        <div
+          className="bp-card"
+          style={{ marginTop: 16, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
+            开源项目 · {OSS_META.projectName}（作者 {OSS_META.author} · {OSS_META.license}）
+          </div>
+          <OssLinksRow compact />
+        </div>
+      )}
     </div>
   );
 }

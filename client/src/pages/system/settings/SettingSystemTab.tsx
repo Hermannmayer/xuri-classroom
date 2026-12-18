@@ -13,6 +13,9 @@ import { formatRichOrMarkdownHtml } from '../../../utils/markdown';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { formatBytes, SaveBar, type SettingTabProps } from './settingShared';
+import { useFeatureFlags } from '../../../contexts/FeatureFlagContext';
+import { OssLinksRow } from '../../../components/AdminOssModal';
+import { OSS_META } from '../../../config/ossMeta';
 
 interface UpdateAsset {
   file?: string;
@@ -56,6 +59,7 @@ interface UpdateDownloadItem {
 
 export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTabProps) {
   const [form] = Form.useForm();
+  const { flags } = useFeatureFlags();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -650,7 +654,8 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
       <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>诊断日志</div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.75 }}>
-          遇到问题（报错、白屏、批改结果不对）时，先在这里下载诊断日志，连同截图一起发给管理员。压缩包里只有运行日志和环境信息，不含答卷内容和密码。
+          遇到问题（报错、白屏、批改结果不对）时，先在这里下载诊断日志，连同截图一起发给管理员
+          {!flags.pro ? '或附带提交到官方开源仓库 Issue' : ''}。压缩包里只有运行日志和环境信息，不含答卷内容和密码。
         </div>
         {canUpdate && (
           <div>
@@ -675,6 +680,20 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           </div>
         )}
       </div>
+
+      {!flags.pro && (
+        <>
+          <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
+          <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>关于与开源仓库</div>
+            <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.75 }}>
+              <strong>{OSS_META.projectName}</strong> 由 <strong>{OSS_META.author}</strong> 开源维护（{OSS_META.license} 协议），
+              此区域仅系统管理员可见。如项目对你的教学或考试部署有帮助，欢迎前往 GitHub / Gitee 点个 Star 支持持续更新；交流 QQ 群：{OSS_META.qqGroup}。
+            </div>
+            <OssLinksRow />
+          </div>
+        </>
+      )}
     </>
   );
 }

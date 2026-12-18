@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Result, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, GithubOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
 import { ApiError } from '../api/request';
@@ -22,7 +22,9 @@ import { resolveHelpRoles } from '../help/roles';
 import { isStudentRole, isTeacherRole } from '../auth/roles';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { getBrandName } from '../config/brand';
-import { useFeatureFlag } from '../contexts/FeatureFlagContext';
+import { useFeatureFlag, useFeatureFlags } from '../contexts/FeatureFlagContext';
+import AdminOssModal from '../components/AdminOssModal';
+import { printAdminConsoleSignature } from '../config/ossMeta';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
@@ -126,13 +128,22 @@ export default function BasicLayout() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [ossModalOpen, setOssModalOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
   const aiEnabled = useFeatureFlag('ai');
+  const { flags } = useFeatureFlags();
   const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
+  const isSystemAdmin = can(authorities, PERMISSION_CODES.systemSettingUpdate);
+
+  useEffect(() => {
+    if (isSystemAdmin && !flags.pro) {
+      printAdminConsoleSignature(system?.version);
+    }
+  }, [isSystemAdmin, flags.pro, system?.version]);
   const { mode, setMode, toggle } = useThemeMode();
   const { t, setLocale } = useI18n();
   // 页面缩放：整体放大，方便年长老师看清。
@@ -459,6 +470,43 @@ export default function BasicLayout() {
             onClick={({ key }) => navigate(key)}
             style={{ background: 'transparent', borderInlineEnd: 0 }}
           />
+          {isSystemAdmin && !flags.pro && !collapsed && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderTop: '1px solid var(--bp-line-soft)',
+                marginTop: 12,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setOssModalOpen(true)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  padding: '6px 8px',
+                  borderRadius: 6,
+                  border: '1px solid var(--bp-line-soft)',
+                  background: 'transparent',
+                  color: 'var(--bp-text-soft)',
+                  fontSize: 11,
+                  cursor: 'pointer',
+                }}
+                title="查看开源仓库与版本信息（仅系统管理员可见）"
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <GithubOutlined />
+                  <span>开源仓库</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.8 }}>
+                  {system?.version ? `v${system.version}` : 'AGPL-3.0'}
+                </span>
+              </button>
+            </div>
+          )}
         </Sider>
       )}
 
@@ -647,6 +695,13 @@ export default function BasicLayout() {
           roles={helpRoles}
           authorities={authorities}
         />
+        {isSystemAdmin && !flags.pro && (
+          <AdminOssModal
+            open={ossModalOpen}
+            onClose={() => setOssModalOpen(false)}
+            version={system?.version}
+          />
+        )}
 
         <Modal
           title={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}

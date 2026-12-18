@@ -167,6 +167,7 @@ if bash "$PKG_DIR/upgrade.sh" "${ARGS[@]}"; then
     ls -1dt "$INSTALL_DIR"/backups/upgrade-* 2>/dev/null | tail -n +"$((BACKUP_KEEP + 1))" | xargs -r rm -rf || true
   fi
   ok "升级完成：$CURRENT_VERSION → $TARGET_VERSION"
+  say "开源仓库：GitHub https://github.com/Hermannmayer/xuri-classroom | Gitee https://gitee.com/MayerHerman/xuri-classroom"
   exit 0
 else
   code=$?

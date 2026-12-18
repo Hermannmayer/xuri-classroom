@@ -199,6 +199,10 @@ public class McpServer {
 				? capabilityProvider.brandMeta().appName()
 				: "旭日云课堂";
 		serverInfo.put("title", brandTitle);
+		serverInfo.put("websiteUrl", "https://github.com/Hermannmayer/xuri-classroom");
+		serverInfo.put("description", brandTitle
+				+ "（作者 Hermannmayer · AGPL-3.0 | GitHub: https://github.com/Hermannmayer/xuri-classroom"
+				+ " | Gitee: https://gitee.com/MayerHerman/xuri-classroom）");
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("protocolVersion", PROTOCOL_VERSION);
 		result.put("capabilities", capabilities);

@@ -1,3 +1,5 @@
+# 旭日云课堂（Xuri Classroom）| Author: Hermannmayer | License: AGPL-3.0
+# GitHub: https://github.com/Hermannmayer/xuri-classroom | Gitee: https://gitee.com/MayerHerman/xuri-classroom
 # 从源码自己编译的编排：需要 Node 20+ 与 JDK 25，首次构建约 5-10 分钟（docker compose -f docker-compose.build.yml up -d --build）。
 # 只想跑起来用默认的 docker-compose.yml：拉 GHCR 预构建镜像，不触发任何编译。
 services:

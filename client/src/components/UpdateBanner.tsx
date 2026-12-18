@@ -6,6 +6,8 @@ import { can } from '../auth/permissions';
 import { PERMISSION_CODES } from '../auth/permission-codes';
 import RichTextContent from './RichTextContent';
 import { formatRichOrMarkdownHtml } from '../utils/markdown';
+import { useFeatureFlags } from '../contexts/FeatureFlagContext';
+import { OSS_META } from '../config/ossMeta';
 
 interface UpdateInfo {
   currentVersion?: string;
@@ -29,6 +31,7 @@ const MIN_INTERVAL_MS = 12 * 60 * 60 * 1000;
 /** 管理员登录后检查更新；只提示，不执行升级 */
 export default function UpdateBanner({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
+  const { flags } = useFeatureFlags();
   const [info, setInfo] = useState<UpdateInfo>();
 
   useEffect(() => {
@@ -93,6 +96,18 @@ export default function UpdateBanner({ authorities }: { authorities: string[] })
           <Button size="small" onClick={() => navigate('/system/setting')}>
             查看更新说明
           </Button>
+          {!flags.pro && (
+            <>
+              <Button size="small" onClick={() => window.open(OSS_META.githubUrl, '_blank', 'noopener,noreferrer')}>
+                GitHub
+              </Button>
+              {OSS_META.giteeUrl.trim() ? (
+                <Button size="small" onClick={() => window.open(OSS_META.giteeUrl.trim(), '_blank', 'noopener,noreferrer')}>
+                  Gitee
+                </Button>
+              ) : null}
+            </>
+          )}
         </div>
       }
       closable={{

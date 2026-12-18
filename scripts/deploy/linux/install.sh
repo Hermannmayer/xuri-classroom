@@ -114,7 +114,8 @@ chown -R "$RUN_USER:$RUN_USER" "$INSTALL_DIR"
 log "写入 systemd unit：$UNIT_FILE"
 cat > "$UNIT_FILE" <<EOF
 [Unit]
-Description=xuri-classroom application
+Description=Xuri Classroom (by Hermannmayer)
+Documentation=https://github.com/Hermannmayer/xuri-classroom https://gitee.com/MayerHerman/xuri-classroom https://hermannmayer.github.io/xuri-classroom/
 After=network-online.target mysql.service
 Wants=network-online.target
 
@@ -152,3 +153,5 @@ log "安装目录：$INSTALL_DIR"
 log "配置文件：$ENV_FILE（记得改 DB_PASSWORD）"
 log "查看状态：systemctl status $SERVICE_NAME --no-pager"
 log "查看日志：journalctl -u $SERVICE_NAME -f"
+log "开源仓库：GitHub https://github.com/Hermannmayer/xuri-classroom | Gitee https://gitee.com/MayerHerman/xuri-classroom"
+log "在线文档：https://hermannmayer.github.io/xuri-classroom/（如觉得好用，欢迎点个 Star 支持作者 Hermannmayer）"

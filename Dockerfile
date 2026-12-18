@@ -16,6 +16,12 @@ RUN gradle :api:bootJar -x test --no-daemon
 
 # ---------- 3. 后端运行时：内部端口 7007 ----------
 FROM eclipse-temurin:25-jre-alpine AS app
+LABEL org.opencontainers.image.title="Xuri Classroom (Server)" \
+      org.opencontainers.image.authors="Hermannmayer" \
+      org.opencontainers.image.source="https://github.com/Hermannmayer/xuri-classroom" \
+      org.opencontainers.image.url="https://gitee.com/MayerHerman/xuri-classroom" \
+      org.opencontainers.image.documentation="https://hermannmayer.github.io/xuri-classroom/" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" 
 # libgcc/fontconfig/freetype/ttf-dejavu：验证码（anji-captcha）用 AWT 画滑块图，
 # Alpine 的 JRE 缺 libgcc_s.so.1 时 /captcha/get 会 500（X11FontManager 初始化失败）
 RUN apk add --no-cache tzdata curl libgcc fontconfig freetype ttf-dejavu \
@@ -31,6 +37,12 @@ ENTRYPOINT ["java", "-Djava.awt.headless=true", "-jar", "app.jar", "--server.por
 
 # ---------- 4. 前端运行时：nginx 对外 80 ----------
 FROM nginx:1.27-alpine AS web-final
+LABEL org.opencontainers.image.title="Xuri Classroom (Web)" \
+      org.opencontainers.image.authors="Hermannmayer" \
+      org.opencontainers.image.source="https://github.com/Hermannmayer/xuri-classroom" \
+      org.opencontainers.image.url="https://gitee.com/MayerHerman/xuri-classroom" \
+      org.opencontainers.image.documentation="https://hermannmayer.github.io/xuri-classroom/" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /web/dist /usr/share/nginx/html
 EXPOSE 80

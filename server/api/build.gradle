@@ -58,12 +58,16 @@ jar {
 }
 
 bootJar {
-
-
-
-
-
     enabled = true
+    manifest {
+        attributes(
+                'Implementation-Title': 'Xuri Classroom',
+                'Implementation-Version': project.version.toString(),
+                'Implementation-Vendor': 'Hermannmayer',
+                'Implementation-URL': 'https://github.com/Hermannmayer/xuri-classroom',
+                'X-Gitee-URL': 'https://gitee.com/MayerHerman/xuri-classroom'
+        )
+    }
 }
 
 processResources {
