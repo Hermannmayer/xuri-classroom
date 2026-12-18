@@ -418,6 +418,11 @@
       "_comment": "2.12.7 发版结构契约登记（无结构变更时 requires 为空）",
       "version": "2.12.7",
       "requires": []
+    },
+    {
+      "_comment": "2.12.8 发版结构契约登记（无结构变更时 requires 为空）",
+      "version": "2.12.8",
+      "requires": []
     }
   ]
 }

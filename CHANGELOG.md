@@ -14,6 +14,20 @@
 
 <!-- version list -->
 
+## v2.12.8 (2026-12-18)
+
+### 新功能
+
+- **oss**: add admin-only open-source attribution and repo links [skip ci] (`ddabb6f`)
+
+### 修复
+
+- **security**: apply complete v2.12.7 security, AI and stability fixes [skip ci] (`3bcf921`)
+- apply v2.12.7 security and stability fixes [skip ci] (`b4052dc`)
+
+### 文档
+
+- **changelog**: complete Chinese release notes for v2.12.4-v2.12.7 [skip ci] (`5cf88cc`)
 ## v2.12.7 (2026-12-18)
 
 ### 新功能与体验
