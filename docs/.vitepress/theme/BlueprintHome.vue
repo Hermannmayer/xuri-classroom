@@ -1,68 +1,177 @@
 <script setup lang="ts">
-import { withBase } from 'vitepress'
+import { computed } from 'vue'
+import { useData, withBase } from 'vitepress'
 
-const tracks = [
-  {
-    code: '01 // DEPLOY',
-    title: '安装与运维',
-    desc: '支持 1Panel / 宝塔面板、Docker Compose、Windows 便携包与 Linux 原生部署，数据全部保存在本地服务器。',
-    links: [
-      { text: '部署方式对比', href: '/deploy/' },
-      { text: '1Panel / 宝塔面板', href: '/deploy/panel' },
-      { text: 'Docker Compose', href: '/deploy/docker' },
-      { text: 'Windows 便携包', href: '/deploy/windows' },
-    ],
-  },
-  {
-    code: '02 // OPERATION',
-    title: '教务与日常使用',
-    desc: '覆盖题库导入、防作弊组卷、自动判卷、多格式导出、班级权限与 AI 辅助批改全流程。',
-    links: [
-      { text: '10 分钟跑通第一场考试', href: '/guide/quickstart' },
-      { text: '老师使用手册', href: '/guide/teacher' },
-      { text: '学员使用手册', href: '/guide/student' },
-      { text: 'AI 助手与 MCP 接入', href: '/guide/ai-and-mcp' },
-    ],
-  },
-  {
-    code: '03 // ENGINEERING',
-    title: '二次开发与架构',
-    desc: '文档与代码同仓校验，提供 16 篇源码模块索引、自动生成的接口/权限/表结构参考以及架构决策记录。',
-    links: [
-      { text: '本地开发环境', href: '/start/dev-setup' },
-      { text: '系统架构总览', href: '/architecture/overview' },
-      { text: '源码模块索引', href: '/modules/project' },
-      { text: '权限点与数据库参考', href: '/reference/permissions' },
-    ],
-  },
-]
+const { lang } = useData()
+const isZh = computed(() => lang.value === 'zh-CN')
 
-const specs = [
-  { k: 'RELEASE', v: 'v2.12.8 · AGPL-3.0' },
-  { k: 'BACKEND', v: 'Java 25 · Spring Boot 4.1' },
-  { k: 'FRONTEND', v: 'React 19 · Ant Design 6' },
-  { k: 'DATABASE', v: 'MySQL 8.0（本地持久化）' },
-  { k: 'AI / MCP', v: 'OpenAI 兼容 · 原生 MCP Server' },
-  { k: 'SECURITY', v: 'RBAC · 动态水印 · 防复制 · 审计日志' },
-]
+const tracks = computed(() =>
+  isZh.value
+    ? [
+        {
+          code: '01 // DEPLOY',
+          title: '安装与运维',
+          desc: '支持 1Panel / 宝塔面板、Docker Compose、Windows 便携包与 Linux 原生部署，数据全部保存在本地服务器。',
+          links: [
+            { text: '部署方式对比', href: '/deploy/' },
+            { text: '1Panel / 宝塔面板', href: '/deploy/panel' },
+            { text: 'Docker Compose', href: '/deploy/docker' },
+            { text: 'Windows 便携包', href: '/deploy/windows' },
+          ],
+        },
+        {
+          code: '02 // OPERATION',
+          title: '教务与日常使用',
+          desc: '覆盖题库导入、防作弊组卷、自动判卷、多格式导出、班级权限与 AI 辅助批改全流程。',
+          links: [
+            { text: '10 分钟跑通第一场考试', href: '/guide/quickstart' },
+            { text: '老师使用手册', href: '/guide/teacher' },
+            { text: '学员使用手册', href: '/guide/student' },
+            { text: 'AI 助手与 MCP 接入', href: '/guide/ai-and-mcp' },
+          ],
+        },
+        {
+          code: '03 // ENGINEERING',
+          title: '二次开发与架构',
+          desc: '文档与代码同仓校验，提供 16 篇源码模块索引、自动生成的接口/权限/表结构参考以及架构决策记录。',
+          links: [
+            { text: '本地开发环境', href: '/start/dev-setup' },
+            { text: '系统架构总览', href: '/architecture/overview' },
+            { text: '源码模块索引', href: '/modules/project' },
+            { text: '权限点与数据库参考', href: '/reference/permissions' },
+          ],
+        },
+      ]
+    : [
+        {
+          code: '01 // DEPLOY',
+          title: 'Installation & Ops',
+          desc: 'Deploy via 1Panel / aaPanel, Docker Compose, Windows Portable, or native Linux. All data stays on your own server.',
+          links: [
+            { text: 'Deployment Comparison', href: '/deploy/' },
+            { text: '1Panel / aaPanel', href: '/deploy/panel' },
+            { text: 'Docker Compose', href: '/deploy/docker' },
+            { text: 'Windows Portable', href: '/deploy/windows' },
+          ],
+        },
+        {
+          code: '02 // OPERATION',
+          title: 'Teaching & Daily Use',
+          desc: 'End-to-end workflows for question bank import, anti-cheat exams, auto-grading, multi-format export, class RBAC & AI grading.',
+          links: [
+            { text: '10-Minute Quickstart', href: '/guide/quickstart' },
+            { text: 'Instructor Guide', href: '/guide/teacher' },
+            { text: 'Student Guide', href: '/guide/student' },
+            { text: 'AI Assistant & MCP', href: '/guide/ai-and-mcp' },
+          ],
+        },
+        {
+          code: '03 // ENGINEERING',
+          title: 'Architecture & Dev',
+          desc: 'Docs verified against code in the same repo, with 16 module guides, generated API/RBAC/schema references & ADRs.',
+          links: [
+            { text: 'Local Dev Setup', href: '/start/dev-setup' },
+            { text: 'System Architecture', href: '/architecture/overview' },
+            { text: 'Module Index', href: '/modules/project' },
+            { text: 'Permissions & DB Schema', href: '/reference/permissions' },
+          ],
+        },
+      ],
+)
 
-const previews = [
-  {
-    code: 'FIG 01 // EXAM HUB',
-    title: '考试与项目中心',
-    src: '/screenshots/01-project.png',
-  },
-  {
-    code: 'FIG 02 // VISUAL DESIGNER',
-    title: '20 种题型可视化组卷',
-    src: '/screenshots/03-designer.png',
-  },
-  {
-    code: 'FIG 03 // ANALYTICS & EXPORT',
-    title: '多维筛选与 PDF/长图/Excel 归档',
-    src: '/screenshots/04-data.png',
-  },
-]
+const specs = computed(() =>
+  isZh.value
+    ? [
+        { k: 'RELEASE', v: 'v2.12.7 · AGPL-3.0' },
+        { k: 'BACKEND', v: 'Java 25 · Spring Boot 4.1' },
+        { k: 'FRONTEND', v: 'React 19 · Ant Design 6' },
+        { k: 'DATABASE', v: 'MySQL 8.0（本地持久化）' },
+        { k: 'AI / MCP', v: 'OpenAI 兼容 · 原生 MCP Server' },
+        { k: 'SECURITY', v: 'RBAC · 动态水印 · 防复制 · 审计日志' },
+      ]
+    : [
+        { k: 'RELEASE', v: 'v2.12.7 · AGPL-3.0' },
+        { k: 'BACKEND', v: 'Java 25 · Spring Boot 4.1' },
+        { k: 'FRONTEND', v: 'React 19 · Ant Design 6' },
+        { k: 'DATABASE', v: 'MySQL 8.0 (Local Persistent)' },
+        { k: 'AI / MCP', v: 'OpenAI Compatible · Native MCP Server' },
+        { k: 'SECURITY', v: 'RBAC · Watermark · Anti-Copy · Audit Log' },
+      ],
+)
+
+const previews = computed(() =>
+  isZh.value
+    ? [
+        {
+          code: 'FIG 01 // EXAM HUB',
+          title: '考试与项目中心',
+          src: '/screenshots/01-project.png',
+        },
+        {
+          code: 'FIG 02 // VISUAL DESIGNER',
+          title: '20 种题型可视化组卷',
+          src: '/screenshots/03-designer.png',
+        },
+        {
+          code: 'FIG 03 // ANALYTICS & EXPORT',
+          title: '多维筛选与 PDF/长图/Excel 归档',
+          src: '/screenshots/04-data.png',
+        },
+      ]
+    : [
+        {
+          code: 'FIG 01 // EXAM HUB',
+          title: 'Exam & Project Hub',
+          src: '/screenshots/01-project.png',
+        },
+        {
+          code: 'FIG 02 // VISUAL DESIGNER',
+          title: 'Visual Designer (20+ Types)',
+          src: '/screenshots/03-designer.png',
+        },
+        {
+          code: 'FIG 03 // ANALYTICS & EXPORT',
+          title: 'Analytics & PDF/Image/Excel Export',
+          src: '/screenshots/04-data.png',
+        },
+      ],
+)
+
+const contacts = computed(() =>
+  isZh.value
+    ? [
+        {
+          code: 'CONTACT 01 // WECHAT',
+          title: '微信交流与商务咨询',
+          desc: '扫码添加微信（部署协助、Pro 商业版与企业定制交付咨询）',
+          src: '/readme/wechat-qr.png',
+          alt: '微信二维码',
+        },
+        {
+          code: 'CONTACT 02 // QQ GROUP',
+          title: 'QQ 社区交流群',
+          desc: '群号：1132931823（旭日云课堂交流群，功能讨论与日常答疑）',
+          src: '/readme/qq-group-qr.png',
+          alt: 'QQ 交流群二维码',
+        },
+      ]
+    : [
+        {
+          code: 'CONTACT 01 // WECHAT',
+          title: 'WeChat',
+          desc: 'Scan to add on WeChat (Deployment help, Pro & Enterprise inquiries)',
+          src: '/readme/wechat-qr.png',
+          alt: 'WeChat QR Code',
+        },
+        {
+          code: 'CONTACT 02 // QQ GROUP',
+          title: 'QQ Community Group',
+          desc: 'Group ID: 1132931823 (Xuri Classroom Community & Q&A)',
+          src: '/readme/qq-group-qr.png',
+          alt: 'QQ Group QR Code',
+        },
+      ],
+)
 </script>
 
 <template>
@@ -72,22 +181,30 @@ const previews = [
       <span>DOC // XURI-CLASSROOM</span>
       <span class="bp-meta-sep">/</span>
       <span>SELF-HOSTED EXAM &amp; LEARNING PLATFORM</span>
-      <span class="bp-meta-right">REV 2.12.8</span>
+      <span class="bp-meta-right">REV 2.12.7</span>
     </div>
 
     <!-- Hero 主区 -->
     <section class="bp-hero">
       <div class="bp-hero-main">
         <div class="bp-kicker">OPEN-SOURCE · LOCAL-FIRST · ZERO CLOUD LOCK-IN</div>
-        <h1 class="bp-title">旭日云课堂</h1>
+        <h1 class="bp-title">{{ isZh ? '旭日云课堂' : 'Xuri Classroom' }}</h1>
         <p class="bp-subtitle">
-          可完全私有化部署的在线考试、题库刷题与学情分析平台。适用于职业院校、培训机构与企业内训，单台本地电脑或内网服务器即可运行。
+          {{
+            isZh
+              ? '可完全私有化部署的在线考试、题库刷题与学情分析平台。适用于职业院校、培训机构与企业内训，单台本地电脑或内网服务器即可运行。'
+              : 'A fully self-hosted online exam, question bank, and learning analytics platform. Built for vocational schools, training institutions, and enterprise training—runs on a single local machine or intranet server.'
+          }}
         </p>
         <div class="bp-actions">
-          <a class="bp-btn bp-btn-primary" :href="withBase('/deploy/')">部署安装</a>
-          <a class="bp-btn bp-btn-secondary" :href="withBase('/guide/quickstart')">10 分钟上手</a>
+          <a class="bp-btn bp-btn-primary" :href="withBase('/deploy/')">
+            {{ isZh ? '部署安装' : 'Deploy Now' }}
+          </a>
+          <a class="bp-btn bp-btn-secondary" :href="withBase('/guide/quickstart')">
+            {{ isZh ? '10 分钟上手' : '10-Min Quickstart' }}
+          </a>
           <a class="bp-btn bp-btn-ghost" href="https://exem.1618030.xyz" target="_blank" rel="noreferrer">
-            在线演示 ↗
+            {{ isZh ? '在线演示 ↗' : 'Live Demo ↗' }}
           </a>
         </div>
       </div>
@@ -95,7 +212,7 @@ const previews = [
       <!-- 右侧技术规格铭牌 -->
       <aside class="bp-spec-card">
         <div class="bp-spec-head">
-          <img class="bp-spec-logo" :src="withBase('/logo.png')" alt="旭日云课堂" />
+          <img class="bp-spec-logo" :src="withBase('/logo.png')" :alt="isZh ? '旭日云课堂' : 'Xuri Classroom'" />
           <div>
             <div class="bp-spec-code">SYSTEM SPEC // OSS</div>
             <div class="bp-spec-name">Xuri Classroom</div>
@@ -114,7 +231,7 @@ const previews = [
     <section class="bp-section">
       <div class="bp-section-head">
         <span class="bp-section-code">SEC 01 // ENTRYPOINTS</span>
-        <h2>按你的角色进入</h2>
+        <h2>{{ isZh ? '按你的角色进入' : 'Choose Your Entrypoint' }}</h2>
       </div>
       <div class="bp-grid-3">
         <article v-for="track in tracks" :key="track.code" class="bp-card">
@@ -134,7 +251,7 @@ const previews = [
     <section class="bp-section">
       <div class="bp-section-head">
         <span class="bp-section-code">SEC 02 // INTERFACE</span>
-        <h2>核心界面实拍</h2>
+        <h2>{{ isZh ? '核心界面实拍' : 'Interface Showcase' }}</h2>
       </div>
       <div class="bp-grid-3">
         <figure v-for="fig in previews" :key="fig.code" class="bp-fig">
@@ -144,6 +261,24 @@ const previews = [
           </div>
           <img :src="withBase(fig.src)" :alt="fig.title" loading="lazy" />
         </figure>
+      </div>
+    </section>
+
+    <!-- 社区与联系方式 -->
+    <section class="bp-section">
+      <div class="bp-section-head">
+        <span class="bp-section-code">SEC 03 // COMMUNITY &amp; SUPPORT</span>
+        <h2>{{ isZh ? '联系与社区交流' : 'Community &amp; Support' }}</h2>
+      </div>
+      <div class="bp-grid-2">
+        <div v-for="c in contacts" :key="c.code" class="bp-contact-card">
+          <img class="bp-contact-qr" :src="withBase(c.src)" :alt="c.alt" loading="lazy" />
+          <div class="bp-contact-info">
+            <div class="bp-card-code">{{ c.code }}</div>
+            <h3 class="bp-card-title">{{ c.title }}</h3>
+            <p class="bp-contact-desc">{{ c.desc }}</p>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -462,10 +597,55 @@ const previews = [
   height: auto;
 }
 
+.bp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.bp-contact-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  background: var(--bp-surface);
+  border: 1px solid var(--bp-line);
+}
+
+.bp-contact-card:hover {
+  border-color: var(--bp-navy);
+}
+
+.bp-contact-qr {
+  width: 120px;
+  height: 120px;
+  flex-shrink: 0;
+  border: 1px solid var(--bp-line);
+  background: #ffffff;
+  padding: 4px;
+  object-fit: contain;
+}
+
+.bp-contact-info {
+  min-width: 0;
+}
+
+.bp-contact-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--bp-text-soft);
+}
+
 @media (max-width: 960px) {
   .bp-hero,
-  .bp-grid-3 {
+  .bp-grid-3,
+  .bp-grid-2 {
     grid-template-columns: 1fr;
+  }
+  .bp-contact-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
   .bp-title {
     font-size: 32px;
