@@ -14,6 +14,11 @@
 
 <!-- version list -->
 
+## v2.12.5 (2026-12-18)
+
+### 新功能
+
+- **ui**: add high-contrast status tags and orbital login redesign (`eb89c03`)
 ## v2.12.4 (2026-12-18)
 
 ### 新功能
