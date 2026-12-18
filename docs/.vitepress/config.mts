@@ -1,12 +1,100 @@
-import { defineConfig } from 'vitepress'
+import { defineConfig, type DefaultTheme } from 'vitepress'
 
 const base = process.env.DOCS_BASE || '/'
 const repo = 'https://github.com/Hermannmayer/xuri-classroom'
+const gitee = 'https://gitee.com/hermannmayer/xuri-classroom'
+
+const devSidebar: DefaultTheme.SidebarItem[] = [
+  {
+    text: '开发起步',
+    items: [
+      { text: '本地开发环境', link: '/start/dev-setup' },
+      { text: '检查与测试', link: '/start/testing' },
+      { text: '文档维护流程', link: '/start/docs-workflow' },
+      { text: '文档健康状态', link: '/status' },
+    ],
+  },
+  {
+    text: '系统架构',
+    items: [
+      { text: '架构总览', link: '/architecture/overview' },
+      { text: '前端结构', link: '/architecture/frontend' },
+      { text: '后端结构', link: '/architecture/backend' },
+      { text: '前后端边界', link: '/architecture/front-back-boundaries' },
+      { text: '数据模型', link: '/architecture/data-model' },
+      { text: '开源边界与功能范围', link: '/architecture/scope' },
+    ],
+  },
+  {
+    text: '源码模块 · 核心教务',
+    collapsed: false,
+    items: [
+      { text: '考试与问卷', link: '/modules/project' },
+      { text: '编辑器与题型', link: '/modules/survey' },
+      { text: '答卷、评分与报表', link: '/modules/answer' },
+      { text: '题库与题目', link: '/modules/repo' },
+      { text: '练习与错题本', link: '/modules/exercise' },
+      { text: '智能组卷', link: '/modules/compose' },
+      { text: '题库与试卷导入', link: '/modules/import' },
+      { text: '班级与学情', link: '/modules/teaching' },
+    ],
+  },
+  {
+    text: '源码模块 · AI 与系统',
+    collapsed: true,
+    items: [
+      { text: 'AI 助手服务', link: '/modules/ai' },
+      { text: 'MCP 协议服务端', link: '/modules/mcp' },
+      { text: '权限与角色', link: '/modules/permissions' },
+      { text: '登录与账号', link: '/modules/auth' },
+      { text: '操作审计日志', link: '/modules/audit' },
+      { text: '公告通知', link: '/modules/notice' },
+      { text: '文件与附件', link: '/modules/files' },
+      { text: '首页与统计看板', link: '/modules/dashboard' },
+    ],
+  },
+  {
+    text: '关键业务流',
+    collapsed: true,
+    items: [
+      { text: '登录与会话', link: '/flows/login-auth' },
+      { text: '建卷 → 发布 → 答题 → 报表', link: '/flows/exam-publish-answer' },
+      { text: '从题库组卷', link: '/flows/repo-compose' },
+      { text: '自动组卷策略', link: '/flows/compose-paper' },
+      { text: '试卷与题库导入', link: '/flows/paper-import' },
+      { text: '建班 → 加学员 → 分配老师', link: '/flows/class-grant' },
+      { text: '新增/修改权限点', link: '/flows/permission-change' },
+    ],
+  },
+  {
+    text: '代码同步参考（自动生成）',
+    collapsed: true,
+    items: [
+      { text: '前端路由表', link: '/reference/routes' },
+      { text: '后端接口表', link: '/reference/api' },
+      { text: '权限点目录', link: '/reference/permissions' },
+      { text: '数据库表结构', link: '/reference/db-schema' },
+      { text: '环境变量', link: '/reference/env' },
+    ],
+  },
+  {
+    text: '架构决策记录（ADR）',
+    collapsed: true,
+    items: [
+      { text: 'ADR-0001 RBAC 权限模型', link: '/decisions/ADR-0001-rbac' },
+      { text: 'ADR-0002 管理员权限全集', link: '/decisions/ADR-0002-admin-catalog' },
+      { text: 'ADR-0003 老师考试与题库边界', link: '/decisions/ADR-0003-teacher-exam-vs-repo' },
+      { text: 'ADR-0004 虚拟线程并发模型', link: '/decisions/ADR-0004-virtual-threads' },
+      { text: 'ADR-0005 扩展 SPI 与开源边界', link: '/decisions/ADR-0005-extension-spi-and-boundaries' },
+    ],
+  },
+]
 
 export default defineConfig({
   lang: 'zh-CN',
-  title: '旭日云课堂 · 开发文档',
-  description: '考试与学习平台的代码地图、模块索引、修改指南与决策记录',
+  title: '旭日云课堂',
+  titleTemplate: ':title · 旭日云课堂文档',
+  description: '开源私有化在线考试、题库刷题与学情分析平台文档站',
   base,
   cleanUrls: true,
   lastUpdated: true,
@@ -15,121 +103,121 @@ export default defineConfig({
     'ops/**',
     'archive/**',
     'ai/**',
+    'plans/**',
+    'releases/**',
     'permissions.md',
     'permissions-ia.md',
     'scope.md',
     'development.md',
     'ui-style.md',
     'architecture/refactor-catalog.md',
+    'architecture/survey-plan.md',
+    'architecture/unwired-inventory.md',
+    'guide/file-cabinet-v3-migration.md',
   ],
-  head: [['meta', { name: 'theme-color', content: '#1e3a5f' }]],
-  markdown: { lineNumbers: true },
+  head: [
+    ['link', { rel: 'icon', href: `${base}favicon.ico`, sizes: 'any' }],
+    ['meta', { name: 'theme-color', content: '#1e3a5f' }],
+  ],
+  markdown: {
+    lineNumbers: true,
+  },
   themeConfig: {
+    logo: '/logo.png',
+    siteTitle: '旭日云课堂',
     nav: [
-      { text: '部署', link: '/deploy/' },
-      { text: '开始', link: '/start/dev-setup' },
-      { text: '架构', link: '/architecture/overview' },
-      { text: '模块', link: '/modules/project' },
-      { text: '流程', link: '/flows/exam-publish-answer' },
-      { text: '参考', link: '/reference/permissions' },
-      { text: '文档状态', link: '/status' },
+      { text: '部署', link: '/deploy/', activeMatch: '^/deploy/' },
+      { text: '使用手册', link: '/guide/', activeMatch: '^/guide/(?!ai-and-mcp)' },
+      { text: 'AI 与 MCP', link: '/guide/ai-and-mcp', activeMatch: '^/guide/ai-and-mcp' },
+      {
+        text: '开发者',
+        activeMatch: '^/(start|architecture|modules|flows|reference|decisions|status)',
+        items: [
+          { text: '本地开发与测试', link: '/start/dev-setup' },
+          { text: '系统架构', link: '/architecture/overview' },
+          { text: '源码模块索引', link: '/modules/project' },
+          { text: '代码同步参考表', link: '/reference/permissions' },
+          { text: '架构决策（ADR）', link: '/decisions/ADR-0001-rbac' },
+          { text: '文档健康状态', link: '/status' },
+        ],
+      },
+      { text: '在线演示', link: 'https://exem.1618030.xyz' },
     ],
-    sidebar: [
-      {
-        text: '部署',
-        items: [
-          { text: '部署总览', link: '/deploy/' },
-          { text: 'Windows 便携包', link: '/deploy/windows' },
-          { text: 'Linux 服务器', link: '/deploy/linux' },
-          { text: 'Docker', link: '/deploy/docker' },
-          { text: '版本与升级', link: '/deploy/versioning' },
-          { text: '部署常见问题', link: '/deploy/faq' },
-        ],
-      },
-      {
-        text: '使用指南',
-        items: [
-          { text: '指南首页', link: '/guide/' },
-          { text: '通用使用指南', link: '/guide/common' },
-          { text: '老师使用指南', link: '/guide/teacher' },
-          { text: '学员使用指南', link: '/guide/student' },
-          { text: '管理员使用指南', link: '/guide/admin' },
-        ],
-      },
-      {
-        text: '开始',
-        items: [
-          { text: '本地开发环境', link: '/start/dev-setup' },
-          { text: '检查与测试', link: '/start/testing' },
-          { text: '文档维护流程', link: '/start/docs-workflow' },
-        ],
-      },
-      {
-        text: '架构',
-        items: [
-          { text: '架构总览', link: '/architecture/overview' },
-          { text: '前端结构', link: '/architecture/frontend' },
-          { text: '后端结构', link: '/architecture/backend' },
-          { text: '数据模型', link: '/architecture/data-model' },
-          { text: '功能范围', link: '/architecture/scope' },
-          { text: '问卷结果收集规划', link: '/architecture/survey-plan' },
-        ],
-      },
-      {
-        text: '模块',
-        items: [
-          { text: '考试与问卷', link: '/modules/project' },
-          { text: '编辑器与题型', link: '/modules/survey' },
-          { text: '答卷、评分与报表', link: '/modules/answer' },
-          { text: '练习与错题本', link: '/modules/exercise' },
-          { text: '题库与题目', link: '/modules/repo' },
-          { text: '班级与学情', link: '/modules/teaching' },
-          { text: '权限与角色', link: '/modules/permissions' },
-          { text: '文件与附件', link: '/modules/files' },
-          { text: '首页与统计', link: '/modules/dashboard' },
-          { text: '登录与账号', link: '/modules/auth' },
-        ],
-      },
-      {
-        text: '流程',
-        items: [
-          { text: '登录与会话', link: '/flows/login-auth' },
-          { text: '建卷 → 发布 → 答题 → 报表', link: '/flows/exam-publish-answer' },
-          { text: '从题库组卷', link: '/flows/repo-compose' },
-          { text: '建班 → 加学员 → 分配老师', link: '/flows/class-grant' },
-          { text: '新增/修改权限点', link: '/flows/permission-change' },
-        ],
-      },
-      {
-        text: '参考',
-        items: [
-          { text: '路由表（生成）', link: '/reference/routes' },
-          { text: '接口表（生成）', link: '/reference/api' },
-          { text: '权限目录（生成）', link: '/reference/permissions' },
-          { text: '数据库结构（生成）', link: '/reference/db-schema' },
-          { text: '环境变量', link: '/reference/env' },
-        ],
-      },
-      {
-        text: '决策记录',
-        items: [
-          { text: 'ADR-0001 权限模型', link: '/decisions/ADR-0001-rbac' },
-          { text: 'ADR-0002 管理员权限全集', link: '/decisions/ADR-0002-admin-catalog' },
-          { text: 'ADR-0003 老师考试与题库边界', link: '/decisions/ADR-0003-teacher-exam-vs-repo' },
-        ],
-      },
+    sidebar: {
+      '/deploy/': [
+        {
+          text: '安装方式',
+          items: [
+            { text: '部署方式对比', link: '/deploy/' },
+            { text: '1Panel / 宝塔面板', link: '/deploy/panel' },
+            { text: 'Docker Compose', link: '/deploy/docker' },
+            { text: 'Windows 便携包', link: '/deploy/windows' },
+            { text: 'Linux 服务器', link: '/deploy/linux' },
+          ],
+        },
+        {
+          text: '运维与升级',
+          items: [
+            { text: '升级与备份', link: '/deploy/upgrade' },
+            { text: '版本规则', link: '/deploy/versioning' },
+            { text: '环境变量参考', link: '/reference/env' },
+            { text: '部署常见问题', link: '/deploy/faq' },
+          ],
+        },
+      ],
+      '/guide/': [
+        {
+          text: '快速上手',
+          items: [
+            { text: '手册总览', link: '/guide/' },
+            { text: '10 分钟跑通第一场考试', link: '/guide/quickstart' },
+            { text: 'AI 助手与 MCP 接入', link: '/guide/ai-and-mcp' },
+          ],
+        },
+        {
+          text: '按角色查阅（同步系统内帮助中心）',
+          items: [
+            { text: '通用操作说明', link: '/guide/common' },
+            { text: '老师使用手册', link: '/guide/teacher' },
+            { text: '学员使用手册', link: '/guide/student' },
+            { text: '管理员使用手册', link: '/guide/admin' },
+          ],
+        },
+      ],
+      '/start/': devSidebar,
+      '/architecture/': devSidebar,
+      '/modules/': devSidebar,
+      '/flows/': devSidebar,
+      '/reference/': devSidebar,
+      '/decisions/': devSidebar,
+      '/status': devSidebar,
+    },
+    socialLinks: [
+      { icon: 'github', link: repo },
     ],
-    search: { provider: 'local' },
+    search: {
+      provider: 'local',
+      options: {
+        translations: {
+          button: { buttonText: '搜索文档', buttonAriaLabel: '搜索文档' },
+          modal: {
+            noResultsText: '没有找到匹配内容',
+            resetButtonTitle: '清空查询',
+            footer: { selectText: '选择', navigateText: '切换', closeText: '关闭' },
+          },
+        },
+      },
+    },
     outline: { level: [2, 3], label: '本页目录' },
     docFooter: { prev: '上一篇', next: '下一篇' },
     editLink: {
       pattern: repo + '/edit/main/docs/:path',
-      text: '在 GitHub 编辑此页',
+      text: '在 GitHub 修订此页',
     },
-    lastUpdated: { text: '最后更新' },
+    lastUpdated: { text: '更新于' },
     footer: {
-      message: '文档与代码同仓库维护；以当前 commit 为准。',
-      copyright: '旭日云课堂',
+      message: `AGPL-3.0 开源协议 · <a href="${repo}" target="_blank" rel="noreferrer">GitHub</a> · <a href="${gitee}" target="_blank" rel="noreferrer">Gitee</a>`,
+      copyright: '旭日云课堂（Xuri Classroom）',
     },
   },
 })

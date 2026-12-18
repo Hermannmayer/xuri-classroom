@@ -1,0 +1,222 @@
+/* ============================================================================
+ * Xuri Classroom Docs — Rhine Lab / Engineering Blueprint Theme
+ * 与主程序 client/src/theme/tokens.css 保持同一套色板与 0px 锐角图纸语言
+ * ============================================================================ */
+
+:root {
+  --bp-paper: #f7f5f0;
+  --bp-paper-deep: #efece4;
+  --bp-surface: #fffdf8;
+  --bp-navy: #1e3a5f;
+  --bp-navy-deep: #152a44;
+  --bp-orange: #c2410c;
+  --bp-orange-soft: rgba(194, 65, 12, 0.08);
+  --bp-line: #d8d3c8;
+  --bp-line-strong: rgba(30, 58, 95, 0.24);
+  --bp-grid: rgba(30, 58, 95, 0.055);
+  --bp-text: #1c2430;
+  --bp-text-soft: #4b5563;
+  --bp-text-muted: #6b7280;
+
+  /* VitePress 语义变量覆盖（亮色：米白工程图纸） */
+  --vp-c-bg: var(--bp-paper);
+  --vp-c-bg-alt: var(--bp-paper-deep);
+  --vp-c-bg-elv: var(--bp-surface);
+  --vp-c-bg-soft: var(--bp-surface);
+
+  --vp-c-border: var(--bp-line);
+  --vp-c-divider: var(--bp-line);
+  --vp-c-gutter: var(--bp-line);
+
+  --vp-c-text-1: var(--bp-text);
+  --vp-c-text-2: var(--bp-text-soft);
+  --vp-c-text-3: var(--bp-text-muted);
+
+  --vp-c-brand-1: var(--bp-navy);
+  --vp-c-brand-2: var(--bp-orange);
+  --vp-c-brand-3: var(--bp-navy-deep);
+  --vp-c-brand-soft: rgba(30, 58, 95, 0.08);
+
+  --vp-button-brand-border: var(--bp-navy);
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-bg: var(--bp-navy);
+  --vp-button-brand-hover-border: var(--bp-orange);
+  --vp-button-brand-hover-bg: var(--bp-orange);
+  --vp-button-brand-hover-text: #ffffff;
+
+  --vp-button-alt-border: var(--bp-line-strong);
+  --vp-button-alt-bg: var(--bp-surface);
+  --vp-button-alt-text: var(--bp-navy);
+  --vp-button-alt-hover-border: var(--bp-navy);
+  --vp-button-alt-hover-bg: var(--bp-paper-deep);
+
+  --vp-code-block-bg: #f1ede4;
+  --vp-code-bg: rgba(30, 58, 95, 0.08);
+  --vp-code-color: var(--bp-navy);
+
+  --vp-custom-block-tip-border: var(--bp-navy);
+  --vp-custom-block-tip-bg: rgba(30, 58, 95, 0.045);
+  --vp-custom-block-warning-border: var(--bp-orange);
+  --vp-custom-block-warning-bg: var(--bp-orange-soft);
+
+  --vp-font-family-base: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'SF Mono', monospace;
+}
+
+.dark {
+  --bp-paper: #111c2b;
+  --bp-paper-deep: #0d1622;
+  --bp-surface: #152438;
+  --bp-navy: #e2e8f0;
+  --bp-navy-deep: #0b131e;
+  --bp-orange: #ea580c;
+  --bp-orange-soft: rgba(234, 88, 12, 0.14);
+  --bp-line: rgba(148, 163, 184, 0.22);
+  --bp-line-strong: rgba(148, 163, 184, 0.36);
+  --bp-grid: rgba(148, 163, 184, 0.065);
+  --bp-text: #f1f5f9;
+  --bp-text-soft: #cbd5e1;
+  --vp-c-text-3: #94a3b8;
+
+  --vp-c-bg: var(--bp-paper);
+  --vp-c-bg-alt: var(--bp-paper-deep);
+  --vp-c-bg-elv: var(--bp-surface);
+  --vp-c-bg-soft: var(--bp-surface);
+
+  --vp-c-brand-1: #f97316;
+  --vp-c-brand-2: #fb923c;
+  --vp-c-brand-3: #ea580c;
+  --vp-c-brand-soft: rgba(249, 115, 22, 0.14);
+
+  --vp-button-brand-border: #ea580c;
+  --vp-button-brand-bg: #ea580c;
+  --vp-button-brand-hover-border: #f97316;
+  --vp-button-brand-hover-bg: #f97316;
+
+  --vp-button-alt-border: var(--bp-line-strong);
+  --vp-button-alt-bg: var(--bp-surface);
+  --vp-button-alt-text: #f1f5f9;
+
+  --vp-code-block-bg: #0c1521;
+  --vp-code-bg: rgba(148, 163, 184, 0.14);
+  --vp-code-color: #fb923c;
+}
+
+/* ---------- 全局 1px 工程蓝图网格底纹 ---------- */
+body {
+  background-color: var(--bp-paper);
+  background-image:
+    linear-gradient(to right, var(--bp-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--bp-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* ---------- 全局 0px 锐角工程风格 ---------- */
+.VPButton,
+.VPFeature,
+.VPSidebarItem .item,
+.VPLocalSearchBox .shell,
+.DocSearch-Button,
+.vp-doc div[class*='language-'],
+.vp-doc .custom-block,
+.vp-doc table,
+.vp-doc :not(pre) > code,
+.VPDocFooter .pager-link {
+  border-radius: 0 !important;
+}
+
+/* ---------- 顶栏 ---------- */
+.VPNavBar {
+  border-bottom: 1px solid var(--bp-line) !important;
+  backdrop-filter: blur(8px);
+}
+
+.VPNavBarTitle .title {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.VPNavBarTitle .logo {
+  height: 26px;
+  border: 1px solid var(--bp-line-strong);
+}
+
+/* ---------- 侧边栏 ---------- */
+.VPSidebar {
+  background-color: var(--bp-paper-deep) !important;
+  border-right: 1px solid var(--bp-line) !important;
+}
+
+.VPSidebarItem.is-active > .item .link {
+  color: var(--bp-orange) !important;
+  font-weight: 600;
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bp-text-muted);
+}
+
+/* ---------- 正文排版与工业细节 ---------- */
+.vp-doc h1 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  border-bottom: 2px solid var(--bp-navy);
+  padding-bottom: 12px;
+}
+
+.dark .vp-doc h1 {
+  border-bottom-color: var(--bp-orange);
+}
+
+.vp-doc h2 {
+  border-top: 1px dashed var(--bp-line);
+  padding-top: 24px;
+}
+
+.vp-doc .custom-block {
+  border: 1px solid var(--bp-line);
+  border-left-width: 3px;
+}
+
+.vp-doc .custom-block.tip {
+  border-left-color: var(--bp-navy);
+}
+
+.vp-doc .custom-block.warning,
+.vp-doc .custom-block.danger {
+  border-left-color: var(--bp-orange);
+}
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--bp-line);
+}
+
+.vp-doc table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--bp-surface);
+}
+
+.vp-doc th {
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  background: var(--bp-paper-deep);
+  border: 1px solid var(--bp-line);
+}
+
+.vp-doc td {
+  border: 1px solid var(--bp-line);
+}
+
+.VPDocFooter .pager-link {
+  background: var(--bp-surface);
+  border: 1px solid var(--bp-line);
+}
+
+.VPDocFooter .pager-link:hover {
+  border-color: var(--bp-orange);
+}
