@@ -2,11 +2,10 @@
 # -*- coding: utf-8 -*-
 """旭日云课堂版本与发版脚本（零依赖，Python 3.8+）。
 
-版本规则（语义化版本 2.0.0）：
-  - feat                  -> MINOR
-  - fix / perf            -> PATCH
-  - BREAKING CHANGE / !   -> MAJOR
-  - 其余提交              -> 不发版
+版本规则（受控递增）：
+  - 大版本号（MAJOR）锁定由项目负责人手动变更，脚本自动计算禁止递增 MAJOR
+  - 仅在显式指定 `--bump minor`（新增大功能模块）时才递增中间版本号（MINOR）
+  - 常规 feat / fix / perf / 小功能优化在 `auto` 模式下均只顺延末位版本号（PATCH）
 
 版本唯一真源是仓库根目录的 VERSION 文件；本脚本负责：
   - 校验 VERSION / CHANGELOG / client/package.json / server/pom.xml 一致
@@ -180,25 +179,17 @@ def commits_since(tag: Optional[str]) -> List[Dict[str, Any]]:
 
 
 def bump_from_commits(commits: List[Dict[str, Any]]) -> str:
-    level = 0
+    """自动计算只顺延 PATCH，避免小功能或优化意外跳升 MINOR/MAJOR。"""
     for commit in commits:
-        if commit["breaking"]:
-            return "major"
-        if commit["type"] == "feat":
-            level = max(level, 2)
-        elif commit["type"] in ("fix", "perf"):
-            level = max(level, 1)
-    if level == 2:
-        return "minor"
-    if level == 1:
-        return "patch"
+        if commit["breaking"] or commit["type"] in ("feat", "fix", "perf"):
+            return "patch"
     return "none"
 
 
 def next_version(current: str, bump: str) -> str:
     major, minor, patch = parse_version(current)
     if bump == "major":
-        return format_version((major + 1, 0, 0))
+        fail("大版本号（MAJOR）须由人工手动修改，禁止通过脚本自动递增")
     if bump == "minor":
         return format_version((major, minor + 1, 0))
     if bump == "patch":
