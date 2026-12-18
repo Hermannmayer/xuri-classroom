@@ -645,7 +645,9 @@ export default function SurveyData() {
 
   /** 导出弹窗自己管密码/令牌/进度（见 data/ExportModal），这里只负责开；范围在打开时快照，避免后台筛选/自动填充把范围改掉 */
   const openExport = () => {
-    setExportScope({ filters: filterParams, count: filtered.length, ids: selected, sessionLabel });
+    // 仅在后端未接受时间范围参数而降级为前端过滤时回退到 filtered.length；正常服务端分页一律使用 total
+    const exportCount = !timeOnServer && hasTimeFilter ? filtered.length : total;
+    setExportScope({ filters: filterParams, count: exportCount, ids: selected, sessionLabel });
     setExportOpen(true);
   };
 
@@ -732,10 +734,14 @@ export default function SurveyData() {
             className="bp-title"
             style={{ fontSize: 16, marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
           >
-            {project?.name || id} · 共 {rows.length} 份
-            {anonymousCount > 0 ? `（含匿名 ${anonymousCount} 份）` : ''}
-            {!unsubmittedMode && filtering && filtered.length !== rows.length
-              ? ` · 筛选后 ${filtered.length} 份`
+            {project?.name || id} · 共 {total} 份
+            {anonymousCount > 0
+              ? total > rows.length
+                ? `（本页含匿名 ${anonymousCount} 份）`
+                : `（含匿名 ${anonymousCount} 份）`
+              : ''}
+            {!unsubmittedMode && !timeOnServer && hasTimeFilter && filtered.length !== rows.length
+              ? ` · 本页筛选后 ${filtered.length} 份`
               : ''}
           </div>
         </div>
