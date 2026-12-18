@@ -14,6 +14,19 @@
 
 <!-- version list -->
 
+## v2.12.4 (2026-12-18)
+
+### 新功能
+
+- **ui**: add blueprint motion, boot splash and unified 5-tab settings (`dd1911d`)
+- apply v3.1.7 hotfix mobile topbar and v3.1.8 class exam setting override [skip ci] (`ddd3050`)
+- **extensions**: add feature menu gating and unified setting tabs [skip ci] (`0fd6cd1`)
+- **teaching**: add neutral extension slots to class detail tabs [skip ci] (`571f8aa`)
+
+### 修复
+
+- apply core bugfixes for v3.1.6 (settings oauth, class batch update, schedule repo access) [skip ci] (`378a5df`)
+- **ui**: prevent nowrap overflow in ClassTreeSelect and AiAssistantPanel header (`85c95ae`)
 ## v2.12.1 (2026-12-16)
 
 ### 修复与体验
