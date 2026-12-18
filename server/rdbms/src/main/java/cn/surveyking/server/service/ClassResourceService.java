@@ -446,15 +446,45 @@ public class ClassResourceService {
 		}
 	}
 
-	/** 修改一条分配：窗口与班级开关；status 不传表示不改 */
+	/** 修改一条分配：窗口与班级开关；status 不传表示不改；兼容 partner:<id> 历史授权虚拟行自动转正为真实分配记录 */
 	@Transactional(rollbackFor = Exception.class)
 	public void update(ClassResourceUpdateRequest request) {
 		if (request == null || !StringUtils.hasText(request.getId())) {
 			throw new ValidationException("缺少分配记录 id");
 		}
-		ClassResource record = classResourceMapper.selectById(request.getId().trim());
-		if (record == null) {
-			throw new ValidationException("分配记录不存在，请刷新后重试");
+		String rawId = request.getId().trim();
+		ClassResource record;
+		if (rawId.startsWith("partner:")) {
+			String partnerId = rawId.substring("partner:".length()).trim();
+			ProjectPartner partner = StringUtils.hasText(partnerId) ? projectPartnerMapper.selectById(partnerId) : null;
+			if (partner == null || !StringUtils.hasText(partner.getGroupId()) || !StringUtils.hasText(partner.getProjectId())) {
+				throw new ValidationException("分配记录不存在，请刷新后重试");
+			}
+			classService.assertManage(partner.getGroupId());
+			ClassResource existing = classResourceMapper.selectOne(Wrappers.<ClassResource>lambdaQuery()
+					.eq(ClassResource::getClassId, partner.getGroupId())
+					.eq(ClassResource::getResourceType, ClassResource.TYPE_PROJECT)
+					.eq(ClassResource::getResourceId, partner.getProjectId()));
+			if (existing != null) {
+				record = existing;
+			}
+			else {
+				ClassResource created = new ClassResource();
+				created.setClassId(partner.getGroupId());
+				created.setResourceType(ClassResource.TYPE_PROJECT);
+				created.setResourceId(partner.getProjectId());
+				created.setShareToken(NanoIdUtils.randomNanoId(24));
+				created.setStatus(1);
+				created.setAssignedBy(SecurityContextUtils.getUserId());
+				classResourceMapper.insert(created);
+				record = created;
+			}
+		}
+		else {
+			record = classResourceMapper.selectById(rawId);
+			if (record == null) {
+				throw new ValidationException("分配记录不存在，请刷新后重试");
+			}
 		}
 		classService.assertManage(record.getClassId());
 		Date startAt = toDate(request.getStartAt());
@@ -475,13 +505,26 @@ public class ClassResourceService {
 		}
 	}
 
-	/** 取消一条分配 */
+	/** 取消一条分配（兼容 partner:<id> 历史授权虚拟行） */
 	@Transactional(rollbackFor = Exception.class)
 	public void delete(ClassResourceDeleteRequest request) {
 		if (request == null || !StringUtils.hasText(request.getId())) {
 			throw new ValidationException("缺少分配记录 id");
 		}
-		ClassResource record = classResourceMapper.selectById(request.getId().trim());
+		String rawId = request.getId().trim();
+		if (rawId.startsWith("partner:")) {
+			String partnerId = rawId.substring("partner:".length()).trim();
+			ProjectPartner partner = StringUtils.hasText(partnerId) ? projectPartnerMapper.selectById(partnerId) : null;
+			if (partner == null) {
+				return;
+			}
+			if (StringUtils.hasText(partner.getGroupId())) {
+				classService.assertManage(partner.getGroupId());
+			}
+			projectPartnerMapper.deleteById(partner.getId());
+			return;
+		}
+		ClassResource record = classResourceMapper.selectById(rawId);
 		if (record == null) {
 
 			return;
@@ -724,6 +767,30 @@ public class ClassResourceService {
 	/** 当前登录学生能否通过「班级分配」读这个题库（非学生 / 无有效分配 = false） */
 	public boolean canStudentReadRepo(String repoId) {
 		return resolveForStudentRepo(repoId, SecurityContextUtils.getUserId()) != null;
+	}
+
+	/** 汇总扩展模块（如 Pro 已发布课表）当前对学生开放练习的题库 ID，供 /api/repo/list 合并可见范围 */
+	public Set<String> listStudentExtensionRepoIds(String userId) {
+		if (classRepoAccessExtensions == null || classRepoAccessExtensions.isEmpty() || !StringUtils.hasText(userId)) {
+			return Collections.emptySet();
+		}
+		User student = loadStudent(userId);
+		if (student == null) {
+			return Collections.emptySet();
+		}
+		List<String> classIds = studentClassIds(student);
+		if (classIds.isEmpty()) {
+			return Collections.emptySet();
+		}
+		LocalDate today = LocalDate.now();
+		Set<String> result = new LinkedHashSet<>();
+		for (ClassRepoAccessExtension ext : classRepoAccessExtensions) {
+			Set<String> ids = ext.listAccessibleRepoIds(classIds, today);
+			if (ids != null && !ids.isEmpty()) {
+				result.addAll(ids);
+			}
+		}
+		return result;
 	}
 
 	/** 题库练习入口用：学生只能访问分配给自己班（或已发布课表开放期内）的题库 */

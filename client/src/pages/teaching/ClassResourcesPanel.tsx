@@ -228,10 +228,11 @@ export default function ClassResourcesPanel({
     setRows([]);
     setProjects([]);
     setRepos([]);
+    setSelectedResourceIds([]);
     setForbidden(false);
     setAssignOpen(false);
     setEditing(null);
-  }, [kind]);
+  }, [kind, classId]);
 
   /** 已分配的项目：添加时禁用，避免重复分配 */
   const assignedIds = useMemo(

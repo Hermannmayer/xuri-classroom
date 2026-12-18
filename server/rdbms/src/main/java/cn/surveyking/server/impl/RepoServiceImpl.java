@@ -223,7 +223,13 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 
 		User current = userMapper.selectById(currentUserId);
 		if (current != null && "student".equals(current.getUserType())) {
-			wrapper.apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
+			Set<String> extRepoIds = classResourceService.listStudentExtensionRepoIds(currentUserId);
+			if (extRepoIds != null && !extRepoIds.isEmpty()) {
+				wrapper.and(w -> w.apply(CLASS_REPO_ASSIGN_SQL, currentUserId).or().in(Repo::getId, extRepoIds));
+			}
+			else {
+				wrapper.apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
+			}
 			return;
 		}
 		wrapper.and(x -> {

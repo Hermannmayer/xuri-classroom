@@ -315,44 +315,51 @@ export default function AccountSettings() {
         </Form>
       </Card>
 
+      {(() => {
+        const allOAuthItems = [
+          {
+            key: 'wechat',
+            label: '微信',
+            enabled: Boolean(oauthProviders.wechatWeb || oauthProviders.wechatOfficial),
+            desc: '用于微信扫码登录或公众号内一键登录',
+          },
+          {
+            key: 'wecom',
+            label: '企业微信',
+            enabled: Boolean(oauthProviders.wecom),
+            desc: '用于企业微信扫码登录或工作台免登',
+          },
+          {
+            key: 'dingtalk',
+            label: '钉钉',
+            enabled: Boolean(oauthProviders.dingtalk),
+            desc: '用于钉钉扫码或工作台免登',
+          },
+          {
+            key: 'qq',
+            label: 'QQ',
+            enabled: Boolean(oauthProviders.qq),
+            desc: '用于 QQ 账号快捷登录',
+          },
+          {
+            key: 'feishu',
+            label: '飞书',
+            enabled: Boolean(oauthProviders.feishu),
+            desc: '用于飞书扫码或客户端内快捷登录',
+          },
+        ];
+        const visibleOAuthItems = canConfigOAuth
+          ? allOAuthItems
+          : allOAuthItems.filter((item) => item.enabled || bindings.some((b) => b.provider?.toLowerCase() === item.key));
+        if (visibleOAuthItems.length === 0) return null;
+        return (
       <Card
         className="bp-corners"
         title={<span className="bp-title">第三方账号绑定</span>}
         style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)', marginTop: 14 }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {[
-            {
-              key: 'wechat',
-              label: '微信',
-              enabled: Boolean(oauthProviders.wechatWeb || oauthProviders.wechatOfficial),
-              desc: '用于微信扫码登录或公众号内一键登录',
-            },
-            {
-              key: 'wecom',
-              label: '企业微信',
-              enabled: Boolean(oauthProviders.wecom),
-              desc: '用于企业微信扫码登录或工作台免登',
-            },
-            {
-              key: 'dingtalk',
-              label: '钉钉',
-              enabled: Boolean(oauthProviders.dingtalk),
-              desc: '用于钉钉扫码或工作台免登',
-            },
-            {
-              key: 'qq',
-              label: 'QQ',
-              enabled: Boolean(oauthProviders.qq),
-              desc: '用于 QQ 账号快捷登录',
-            },
-            {
-              key: 'feishu',
-              label: '飞书',
-              enabled: Boolean(oauthProviders.feishu),
-              desc: '用于飞书扫码或客户端内快捷登录',
-            },
-          ].map((item) => {
+          {visibleOAuthItems.map((item) => {
             const bound = bindings.find((b) => b.provider?.toLowerCase() === item.key);
             return (
               <div
@@ -420,6 +427,8 @@ export default function AccountSettings() {
           })}
         </div>
       </Card>
+        );
+      })()}
       <WechatQrModal open={Boolean(wechatQr)} title="微信扫码绑定" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
       <Card
         className="bp-corners"
