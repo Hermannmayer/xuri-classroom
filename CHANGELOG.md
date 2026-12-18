@@ -14,6 +14,11 @@
 
 <!-- version list -->
 
+## v2.12.6 (2026-12-18)
+
+### 新功能
+
+- **ui**: deduplicate login layout and refine orbital canvas (`d79d3a4`)
 ## v2.12.5 (2026-12-18)
 
 ### 新功能
