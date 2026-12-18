@@ -54,7 +54,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 
 		final String token = isNotBlank(tokenFromParameter) ? tokenFromParameter : tokenFromCookie.getValue().trim();
 		UserTokenView tokenUser = jwtTokenUtil.parseUser(token).orElse(null);
-		if (tokenUser == null || isBlank(tokenUser.getUserId())) {
+		if (tokenUser == null || isBlank(tokenUser.getUserId()) || jwtTokenUtil.isRevoked(token, tokenUser.getUserId())) {
 			request.setAttribute(RestAuthenticationEntryPoint.ATTR_AUTH_FAILURE,
 					RestAuthenticationEntryPoint.FAILURE_TOKEN_EXPIRED);
 			chain.doFilter(request, response);

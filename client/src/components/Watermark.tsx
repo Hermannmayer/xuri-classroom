@@ -10,7 +10,7 @@ export type WatermarkMode = 'name_phone' | 'name' | 'phone';
 export const WATERMARK_EVENT = 'sk:watermark-changed';
 
 
-const AUTH_PREFIXES = ['/home', '/project', '/teaching', '/survey', '/repo', '/exercise', '/system', '/account'];
+const AUTH_PREFIXES = ['/home', '/project', '/teaching', '/survey', '/repo', '/exercise', '/system', '/account', '/file', '/tasks', '/notice'];
 
 
 const MASK_PHONE = true;

@@ -35,26 +35,26 @@ public class RepoTagApi {
 	}
 
 	@PostMapping("/approve")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public void approve(@RequestBody Map<String, List<String>> body) {
 		repoTagService.approve(body == null ? null : body.get("ids"));
 	}
 
 	@PostMapping("/merge")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> merge(@RequestBody Map<String, String> body) {
 		int moved = repoTagService.merge(body.get("fromId"), body.get("toId"));
 		return Map.of("movedQuestions", moved);
 	}
 
 	@PostMapping("/rename")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public void rename(@RequestBody Map<String, String> body) {
 		repoTagService.renameTag(body.get("id"), body.get("name"));
 	}
 
 	@PostMapping("/group")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public void setGroup(@RequestBody Map<String, Object> body) {
 		if (body == null) {
 			return;
@@ -66,14 +66,14 @@ public class RepoTagApi {
 	}
 
 	@PostMapping("/promote-global")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> promoteGlobal(@RequestBody Map<String, List<String>> body) {
 		int promoted = repoTagService.promoteToGlobal(body == null ? null : body.get("ids"));
 		return Map.of("promoted", promoted);
 	}
 
 	@PostMapping("/delete-low-freq")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> deleteLowFreq(@RequestBody Map<String, Object> body) {
 		if (body == null) {
 			return Map.of("deleted", 0);
@@ -85,7 +85,7 @@ public class RepoTagApi {
 	}
 
 	@PostMapping("/cleanup-unused")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> cleanupUnused(@RequestBody(required = false) Map<String, String> body) {
 		String scope = body == null ? "all" : body.getOrDefault("scope", "all");
 		String repoId = body == null ? null : body.get("repoId");
@@ -94,7 +94,7 @@ public class RepoTagApi {
 
 	/** AI 整理：提交后台任务，立即返回 jobId；方案用 GET /api/ai/paper/job/{jobId} 取 */
 	@PostMapping("/organize/propose")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, String> propose(@RequestBody(required = false) Map<String, String> body) {
 		String repoId = body == null ? null : body.get("repoId");
 		return Map.of("jobId", repoTagOrganizeService.propose(repoId));
@@ -110,7 +110,7 @@ public class RepoTagApi {
 
 	/** 按方案同步到题目：合并、删除、重打标签、写入分组 */
 	@PostMapping("/organize/apply")
-	@PreAuthorize("hasAuthority('repo:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> applyOrganize(@RequestBody RepoTagOrganizeView plan) {
 		return Map.of("affectedQuestions", repoTagOrganizeService.apply(plan));
 	}

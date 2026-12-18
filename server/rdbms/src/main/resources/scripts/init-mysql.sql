@@ -15,15 +15,16 @@ CREATE TABLE `t_account` (
   `secret_salt` varchar(32) DEFAULT NULL COMMENT '加密盐',
   `status` int NOT NULL DEFAULT '1' COMMENT '用户状态',
   `is_deleted` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否删除',
-  `oauth_identity_key` varchar(220) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when ((`is_deleted` = 0) and (`auth_type` <> _utf8mb3'PWD')) then concat(`auth_type`,_utf8mb3':',`auth_account`) else NULL end)) STORED,
+  `oauth_identity_key` varchar(220) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when ((`is_deleted` = 0) and (`auth_type` <> _utf8mb4'PWD')) then concat(`auth_type`,_utf8mb4':',`auth_account`) else NULL end)) STORED,
   `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `create_by` varchar(256) DEFAULT NULL,
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`),
+  KEY `idx_account_auth_type` (`auth_account`,`auth_type`),
   UNIQUE KEY `uk_account_oauth_identity` (`oauth_identity_key`),
   KEY `idx_account_user_auth` (`user_id`,`auth_type`,`is_deleted`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='登录账号';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登录账号';
 
 
 
@@ -223,7 +224,7 @@ CREATE TABLE `t_dashboard` (
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='仪表盘';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='仪表盘';
 
 
 
@@ -258,8 +259,9 @@ CREATE TABLE `t_dept` (
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_dept_parent` (`parent_id`),
-  KEY `idx_dept_type` (`dept_type`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='组织机构';
+  KEY `idx_dept_type` (`dept_type`),
+  KEY `idx_dept_class_kind` (`class_kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='组织机构';
 
 
 
@@ -453,7 +455,7 @@ CREATE TABLE `t_position` (
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='岗位';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='岗位';
 
 
 
@@ -639,21 +641,21 @@ CREATE TABLE `t_role` (
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_t_role_category` (`role_category`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='角色';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色';
 
 
 
 
 BEGIN;
-INSERT INTO `t_role` (`id`, `name`, `code`, `role_category`, `data_scope`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', 'staff', 'all', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
+INSERT INTO `t_role` (`id`, `name`, `code`, `role_category`, `data_scope`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES ('1457995481928998914', '超级管理员', 'admin', 'staff', 'all', '系统初始化角色', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:delete,answer:export,answer:grade,answer:upload,answer:restore,repo:list,repo:detail,repo:create,repo:update,repo:delete,repo:export,repo:report,repo:grant,template:list,template:create,template:update,template:delete,class:list,class:detail,class:grant,class:member:create,class:member:update,class:member:delete,file:list,file:detail,file:import,file:delete,user:update,user:import,system:user:list,system:user:create,system:user:update,system:user:delete,system:role:list,system:role:create,system:role:update,system:role:delete,system:dept:list,org:list,user:select,system:dept:create,system:dept:update,system:dept:delete,system:dict:list,system:dict:create,system:dict:update,system:dict:delete,system:dictItem:list,system:dictItem:create,system:dictItem:update,system:dictItem:import,system:dictItem:delete,system:setting:update,system:log:list,file:upload,template:import,system:user:create:student,system:user:create:teacher,portal:teacher,portal:admin,content:protect,notice:list,notice:manage:system,notice:manage:class,ai:use,file:folder,file:share,file:manage,file:restore,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, '2025-08-08 10:04:12', '1457995481966747649');
 
 
 
 
 
 INSERT INTO `t_role` (`id`, `name`, `code`, `role_category`, `data_scope`, `remark`, `authority`, `status`, `is_deleted`, `create_at`, `create_by`, `update_at`, `update_by`) VALUES
-('teacher', '老师', 'teacher', 'staff', 'assigned', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
-('student', '学员', 'student', 'student', 'self', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
+('teacher', '老师', 'teacher', 'staff', 'assigned', '配置考试与题库、查看答卷数据', 'project:list,project:detail,project:create,project:update,project:delete,project:report,project:publish,project:partner,answer:list,answer:detail,answer:create,answer:update,answer:export,answer:grade,answer:upload,answer:delete,answer:restore,repo:list,repo:detail,template:list,file:detail,file:list,file:import,file:delete,user:update,file:upload,repo:grant,portal:teacher,class:list,class:detail,class:member:create,org:list,user:select,class:member:update,class:member:delete,class:register,class:member:approve,class:member:assign,template:import,notice:list,notice:manage:class,ai:use,repo:create,repo:update,repo:delete,repo:export,repo:report,template:create,template:update,template:delete,file:folder,file:share,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL),
+('student', '学员', 'student', 'student', 'self', '答题、练习、看题库与考试，无后台管理权限', 'project:list,project:detail,project:report,project:answer,exercise:list,repo:list,repo:questions:read,repo:book,repo:practice,answer:list,answer:detail,answer:upload,user:update,portal:student,notice:list,file:list,file:detail,course:resource:read', 1, 0, '2021-11-09 16:56:26', NULL, NULL, NULL);
 COMMIT;
 
 
@@ -789,7 +791,7 @@ CREATE TABLE `t_user` (
   `correct_times` int DEFAULT NULL COMMENT '错题答对清除次数',
   PRIMARY KEY (`id`),
   KEY `idx_user_dept` (`dept_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='系统用户';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户';
 
 
 
@@ -846,7 +848,7 @@ CREATE TABLE `t_user_dept` (
   UNIQUE KEY `uk_user_dept` (`user_id`,`dept_id`),
   KEY `idx_user_dept_user` (`user_id`),
   KEY `idx_user_dept_dept` (`dept_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户-用户组（附加组）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户-用户组（附加组）';
 
 
 
@@ -870,7 +872,7 @@ CREATE TABLE `t_user_position` (
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户岗位';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户岗位';
 
 
 
@@ -894,7 +896,7 @@ CREATE TABLE `t_user_role` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_role` (`user_id`,`role_id`),
   KEY `idx_t_user_role` (`user_type`,`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户角色关联';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户角色关联';
 
 
 
@@ -1015,7 +1017,7 @@ CREATE TABLE IF NOT EXISTS `t_audit_log` (
   KEY `idx_audit_target` (`target_id`, `create_at`),
   KEY `idx_audit_create_at` (`create_at`),
   KEY `idx_audit_time_action_status` (`create_at`, `action`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='操作审计日志';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作审计日志';
 
 
 
@@ -1032,7 +1034,7 @@ CREATE TABLE IF NOT EXISTS `t_dept_role` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_dept_role` (`dept_id`,`role_id`),
   KEY `idx_dept` (`dept_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户组-角色绑定';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户组-角色绑定';
 
 
 CREATE TABLE IF NOT EXISTS `t_ai_job` (

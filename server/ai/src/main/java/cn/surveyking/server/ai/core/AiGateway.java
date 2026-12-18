@@ -637,7 +637,7 @@ public class AiGateway {
 		}
 		baseUrl = normalizeBaseUrl(baseUrl);
 		if (!allowPrivateEndpoints) {
-			OutboundUrlGuard.requirePublicHttpUrl(baseUrl);
+			OutboundUrlGuard.requireAiHttpUrl(baseUrl);
 		}
 		return baseUrl;
 	}

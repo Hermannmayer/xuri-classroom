@@ -24,7 +24,23 @@ public final class OutboundUrlGuard {
 	 * @return 通过校验的 URL
 	 * @throws IllegalArgumentException 协议不是 http/https、主机无法解析或解析到内网地址时
 	 */
+	private static final String AI_PRIVATE_HOSTS_ENV = "XURI_AI_ALLOWED_PRIVATE_HOSTS";
+	private static final String AI_PRIVATE_HOSTS_PROP = "xuri.ai.allowed-private-hosts";
+
+	/**
+	 * 校验 AI 服务地址：默认仅放行公网 http/https；仅当主机或解析 IP 命中可选白名单
+	 * （环境变量 {@code XURI_AI_ALLOWED_PRIVATE_HOSTS} 或系统属性 {@code xuri.ai.allowed-private-hosts}）
+	 * 时放行内网地址（如本地 Ollama / vLLM）。不会影响系统更新下载等强公网校验。
+	 */
+	public static URL requireAiHttpUrl(String raw) {
+		return requireHttpUrl(raw, true);
+	}
+
 	public static URL requirePublicHttpUrl(String raw) {
+		return requireHttpUrl(raw, false);
+	}
+
+	private static URL requireHttpUrl(String raw, boolean allowAiPrivateAllowlist) {
 		URI uri;
 		try {
 			uri = URI.create(raw == null ? "" : raw.trim());
@@ -41,8 +57,9 @@ public final class OutboundUrlGuard {
 			throw new IllegalArgumentException("地址缺少主机名");
 		}
 		try {
+			boolean hostAllowlisted = allowAiPrivateAllowlist && isHostInAiAllowlist(host);
 			for (InetAddress address : InetAddress.getAllByName(host)) {
-				if (isInternal(address)) {
+				if (isInternal(address) && !(hostAllowlisted || (allowAiPrivateAllowlist && isAddressInAiAllowlist(address)))) {
 					throw new IllegalArgumentException("不允许访问内网或本机地址");
 				}
 			}
@@ -52,6 +69,79 @@ public final class OutboundUrlGuard {
 			throw new IllegalArgumentException("无法解析主机名");
 		}
 	}
+
+	private static String[] loadAiPrivateAllowlist() {
+		String raw = System.getProperty(AI_PRIVATE_HOSTS_PROP);
+		if (raw == null || raw.isBlank()) {
+			raw = System.getenv(AI_PRIVATE_HOSTS_ENV);
+		}
+		if (raw == null || raw.isBlank()) {
+			return new String[0];
+		}
+		return raw.trim().split("[,;\\s]+");
+	}
+
+	private static boolean isHostInAiAllowlist(String host) {
+		String normalized = host.toLowerCase(java.util.Locale.ROOT);
+		for (String entry : loadAiPrivateAllowlist()) {
+			if (entry.isBlank() || entry.contains("/")) {
+				continue;
+			}
+			if (normalized.equals(entry.toLowerCase(java.util.Locale.ROOT))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isAddressInAiAllowlist(InetAddress address) {
+		String hostAddress = address.getHostAddress();
+		for (String entry : loadAiPrivateAllowlist()) {
+			if (entry.isBlank()) {
+				continue;
+			}
+			if (entry.contains("/")) {
+				if (matchesIpv4Cidr(address, entry)) {
+					return true;
+				}
+			}
+			else if (hostAddress.equalsIgnoreCase(entry)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean matchesIpv4Cidr(InetAddress address, String cidr) {
+		byte[] target = address.getAddress();
+		if (target.length != 4) {
+			return false;
+		}
+		String[] parts = cidr.split("/", 2);
+		if (parts.length != 2) {
+			return false;
+		}
+		try {
+			int prefixLen = Integer.parseInt(parts[1].trim());
+			if (prefixLen < 0 || prefixLen > 32) {
+				return false;
+			}
+			byte[] network = InetAddress.getByName(parts[0].trim()).getAddress();
+			if (network.length != 4) {
+				return false;
+			}
+			int targetInt = ((target[0] & 0xff) << 24) | ((target[1] & 0xff) << 16)
+					| ((target[2] & 0xff) << 8) | (target[3] & 0xff);
+			int networkInt = ((network[0] & 0xff) << 24) | ((network[1] & 0xff) << 16)
+					| ((network[2] & 0xff) << 8) | (network[3] & 0xff);
+			int mask = prefixLen == 0 ? 0 : (0xffffffff << (32 - prefixLen));
+			return (targetInt & mask) == (networkInt & mask);
+		}
+		catch (NumberFormatException | UnknownHostException e) {
+			return false;
+		}
+	}
+
 	private static boolean isInternal(InetAddress address) {
 		if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
 				|| address.isSiteLocalAddress() || address.isMulticastAddress()) {

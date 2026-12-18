@@ -107,9 +107,9 @@ export default function BrandFooter({ variant = 'app' }: BrandFooterProps) {
                 <a
                   key={`${link.label}-${link.url}`}
                   className="xuri-footer__link"
-                  href={link.url}
-                  target={link.url.startsWith('http') ? '_blank' : undefined}
-                  rel={link.url.startsWith('http') ? 'noreferrer' : undefined}
+                  href={link.url.trim()}
+                  target={link.url.trim().startsWith('http') ? '_blank' : undefined}
+                  rel={link.url.trim().startsWith('http') ? 'noreferrer' : undefined}
                 >
                   {link.label}
                 </a>
@@ -144,9 +144,9 @@ export default function BrandFooter({ variant = 'app' }: BrandFooterProps) {
               <a
                 key={`${link.label}-${link.url}`}
                 className="xuri-footer__link"
-                href={link.url}
-                target={link.url.startsWith('http') ? '_blank' : undefined}
-                rel={link.url.startsWith('http') ? 'noreferrer' : undefined}
+                href={link.url.trim()}
+                target={link.url.trim().startsWith('http') ? '_blank' : undefined}
+                rel={link.url.trim().startsWith('http') ? 'noreferrer' : undefined}
               >
                 {link.label}
               </a>

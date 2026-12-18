@@ -141,7 +141,7 @@ public class SystemUpdateApi {
 
 	/** 手动检查并升级数据库结构 */
 	@PostMapping("/schema/upgrade")
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	public SchemaUpgradeResult upgradeSchema() {
 		SchemaUpgradeResult result = schemaUpgradeService.ensureUpToDate();
 		log.info("手动结构升级：status={}，db={}，applied={}", result.getStatus(), result.getDbVersion(),
@@ -150,7 +150,7 @@ public class SystemUpdateApi {
 	}
 
 	@GetMapping("/update/check")
-	@PreAuthorize("isAuthenticated()")
+	@PreAuthorize("hasRole('admin')")
 	public UpdateCheckView checkUpdate(@RequestParam(value = "force", defaultValue = "false") boolean force) {
 		ensureUpdateCheckEnabled();
 		SystemInfo.SystemSetting setting = updateSetting();
@@ -243,7 +243,7 @@ public class SystemUpdateApi {
 	}
 
 	@GetMapping("/update/pending")
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> updatePending() {
 		ensureUpdateCheckEnabled();
 		Path dir = Paths.get(fileRootPath, "update").toAbsolutePath().normalize();
@@ -273,7 +273,7 @@ public class SystemUpdateApi {
 		return result;
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@PostMapping("/update/download")
 	public UpdateDownloadStatus downloadUpdate() {
 		ensureUpdateCheckEnabled();
@@ -286,14 +286,14 @@ public class SystemUpdateApi {
 		return updateDownloadService.start(view.getLatestVersion(), asset);
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@GetMapping("/update/download/status")
 	public UpdateDownloadStatus downloadStatus() {
 		ensureUpdateCheckEnabled();
 		return updateDownloadService.status();
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@GetMapping("/update/downloads")
 	public Map<String, Object> downloadHistory() {
 		ensureUpdateCheckEnabled();
@@ -304,28 +304,28 @@ public class SystemUpdateApi {
 		return result;
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@DeleteMapping("/update/downloads/{version}")
 	public void deleteDownload(@PathVariable String version) {
 		ensureUpdateCheckEnabled();
 		updateDownloadService.delete(version);
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@PostMapping("/update/downloads/delete")
 	public void deleteDownloadPost(@RequestBody Map<String, String> body) {
 		ensureUpdateCheckEnabled();
 		updateDownloadService.delete(body == null ? null : body.get("version"));
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@PostMapping("/update/downloads/clear")
 	public void clearDownloads() {
 		ensureUpdateCheckEnabled();
 		updateDownloadService.clear();
 	}
 
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	@PostMapping("/update/apply")
 	public Map<String, Object> applyUpdate() {
 		ensureUpdateCheckEnabled();

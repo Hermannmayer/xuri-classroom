@@ -75,11 +75,16 @@ fi
 systemctl daemon-reload
 
 if [[ "$PURGE" -eq 1 ]]; then
+  case "${INSTALL_DIR%/}" in
+    ""|"/"|"/opt"|"/usr"|"/var"|"/etc"|"/home"|"/root"|"/tmp"|"/srv"|"/bin"|"/sbin"|"/lib"|"/lib64")
+      die "拒绝删除系统关键目录：$INSTALL_DIR"
+      ;;
+  esac
   if [[ -d "$INSTALL_DIR" ]]; then
     log "删除安装目录：$INSTALL_DIR"
     rm -rf -- "$INSTALL_DIR"
   fi
-  if id "$RUN_USER" >/dev/null 2>&1; then
+  if [[ "$RUN_USER" != "root" && -n "$RUN_USER" ]] && id "$RUN_USER" >/dev/null 2>&1; then
     log "删除运行用户：$RUN_USER"
     userdel "$RUN_USER" 2>/dev/null || log "用户删除失败（可能有进程占用），请手动处理"
   fi

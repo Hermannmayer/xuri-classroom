@@ -11,6 +11,7 @@ RUN npm run build
 # ---------- 2. 后端可执行 jar（前端不再打进 classpath） ----------
 FROM gradle:9.9.1-jdk25 AS api
 WORKDIR /src
+COPY VERSION /VERSION
 COPY server/ ./
 RUN gradle :api:bootJar -x test --no-daemon
 

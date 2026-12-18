@@ -73,22 +73,12 @@ public class ExamControlService {
 			String key = projectId + ":u:" + userId;
 			return examStartTimes.get(key, k -> System.currentTimeMillis());
 		}
-		// 匿名考生：确保签发匿名主体 Cookie，同时绑定 IP 兜底键，防止清空 Cookie 重置计时
+		// 匿名考生：使用签名匿名主体 Cookie 隔离计时，避免机房/NAT 同出口 IP 互相覆盖或踢出
 		String anonKey = ensureAnonymousStartKey(projectId);
-		String ipKey = anonymousIpStartKey(projectId);
-		Long existing = anonKey != null ? examStartTimes.getIfPresent(anonKey) : null;
-		Long ipExisting = ipKey != null ? examStartTimes.getIfPresent(ipKey) : null;
-		Long startedAt = earliest(existing, ipExisting);
-		if (startedAt == null) {
-			startedAt = System.currentTimeMillis();
-		}
 		if (anonKey != null) {
-			examStartTimes.put(anonKey, startedAt);
+			return examStartTimes.get(anonKey, k -> System.currentTimeMillis());
 		}
-		if (ipKey != null) {
-			examStartTimes.put(ipKey, startedAt);
-		}
-		return startedAt;
+		return System.currentTimeMillis();
 	}
 
 	/** 读取已记录的服务端开考时间，未记录返回 null */
@@ -101,10 +91,7 @@ public class ExamControlService {
 			return examStartTimes.getIfPresent(projectId + ":u:" + userId);
 		}
 		String anon = ContextHelper.getCookie(AnonymousIdentityServiceImpl.COOKIE_NAME);
-		Long anonStart = isNotBlank(anon) ? examStartTimes.getIfPresent(projectId + ":a:" + anon) : null;
-		String ipKey = anonymousIpStartKey(projectId);
-		Long ipStart = ipKey != null ? examStartTimes.getIfPresent(ipKey) : null;
-		return earliest(anonStart, ipStart);
+		return isNotBlank(anon) ? examStartTimes.getIfPresent(projectId + ":a:" + anon) : null;
 	}
 
 	/** 交卷后清理服务端开考时间记录，便于重考重新计时 */
@@ -121,10 +108,7 @@ public class ExamControlService {
 		if (isNotBlank(anon)) {
 			examStartTimes.invalidate(projectId + ":a:" + anon);
 		}
-		String ipKey = anonymousIpStartKey(projectId);
-		if (ipKey != null) {
-			examStartTimes.invalidate(ipKey);
-		}
+
 	}
 
 	private String ensureAnonymousStartKey(String projectId) {

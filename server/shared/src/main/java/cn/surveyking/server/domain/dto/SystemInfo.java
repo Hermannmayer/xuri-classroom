@@ -1,6 +1,7 @@
 package cn.surveyking.server.domain.dto;
 
 import lombok.Data;
+import lombok.ToString;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -324,12 +325,14 @@ public class SystemInfo {
 
 		private Map<String, String> sceneModels;
 
+		@ToString.Exclude
 		private String apiKey;
 
 
 
 
 
+		@ToString.Exclude
 		private String token;
 
 		private String prompt;

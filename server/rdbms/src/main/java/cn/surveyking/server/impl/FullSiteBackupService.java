@@ -299,6 +299,10 @@ public class FullSiteBackupService {
 					total += manifest.getBytes(StandardCharsets.UTF_8).length;
 					continue;
 				}
+				if (name.equals("README.txt")) {
+					total += readLimited(zip, 64 * 1024).getBytes(StandardCharsets.UTF_8).length;
+					continue;
+				}
 				if (name.equals("database.sql")) {
 					total = copyLimited(zip, database, total, maxBackupSize);
 					continue;
@@ -450,8 +454,24 @@ public class FullSiteBackupService {
 				connection.commit();
 			}
 			catch (Exception e) {
-				connection.rollback();
+				try {
+					connection.rollback();
+				}
+				catch (Exception ignored) {
+				}
 				throw e;
+			}
+			finally {
+				try {
+					statement.execute("SET FOREIGN_KEY_CHECKS=1");
+				}
+				catch (Exception ignored) {
+				}
+				try {
+					connection.setAutoCommit(true);
+				}
+				catch (Exception ignored) {
+				}
 			}
 		}
 		catch (IOException e) {
@@ -528,10 +548,13 @@ public class FullSiteBackupService {
 			}
 		}
 		Path old = null;
+		boolean replaced = false;
+		boolean oldPopulated = false;
 		try {
 			if (Files.exists(root)) {
 				old = Files.createTempDirectory(parent, ".xuri-old-files-");
 				moveOrCopyDirectory(root, old);
+				oldPopulated = true;
 			}
 			moveOrCopyDirectory(incoming, root);
 			if (old != null) {
@@ -542,15 +565,22 @@ public class FullSiteBackupService {
 					}
 				}
 			}
+			replaced = true;
 		}
 		catch (IOException e) {
-			if (old != null && Files.exists(old) && !Files.exists(root)) {
-				moveOrCopyDirectory(old, root);
+			if (old != null && oldPopulated && Files.exists(old)) {
+				try {
+					moveOrCopyDirectory(old, root);
+					replaced = true;
+				}
+				catch (IOException rollbackError) {
+					log.error("回滚附件目录失败，旧附件保留于 {}", old, rollbackError);
+				}
 			}
 			throw new IOException("恢复附件目录失败：" + e.getMessage(), e);
 		}
 		finally {
-			if (old != null) {
+			if (old != null && (replaced || !oldPopulated)) {
 				deleteRecursively(old);
 			}
 		}

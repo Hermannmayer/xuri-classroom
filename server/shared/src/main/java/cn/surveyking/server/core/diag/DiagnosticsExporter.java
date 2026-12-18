@@ -47,7 +47,7 @@ public class DiagnosticsExporter {
 
 	private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
 
-	private static final long MAX_TOTAL_BYTES = 200L * 1024 * 1024;
+	private static final long MAX_TOTAL_BYTES = 50L * 1024 * 1024;
 
 	private static final int MAX_ERROR_TAIL = 20;
 
@@ -105,8 +105,11 @@ public class DiagnosticsExporter {
 							continue;
 						}
 						zip.putNextEntry(new ZipEntry("logs/" + rel));
-						try (InputStream in = Files.newInputStream(file)) {
-							in.transferTo(zip);
+						try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+							String line;
+							while ((line = reader.readLine()) != null) {
+								zip.write((redactLogLine(line) + "\n").getBytes(StandardCharsets.UTF_8));
+							}
 						}
 						zip.closeEntry();
 						manifest.add(String.format(Locale.ROOT, "%s  (%d bytes)", rel, size));
@@ -130,6 +133,27 @@ public class DiagnosticsExporter {
 
 	@Autowired(required = false)
 	private SystemCapabilityProvider capabilityProvider;
+
+	
+	private static final Pattern SECRET_KV_PATTERN = Pattern.compile(
+			"(?i)((?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|jwt[_-]?secret|crypto[_-]?key|sk_jwt_secret|sk_crypto_key|db_password)\\s*[:=]\\s*[\"']?)([^\\s\"';,&]+)");
+
+	private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)(Bearer\\s+)[A-Za-z0-9._\\-]+");
+
+	private static final Pattern COOKIE_PATTERN = Pattern.compile("(?i)((?:Set-)?Cookie\\s*:\\s*)([^\\r\\n]+)");
+
+	private static final Pattern SK_KEY_PATTERN = Pattern.compile("\\bsk-[A-Za-z0-9_\\-]{16,}\\b");
+
+	private static String redactLogLine(String line) {
+		if (line == null || line.isEmpty()) {
+			return "";
+		}
+		String masked = SECRET_KV_PATTERN.matcher(line).replaceAll("$1***");
+		masked = BEARER_PATTERN.matcher(masked).replaceAll("$1***");
+		masked = COOKIE_PATTERN.matcher(masked).replaceAll("$1***");
+		masked = SK_KEY_PATTERN.matcher(masked).replaceAll("sk-***");
+		return masked;
+	}
 
 	private String describe(Path root, int days, int matched, List<String> manifest, List<String> skipped) {
 		String appName = (capabilityProvider != null && capabilityProvider.brandMeta() != null

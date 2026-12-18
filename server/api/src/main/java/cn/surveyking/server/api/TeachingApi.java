@@ -122,14 +122,14 @@ public class TeachingApi {
 
 	/** 新建班级 */
 	@PostMapping("/classes/create")
-	@PreAuthorize("hasAuthority('class:list') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('system:dept:create') or hasRole('admin')")
 	public void createClass(@RequestBody DeptRequest request) {
 		classService.createClass(request);
 	}
 
 	/** 修改班级（名称 / 上级 / 有效期） */
 	@PostMapping("/classes/update")
-	@PreAuthorize("hasAuthority('class:list') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('system:dept:update') or hasRole('admin')")
 	public void updateClass(@RequestBody DeptRequest request) {
 		classService.updateClass(request);
 	}

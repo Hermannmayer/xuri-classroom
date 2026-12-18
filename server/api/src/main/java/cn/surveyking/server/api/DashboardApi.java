@@ -63,21 +63,21 @@ public class DashboardApi {
 
 	/** 老师视角：按当前老师可见的班级/项目统计，供老师首页用 */
 	@GetMapping("/teacher")
-	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('portal:teacher') or hasRole('admin')")
 	public TeacherDashboardView teacher() {
 		return dashboardStatsService.teacher();
 	}
 
 	/** 老师视角的趋势：结构同 #trend(int)，但只统计 #teacher() 那批可见项目 */
 	@GetMapping("/teacher/trend")
-	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@PreAuthorize("hasAuthority('portal:teacher') or hasRole('admin')")
 	public DashboardTrendView teacherTrend(@RequestParam(required = false, defaultValue = "14") int days) {
 		return dashboardStatsService.teacherTrend(days);
 	}
 
 	/** 学员视角：只看当前登录学员自己的答卷/练习/待考 */
 	@GetMapping("/student")
-	@PreAuthorize("hasAuthority('project:detail') or hasRole('admin')")
+	@PreAuthorize("hasAnyAuthority('portal:student','portal:teacher') or hasRole('admin')")
 	public StudentDashboardView student() {
 		return dashboardStatsService.student();
 	}

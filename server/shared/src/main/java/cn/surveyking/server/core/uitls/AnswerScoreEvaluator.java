@@ -54,7 +54,9 @@ public class AnswerScoreEvaluator {
 
 	private Double doEval(SurveySchema qSchema) {
 
-		double score = isManual(qSchema) ? manualScore(qSchema)
+		boolean hasManualOverride = manualOverrides != null && qSchema.getId() != null
+				&& manualOverrides.get(qSchema.getId()) != null;
+		double score = (hasManualOverride || isManual(qSchema)) ? manualScore(qSchema)
 				: evaluatorList.stream().filter(x -> x.support(qSchema)).findFirst().orElse(new DefaultEvaluator())
 						.eval(qSchema);
 		if (SurveySchema.QuestionType.dataType().contains(qSchema.getType())) {
@@ -298,8 +300,9 @@ public class AnswerScoreEvaluator {
 			return false;
 		}
 
-		String actual = optionValue.toString();
-		for (String item : correctAnswer.split("\n")) {
+		String actual = optionValue.toString().replace("\r\n", "\n").trim();
+		for (String rawItem : correctAnswer.replace("\r\n", "\n").split("\n")) {
+			String item = rawItem.trim();
 			if (SurveySchema.ExamMatchRule.completeSame.equals(matchRule) && item.equals(actual)) {
 				return true;
 			}

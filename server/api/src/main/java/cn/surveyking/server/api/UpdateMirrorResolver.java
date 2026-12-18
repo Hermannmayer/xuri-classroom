@@ -32,18 +32,12 @@ final class UpdateMirrorResolver {
 		return new ArrayList<>(result);
 	}
 
+	/** update.json 含 sha256 校验值，必须仅从官方直连源拉取，避免第三方镜像同时篡改包与校验和 */
 	static List<String> manifestUrls(String manifestUrl, String mirrorSpec, String legacyProxy) {
-		if (manifestUrl == null || manifestUrl.isBlank() || !isGithub(manifestUrl)) {
-			return manifestUrl == null || manifestUrl.isBlank() ? List.of() : List.of(manifestUrl);
+		if (manifestUrl == null || manifestUrl.isBlank()) {
+			return List.of();
 		}
-		LinkedHashSet<String> result = new LinkedHashSet<>();
-		for (String template : templates(mirrorSpec, legacyProxy)) {
-			if (template.contains("{url}")) {
-				result.add(apply(template, manifestUrl, "", "update.json"));
-			}
-		}
-		result.add(manifestUrl);
-		return new ArrayList<>(result);
+		return List.of(manifestUrl);
 	}
 
 	static String label(String url) {

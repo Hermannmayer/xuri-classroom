@@ -129,7 +129,7 @@ public class UserInfo implements UserDetails, Serializable {
 
 	public UserInfo simpleMode() {
 		UserInfo userInfo = new UserInfo();
-		BeanUtils.copyProperties(this, userInfo, "authorityList");
+		BeanUtils.copyProperties(this, userInfo, "authorityList", "authorities", "password", "phone", "email");
 		return userInfo;
 	}
 

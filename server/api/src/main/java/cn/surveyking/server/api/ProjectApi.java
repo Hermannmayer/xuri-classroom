@@ -280,7 +280,7 @@ public class ProjectApi {
 
 
 	@PostMapping("/selectUser")
-	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
+	@PreAuthorize("hasAnyAuthority('project:create','project:update') or hasRole('admin')")
 	public List<UserInfo> selectUser(@RequestBody SelectUserRequest request) {
 		return userService.selectUsers(request);
 	}
@@ -291,7 +291,7 @@ public class ProjectApi {
 
 
 	@PostMapping("/selectDept")
-	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
+	@PreAuthorize("hasAnyAuthority('project:create','project:update') or hasRole('admin')")
 	public List<DeptView> selectDept(@RequestBody SelectDeptRequest request) {
 		return deptService.listDept(request);
 	}
@@ -302,7 +302,7 @@ public class ProjectApi {
 
 
 	@PostMapping("/selectRole")
-	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
+	@PreAuthorize("hasAnyAuthority('project:create','project:update') or hasRole('admin')")
 	public List<RoleView> selectRole(@RequestBody SelectRoleRequest request) {
 		return roleService.selectRoles(request);
 	}
@@ -313,7 +313,7 @@ public class ProjectApi {
 
 
 	@PostMapping("/selectPosition")
-	@PreAuthorize("hasAnyAuthority('project:detail','project:create','project:update')")
+	@PreAuthorize("hasAnyAuthority('project:create','project:update') or hasRole('admin')")
 	public List<PositionView> selectPosition(@RequestBody SelectPositionRequest request) {
 		return positionService.selectPositions(request);
 	}

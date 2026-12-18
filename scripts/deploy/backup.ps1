@@ -69,7 +69,7 @@ $dumpExe = Resolve-Exe -PathOrName $MysqlDumpPath -DisplayName 'mysqldump'
 try {
     Write-Host "[INFO] 导出数据库 $($cfg['DB_NAME']) ..."
     $dumpFile = Join-Path $TempDir 'db.sql'
-    $mysqlCfg = Join-Path $TempDir 'my.cnf'
+    $mysqlCfg = Join-Path ([System.IO.Path]::GetTempPath()) ("xuri_mycnf_" + [Guid]::NewGuid().ToString('N') + '.cnf')
     Write-Utf8NoBom -Path $mysqlCfg -Text "[client]`r`nhost=$($cfg['DB_HOST'])`r`nport=$($cfg['DB_PORT'])`r`nuser=$($cfg['DB_USER'])`r`npassword=$($cfg['DB_PASSWORD'])`r`n"
     $dumpArgs = @(
         "--defaults-extra-file=$mysqlCfg",
@@ -96,7 +96,7 @@ try {
 
     Write-Host '[INFO] 生成脱敏 app.env ...'
     $maskedLines = Get-Content -LiteralPath $EnvFile | ForEach-Object {
-        $_ -replace '^(\s*DB_PASSWORD\s*=).*$', '$1***'
+        $_ -replace '^(\s*(?:DB_PASSWORD|MYSQL_ROOT_PASSWORD|REDIS_PASSWORD|JWT_SECRET|SK_JWT_SECRET|SK_CRYPTO_KEY|CRYPTO_KEY|AI_API_KEY|API_KEY)\s*=).*$', '$1***'
     }
     $maskedText = @(
         '# app.env backup (DB_PASSWORD masked; do not restore this file directly)'
@@ -130,5 +130,6 @@ try {
     Write-Host "[INFO] 备份完成：$ArchivePath（$sizeMb MB），保留 $Retention 份"
 }
 finally {
+    if ($mysqlCfg) { Remove-Item -LiteralPath $mysqlCfg -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $TempDir -Recurse -Force -ErrorAction SilentlyContinue
 }

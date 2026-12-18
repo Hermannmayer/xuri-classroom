@@ -39,6 +39,9 @@ public class AnswerRequest {
 
 	private Boolean freshAttempt;
 
+	/** 超时或切屏锁卷自动强交标记，允许跳过必填校验按已答题计分 */
+	private Boolean forceSubmit;
+
 
 
 

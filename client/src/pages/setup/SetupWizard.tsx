@@ -114,7 +114,7 @@ export default function SetupWizard() {
       }}
     >
       <div style={{ width: '100%', maxWidth: 560 }}>
-        {!flags.pro && (
+        {!flags.pro && !loading && status && !status.initialized && (
           <Alert
             type="info"
             showIcon

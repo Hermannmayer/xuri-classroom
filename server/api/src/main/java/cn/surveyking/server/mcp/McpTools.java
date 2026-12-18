@@ -156,7 +156,9 @@ public class McpTools {
 		if (!StringUtils.hasText(id)) {
 			throw new ValidationException("缺少项目 id");
 		}
-		ProjectView view = projectService.getProject(id.trim());
+		String trimmedId = id.trim();
+		answerAccessGuard.assertProjectAccess(trimmedId);
+		ProjectView view = projectService.getProject(trimmedId);
 		if (view == null) {
 			throw new ValidationException("项目不存在：" + id);
 		}
@@ -177,7 +179,9 @@ public class McpTools {
 			if (!StringUtils.hasText(projectId)) {
 				throw new ValidationException("要么传 projectId（校验已有项目），要么传 schema（校验一份草稿）");
 			}
-			ProjectView view = projectService.getProject(projectId.trim());
+			String trimmedProjectId = projectId.trim();
+			answerAccessGuard.assertProjectAccess(trimmedProjectId);
+			ProjectView view = projectService.getProject(trimmedProjectId);
 			if (view == null) {
 				throw new ValidationException("项目不存在：" + projectId);
 			}

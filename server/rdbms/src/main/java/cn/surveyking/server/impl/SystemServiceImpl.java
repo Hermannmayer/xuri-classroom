@@ -1284,7 +1284,7 @@ public class SystemServiceImpl implements SystemService {
 			if (source.getBaseUrl() != null) {
 				String baseUrl = source.getBaseUrl().trim();
 				if (isNotBlank(baseUrl) && !allowPrivateAiEndpoints) {
-					OutboundUrlGuard.requirePublicHttpUrl(baseUrl);
+					OutboundUrlGuard.requireAiHttpUrl(baseUrl);
 				}
 				aiSetting.setBaseUrl(baseUrl);
 			}

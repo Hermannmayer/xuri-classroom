@@ -103,11 +103,10 @@ try {
 
     Write-Host "[INFO] 恢复数据库 $($cfg['DB_NAME']) ..."
     $env:MYSQL_PWD = $cfg['DB_PASSWORD']
-    $cmdLine = '"{0}" -h "{1}" -P "{2}" -u "{3}" < "{4}"' -f `
-        $mysqlExe, $cfg['DB_HOST'], $cfg['DB_PORT'], $cfg['DB_USER'], $dumpFile
-    & cmd.exe /c $cmdLine
-    if ($LASTEXITCODE -ne 0) {
-        throw "mysql 恢复失败，exit=$LASTEXITCODE"
+    $procArgs = @('-h', $cfg['DB_HOST'], '-P', $cfg['DB_PORT'], '-u', $cfg['DB_USER'])
+    $proc = Start-Process -FilePath $mysqlExe -ArgumentList $procArgs -RedirectStandardInput $dumpFile -Wait -NoNewWindow -PassThru
+    if ($proc.ExitCode -ne 0) {
+        throw "mysql 恢复失败，exit=$($proc.ExitCode)"
     }
 
     $filesZip = Join-Path $sourceDir 'files.zip'

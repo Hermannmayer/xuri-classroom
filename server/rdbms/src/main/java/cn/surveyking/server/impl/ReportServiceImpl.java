@@ -378,7 +378,8 @@ public class ReportServiceImpl implements ReportService {
 			return result;
 		}
 
-		if (includeAnonymous && !StringUtils.hasText(classId) && startTime == null && endTime == null
+		boolean canSeeAll = answerAccessGuard.canManageProject(shortId);
+		if (canSeeAll && includeAnonymous && !StringUtils.hasText(classId) && startTime == null && endTime == null
 				&& answerItemMapper.countSyncedAnswers(shortId) >= total) {
 			for (AnswerItemStat stat : answerItemMapper.statQuestions(shortId)) {
 				ReportData.Data qData = data.computeIfAbsent(stat.getQuestionId(), s -> new ReportData.Data());
@@ -443,12 +444,25 @@ public class ReportServiceImpl implements ReportService {
 
 	private LambdaQueryWrapper<Answer> buildBaseQuery(String shortId, boolean includeAnonymous, String classId,
 			Date startTime, Date endTime) {
-		return Wrappers.<Answer>lambdaQuery()
+		boolean canSeeAll = answerAccessGuard.canManageProject(shortId);
+		java.util.Set<String> classScope = canSeeAll ? java.util.Collections.emptySet()
+				: answerAccessGuard.readableClassIds(shortId);
+		boolean effectiveIncludeAnonymous = canSeeAll && includeAnonymous;
+		LambdaQueryWrapper<Answer> wrapper = Wrappers.<Answer>lambdaQuery()
 			.eq(Answer::getProjectId, shortId)
-			.eq(!includeAnonymous, Answer::getIsAnonymous, false)
+			.eq(!effectiveIncludeAnonymous, Answer::getIsAnonymous, false)
 			.eq(StringUtils.hasText(classId), Answer::getClassId, classId)
 			.ge(startTime != null, Answer::getCreateAt, startTime)
 			.le(endTime != null, Answer::getCreateAt, endTime);
+		if (!canSeeAll) {
+			if (classScope.isEmpty()) {
+				wrapper.apply("1 = 0");
+			}
+			else {
+				wrapper.in(Answer::getClassId, classScope);
+			}
+		}
+		return wrapper;
 	}
 
 	/** 选项报表统计 */

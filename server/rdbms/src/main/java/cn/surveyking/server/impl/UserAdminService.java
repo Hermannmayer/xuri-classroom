@@ -239,10 +239,23 @@ public class UserAdminService {
 				if (request.getStatus() != null) {
 					account.setStatus(request.getStatus());
 				}
+				boolean shouldRevoke = isNotBlank(request.getPassword())
+						|| (request.getStatus() != null && Integer.valueOf(0).equals(request.getStatus()));
 				if (isNotBlank(request.getPassword())) {
 					account.setAuthSecret(passwordEncoder.encode(request.getPassword()));
 				}
 				accountMapper.updateById(account);
+				if (shouldRevoke) {
+					try {
+						cn.surveyking.server.core.security.JwtTokenUtil jwt = cn.surveyking.server.core.uitls.ContextHelper
+								.getBean(cn.surveyking.server.core.security.JwtTokenUtil.class);
+						if (jwt != null) {
+							jwt.revokeUserTokens(account.getUserId());
+						}
+					}
+					catch (Exception ignored) {
+					}
+				}
 			}
 		}
 
@@ -296,6 +309,15 @@ public class UserAdminService {
 			}
 			account.setAuthSecret(passwordEncoder.encode(request.getPassword()));
 			accountMapper.updateById(account);
+			try {
+						cn.surveyking.server.core.security.JwtTokenUtil jwt = cn.surveyking.server.core.uitls.ContextHelper
+								.getBean(cn.surveyking.server.core.security.JwtTokenUtil.class);
+						if (jwt != null) {
+							jwt.revokeUserTokens(userId);
+						}
+					}
+					catch (Exception ignored) {
+					}
 		}
 		evictUserAfterCommit(userId);
 	}

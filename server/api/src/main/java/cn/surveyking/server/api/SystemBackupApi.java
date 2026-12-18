@@ -43,7 +43,7 @@ public class SystemBackupApi {
 	private final SystemCapabilityProvider capabilityProvider;
 
 	@GetMapping("/backup")
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	public void fullSiteBackup(jakarta.servlet.http.HttpServletResponse response) throws IOException {
 		Path file = fullSiteBackupService.createBackup();
 		try {
@@ -67,7 +67,7 @@ public class SystemBackupApi {
 	}
 
 	@PostMapping(value = "/backup/restore", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
+	@PreAuthorize("hasRole('admin')")
 	public Map<String, Object> restoreBackup(@RequestParam("file") MultipartFile file) throws IOException {
 		Map<String, Object> result = fullSiteBackupService.restoreBackup(file);
 		exportGuardService.record(ExportGuardService.RESTORE_BACKUP, "full-site", "整站恢复",

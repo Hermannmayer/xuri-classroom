@@ -1179,6 +1179,7 @@ export default function PublicAnswer() {
         survey: submissionSurvey,
 
         freshAttempt: freshAttempt && !answerId,
+        forceSubmit: examLocked ? true : undefined,
 
         metaInfo: {
           ...(passMode
@@ -1206,7 +1207,9 @@ export default function PublicAnswer() {
       message.success(t('answer.submittedToast', '已提交'));
     } catch (e) {
       submittedRef.current = false;
-      idempotencyKeyRef.current = null;
+      if (e instanceof ApiError) {
+        idempotencyKeyRef.current = null;
+      }
       if (e instanceof ApiError && e.code === ERROR_ANSWER_CHANGE_DISABLED) {
 
         message.error({
@@ -1746,7 +1749,7 @@ export default function PublicAnswer() {
             已提交
           </div>
           {html ? (
-            <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
+            <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html, { FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'style'], FORBID_ATTR: ['style'] }) }} />
           ) : (
             <div style={{ color: 'var(--bp-text-soft)', fontSize: 13 }}>感谢你的填写。</div>
           )}

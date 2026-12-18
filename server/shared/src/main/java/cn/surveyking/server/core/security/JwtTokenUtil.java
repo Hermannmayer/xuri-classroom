@@ -25,7 +25,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Collections;
 import java.util.Date;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
@@ -80,6 +84,81 @@ public class JwtTokenUtil {
 			.deserializeJsonWith(new JwtJsonCodec.Jackson3Deserializer(objectMapper, Collections.emptyMap()))
 			.verifyWith(signingKey)
 			.build();
+	}
+
+
+	private final Map<String, Long> revokedTokens = new ConcurrentHashMap<>();
+
+	private final Map<String, Long> userRevokedBefore = new ConcurrentHashMap<>();
+
+	/** 主动吊销单个 JWT（用于退出登录） */
+	public void revokeToken(String token) {
+		if (token == null || token.isBlank()) {
+			return;
+		}
+		long expireAt = System.currentTimeMillis() + jwtExpirationSeconds * 1000;
+		try {
+			Date exp = genericParser.parseSignedClaims(token).getPayload().getExpiration();
+			if (exp != null) {
+				expireAt = exp.getTime();
+			}
+		}
+		catch (Exception ignored) {
+		}
+		pruneExpiredRevocations();
+		revokedTokens.put(sha256Hex(token), expireAt);
+	}
+
+	/** 吊销某用户在当前时刻之前签发的全部 JWT（用于改密、重置密码、禁用账号） */
+	public void revokeUserTokens(String userId) {
+		if (userId == null || userId.isBlank()) {
+			return;
+		}
+		pruneExpiredRevocations();
+		userRevokedBefore.put(userId, System.currentTimeMillis());
+	}
+
+	/** 判断 JWT 是否已被主动吊销 */
+	public boolean isRevoked(String token, String userId) {
+		if (token == null || token.isBlank()) {
+			return true;
+		}
+		Long exp = revokedTokens.get(sha256Hex(token));
+		if (exp != null && exp > System.currentTimeMillis()) {
+			return true;
+		}
+		if (userId != null) {
+			Long cutoff = userRevokedBefore.get(userId);
+			if (cutoff != null) {
+				try {
+					Date iat = genericParser.parseSignedClaims(token).getPayload().getIssuedAt();
+					if (iat != null && iat.getTime() < cutoff) {
+						return true;
+					}
+				}
+				catch (Exception ignored) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private void pruneExpiredRevocations() {
+		if (revokedTokens.size() > 1024) {
+			long now = System.currentTimeMillis();
+			revokedTokens.entrySet().removeIf(e -> e.getValue() <= now);
+		}
+	}
+
+	private static String sha256Hex(String value) {
+		try {
+			MessageDigest md = MessageDigest.getInstance("SHA-256");
+			return HexFormat.of().formatHex(md.digest(value.getBytes(StandardCharsets.UTF_8)));
+		}
+		catch (Exception e) {
+			return Integer.toHexString(value.hashCode());
+		}
 	}
 
 	/** 返回预计算的服务端 HMAC 签名密钥，供内部派生子密钥使用。 */

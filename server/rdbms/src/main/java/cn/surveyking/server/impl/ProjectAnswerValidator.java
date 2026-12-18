@@ -105,7 +105,16 @@ public class ProjectAnswerValidator {
 
 	/** 答案校验 */
 	public void validateAnswer(ProjectView project, AnswerRequest request) {
-		if (!Integer.valueOf(0).equals(request.getTempSave()) && project != null && project.getSurvey() != null) {
+		boolean hasAutoSubmitPolicy = project != null && project.getSetting() != null
+				&& project.getSetting().getExamSetting() != null
+				&& ((project.getSetting().getExamSetting().getMaxSubmitMinutes() != null
+						&& project.getSetting().getExamSetting().getMaxSubmitMinutes() > 0)
+						|| project.getSetting().getExamSetting().getEndTime() != null
+						|| (project.getSetting().getExamSetting().getMaxSwitchScreenTimes() != null
+								&& project.getSetting().getExamSetting().getMaxSwitchScreenTimes() > 0));
+		boolean skipRequiredForForceSubmit = Boolean.TRUE.equals(request.getForceSubmit()) && hasAutoSubmitPolicy;
+		if (!Integer.valueOf(0).equals(request.getTempSave()) && !skipRequiredForForceSubmit
+				&& project != null && project.getSurvey() != null) {
 			validateUnconditionalRequired(project.getSurvey(), request.getAnswer());
 		}
 		List<SurveySchema> uniqueSchemaList = SchemaHelper.findSchemaListByAttribute(project.getSurvey(), "unique",
@@ -250,14 +259,7 @@ public class ProjectAnswerValidator {
 			throw new ErrorCodeException(ErrorCode.SurveySuspend);
 		}
 
-		if (Boolean.TRUE.equals(newAnswer)) {
-			if (answerSetting.getCookieLimit() != null) {
-				answerLimitGuard.validateCookieLimit(project.getId(), project.getSetting(), true);
-			}
-			if (answerSetting.getIpLimit() != null) {
-				answerLimitGuard.validateIpLimit(project.getId(), project.getSetting(), true);
-			}
-		}
+		// Cookie/IP 限次已在 validateProject() 中统一校验，避免同一请求内重复预占导致首次提交必败
 	}
 
 	private void validateUnconditionalRequired(SurveySchema schema, LinkedHashMap<String, Object> answer) {

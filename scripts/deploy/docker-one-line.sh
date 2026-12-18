@@ -348,7 +348,7 @@ print_summary() {
   printf '  日志    ：cd %q && docker compose -f docker-compose.release.yml logs -f app\n' "$XURI_HOME"
   printf '  重启    ：cd %q && docker compose -f docker-compose.release.yml restart app\n' "$XURI_HOME"
   printf '  升级    ：修改 %s 里的 VERSION 后重跑本脚本，或\n' "$ENV_FILE"
-  printf '            cd %q && docker compose pull app && docker compose up -d app\n' "$XURI_HOME"
+  printf '            cd %q && docker compose -f docker-compose.release.yml pull app web && docker compose -f docker-compose.release.yml up -d app web\n' "$XURI_HOME"
   printf '  卸载    ：cd %q && docker compose -f docker-compose.release.yml down\n' "$XURI_HOME"
   printf '  彻底删除：cd %q && docker compose -f docker-compose.release.yml down -v\n' "$XURI_HOME"
   printf '            （-v 会删除数据库与上传文件，务必先备份）\n'
@@ -385,6 +385,6 @@ main() {
   print_summary
 }
 
-if [[ "${BASH_SOURCE[0]:-}" == "$0" ]]; then
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then
   main "$@"
 fi

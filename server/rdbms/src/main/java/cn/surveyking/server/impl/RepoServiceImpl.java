@@ -1239,7 +1239,7 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		String name = request.getName();
 		String repoId = request.getRepoId();
 		if (StringUtils.hasText(request.getTemplateId())) {
-			Template template = templateService.getById(request.getTemplateId());
+			Template template = templateService.findReadableTemplate(request.getTemplateId());
 			if (template != null) {
 				name = StringUtils.hasText(template.getName()) ? template.getName() : name;
 				repoId = template.getRepoId();
@@ -1250,11 +1250,28 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 				}
 			}
 			else if (StringUtils.hasText(request.getProjectId())) {
-				SurveySchema projectSurvey = findProjectSurveyQuietly(request.getProjectId());
-				SurveySchema fromProject = projectSurvey != null
-						? findQuestionInSurvey(projectSurvey, request.getTemplateId()) : null;
-				if (fromProject != null) {
-					userBook.setQuestionSnapshot(fromProject.deepCopy());
+				// 校验用户是否有权读取该项目：管理员/项目管理者，或本人已有该项目的作答记录
+				String pid = request.getProjectId();
+				String uid = SecurityContextUtils.getUserId();
+				boolean allowedProject = SecurityContextUtils.isAdmin()
+						|| SecurityContextUtils.hasAuthority("project:update")
+						|| (StringUtils.hasText(uid) && answerService.count(Wrappers.<cn.surveyking.server.domain.model.Answer>lambdaQuery()
+								.eq(cn.surveyking.server.domain.model.Answer::getProjectId, pid)
+								.eq(cn.surveyking.server.domain.model.Answer::getCreateBy, uid)) > 0);
+				if (!allowedProject) {
+					throw new AccessDeniedException("无权收藏该项目的题目");
+				}
+				ProjectView proj = projectService.getProject(pid);
+				if (proj != null && proj.getSurvey() != null) {
+					SurveySchema fromProject = findQuestionInSurvey(proj.getSurvey(), request.getTemplateId());
+					if (fromProject != null) {
+						SurveySchema snap = fromProject.deepCopy();
+						if (!SecurityContextUtils.isAdmin()
+								&& !SecurityContextUtils.hasAuthority("project:update")) {
+							SchemaHelper.ignoreAttributes(snap, "examCorrectAnswer", "examAnalysis");
+						}
+						userBook.setQuestionSnapshot(snap);
+					}
 				}
 			}
 		}

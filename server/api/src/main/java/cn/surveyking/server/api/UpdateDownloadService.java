@@ -396,9 +396,12 @@ public class UpdateDownloadService {
 		if (!isJar(file)) {
 			throw new IllegalStateException("下载内容不是 jar");
 		}
+		String expected = asset.getSha256();
+		if (expected == null || expected.isBlank()) {
+			throw new IllegalStateException("更新清单缺少 sha256 校验值，已拒绝安装");
+		}
 		String actual = sha256Of(file);
-		if (asset.getSha256() != null && !asset.getSha256().isBlank()
-				&& !asset.getSha256().equalsIgnoreCase(actual)) {
+		if (!expected.trim().equalsIgnoreCase(actual)) {
 			throw new IllegalStateException("sha256 校验失败");
 		}
 		return actual;

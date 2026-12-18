@@ -33,14 +33,15 @@ const fail = (msg) => {
   if (!setCookie || !setCookie.includes('sk-token=')) fail('登录未下发 sk-token cookie');
   console.log('✓ 登录成功，已下发 sk-token');
 
-  const cookie = setCookie.split(';')[0];
+  const match = setCookie.match(/sk-token=[^;,\s]+/);
+  const cookie = match ? match[0] : setCookie.split(';')[0];
   const me = await (await fetch(`${base}/api/currentUser`, { headers: { cookie } })).json();
   if (me.code !== 200 || !me.data?.userId) fail(`/api/currentUser 失败：${JSON.stringify(me)}`);
   console.log(`✓ /api/currentUser → ${me.data.name || me.data.userId}，权限 ${me.data.authorityList?.length ?? 0} 项`);
 
   const noAuth = await (await fetch(`${base}/api/currentUser`)).json();
-  if (noAuth.code !== 401) fail(`未登录未返回 401：${JSON.stringify(noAuth)}`);
-  console.log('✓ 未登录返回 code=401');
+  if (!(noAuth.code === 401 || (noAuth.code >= 40100 && noAuth.code < 40200))) fail(`未登录未返回 401/401xx：${JSON.stringify(noAuth)}`);
+  console.log(`✓ 未登录返回 code=${noAuth.code}`);
 
   console.log('\n全部通过');
 })().catch((e) => fail(e.message));

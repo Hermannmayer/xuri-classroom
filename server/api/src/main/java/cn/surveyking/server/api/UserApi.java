@@ -116,6 +116,19 @@ public class UserApi {
 
 	@PostMapping("/public/logout")
 	public ResponseEntity logout(HttpServletRequest httpRequest) {
+		jakarta.servlet.http.Cookie tokenCookie = org.springframework.web.util.WebUtils.getCookie(httpRequest,
+				cn.surveyking.server.core.constant.AppConsts.TOKEN_NAME);
+		if (tokenCookie != null && org.springframework.util.StringUtils.hasText(tokenCookie.getValue())) {
+			try {
+				cn.surveyking.server.core.security.JwtTokenUtil jwt = cn.surveyking.server.core.uitls.ContextHelper
+						.getBean(cn.surveyking.server.core.security.JwtTokenUtil.class);
+				if (jwt != null) {
+					jwt.revokeToken(tokenCookie.getValue().trim());
+				}
+			}
+			catch (Exception ignored) {
+			}
+		}
 		HttpCookie cookie = authenticationCookieService.clearCookie(httpRequest);
 		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).build();
 	}

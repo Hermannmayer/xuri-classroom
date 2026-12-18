@@ -187,7 +187,7 @@ export default function BasicLayout() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.code === 401) {
+        if (err instanceof ApiError && (err.code === 401 || (err.code >= 40100 && err.code < 40200))) {
           const redirect = encodeURIComponent(location.pathname + location.search);
           navigate(`/user/login?redirect=${redirect}`, { replace: true });
           return;
@@ -662,6 +662,7 @@ export default function BasicLayout() {
                 onClick: async ({ key }) => {
                   if (key === 'logout') {
                     await logout().catch(() => undefined);
+                    window.dispatchEvent(new Event('sk:logout'));
 
                     notifyAuthChanged();
                     navigate('/user/login', { replace: true });

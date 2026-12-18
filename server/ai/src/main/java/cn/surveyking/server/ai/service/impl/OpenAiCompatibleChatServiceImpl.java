@@ -1,5 +1,7 @@
 package cn.surveyking.server.ai.service.impl;
 
+import cn.surveyking.server.core.uitls.OutboundUrlGuard;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.SneakyThrows;
@@ -39,6 +41,9 @@ import reactor.util.retry.Retry;
 @Slf4j
 @Service
 public class OpenAiCompatibleChatServiceImpl implements AiChatService {
+
+	@org.springframework.beans.factory.annotation.Value("${sk.ai.allow-private-endpoints:false}")
+	private boolean allowPrivateEndpoints;
 
 	private final WebClient webClient;
 
@@ -145,9 +150,13 @@ public class OpenAiCompatibleChatServiceImpl implements AiChatService {
 		String chatCompletionsUrl;
 		try {
 			chatCompletionsUrl = getChatCompletionsUrl(aiSetting);
+			if (!allowPrivateEndpoints) {
+				OutboundUrlGuard.requireAiHttpUrl(chatCompletionsUrl);
+			}
 		}
-		catch (IllegalArgumentException e) {
-			return Flux.just(new StreamResponseEvent(EventTypeEnum.error, e.getMessage()));
+		catch (IllegalArgumentException | SecurityException e) {
+			log.warn("AI chat endpoint rejected: {}", e.getMessage());
+			return Flux.just(new StreamResponseEvent(EventTypeEnum.error, "模型服务地址不合法或被安全策略拦截"));
 		}
 
 
@@ -196,7 +205,7 @@ public class OpenAiCompatibleChatServiceImpl implements AiChatService {
 		return webClient.post().uri(chatCompletionsUrl).header("Authorization", "Bearer " + apiKey)
 				.header("Content-Type", "application/json").bodyValue(requestBody).retrieve().bodyToFlux(String.class)
 				.timeout(Duration.ofMinutes(5)).mapNotNull(original -> {
-					log.info("AI response: {}", original);
+					log.debug("AI response chunk length={}", original == null ? 0 : original.length());
 					if ("[DONE]".equals(original)) {
 
 						consumer.accept(new AiMessage(conversationId, "assistant", String.join("", contentList)));
@@ -204,7 +213,11 @@ public class OpenAiCompatibleChatServiceImpl implements AiChatService {
 					}
 					try {
 						JsonNode jsonObject = objectMapper.readTree(original);
-						JsonNode delta = jsonObject.path("choices").get(0).path("delta");
+						JsonNode choices = jsonObject.path("choices");
+						if (!choices.isArray() || choices.isEmpty()) {
+							return null;
+						}
+						JsonNode delta = choices.get(0).path("delta");
 
 
 						String reasoningData = delta.path("reasoning_content").asText(null);
@@ -223,20 +236,18 @@ public class OpenAiCompatibleChatServiceImpl implements AiChatService {
 						log.error("Failed to parse response: {}", original, e);
 						return null;
 					}
-				}).filter(Objects::nonNull).onErrorResume(e -> {
-					if (e instanceof WebClientResponseException) {
-						WebClientResponseException wre = (WebClientResponseException) e;
+				}).filter(Objects::nonNull)
+				.retryWhen(Retry.backoff(2, Duration.ofSeconds(1))
+						.filter(e -> !(e instanceof WebClientResponseException wre) || wre.getStatusCode().is5xxServerError()))
+				.onErrorResume(e -> {
+					if (e instanceof WebClientResponseException wre) {
 						log.error("HTTP error: {} - {}", wre.getStatusCode(), wre.getResponseBodyAsString());
 						return Flux.just(
-								new StreamResponseEvent(EventTypeEnum.error, "HTTP error: " + wre.getStatusCode()));
+								new StreamResponseEvent(EventTypeEnum.error, "模型服务返回错误：" + wre.getStatusCode().value()));
 					}
-					else {
-						log.error("Network error", e);
-						return Flux
-								.just(new StreamResponseEvent(EventTypeEnum.error, "Network error: " + e.getMessage()));
-					}
-				}).retryWhen(Retry.backoff(3, Duration.ofSeconds(1)))
-				.concatWith(Flux.just(new StreamResponseEvent(EventTypeEnum.done, "")));
+					log.error("AI network error", e);
+					return Flux.just(new StreamResponseEvent(EventTypeEnum.error, "模型服务连接失败，请稍后重试"));
+				});
 	}
 
 	@Override
