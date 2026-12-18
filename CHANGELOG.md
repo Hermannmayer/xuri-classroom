@@ -14,6 +14,19 @@
 
 <!-- version list -->
 
+## v2.12.7 (2026-12-18)
+
+### 新功能
+
+- **ui**: add login.hero slot, minimal mode, and sync schema.json on release (`d945c1d`)
+
+### 修复
+
+- **client**: use server total for data export and count display [skip ci] (`3a777ca`)
+
+### 其他
+
+- **release**: enforce patch-only auto bump and lock major version [skip ci] (`e940494`)
 ## v2.12.6 (2026-12-18)
 
 ### 新功能
