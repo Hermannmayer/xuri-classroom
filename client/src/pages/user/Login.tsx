@@ -1,7 +1,13 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useState } from 'react';
 import { Button, Form, Input } from 'antd';
-import { LockOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  BookOutlined,
+  CheckCircleOutlined,
+  LockOutlined,
+  SafetyCertificateOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import WechatQrModal from '../../components/WechatQrModal';
@@ -15,6 +21,7 @@ import LanguageSwitcher from '../../components/LanguageSwitcher';
 import LoginCaptcha from '../../components/LoginCaptcha';
 import BrandFooter from '../../components/BrandFooter';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
+import LoginOrbitalCanvas from '../../components/LoginOrbitalCanvas';
 
 const OAUTH_PROVIDERS = [
   { key: 'wechat', label: '微信' },
@@ -134,167 +141,173 @@ export default function Login() {
     }
   };
 
+  const siteTitle = system?.name || t('pages.login.subtitle', '考试与学习平台');
+  const siteSlogan = system?.setting?.brandSlogan || t('pages.login.slogan', '让问卷与考试更简单高效');
+
   return (
-    <div
-      style={{
+    <div className="sk-login-page">
+      <LoginOrbitalCanvas />
 
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-      }}
-    >
-      <div style={{ width: '100%', maxWidth: 420 }}>
-
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            fontSize: 10,
-            letterSpacing: '0.16em',
-            color: 'var(--bp-text-soft)',
-            marginBottom: 8,
-          }}
-        >
-          <span>{system?.name || t('pages.login.subtitle', '考试与学习平台')}</span>
-          <span>{(system?.description || 'EXAM & PRACTICE').toUpperCase()}</span>
-        </div>
-
-        <div
-          className="bp-corners"
-          style={{
-            border: '1px solid var(--bp-line)',
-            background: 'var(--bp-panel)',
-            backdropFilter: 'blur(2px)',
-            padding: 32,
-            boxShadow: 'inset 0 0 0 1px var(--bp-fill-soft)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div
-              style={{
-                fontSize: 11,
-                letterSpacing: '0.2em',
-                color: 'var(--bp-text-soft)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t('pages.login.heading', 'Sign in / 登录')}
-            </div>
-            <LanguageSwitcher />
-          </div>
-          <h1
-            className="bp-title"
-            style={{
-              fontSize: 20,
-              fontWeight: 600,
-              margin: '10px 0 10px',
-              lineHeight: 1.3,
-              letterSpacing: '0.06em',
-            }}
-          >
-            {system?.name || t('pages.login.subtitle', '考试与学习平台')}
-          </h1>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 20 }}>
-            <span className="bp-tag">{versionTag(system?.version)}</span>
-            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-              {system?.setting?.brandSlogan || t('pages.login.slogan', '让问卷与考试更简单高效')}
-            </span>
+      <div className="sk-login-shell">
+        {/* 左侧职业培训与题库仪盘展示区（移动端自动精简隐藏，聚焦登录表单） */}
+        <aside className="sk-login-hero" aria-label="平台概览">
+          <div className="sk-login-hero-kicker">
+            <span className="sk-login-hero-dot" />
+            <span>{(system?.description || 'VOCATIONAL TRAINING & EXAM').toUpperCase()}</span>
           </div>
 
-          <hr className="bp-dim" style={{ margin: '0 0 22px' }} />
+          <h2 className="sk-login-hero-title">{siteTitle}</h2>
+          <p className="sk-login-hero-slogan">{siteSlogan}</p>
 
-          <Form form={form} layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
-            <Form.Item
-              name="username"
-              label={t('pages.login.username.label', '用户名')}
-              rules={[{ required: true, message: t('pages.login.username.required', '请输入用户名') }]}
-            >
-              <Input prefix={<UserOutlined />} placeholder={t('pages.login.username.placeholder', '请输入用户名')} autoComplete="username" />
-            </Form.Item>
-            <Form.Item
-              name="password"
-              label={t('pages.login.password.label', '密码')}
-              rules={[{ required: true, message: t('pages.login.password.required', '请输入密码！') }]}
-            >
-              <Input.Password
-                prefix={<LockOutlined />}
-                placeholder={t('pages.login.password.placeholder', '密码')}
-                autoComplete="current-password"
-              />
-            </Form.Item>
-
-            {captchaEnabled && (
-              <div style={{ marginBottom: 16 }}>
-                <LoginCaptcha key={captchaKey} onVerified={setCaptchaVerification} />
+          <div className="sk-login-hero-metrics">
+            <div className="sk-login-metric-item">
+              <BookOutlined className="sk-login-metric-icon" />
+              <div>
+                <div className="sk-login-metric-title">题库精练与模拟考试</div>
+                <div className="sk-login-metric-desc">支持多题型组卷、错题巩固、自动阅卷与成绩分析</div>
               </div>
-            )}
-            <Button
-              type="primary"
-              htmlType="submit"
-              block
-              loading={loading}
-              disabled={captchaEnabled && !captchaVerification}
-              style={{ marginTop: 4 }}
-            >
-              {t('pages.login.submit', '登录')}
-            </Button>
-            {registerOptions?.enabled && (
-              <div style={{ marginTop: 12, textAlign: 'center', fontSize: 12 }}>
-                {t('pages.login.noAccount', '还没有账号？')}
-                <LinkAction onClick={() => navigate('/user/register')} style={{ marginLeft: 4 }}>
-                  {t('pages.login.register', '注册')}
-                </LinkAction>
-              </div>
-            )}
-            <div style={{ marginTop: 10, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-              {t('pages.login.forgotHint', '忘记密码？请联系管理员在系统管理中重置')}
             </div>
-          </Form>
-
-          <ExtensionSlot name="login.quick-access" />
-
-          {availableOAuth.length > 0 && (
-            <>
-              <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', textAlign: 'center', marginBottom: 10 }}>
-                {t('pages.login.oauthTitle', '第三方账号登录')}
+            <div className="sk-login-metric-item">
+              <CheckCircleOutlined className="sk-login-metric-icon" />
+              <div>
+                <div className="sk-login-metric-title">班级教学与学习追踪</div>
+                <div className="sk-login-metric-desc">班主任与讲师协同管理，学员进度与考核数据实时同步</div>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-                {availableOAuth.map((item) => (
-                  <Button
-                    key={item.key}
-                    size="small"
-                    loading={oauthBusy === item.key}
-                    onClick={() => void handleOAuthLogin(item.key)}
-                  >
-                    {item.label}
-                  </Button>
-                ))}
+            </div>
+            <div className="sk-login-metric-item">
+              <SafetyCertificateOutlined className="sk-login-metric-icon" />
+              <div>
+                <div className="sk-login-metric-title">安全稳定的私有化交付</div>
+                <div className="sk-login-metric-desc">密码非对称加密传输，细粒度权限隔离与审计保障</div>
               </div>
-            </>
-          )}
-          <ExtensionSlot name="login.footer" />
-        </div>
+            </div>
+          </div>
 
-        <WechatQrModal open={Boolean(wechatQr)} title={t('pages.login.wechatQrTitle', '微信扫码登录')} qr={wechatQr} onClose={() => setWechatQr(undefined)} />
+          <div className="sk-login-hero-foot">
+            <span>{versionTag(system?.version)}</span>
+            <span>READY · SECURE SIGN-IN</span>
+          </div>
+        </aside>
 
-        <div
-          style={{
-            marginTop: 10,
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: 10,
-            color: 'var(--bp-hint)',
-            letterSpacing: '0.1em',
-          }}
-        >
-          <span>SCALE 1:1</span>
-          <span>GRID 20 / 20</span>
+        {/* 右侧 2.5D 蓝图玻璃登录卡片 */}
+        <div className="sk-login-card-col">
+          <div className="sk-login-topbar">
+            <span>{siteTitle}</span>
+            <span>{(system?.description || 'EXAM & PRACTICE').toUpperCase()}</span>
+          </div>
+
+          <div className="sk-login-card bp-corners">
+            <div className="sk-login-card-head">
+              <div className="sk-login-heading">{t('pages.login.heading', 'Sign in / 登录')}</div>
+              <LanguageSwitcher />
+            </div>
+
+            <h1 className="bp-title sk-login-title">{siteTitle}</h1>
+
+            <div className="sk-login-subline">
+              <span className="bp-tag">{versionTag(system?.version)}</span>
+              <span className="sk-login-slogan">{siteSlogan}</span>
+            </div>
+
+            <hr className="bp-dim" style={{ margin: '0 0 22px' }} />
+
+            <Form
+              form={form}
+              layout="vertical"
+              onFinish={onFinish}
+              requiredMark={false}
+              size="large"
+              className="sk-login-form"
+            >
+              <Form.Item
+                name="username"
+                label={t('pages.login.username.label', '用户名')}
+                rules={[{ required: true, message: t('pages.login.username.required', '请输入用户名') }]}
+              >
+                <Input
+                  prefix={<UserOutlined />}
+                  placeholder={t('pages.login.username.placeholder', '请输入用户名')}
+                  autoComplete="username"
+                />
+              </Form.Item>
+              <Form.Item
+                name="password"
+                label={t('pages.login.password.label', '密码')}
+                rules={[{ required: true, message: t('pages.login.password.required', '请输入密码！') }]}
+              >
+                <Input.Password
+                  prefix={<LockOutlined />}
+                  placeholder={t('pages.login.password.placeholder', '密码')}
+                  autoComplete="current-password"
+                />
+              </Form.Item>
+
+              {captchaEnabled && (
+                <div style={{ marginBottom: 16 }}>
+                  <LoginCaptcha key={captchaKey} onVerified={setCaptchaVerification} />
+                </div>
+              )}
+              <Button
+                type="primary"
+                htmlType="submit"
+                block
+                loading={loading}
+                disabled={captchaEnabled && !captchaVerification}
+                className="sk-login-submit-btn"
+              >
+                {t('pages.login.submit', '登录')}
+              </Button>
+              {registerOptions?.enabled && (
+                <div style={{ marginTop: 12, textAlign: 'center', fontSize: 12 }}>
+                  {t('pages.login.noAccount', '还没有账号？')}
+                  <LinkAction onClick={() => navigate('/user/register')} style={{ marginLeft: 4 }}>
+                    {t('pages.login.register', '注册')}
+                  </LinkAction>
+                </div>
+              )}
+              <div style={{ marginTop: 10, textAlign: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                {t('pages.login.forgotHint', '忘记密码？请联系管理员在系统管理中重置')}
+              </div>
+            </Form>
+
+            <ExtensionSlot name="login.quick-access" />
+
+            {availableOAuth.length > 0 && (
+              <>
+                <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', textAlign: 'center', marginBottom: 10 }}>
+                  {t('pages.login.oauthTitle', '第三方账号登录')}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+                  {availableOAuth.map((item) => (
+                    <Button
+                      key={item.key}
+                      size="small"
+                      loading={oauthBusy === item.key}
+                      onClick={() => void handleOAuthLogin(item.key)}
+                    >
+                      {item.label}
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+            <ExtensionSlot name="login.footer" />
+          </div>
+
+          <WechatQrModal
+            open={Boolean(wechatQr)}
+            title={t('pages.login.wechatQrTitle', '微信扫码登录')}
+            qr={wechatQr}
+            onClose={() => setWechatQr(undefined)}
+          />
+
+          <div className="sk-login-scale-bar">
+            <span>SCALE 1:1</span>
+            <span>GRID 20 / 20</span>
+          </div>
+          <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="app" />} />
         </div>
-        <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="app" />} />
       </div>
     </div>
   );

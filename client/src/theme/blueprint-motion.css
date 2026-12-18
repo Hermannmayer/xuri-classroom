@@ -309,3 +309,291 @@ html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk
     transition: none !important;
   }
 }
+/* ============================================================================
+ * 8. Login Page — Asymmetric Blueprint Layout + 2.5D Glass Card + Micro-FX
+ * Respects html[data-xuri-login-fx="off"] & prefers-reduced-motion
+ * ============================================================================ */
+.sk-login-page {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  overflow: hidden;
+}
+
+.sk-login-orbital-canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sk-login-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 980px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(360px, 430px);
+  gap: 44px;
+  align-items: center;
+}
+
+.sk-login-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px 24px;
+  border-left: 2px solid var(--xuri-color-primary, #c2410c);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 248, 0.72),
+    rgba(247, 245, 240, 0.36)
+  );
+  backdrop-filter: blur(4px);
+}
+
+html[data-mode='dark'] .sk-login-hero,
+html[data-theme='dark'] .sk-login-hero {
+  background: linear-gradient(
+    135deg,
+    rgba(21, 42, 68, 0.72),
+    rgba(15, 28, 46, 0.42)
+  );
+}
+
+.sk-login-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--xuri-text-secondary);
+}
+
+.sk-login-hero-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--xuri-color-primary, #c2410c);
+  display: inline-block;
+}
+
+.sk-login-hero-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--xuri-text-primary);
+  letter-spacing: 0.04em;
+}
+
+.sk-login-hero-slogan {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--xuri-text-secondary);
+}
+
+.sk-login-hero-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.sk-login-metric-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--xuri-border-color);
+  background: var(--xuri-bg-surface);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.sk-login-metric-item:hover {
+  border-color: var(--xuri-color-primary, #c2410c);
+  transform: translateX(3px);
+}
+
+.sk-login-metric-icon {
+  font-size: 17px;
+  color: var(--xuri-color-primary, #c2410c);
+  margin-top: 2px;
+  flex: none;
+}
+
+.sk-login-metric-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--xuri-text-primary);
+  margin-bottom: 2px;
+}
+
+.sk-login-metric-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--xuri-text-secondary);
+}
+
+.sk-login-hero-foot {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px dashed var(--xuri-border-color);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--xuri-text-muted);
+}
+
+.sk-login-card-col {
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+.sk-login-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--bp-text-soft);
+  margin-bottom: 8px;
+}
+
+.sk-login-card {
+  position: relative;
+  border: 1px solid var(--bp-line);
+  background: rgba(255, 253, 248, 0.92);
+  backdrop-filter: blur(10px);
+  padding: 30px 30px 26px;
+  box-shadow:
+    inset 0 0 0 1px var(--bp-fill-soft),
+    0 18px 36px -22px rgba(30, 58, 95, 0.34);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 200ms ease;
+}
+
+html[data-mode='dark'] .sk-login-card,
+html[data-theme='dark'] .sk-login-card {
+  background: rgba(21, 42, 68, 0.88);
+  box-shadow:
+    inset 0 0 0 1px rgba(147, 197, 253, 0.12),
+    0 20px 42px -20px rgba(0, 0, 0, 0.56);
+}
+
+.sk-login-card::before,
+.sk-login-card::after {
+  width: 10px;
+  height: 10px;
+}
+
+.sk-login-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sk-login-heading {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--bp-text-soft);
+  text-transform: uppercase;
+}
+
+.sk-login-title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 10px 0 10px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+}
+
+.sk-login-subline {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.sk-login-slogan {
+  font-size: 11px;
+  color: var(--bp-text-soft);
+}
+
+/* 输入框聚焦时左侧焦橙色强调条 */
+.sk-login-form .ant-input-affix-wrapper {
+  border-left-width: 2px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.sk-login-form .ant-input-affix-wrapper-focused,
+.sk-login-form .ant-input-affix-wrapper:focus-within {
+  border-left: 3px solid var(--xuri-color-primary, #c2410c) !important;
+}
+
+.sk-login-submit-btn {
+  margin-top: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes skLoginCardReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html:not([data-xuri-login-fx='off']) .sk-login-hero {
+  animation: skLoginCardReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-xuri-login-fx='off']) .sk-login-card {
+  animation: skLoginCardReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both;
+}
+
+.sk-login-scale-bar {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--bp-hint);
+  letter-spacing: 0.1em;
+}
+
+/* 关闭登录动效开关时回退为静默高对比模式 */
+html[data-xuri-login-fx='off'] .sk-login-orbital-canvas {
+  display: none !important;
+}
+html[data-xuri-login-fx='off'] .sk-login-hero,
+html[data-xuri-login-fx='off'] .sk-login-card {
+  animation: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 900px) {
+  .sk-login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 430px;
+    gap: 0;
+  }
+  .sk-login-hero {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-login-hero,
+  .sk-login-card,
+  .sk-login-metric-item {
+    animation: none !important;
+    transition: none !important;
+  }
+}

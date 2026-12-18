@@ -1267,3 +1267,96 @@ body {
   min-width: 0;
   white-space: nowrap;
 }
+/* ============================================================================
+ * Site-Wide High-Contrast Semantic Status Tags (Light & Dark WCAG AA+)
+ * Sharp 0px engineering blueprint geometry with 2px left semantic accent bar
+ * ============================================================================ */
+:root .ant-tag:not(.ant-tag-has-color) {
+  border-radius: var(--xuri-radius-sm, 0px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 20px;
+  padding-inline: 8px;
+  border-width: 1px;
+  border-style: solid;
+  border-left-width: 2.5px;
+  background-color: var(--xuri-status-neutral-bg);
+  color: var(--xuri-status-neutral-text);
+  border-color: var(--xuri-status-neutral-border);
+  border-left-color: var(--xuri-status-neutral-bar);
+}
+
+:root .ant-tag.ant-tag-success,
+:root .ant-tag.ant-tag-green,
+:root .xuri-status-tag--success {
+  background-color: var(--xuri-status-success-bg) !important;
+  color: var(--xuri-status-success-text) !important;
+  border-color: var(--xuri-status-success-border) !important;
+  border-left: 2.5px solid var(--xuri-status-success-bar) !important;
+}
+
+:root .ant-tag.ant-tag-lime,
+:root .xuri-status-tag--accent {
+  background-color: var(--xuri-status-accent-bg) !important;
+  color: var(--xuri-status-accent-text) !important;
+  border-color: var(--xuri-status-accent-border) !important;
+  border-left: 2.5px solid var(--xuri-status-accent-bar) !important;
+}
+
+:root .ant-tag.ant-tag-processing,
+:root .ant-tag.ant-tag-blue,
+:root .ant-tag.ant-tag-cyan,
+:root .ant-tag.ant-tag-geekblue,
+:root .xuri-status-tag--info {
+  background-color: var(--xuri-status-info-bg) !important;
+  color: var(--xuri-status-info-text) !important;
+  border-color: var(--xuri-status-info-border) !important;
+  border-left: 2.5px solid var(--xuri-status-info-bar) !important;
+}
+
+:root .ant-tag.ant-tag-warning,
+:root .ant-tag.ant-tag-orange,
+:root .ant-tag.ant-tag-gold,
+:root .xuri-status-tag--warning {
+  background-color: var(--xuri-status-warning-bg) !important;
+  color: var(--xuri-status-warning-text) !important;
+  border-color: var(--xuri-status-warning-border) !important;
+  border-left: 2.5px solid var(--xuri-status-warning-bar) !important;
+}
+
+:root .ant-tag.ant-tag-error,
+:root .ant-tag.ant-tag-red,
+:root .ant-tag.ant-tag-volcano,
+:root .ant-tag.ant-tag-magenta,
+:root .xuri-status-tag--danger {
+  background-color: var(--xuri-status-danger-bg) !important;
+  color: var(--xuri-status-danger-text) !important;
+  border-color: var(--xuri-status-danger-border) !important;
+  border-left: 2.5px solid var(--xuri-status-danger-bar) !important;
+}
+
+:root .ant-tag.ant-tag-purple,
+:root .xuri-status-tag--purple {
+  background-color: var(--xuri-status-purple-bg) !important;
+  color: var(--xuri-status-purple-text) !important;
+  border-color: var(--xuri-status-purple-border) !important;
+  border-left: 2.5px solid var(--xuri-status-purple-bar) !important;
+}
+
+/* Status badge dot & text contrast boost (e.g., 开班中 / 正常 / 已停用) */
+:root .ant-badge-status-text {
+  color: var(--xuri-text-primary);
+  font-weight: 500;
+}
+:root .ant-badge-status-success {
+  background-color: var(--xuri-status-success-bar);
+}
+:root .ant-badge-status-processing {
+  background-color: var(--xuri-status-info-bar);
+}
+:root .ant-badge-status-warning {
+  background-color: var(--xuri-status-warning-bar);
+}
+:root .ant-badge-status-error {
+  background-color: var(--xuri-status-danger-bar);
+}

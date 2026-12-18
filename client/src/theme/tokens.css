@@ -482,3 +482,90 @@
   --bp-paper-ink: #f8fafc;
   --bp-bg-soft: rgba(255, 255, 255, 0.04);
 }
+/* ============================================================================
+ * High-Contrast Semantic Status Palette (WCAG AA+ >= 5.5:1, Light & Dark)
+ * Solves washed-out / muddy status badges (正常 / 开班中 / 主班 / 学员 / 已解锁)
+ * ============================================================================ */
+:root,
+:root[data-mode='light'],
+:root[data-theme='light'] {
+  /* Success / Active / Normal (正常 / 开班中 / 已解锁 / 已发布) */
+  --xuri-status-success-bg: #e1f4ea;
+  --xuri-status-success-text: #0d5c38;
+  --xuri-status-success-border: #25855a;
+  --xuri-status-success-bar: #15803d;
+
+  /* Primary / Info / Role (学员 / 进行中 / 主课 / 提示) */
+  --xuri-status-info-bg: #dcebfa;
+  --xuri-status-info-text: #103f78;
+  --xuri-status-info-border: #2b6cb0;
+  --xuri-status-info-bar: #1d4ed8;
+
+  /* Accent / Primary Class / Featured (主班 / 重点 / 推荐) */
+  --xuri-status-accent-bg: #e4f3d8;
+  --xuri-status-accent-text: #2e5912;
+  --xuri-status-accent-border: #4d8a1f;
+  --xuri-status-accent-bar: #3f7a16;
+
+  /* Warning / Pending / Rescheduled (已调课 / 待审核 / 即将到期 / 草稿提醒) */
+  --xuri-status-warning-bg: #fef0d5;
+  --xuri-status-warning-text: #7c3f06;
+  --xuri-status-warning-border: #c27803;
+  --xuri-status-warning-bar: #b45309;
+
+  /* Danger / Stopped / Conflict (已停课 / 停用 / 冲突 / 失败 / 已过期) */
+  --xuri-status-danger-bg: #fde2e1;
+  --xuri-status-danger-text: #8c1d18;
+  --xuri-status-danger-border: #c8332b;
+  --xuri-status-danger-bar: #b91c1c;
+
+  /* Purple / Special Tag (专项 / 商业能力 / 角色) */
+  --xuri-status-purple-bg: #eee6fb;
+  --xuri-status-purple-text: #4c1d95;
+  --xuri-status-purple-border: #7c3aed;
+  --xuri-status-purple-bar: #6d28d9;
+
+  /* Neutral / Archived / Draft (草稿 / 已归档 / 默认) */
+  --xuri-status-neutral-bg: #eae6dc;
+  --xuri-status-neutral-text: #273647;
+  --xuri-status-neutral-border: #7b7363;
+  --xuri-status-neutral-bar: #546375;
+}
+
+:root[data-mode='dark'],
+:root[data-theme='dark'] {
+  --xuri-status-success-bg: rgba(22, 163, 74, 0.24);
+  --xuri-status-success-text: #86efac;
+  --xuri-status-success-border: rgba(74, 222, 128, 0.56);
+  --xuri-status-success-bar: #4ade80;
+
+  --xuri-status-info-bg: rgba(37, 99, 235, 0.26);
+  --xuri-status-info-text: #93c5fd;
+  --xuri-status-info-border: rgba(96, 165, 250, 0.58);
+  --xuri-status-info-bar: #60a5fa;
+
+  --xuri-status-accent-bg: rgba(101, 163, 13, 0.26);
+  --xuri-status-accent-text: #bef264;
+  --xuri-status-accent-border: rgba(163, 230, 53, 0.58);
+  --xuri-status-accent-bar: #a3e635;
+
+  --xuri-status-warning-bg: rgba(217, 119, 6, 0.26);
+  --xuri-status-warning-text: #fcd34d;
+  --xuri-status-warning-border: rgba(251, 191, 36, 0.58);
+  --xuri-status-warning-bar: #fbbf24;
+
+  --xuri-status-danger-bg: rgba(220, 38, 38, 0.28);
+  --xuri-status-danger-text: #fca5a5;
+  --xuri-status-danger-border: rgba(248, 113, 113, 0.62);
+  --xuri-status-danger-bar: #f87171;
+
+  --xuri-status-purple-bg: rgba(124, 58, 237, 0.28);
+  --xuri-status-purple-text: #d8b4fe;
+  --xuri-status-purple-border: rgba(192, 132, 252, 0.58);
+  --xuri-status-purple-bar: #c084fc;
+
+  --xuri-status-neutral-bg: rgba(148, 163, 184, 0.2);
+  --xuri-status-neutral-text: #e2e8f0;
+  --xuri-status-neutral-border: rgba(148, 163, 184, 0.5);
+  --xuri-status-neutral-bar: #94a3b8;
+}
