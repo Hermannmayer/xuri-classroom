@@ -330,11 +330,12 @@ public class AnswerExporter {
 		}
 		final ProjectModeEnum scoringMode = exportMode;
 		int[] indexArr = { 0 };
+		List<AnswerView> safeViews = answerViews == null ? Collections.emptyList() : answerViews;
 		new ExcelExporter.Builder().setSheetName(project.getName())
 			.setOutputStream(outputStream)
-			.setRows(answerViews.stream().map(answer -> {
-				indexArr[0] = indexArr[0] += 1;
-				return SchemaHelper.parseRowData(answer, schemaDataTypes, indexArr[0], scoringMode);
+			.setRows(safeViews.stream().map(answer -> {
+				int rowIndex = ++indexArr[0];
+				return SchemaHelper.parseRowData(answer, schemaDataTypes, rowIndex, scoringMode);
 			}).collect(Collectors.toList()))
 			.setColumns(SchemaHelper.parseColumns(schemaDataTypes, scoringMode))
 			.build()

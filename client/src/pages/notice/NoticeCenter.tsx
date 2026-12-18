@@ -265,10 +265,11 @@ export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
 
 
           if (res.read === false) {
-            void post('/api/notice/read', { ids: [id] }).catch(() => undefined);
+            await post('/api/notice/read', { ids: [id] }).catch(() => undefined);
+            if (detailSeq.current !== seq) return;
           }
-          void loadUnread();
-
+          await loadUnread();
+          if (detailSeq.current !== seq) return;
           notifyNoticeUnreadChanged();
         }
       } catch (e) {

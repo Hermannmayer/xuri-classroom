@@ -58,6 +58,10 @@ public class UserAdminService {
 
 	private static final Pattern STRONG_PASSWORD_PATTERN = Pattern.compile("^.{8,32}$");
 
+	private static final Set<String> TRIVIAL_PASSWORDS = Set.of("12345678", "123456789", "1234567890", "87654321",
+			"00000000", "11111111", "password", "password1", "password123", "qwertyui", "qwertyuiop", "qwerty123",
+			"admin123", "admin1234", "abc12345", "abcd1234", "1qaz2wsx", "1q2w3e4r");
+
 
 
 	private final OperationGuard operationGuard;
@@ -461,13 +465,39 @@ public class UserAdminService {
 	}
 
 	public void validateStrongPassword(String password, Integer rowNum) {
-		if (password != null && STRONG_PASSWORD_PATTERN.matcher(password).matches()) {
+		if (isNotBlank(password) && STRONG_PASSWORD_PATTERN.matcher(password).matches() && !isTrivialPassword(password)) {
 			return;
 		}
 		if (rowNum != null) {
 			throw new ValidationException(userAuthService.i18n("user.import.passwordWeak", rowNum));
 		}
 		throw new ValidationException(userAuthService.i18n("user.password.strong"));
+	}
+
+	private static boolean isTrivialPassword(String password) {
+		String trimmed = password.trim();
+		if (trimmed.isEmpty() || TRIVIAL_PASSWORDS.contains(trimmed.toLowerCase(Locale.ROOT))) {
+			return true;
+		}
+		if (trimmed.chars().distinct().count() <= 1) {
+			return true;
+		}
+		if (trimmed.length() >= 8) {
+			int step = trimmed.charAt(1) - trimmed.charAt(0);
+			if (step == 1 || step == -1) {
+				boolean sequential = true;
+				for (int i = 2; i < trimmed.length(); i++) {
+					if (trimmed.charAt(i) - trimmed.charAt(i - 1) != step) {
+						sequential = false;
+						break;
+					}
+				}
+				if (sequential) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	public void evictUserAfterCommit(String userId) {

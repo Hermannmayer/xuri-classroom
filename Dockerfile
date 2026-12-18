@@ -25,16 +25,20 @@ LABEL org.opencontainers.image.title="Xuri Classroom (Server)" \
       org.opencontainers.image.licenses="AGPL-3.0-only" 
 # libgcc/fontconfig/freetype/ttf-dejavu：验证码（anji-captcha）用 AWT 画滑块图，
 # Alpine 的 JRE 缺 libgcc_s.so.1 时 /captcha/get 会 500（X11FontManager 初始化失败）
-RUN apk add --no-cache tzdata curl libgcc fontconfig freetype ttf-dejavu \
+RUN apk add --no-cache tzdata curl libgcc fontconfig freetype ttf-dejavu su-exec \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
-    && echo "Asia/Shanghai" > /etc/timezone
+    && echo "Asia/Shanghai" > /etc/timezone \
+    && addgroup -g 1000 -S xuri \
+    && adduser -u 1000 -S xuri -G xuri
 WORKDIR /app
-COPY --from=api /src/api/build/libs/*.jar app.jar
+COPY --from=api --chown=xuri:xuri /src/api/build/libs/*.jar app.jar
+RUN mkdir -p /app/files /app/logs \
+    && chown -R xuri:xuri /app
 ENV TZ=Asia/Shanghai
 EXPOSE 7007
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
   CMD curl -fs http://localhost:7007/api/system >/dev/null || exit 1
-ENTRYPOINT ["java", "-Djava.awt.headless=true", "-jar", "app.jar", "--server.port=7007"]
+ENTRYPOINT ["/bin/sh", "-c", "chown -R xuri:xuri /app/files /app/logs 2>/dev/null || true; exec su-exec xuri java -Djava.awt.headless=true -jar app.jar --server.port=7007"]
 
 # ---------- 4. 前端运行时：nginx 对外 80 ----------
 FROM nginx:1.27-alpine AS web-final

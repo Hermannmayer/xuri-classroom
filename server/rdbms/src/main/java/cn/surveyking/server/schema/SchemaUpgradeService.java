@@ -327,10 +327,50 @@ public class SchemaUpgradeService {
 		return scripts;
 	}
 
+	/** 读取 t_schema_version 中已记录执行过的脚本文件名集合（支持同版本号多脚本场景，如 V2.1.0__*.sql） */
+	Set<String> readRecordedScripts() {
+		Set<String> recorded = new java.util.HashSet<>();
+		if (dataSource == null) {
+			return recorded;
+		}
+		try (Connection connection = dataSource.getConnection();
+				Statement statement = connection.createStatement();
+				ResultSet rs = statement.executeQuery("SELECT source FROM t_schema_version")) {
+			while (rs.next()) {
+				String value = rs.getString(1);
+				if (value == null || value.isBlank()) {
+					continue;
+				}
+				for (String part : value.split(",")) {
+					String trimmed = part.trim();
+					if (!trimmed.isEmpty()) {
+						recorded.add(trimmed);
+					}
+				}
+			}
+		}
+		catch (SQLException e) {
+			return recorded;
+		}
+		return recorded;
+	}
+
 	List<MigrationScript> pendingScripts(String dbVersion, String appVersion) {
+		return pendingScripts(dbVersion, appVersion, readRecordedScripts());
+	}
+
+	List<MigrationScript> pendingScripts(String dbVersion, String appVersion, Set<String> recordedScripts) {
 		List<MigrationScript> scripts = new ArrayList<>();
 		for (MigrationScript script : loadAllScripts()) {
-			if (compare(script.version, dbVersion) > 0 && compare(script.version, appVersion) <= 0) {
+			if (compare(script.version, appVersion) > 0) {
+				continue;
+			}
+			int cmp = compare(script.version, dbVersion);
+			if (cmp > 0) {
+				scripts.add(script);
+			}
+			else if (cmp == 0 && recordedScripts != null && !recordedScripts.isEmpty()
+					&& !recordedScripts.contains(script.name)) {
 				scripts.add(script);
 			}
 		}
@@ -371,11 +411,33 @@ public class SchemaUpgradeService {
 			try (Statement statement = connection.createStatement()) {
 				statement.execute(CREATE_VERSION_TABLE);
 			}
+			String mergedSource = source;
+			try (PreparedStatement query = connection
+					.prepareStatement("SELECT source FROM t_schema_version WHERE version = ?")) {
+				query.setString(1, version);
+				try (ResultSet rs = query.executeQuery()) {
+					if (rs.next()) {
+						String existing = rs.getString(1);
+						if (existing != null && !existing.isBlank() && source != null && !source.isBlank()) {
+							java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+							for (String part : existing.split(",")) {
+								String trimmed = part.trim();
+								if (!trimmed.isEmpty()) {
+									names.add(trimmed);
+								}
+							}
+							names.add(source.trim());
+							String joined = String.join(",", names);
+							mergedSource = joined.length() <= 256 ? joined : source;
+						}
+					}
+				}
+			}
 			try (PreparedStatement ps = connection.prepareStatement(
 					"INSERT INTO t_schema_version (version, applied_at, source) VALUES (?, NOW(), ?) "
 							+ "ON DUPLICATE KEY UPDATE applied_at = VALUES(applied_at), source = VALUES(source)")) {
 				ps.setString(1, version);
-				ps.setString(2, source);
+				ps.setString(2, mergedSource);
 				ps.executeUpdate();
 			}
 		}

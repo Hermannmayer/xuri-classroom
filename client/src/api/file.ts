@@ -1,4 +1,4 @@
-import { ApiError, get, http, humanizeApiError, post } from './request';
+import { ApiError, get, http, humanizeApiError, isUnauthorizedCode, post, triggerUnauthorized } from './request';
 
 export interface FileItem {
   id: string;
@@ -163,6 +163,12 @@ export const uploadFileWithProgress = (
           data?: FileItem;
           message?: string;
         };
+        const code = typeof body.code === 'number' ? body.code : xhr.status;
+        if (xhr.status === 401 || isUnauthorizedCode(code)) {
+          triggerUnauthorized();
+          reject(new ApiError(code, humanizeApiError(code, body.message)));
+          return;
+        }
         if (xhr.status >= 200 && xhr.status < 300 && (body.code === undefined || body.code === 200)) {
           onProgress?.(100);
           resolve((body.data ?? body) as FileItem);
@@ -170,6 +176,11 @@ export const uploadFileWithProgress = (
           reject(new Error(body.message || `上传失败（${xhr.status}）`));
         }
       } catch {
+        if (xhr.status === 401) {
+          triggerUnauthorized();
+          reject(new ApiError(401, humanizeApiError(401)));
+          return;
+        }
         reject(new Error(`上传失败（${xhr.status}）`));
       }
     };
@@ -269,9 +280,22 @@ export const publicPreviewHtmlUrl = (id: string) =>
 /** 拉取文件字节后交给浏览器另存：非 2xx 与 JSON/HTML 错误页都不落盘 */
 export async function downloadFileByUrl(url: string, fallbackName: string): Promise<void> {
   const res = await fetch(url, { credentials: 'include' });
-  if (!res.ok) throw new Error('下载失败（HTTP ' + res.status + '）');
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  if (contentType.includes('application/json') || contentType.includes('text/html')) {
+  if (contentType.includes('application/json')) {
+    const json = (await res.json().catch(() => undefined)) as { code?: number; message?: string } | undefined;
+    const code = json?.code ?? res.status;
+    if (res.status === 401 || isUnauthorizedCode(code)) {
+      triggerUnauthorized();
+      throw new ApiError(code, humanizeApiError(code, json?.message));
+    }
+    throw new ApiError(code, humanizeApiError(code, json?.message));
+  }
+  if (res.status === 401) {
+    triggerUnauthorized();
+    throw new ApiError(401, humanizeApiError(401));
+  }
+  if (!res.ok) throw new Error('下载失败（HTTP ' + res.status + '）');
+  if (contentType.includes('text/html')) {
     throw new Error('响应不是文件：' + contentType);
   }
   const blob = await res.blob();
@@ -300,7 +324,14 @@ export async function downloadFilesZip(ids: string[]): Promise<void> {
   if (contentType.includes('application/json')) {
     const json = (await res.json().catch(() => undefined)) as { code?: number; message?: string } | undefined;
     const code = json?.code ?? res.status;
+    if (res.status === 401 || isUnauthorizedCode(code)) {
+      triggerUnauthorized();
+    }
     throw new ApiError(code, humanizeApiError(code, json?.message));
+  }
+  if (res.status === 401) {
+    triggerUnauthorized();
+    throw new ApiError(401, humanizeApiError(401));
   }
   if (!res.ok) throw new ApiError(res.status, '下载失败（HTTP ' + res.status + '）');
   const blob = await res.blob();

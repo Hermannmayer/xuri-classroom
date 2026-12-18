@@ -597,12 +597,28 @@ export default function SystemUser({ embedded = false }: { embedded?: boolean } 
           <Form.Item
             name="password"
             label={editing ? '重置密码（留空不改）' : '密码'}
-            rules={[{ required: !editing, message: '请输入密码' }]}
-            extra={editingProtectedAccount ? '受保护账号密码已锁定，不可重置' : undefined}
+            rules={[
+              { required: !editing, message: '请输入密码' },
+              {
+                pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)\S{8,32}$/,
+                message: '密码必须为 8-32 位（不含空白字符），且包含大写字母、小写字母和数字',
+              },
+            ]}
+            extra={
+              editingProtectedAccount
+                ? '受保护账号密码已锁定，不可重置'
+                : '密码须为 8-32 位（不含空白字符），同时包含大写字母、小写字母和数字，支持特殊字符'
+            }
           >
             <Input.Password
               disabled={editingProtectedAccount}
-              placeholder={editingProtectedAccount ? '受保护账号密码已锁定' : editing ? '留空表示不修改' : '默认 12345678'}
+              placeholder={
+                editingProtectedAccount
+                  ? '受保护账号密码已锁定'
+                  : editing
+                    ? '留空表示不修改'
+                    : '8-16 位，需包含大小写字母和数字'
+              }
               autoComplete="new-password"
             />
           </Form.Item>

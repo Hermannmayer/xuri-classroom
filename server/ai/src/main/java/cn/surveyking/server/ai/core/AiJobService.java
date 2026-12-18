@@ -24,7 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import jakarta.annotation.PreDestroy;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -57,7 +57,13 @@ public class AiJobService {
 
 	private static final int BATCH_EXECUTOR_SIZE = 4;
 
+	private static final int BATCH_QUEUE_CAPACITY = 128;
+
+	private static final int JOB_LOCK_STRIPES = 64;
+
 	private static final ConcurrentHashMap<String, LocalJob> JOBS = new ConcurrentHashMap<>();
+
+	private final Object[] jobLocks = initJobLocks();
 
 	private final ConcurrentHashMap<String, RetryTaskHandler> retryHandlers = new ConcurrentHashMap<>();
 
@@ -68,11 +74,44 @@ public class AiJobService {
 				return thread;
 			}, new ThreadPoolExecutor.AbortPolicy());
 
-	private final ExecutorService batchExecutor = Executors.newFixedThreadPool(BATCH_EXECUTOR_SIZE, runnable -> {
-		Thread thread = new Thread(runnable, "ai-batch-worker");
-		thread.setDaemon(true);
-		return thread;
-	});
+	private final ThreadPoolExecutor batchExecutor = new ThreadPoolExecutor(BATCH_EXECUTOR_SIZE, BATCH_EXECUTOR_SIZE,
+			60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(BATCH_QUEUE_CAPACITY), runnable -> {
+				Thread thread = new Thread(runnable, "ai-batch-worker");
+				thread.setDaemon(true);
+				return thread;
+			}, new ThreadPoolExecutor.CallerRunsPolicy());
+
+	private static Object[] initJobLocks() {
+		Object[] locks = new Object[JOB_LOCK_STRIPES];
+		for (int i = 0; i < JOB_LOCK_STRIPES; i++) {
+			locks[i] = new Object();
+		}
+		return locks;
+	}
+
+	private Object jobLock(String jobId) {
+		return jobLocks[Math.floorMod(jobId == null ? 0 : jobId.hashCode(), JOB_LOCK_STRIPES)];
+	}
+
+	@PreDestroy
+	public void shutdown() {
+		shutdownExecutor(pool, "ai-job");
+		shutdownExecutor(batchExecutor, "ai-batch-worker");
+	}
+
+	private void shutdownExecutor(ExecutorService executor, String name) {
+		executor.shutdown();
+		try {
+			if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+				executor.shutdownNow();
+			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			executor.shutdownNow();
+			log.warn("关闭线程池 {} 被中断", name);
+		}
+	}
 
 	private final AiJobStore jobStore;
 
@@ -190,13 +229,15 @@ public class AiJobService {
 
 	/** 重试失败任务（重置失败子项并按原参数重新投递执行） */
 	public Map<String, Object> retryFailed(String jobId) {
-		LocalJob job = loadJob(jobId);
-		assertOwner(job);
-		RetryTaskHandler handler = retryHandlers.get(job.scene);
-		if (handler == null || !StringUtils.hasText(job.paramsJson)) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "该任务类型暂不支持断点重试，请重新发起");
-		}
-		synchronized (job) {
+		LocalJob job;
+		RetryTaskHandler handler;
+		synchronized (jobLock(jobId)) {
+			job = loadJob(jobId);
+			assertOwner(job);
+			handler = retryHandlers.get(job.scene);
+			if (handler == null || !StringUtils.hasText(job.paramsJson)) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "该任务类型暂不支持断点重试，请重新发起");
+			}
 			if (STATUS_QUEUED.equals(job.status) || STATUS_RUNNING.equals(job.status)) {
 				throw new ErrorCodeException(ErrorCode.ValidationError, "任务正在执行中，请勿重复重试");
 			}
@@ -214,12 +255,14 @@ public class AiJobService {
 		org.springframework.security.core.Authentication callerAuth = org.springframework.security.core.context.SecurityContextHolder
 				.getContext().getAuthentication();
 		try {
+			final LocalJob targetJob = job;
+			final RetryTaskHandler targetHandler = handler;
 			pool.execute(() -> {
 				org.springframework.security.core.context.SecurityContext secCtx = org.springframework.security.core.context.SecurityContextHolder
 						.createEmptyContext();
 				secCtx.setAuthentication(callerAuth);
 				org.springframework.security.core.context.SecurityContextHolder.setContext(secCtx);
-				run(job, ctx -> handler.retry(ctx, job.paramsJson, job.ownerId));
+				run(targetJob, ctx -> targetHandler.retry(ctx, targetJob.paramsJson, targetJob.ownerId));
 			});
 		}
 		catch (RejectedExecutionException rejected) {

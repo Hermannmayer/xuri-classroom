@@ -33,10 +33,13 @@ jobs:
             echo "发现禁止提交到开源仓的私有或演示模块文件" >&2
             exit 1
           fi
-          if git grep -n -E 'demo-branding\.json|partner_a|BEGIN [A-Z0-9 ]*PRIVATE KEY|xuri\.demo\.enabled' -- . ':(exclude).githooks/pre-commit' ':(exclude).github/workflows/ci.yml' ':(exclude)server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java'; then
+          if git grep -n -E 'demo-branding\.json|partner_a|BEGIN [A-Z0-9 ]*PRIVATE KEY|xuri\.demo\.enabled' -- . ':(exclude).githooks/pre-commit' ':(exclude).github/workflows/ci.yml' ':(exclude)scripts/check-open-source-cleanliness.sh' ':(exclude)server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java'; then
             echo "开源仓检测到敏感标记或已剥离的演示开关" >&2
             exit 1
           fi
+      - name: 开源仓库洁净度检查
+        shell: bash
+        run: bash scripts/check-open-source-cleanliness.sh
 
   frontend:
     name: 前端类型与架构边界检查

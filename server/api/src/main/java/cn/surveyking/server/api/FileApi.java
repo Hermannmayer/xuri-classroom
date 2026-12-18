@@ -83,6 +83,8 @@ public class FileApi {
 	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
 	public FileView upload(UploadFileRequest request) {
 		request.setPublicUpload(false);
+		request.setAllowAvatarPublicRead(false);
+		request.setBasePath(null);
 		return fileService.upload(request);
 	}
 

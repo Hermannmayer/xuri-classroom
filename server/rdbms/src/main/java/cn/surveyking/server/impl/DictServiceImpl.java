@@ -63,7 +63,18 @@ public class DictServiceImpl extends BaseService<CommDictMapper, CommDict> imple
 
 	@Override
 	public void updateDict(CommDictRequest request) {
-		updateById(dictViewMapper.fromRequest(request));
+		CommDict existing = request != null && isNotBlank(request.getId()) ? getById(request.getId()) : null;
+		CommDict updated = dictViewMapper.fromRequest(request);
+		if (existing != null && !isNotBlank(updated.getCode())) {
+			updated.setCode(existing.getCode());
+		}
+		updateById(updated);
+		if (existing != null && isNotBlank(existing.getCode()) && isNotBlank(updated.getCode())
+				&& !existing.getCode().equals(updated.getCode())) {
+			dictItemService.update(Wrappers.<CommDictItem>lambdaUpdate()
+					.eq(CommDictItem::getDictCode, existing.getCode())
+					.set(CommDictItem::getDictCode, updated.getCode()));
+		}
 	}
 
 	@Override

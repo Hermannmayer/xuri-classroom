@@ -451,9 +451,14 @@ export default function ImportWizard({
       <div>
         <Upload.Dragger
           accept={item === 'word' ? '.docx' : item === 'excel' ? '.xlsx,.xls' : '.json'}
+          fileList={file ? [{ uid: '-1', name: file.name, status: 'done' }] : []}
           beforeUpload={(next) => {
             setFile(next);
             return false;
+          }}
+          onRemove={() => {
+            setFile(undefined);
+            return true;
           }}
           maxCount={1}
         >
@@ -466,13 +471,38 @@ export default function ImportWizard({
         <Space style={{ marginTop: 8 }}>
           <Button
             size="small"
-            onClick={() =>
+            onClick={() => {
+              if (item === 'json') {
+                const sample = {
+                  title: '示例试卷',
+                  children: [
+                    {
+                      id: 'q1',
+                      type: 'Radio',
+                      title: '示例单选题',
+                      attribute: { examScore: 5, examCorrectAnswer: 'opt1' },
+                      children: [
+                        { id: 'opt1', title: '选项 A' },
+                        { id: 'opt2', title: '选项 B' },
+                      ],
+                    },
+                  ],
+                };
+                const blob = new Blob([JSON.stringify(sample, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '题库导入模板.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                return;
+              }
               void download(
                 '/api/file/downloadTemplate',
                 { name: item === 'word' ? '试卷导入模板' : '题库导入模板' },
                 item === 'word' ? '试卷导入模板.docx' : '题库导入模板.xlsx',
-              ).catch((e) => message.error((e as Error).message))
-            }
+              ).catch((e) => message.error((e as Error).message));
+            }}
           >
             下载模板
           </Button>
@@ -499,7 +529,11 @@ export default function ImportWizard({
       {step === 0 && (
         <Tabs
           activeKey={format}
-          onChange={(key) => setFormat(key as ImportFormat)}
+          onChange={(key) => {
+            setFormat(key as ImportFormat);
+            setFile(undefined);
+            setPreview(undefined);
+          }}
           items={formats.map((item) => ({
             key: item,
             label: FORMAT_LABEL[item],

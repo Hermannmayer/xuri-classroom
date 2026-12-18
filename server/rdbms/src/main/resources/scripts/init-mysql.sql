@@ -483,7 +483,9 @@ CREATE TABLE `t_project` (
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_project_create_by` (`create_by`)
+  KEY `idx_project_create_by` (`create_by`),
+  KEY `idx_project_deleted_mode_status` (`is_deleted`,`mode`,`status`),
+  KEY `idx_project_parent_deleted` (`parent_id`,`is_deleted`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='项目';
 
 
@@ -545,7 +547,9 @@ CREATE TABLE `t_repo` (
   `update_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `update_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `is_practice` tinyint DEFAULT NULL COMMENT '添加到练习题库 1是 0否',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_repo_mode_practice` (`mode`,`is_practice`),
+  KEY `idx_repo_create_by` (`create_by`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='模板组';
 
 
@@ -612,7 +616,9 @@ CREATE TABLE `t_repo_template` (
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '模板库id',
   `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `create_by` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_repo_template_repo_tpl` (`repo_id`,`template_id`),
+  KEY `idx_repo_template_template_id` (`template_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='模板库模板';
 
 
@@ -669,7 +675,7 @@ CREATE TABLE `t_sys_info` (
   `avatar` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '图标',
   `locale` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '默认语言',
   `version` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '版本号',
-  `setting` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '其他系统设置',
+  `setting` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '其他系统设置',
   `ai_setting` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT 'AI设置',
   `oauth_setting` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '第三方登录设置',
   `register_info` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '注册信息',
@@ -771,7 +777,7 @@ DROP TABLE IF EXISTS `t_user`;
 CREATE TABLE `t_user` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `name` varchar(50) NOT NULL COMMENT '真实姓名',
-  `dept_id` varchar(20) DEFAULT NULL,
+  `dept_id` varchar(64) DEFAULT NULL,
   `gender` varchar(10) DEFAULT NULL COMMENT '性别',
   `birthday` date DEFAULT NULL COMMENT '出生日期',
   `phone` varchar(20) DEFAULT NULL COMMENT '手机号',
@@ -822,7 +828,8 @@ CREATE TABLE `t_user_book` (
   `is_marked` tinyint DEFAULT NULL,
   `question_snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '单题 SurveySchema JSON 快照',
   PRIMARY KEY (`id`) USING BTREE,
-  KEY `idx_user_book_project` (`create_by`,`project_id`)
+  KEY `idx_user_book_project` (`create_by`,`project_id`),
+  KEY `idx_user_book_user_type_tpl` (`create_by`,`type`,`template_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC COMMENT='错题本';
 
 

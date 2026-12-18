@@ -699,6 +699,8 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
                 <span style={{ color: 'var(--bp-text-soft)' }}>
                   待批 {detail.pendingCount ?? 0} 题
                 </span>
+                {detail.gradeStatus === 'pending' && <Tag color="processing">待批改</Tag>}
+                {detail.gradeStatus === 'graded' && <Tag color="cyan">已批改</Tag>}
               </div>
               <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 6 }}>
                 {detail.answererName || (detail.anonymous ? '匿名' : '未填写姓名')} · 交卷{' '}

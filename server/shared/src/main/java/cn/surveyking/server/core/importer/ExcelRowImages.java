@@ -40,6 +40,8 @@ public final class ExcelRowImages {
 
 	public static final int MAX_IMAGES = 50;
 
+	public static final long MAX_WORKBOOK_BYTES = 20L * 1024 * 1024;
+
 	private static final List<String> IMAGE_EXTENSIONS = Arrays.asList("png", "jpg", "jpeg", "gif", "bmp");
 
 	private final Map<String, Map<Integer, List<byte[]>>> rowImages;
@@ -65,6 +67,11 @@ public final class ExcelRowImages {
 		Map<String, Map<Integer, List<byte[]>>> rowImages = new LinkedHashMap<>();
 		Map<String, Map<Integer, Map<Integer, List<byte[]>>>> cellImages = new LinkedHashMap<>();
 		if (bytes == null || bytes.length == 0) {
+			return new ExcelRowImages(rowImages, cellImages, warnings);
+		}
+		if (bytes.length > MAX_WORKBOOK_BYTES) {
+			warnings.add(new Warning("WORKBOOK_TOO_LARGE",
+					"Excel 文件超过 20MB，已跳过内嵌图片提取以避免内存溢出"));
 			return new ExcelRowImages(rowImages, cellImages, warnings);
 		}
 		int[] count = { 0 };

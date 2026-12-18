@@ -528,31 +528,45 @@ export default function BookPractice() {
   const qIndex = Math.min(index, Math.max(flat.length - 1, 0));
   const pageSchema = flat[qIndex] ? { ...(root as SurveySchema), children: [flat[qIndex].schema] } : undefined;
 
+  const syncingRef = useRef(false);
+
   /** 将本次判题结果回写到错题本（累计答对/答错次数，连续答对 2 次后端自动标为已掌握） */
   const syncPracticeResults = async () => {
+    if (syncingRef.current) return;
     const targets = items.filter((item) => {
       if (syncedRowIdsRef.current.has(item.row.id)) return false;
       const v = rowVerdicts.get(item.row.id);
       return v === 'correct' || v === 'wrong';
     });
     if (!targets.length) return;
+    syncingRef.current = true;
     let okCount = 0;
     const newlyMastered: string[] = [];
-    for (const item of targets) {
-      const isCorrect = rowVerdicts.get(item.row.id) === 'correct';
-      try {
-        const res = await post<UserBookView>('/api/repo/book/update', {
-          id: item.row.id,
-          practiceCorrect: isCorrect,
-        });
-        syncedRowIdsRef.current.add(item.row.id);
-        okCount += 1;
-        if (res?.status === BOOK_STATUS_MASTERED) {
-          newlyMastered.push(item.row.id);
-        }
-      } catch {
-        // 单条回写失败不阻断结果页展示
+    const BATCH_SIZE = 5;
+    try {
+      for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+        const batch = targets.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (item) => {
+            const isCorrect = rowVerdicts.get(item.row.id) === 'correct';
+            try {
+              const res = await post<UserBookView>('/api/repo/book/update', {
+                id: item.row.id,
+                practiceCorrect: isCorrect,
+              });
+              syncedRowIdsRef.current.add(item.row.id);
+              okCount += 1;
+              if (res?.status === BOOK_STATUS_MASTERED) {
+                newlyMastered.push(item.row.id);
+              }
+            } catch {
+              // 单条回写失败不阻断结果页展示
+            }
+          }),
+        );
       }
+    } finally {
+      syncingRef.current = false;
     }
     setSyncedCount((prev) => prev + okCount);
     if (newlyMastered.length) {

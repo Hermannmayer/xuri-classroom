@@ -126,12 +126,21 @@ public class WebSecurityConfig {
 	@Bean
 	public CorsFilter corsFilter() {
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-		if (cors.getAllowedOriginPatterns().isEmpty()) {
+		List<String> patterns = cors.getAllowedOriginPatterns().stream()
+				.filter(org.springframework.util.StringUtils::hasText).map(String::trim).toList();
+		if (patterns.isEmpty()) {
 			return new CorsFilter(source);
 		}
+		List<String> explicitPatterns = patterns.stream().filter(p -> !"*".equals(p)).toList();
 		CorsConfiguration config = new CorsConfiguration();
-		config.setAllowCredentials(true);
-		config.setAllowedOriginPatterns(cors.getAllowedOriginPatterns());
+		if (explicitPatterns.isEmpty()) {
+			config.setAllowCredentials(false);
+			config.setAllowedOriginPatterns(patterns);
+		}
+		else {
+			config.setAllowCredentials(true);
+			config.setAllowedOriginPatterns(explicitPatterns);
+		}
 		config.addAllowedHeader("*");
 		config.addAllowedMethod("*");
 		source.registerCorsConfiguration("/**", config);

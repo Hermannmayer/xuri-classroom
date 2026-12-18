@@ -659,12 +659,19 @@ public class AiGateway {
 		return apiBase(setting) + "/chat/completions";
 	}
 
-	/** 剥掉 ```json 围栏与前后废话，只留最外层配平的 JSON */
+	private static final java.util.regex.Pattern THINK_BLOCK = java.util.regex.Pattern
+			.compile("(?is)<think\\b[^>]*>.*?</think>");
+
+	/** 剥掉推理模型的 <think>...</think> 块、```json 围栏与前后废话，只留最外层配平的 JSON */
 	static String stripJsonFence(String text) {
 		if (!StringUtils.hasText(text)) {
 			throw new IllegalStateException("模型没有返回内容");
 		}
-		String value = text.trim();
+		String value = THINK_BLOCK.matcher(text).replaceAll("").trim();
+		int strayCloseThink = value.toLowerCase(java.util.Locale.ROOT).indexOf("</think>");
+		if (strayCloseThink >= 0) {
+			value = value.substring(strayCloseThink + "</think>".length()).trim();
+		}
 		int openFence = value.indexOf("```");
 		if (openFence >= 0) {
 			int firstLineEnd = value.indexOf('\n', openFence);

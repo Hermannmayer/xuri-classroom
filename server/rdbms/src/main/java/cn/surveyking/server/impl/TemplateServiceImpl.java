@@ -364,7 +364,9 @@ public class TemplateServiceImpl extends BaseService<TemplateMapper, Template> i
 						SurveySchema.QuestionType.Survey)
 				.eq(!repoScoped && query.getShared() != null, Template::getShared, query.getShared())
 				.eq(!repoScoped && query.getShared() != null && query.getShared() == 0, Template::getCreateBy,
-						SecurityContextUtils.getUserId()))
+						SecurityContextUtils.getUserId())
+				.and(!repoScoped && query.getShared() == null, w -> w.eq(Template::getShared, 1)
+						.or().eq(Template::getCreateBy, SecurityContextUtils.getUserId())))
 				.forEach(template -> {
 					if (template.getTag() != null) {
 						Arrays.stream(template.getTag()).filter(tag -> hasText(tag)).map(String::trim)

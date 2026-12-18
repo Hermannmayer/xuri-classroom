@@ -4,7 +4,9 @@ import cn.surveyking.server.core.common.PaginationResponse;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.service.DictService;
 import lombok.RequiredArgsConstructor;
+import jakarta.validation.ValidationException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -50,12 +52,18 @@ public class DictApi {
 	@PostMapping("/dictItem/create")
 	@PreAuthorize("hasAuthority('system:dictItem:create')")
 	public void createDictItem(@RequestBody CommDictItemRequest request) {
+		if (request != null) {
+			request.setId(null);
+		}
 		dictService.saveOrUpdateDictItem(request);
 	}
 
 	@PostMapping("/dictItem/update")
 	@PreAuthorize("hasAuthority('system:dictItem:update')")
 	public void updateItem(@RequestBody CommDictItemRequest request) {
+		if (request == null || !StringUtils.hasText(request.getId())) {
+			throw new ValidationException("缺少字典项 id");
+		}
 		dictService.saveOrUpdateDictItem(request);
 	}
 

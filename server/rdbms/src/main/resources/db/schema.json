@@ -403,8 +403,8 @@
       "requires": []
     },
     {
-      "_comment": "2.12.0 用户界面语言偏好 ui_locale，多语言底座与移动端体验升级",
-      "version": "2.12.0",
+      "_comment": "2.11.4 用户界面语言偏好 ui_locale，多语言底座与移动端体验升级",
+      "version": "2.11.4",
       "requires": [
         "column:t_user.ui_locale"
       ]

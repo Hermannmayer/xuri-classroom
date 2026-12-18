@@ -303,7 +303,14 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 
 		String status;
 		if (manualQuestions.isEmpty()) {
-			status = GRADE_GRADED;
+			if (grades.isEmpty()) {
+				status = GRADE_NONE;
+			}
+			else {
+				boolean hasAiUnreviewed = grades.values().stream()
+						.anyMatch(grade -> "ai".equalsIgnoreCase(grade.getSource()));
+				status = hasAiUnreviewed ? GRADE_AI_GRADED : GRADE_GRADED;
+			}
 		}
 		else if (score.allGraded && !grades.isEmpty()) {
 			boolean hasAiUnreviewed = grades.values().stream()
@@ -313,8 +320,9 @@ public class AnswerGradeServiceImpl implements AnswerGradeService {
 		else {
 			status = GRADE_PENDING;
 		}
-		String grader = SecurityContextUtils.getUserId();
-		persistScore(answer, score, status, grader, new Date());
+		String grader = GRADE_NONE.equals(status) ? null : SecurityContextUtils.getUserId();
+		Date gradedAt = GRADE_NONE.equals(status) ? null : new Date();
+		persistScore(answer, score, status, grader, gradedAt);
 		syncItemScores(answer.getId(), grades, manualQuestions.keySet());
 		eventPublisher.publishEvent(new AfterAnswerGradedEvent(answer.getProjectId(), answer.getId(), score.total,
 				grader, GRADE_AI_GRADED.equals(status)));

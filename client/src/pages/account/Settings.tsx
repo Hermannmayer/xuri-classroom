@@ -146,8 +146,12 @@ export default function AccountSettings() {
     setSavingPwd(true);
     try {
       await post('/api/user', { oldPassword: v.oldPassword, password: v.password });
-      message.success('密码已修改');
+      message.success('密码已修改，请重新登录');
       pwdForm.resetFields();
+      window.dispatchEvent(new Event('sk:logout'));
+      setTimeout(() => {
+        window.location.href = '/user/login';
+      }, 600);
     } catch (e) {
       message.error((e as Error).message);
     } finally {

@@ -136,20 +136,23 @@ public class AnswerUploadParser {
 		Answer answer = new Answer();
 		answer.setProjectId(view.getProjectId());
 		LinkedHashMap<String, Map<String, String>> answerMap = new LinkedHashMap();
-		int i = 0;
-		for (SurveySchema questionSchema : view.getSchema().getChildren()) {
-			String cellValue = r.getCellText(i);
-			String questionId = questionSchema.getId();
-			if (questionSchema.getChildren() == null || questionSchema.getChildren().size() == 0) {
-				continue;
+		List<SurveySchema> children = view.getSchema() == null ? null : view.getSchema().getChildren();
+		if (children != null) {
+			for (int i = 0; i < children.size(); i++) {
+				SurveySchema questionSchema = children.get(i);
+				String cellValue = r.getCellText(i);
+				String questionId = questionSchema.getId();
+				if (questionId == null || questionSchema.getChildren() == null
+						|| questionSchema.getChildren().isEmpty()) {
+					continue;
+				}
+				String optionId = questionSchema.getChildren().get(0).getId();
+				if (optionId != null && cellValue != null) {
+					Map<String, String> optionValue = new LinkedHashMap<>();
+					optionValue.put(optionId, cellValue);
+					answerMap.put(questionId, optionValue);
+				}
 			}
-			String optionId = questionSchema.getChildren().get(0).getId();
-			if (cellValue != null) {
-				Map<String, String> optionValue = new LinkedHashMap<>();
-				optionValue.put(optionId, cellValue);
-				answerMap.put(questionId, optionValue);
-			}
-			i++;
 		}
 		answer.setAnswer(answerMap);
 		return answer;

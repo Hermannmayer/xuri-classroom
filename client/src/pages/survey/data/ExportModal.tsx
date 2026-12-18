@@ -336,13 +336,11 @@ export default function ExportModal({
         setJob(initial);
         jobRef.current = initial;
         startPolling(created.jobId);
-      } else {
-
+      } else if (!excelFailed) {
         onClose();
       }
 
       if (excelFailed) {
-
         setJobError(`Excel 明细导出失败：${excelFailed}`);
       }
     } catch (e) {

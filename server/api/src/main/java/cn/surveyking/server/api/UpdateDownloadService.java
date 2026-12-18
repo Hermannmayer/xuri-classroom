@@ -56,7 +56,11 @@ public class UpdateDownloadService {
 		return thread;
 	});
 
+	private static final long MAX_DOWNLOAD_BYTES = 512L * 1024L * 1024L;
+
 	private final Object lock = new Object();
+
+	private final Object fileOpLock = new Object();
 
 	private UpdateDownloadStatus status = new UpdateDownloadStatus();
 
@@ -106,31 +110,38 @@ public class UpdateDownloadService {
 	}
 
 	public Map<String, Object> apply() {
-		if (!canApply()) {
-			throw new IllegalStateException("当前部署没有开启应用内安装；请确认程序以发布包运行");
-		}
-		Path source = updateDir().resolve("app.jar");
-		Path flag = updateDir().resolve("apply.flag");
-		Path target = resolveTarget();
-		try {
-			String flagText = Files.readString(flag, StandardCharsets.UTF_8);
-			String expected = null;
-			for (String line : flagText.split("\\n")) {
-				if (line.startsWith("sha256=")) {
-					expected = line.substring("sha256=".length()).trim();
+		synchronized (fileOpLock) {
+			synchronized (lock) {
+				if (running(status)) {
+					throw new IllegalStateException("更新包正在下载或校验中，请稍后再应用");
 				}
 			}
-			String actual = sha256Of(source);
-			if (expected != null && !expected.isBlank() && !expected.equalsIgnoreCase(actual)) {
-				throw new IllegalStateException("待安装包的 sha256 校验失败");
+			if (!canApply()) {
+				throw new IllegalStateException("当前部署没有开启应用内安装；请确认程序以发布包运行");
 			}
-			if (isWindows()) {
-				return applyWindows(source, flag, target);
+			Path source = updateDir().resolve("app.jar");
+			Path flag = updateDir().resolve("apply.flag");
+			Path target = resolveTarget();
+			try {
+				String flagText = Files.readString(flag, StandardCharsets.UTF_8);
+				String expected = null;
+				for (String line : flagText.split("\\n")) {
+					if (line.startsWith("sha256=")) {
+						expected = line.substring("sha256=".length()).trim();
+					}
+				}
+				String actual = sha256Of(source);
+				if (expected != null && !expected.isBlank() && !expected.equalsIgnoreCase(actual)) {
+					throw new IllegalStateException("待安装包的 sha256 校验失败");
+				}
+				if (isWindows()) {
+					return applyWindows(source, flag, target);
+				}
+				return applyUnix(source, flag, target);
 			}
-			return applyUnix(source, flag, target);
-		}
-		catch (Exception e) {
-			throw new IllegalStateException("应用更新失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()), e);
+			catch (Exception e) {
+				throw new IllegalStateException("应用更新失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()), e);
+			}
 		}
 	}
 
@@ -142,7 +153,16 @@ public class UpdateDownloadService {
 		Path staged = target.resolveSibling(".app.jar.new");
 		Files.copy(source, staged, StandardCopyOption.REPLACE_EXISTING);
 		try {
-			Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+			Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (java.nio.file.AtomicMoveNotSupportedException atomicEx) {
+			try {
+				Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (Exception moveError) {
+				Files.copy(staged, target, StandardCopyOption.REPLACE_EXISTING);
+				Files.deleteIfExists(staged);
+			}
 		}
 		catch (Exception moveError) {
 			Files.copy(staged, target, StandardCopyOption.REPLACE_EXISTING);
@@ -165,15 +185,20 @@ public class UpdateDownloadService {
 		Path helper = updateDir().resolve("apply-update.cmd");
 		Path log = updateDir().resolve("apply-update.log");
 		String timestamp = String.valueOf(System.currentTimeMillis());
+		String safeTarget = escapeCmdPath(target);
+		String safeSource = escapeCmdPath(source);
+		String safeFlag = escapeCmdPath(flag);
+		String safeLog = escapeCmdPath(log);
+		String safeStart = escapeCmdPath(root.resolve("start.cmd"));
 		String script = "@echo off\r\n"
 				+ "chcp 65001 >nul\r\n"
 				+ "timeout /t 3 /nobreak >nul\r\n"
-				+ "if exist \"" + target + "\" copy /Y \"" + target + "\" \"" + target + ".bak-" + timestamp + "\" >>\"" + log + "\" 2>&1\r\n"
-				+ "copy /Y \"" + source + "\" \"" + target + "\" >>\"" + log + "\" 2>&1\r\n"
+				+ "if exist \"" + safeTarget + "\" copy /Y \"" + safeTarget + "\" \"" + safeTarget + ".bak-" + timestamp + "\" >>\"" + safeLog + "\" 2>&1\r\n"
+				+ "copy /Y \"" + safeSource + "\" \"" + safeTarget + "\" >>\"" + safeLog + "\" 2>&1\r\n"
 				+ "if errorlevel 1 exit /b 1\r\n"
-				+ "del /Q \"" + source + "\" >nul 2>&1\r\n"
-				+ "del /Q \"" + flag + "\" >nul 2>&1\r\n"
-				+ "start \"\" \"" + root.resolve("start.cmd") + "\" --no-browser\r\n";
+				+ "del /Q \"" + safeSource + "\" >nul 2>&1\r\n"
+				+ "del /Q \"" + safeFlag + "\" >nul 2>&1\r\n"
+				+ "start \"\" \"" + safeStart + "\" --no-browser\r\n";
 		Files.writeString(helper, script, StandardCharsets.UTF_8);
 		new ProcessBuilder("cmd.exe", "/c", "start", "", helper.toString()).start();
 		scheduleExit();
@@ -266,26 +291,41 @@ public class UpdateDownloadService {
 		}
 	}
 
+	private static String escapeCmdPath(Path path) {
+		String raw = path.toAbsolutePath().normalize().toString();
+		if (raw.indexOf('"') >= 0 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
+			throw new IllegalStateException("更新路径包含非法字符");
+		}
+		return raw.replace("%", "%%").replace("&", "^&");
+	}
+
 	public void clear() {
-		try {
-			Path downloads = downloadsDir();
-			if (Files.isDirectory(downloads)) {
-				try (var stream = Files.list(downloads)) {
-					stream.forEach((path) -> {
-						try {
-							Files.deleteIfExists(path);
-						}
-						catch (Exception e) {
-							log.warn("删除更新包失败 file={}", path, e);
-						}
-					});
+		synchronized (fileOpLock) {
+			synchronized (lock) {
+				if (running(status)) {
+					throw new IllegalStateException("更新包正在下载中，请稍后再清理");
 				}
 			}
-			Files.deleteIfExists(updateDir().resolve("app.jar"));
-			Files.deleteIfExists(updateDir().resolve("apply.flag"));
-		}
-		catch (Exception e) {
-			throw new IllegalStateException("清理下载记录失败：" + e.getMessage(), e);
+			try {
+				Path downloads = downloadsDir();
+				if (Files.isDirectory(downloads)) {
+					try (var stream = Files.list(downloads)) {
+						stream.forEach((path) -> {
+							try {
+								Files.deleteIfExists(path);
+							}
+							catch (Exception e) {
+								log.warn("删除更新包失败 file={}", path, e);
+							}
+						});
+					}
+				}
+				Files.deleteIfExists(updateDir().resolve("app.jar"));
+				Files.deleteIfExists(updateDir().resolve("apply.flag"));
+			}
+			catch (Exception e) {
+				throw new IllegalStateException("清理下载记录失败：" + e.getMessage(), e);
+			}
 		}
 	}
 
@@ -431,6 +471,9 @@ public class UpdateDownloadService {
 				throw new IllegalStateException("下载返回 HTTP " + code);
 			}
 			long total = connection.getContentLengthLong();
+			if (total > MAX_DOWNLOAD_BYTES) {
+				throw new IllegalStateException("更新包大小超过上限（512MB）");
+			}
 			synchronized (lock) {
 				status.setTotalBytes(total > 0 ? total : status.getTotalBytes());
 			}
@@ -441,8 +484,11 @@ public class UpdateDownloadService {
 				int read;
 				long downloaded = 0;
 				while ((read = input.read(buffer)) > 0) {
-					output.write(buffer, 0, read);
 					downloaded += read;
+					if (downloaded > MAX_DOWNLOAD_BYTES) {
+						throw new IllegalStateException("更新包大小超过上限（512MB）");
+					}
+					output.write(buffer, 0, read);
 					long elapsed = Math.max(1, System.currentTimeMillis() - started);
 					synchronized (lock) {
 						status.setDownloadedBytes(downloaded);

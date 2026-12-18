@@ -41,4 +41,7 @@ public class UploadFileRequest {
 	@JsonIgnore
 	public Boolean publicUpload;
 
+	@JsonIgnore
+	private Boolean allowAvatarPublicRead;
+
 }

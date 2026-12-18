@@ -26,6 +26,7 @@ import reactor.core.publisher.Flux;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -200,50 +201,55 @@ public class OpenAiCompatibleChatServiceImpl implements AiChatService {
 
 		requestBody.put("messages", messages);
 
+		return Flux.defer(() -> {
+			List<String> contentList = new ArrayList<>();
+			AtomicBoolean doneEmitted = new AtomicBoolean(false);
+			return webClient.post().uri(chatCompletionsUrl).header("Authorization", "Bearer " + apiKey)
+					.header("Content-Type", "application/json").bodyValue(requestBody).retrieve()
+					.bodyToFlux(String.class).timeout(Duration.ofMinutes(5)).mapNotNull(original -> {
+						log.debug("AI response chunk length={}", original == null ? 0 : original.length());
+						if ("[DONE]".equals(original)) {
+							if (!doneEmitted.compareAndSet(false, true)) {
+								return null;
+							}
+							if (consumer != null) {
+								consumer.accept(
+										new AiMessage(conversationId, "assistant", String.join("", contentList)));
+							}
+							return new StreamResponseEvent(EventTypeEnum.done, "");
+						}
+						try {
+							JsonNode jsonObject = objectMapper.readTree(original);
+							JsonNode choices = jsonObject.path("choices");
+							if (!choices.isArray() || choices.isEmpty()) {
+								return null;
+							}
+							JsonNode delta = choices.get(0).path("delta");
 
-		List<String> contentList = new ArrayList<>();
-		return webClient.post().uri(chatCompletionsUrl).header("Authorization", "Bearer " + apiKey)
-				.header("Content-Type", "application/json").bodyValue(requestBody).retrieve().bodyToFlux(String.class)
-				.timeout(Duration.ofMinutes(5)).mapNotNull(original -> {
-					log.debug("AI response chunk length={}", original == null ? 0 : original.length());
-					if ("[DONE]".equals(original)) {
+							String reasoningData = delta.path("reasoning_content").asText(null);
+							if (StringUtils.hasText(reasoningData)) {
+								return new StreamResponseEvent(EventTypeEnum.in_progress, "", reasoningData);
+							}
 
-						consumer.accept(new AiMessage(conversationId, "assistant", String.join("", contentList)));
-						return new StreamResponseEvent(EventTypeEnum.done, "");
-					}
-					try {
-						JsonNode jsonObject = objectMapper.readTree(original);
-						JsonNode choices = jsonObject.path("choices");
-						if (!choices.isArray() || choices.isEmpty()) {
+							String content = delta.path("content").asText(null);
+							if (content != null) {
+								contentList.add(content);
+								return new StreamResponseEvent(EventTypeEnum.in_progress, content);
+							}
 							return null;
 						}
-						JsonNode delta = choices.get(0).path("delta");
-
-
-						String reasoningData = delta.path("reasoning_content").asText(null);
-						if (StringUtils.hasText(reasoningData)) {
-							return new StreamResponseEvent(EventTypeEnum.in_progress, "", reasoningData);
+						catch (Exception e) {
+							log.error("Failed to parse response: {}", original, e);
+							return null;
 						}
-
-						String content = delta.path("content").asText(null);
-						if (content != null) {
-							contentList.add(content);
-							return new StreamResponseEvent(EventTypeEnum.in_progress, content);
-						}
-						return null;
-					}
-					catch (Exception e) {
-						log.error("Failed to parse response: {}", original, e);
-						return null;
-					}
-				}).filter(Objects::nonNull)
-				.retryWhen(Retry.backoff(2, Duration.ofSeconds(1))
-						.filter(e -> !(e instanceof WebClientResponseException wre) || wre.getStatusCode().is5xxServerError()))
+					}).filter(Objects::nonNull);
+		}).retryWhen(Retry.backoff(2, Duration.ofSeconds(1))
+				.filter(e -> !(e instanceof WebClientResponseException wre) || wre.getStatusCode().is5xxServerError()))
 				.onErrorResume(e -> {
 					if (e instanceof WebClientResponseException wre) {
 						log.error("HTTP error: {} - {}", wre.getStatusCode(), wre.getResponseBodyAsString());
-						return Flux.just(
-								new StreamResponseEvent(EventTypeEnum.error, "模型服务返回错误：" + wre.getStatusCode().value()));
+						return Flux.just(new StreamResponseEvent(EventTypeEnum.error,
+								"模型服务返回错误：" + wre.getStatusCode().value()));
 					}
 					log.error("AI network error", e);
 					return Flux.just(new StreamResponseEvent(EventTypeEnum.error, "模型服务连接失败，请稍后重试"));

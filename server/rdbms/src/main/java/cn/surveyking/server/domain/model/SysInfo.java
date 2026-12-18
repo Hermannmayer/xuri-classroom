@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import lombok.Data;
+import lombok.ToString;
 import org.apache.ibatis.type.JdbcType;
 
 import java.io.Serializable;
@@ -73,12 +74,14 @@ public class SysInfo implements Serializable {
 
 
 	@TableField(typeHandler = Jackson3TypeHandler.class, jdbcType = JdbcType.VARCHAR)
+	@ToString.Exclude
 	private SystemInfo.SystemSetting setting;
 
 
 
 
 	@TableField(typeHandler = Jackson3TypeHandler.class, jdbcType = JdbcType.VARCHAR)
+	@ToString.Exclude
 	private SystemInfo.AiSetting aiSetting;
 
 
@@ -86,6 +89,7 @@ public class SysInfo implements Serializable {
 
 
 	@TableField(typeHandler = Jackson3TypeHandler.class, jdbcType = JdbcType.VARCHAR)
+	@ToString.Exclude
 	private OAuthSetting oauthSetting;
 
 

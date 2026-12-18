@@ -12,33 +12,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public final class McpSchemaValidator {
 
+	private static final int MAX_DEPTH = 32;
 
 	private static final EnumSet<SurveySchema.QuestionType> CHOICE_TYPES = EnumSet.of(SurveySchema.QuestionType.Radio,
 			SurveySchema.QuestionType.Checkbox, SurveySchema.QuestionType.Select);
 
-
 	private static final EnumSet<SurveySchema.QuestionType> ANSWER_REQUIRED = EnumSet.of(
 			SurveySchema.QuestionType.Radio, SurveySchema.QuestionType.Checkbox, SurveySchema.QuestionType.Select,
 			SurveySchema.QuestionType.Judge, SurveySchema.QuestionType.FillBlank, SurveySchema.QuestionType.HorzBlank);
-
 
 	private static final EnumSet<SurveySchema.QuestionType> CONTAINER_TYPES = EnumSet.of(
 			SurveySchema.QuestionType.QuestionSet, SurveySchema.QuestionType.RandomSurvey);
@@ -58,7 +41,7 @@ public final class McpSchemaValidator {
 			errors.add("schema 为空：没有任何卷面内容");
 		}
 		else {
-			walk(root, exam, stats, errors, warnings, seenIds, true);
+			walk(root, exam, stats, errors, warnings, seenIds, true, 0);
 			if (stats.questions == 0) {
 				errors.add("卷面里没有任何题目（只有分页/说明这类空节点不算）");
 			}
@@ -80,8 +63,15 @@ public final class McpSchemaValidator {
 	}
 
 	private static void walk(SurveySchema node, boolean exam, Stats stats, List<String> errors, List<String> warnings,
-			Set<String> seenIds, boolean root) {
+			Set<String> seenIds, boolean root, int depth) {
 		if (node == null) {
+			return;
+		}
+		if (depth > MAX_DEPTH) {
+			if (!stats.depthExceeded) {
+				stats.depthExceeded = true;
+				errors.add("schema 嵌套层级超过上限（" + MAX_DEPTH + " 层）");
+			}
 			return;
 		}
 		SurveySchema.QuestionType type = node.getType();
@@ -107,7 +97,8 @@ public final class McpSchemaValidator {
 				else {
 					stats.score += score;
 				}
-				if (ANSWER_REQUIRED.contains(type) && !StringUtils.hasText(attribute.getExamCorrectAnswer())) {
+				if (ANSWER_REQUIRED.contains(type)
+						&& (attribute == null || !StringUtils.hasText(attribute.getExamCorrectAnswer()))) {
 					errors.add(label + "没有设置正确答案（examCorrectAnswer）");
 				}
 				if (attribute != null && attribute.getExamAnswerMode() == null) {
@@ -131,7 +122,7 @@ public final class McpSchemaValidator {
 			return;
 		}
 		for (SurveySchema child : node.getChildren()) {
-			walk(child, exam, stats, errors, warnings, seenIds, false);
+			walk(child, exam, stats, errors, warnings, seenIds, false, depth + 1);
 		}
 	}
 
@@ -140,12 +131,13 @@ public final class McpSchemaValidator {
 		return plain.length() <= 20 ? plain : plain.substring(0, 20) + "…";
 	}
 
-
 	static final class Stats {
 
 		int questions;
 
 		double score;
+
+		boolean depthExceeded;
 
 		final Map<String, Integer> byType = new LinkedHashMap<>();
 

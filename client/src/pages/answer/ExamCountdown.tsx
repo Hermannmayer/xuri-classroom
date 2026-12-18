@@ -10,6 +10,7 @@ interface ExamCountdownProps {
   serverOffsetMs: number;
   maxSubmitMinutes?: number;
   minSubmitMinutes?: number;
+  examEndTime?: number;
   sessionEndAt?: string;
   passMode?: boolean;
   passModePerSeconds?: number;
@@ -35,6 +36,7 @@ export default function ExamCountdown({
   serverOffsetMs,
   maxSubmitMinutes,
   minSubmitMinutes,
+  examEndTime,
   sessionEndAt,
   passMode,
   passModePerSeconds,
@@ -62,10 +64,11 @@ export default function ExamCountdown({
     sessionTriggeredRef.current = false;
     const end = sessionEndAt ? dayjs(sessionEndAt).valueOf() : NaN;
     const hasSessionEnd = Boolean(sessionEndAt && Number.isFinite(end));
+    const hasExamEnd = typeof examEndTime === 'number' && Number.isFinite(examEndTime) && examEndTime > 0;
     if (!hasSessionEnd) {
       setSessionLeftMs(undefined);
     }
-    if (!maxSubmitMinutes && !minSubmitMinutes && !hasSessionEnd) {
+    if (!maxSubmitMinutes && !minSubmitMinutes && !hasSessionEnd && !hasExamEnd) {
       setRemainMs(undefined);
       setMinWaitMs(0);
       return;
@@ -89,6 +92,9 @@ export default function ExamCountdown({
           // ignore storage errors
         }
       }
+    }
+    if (hasExamEnd) {
+      deadline = deadline > 0 ? Math.min(deadline, examEndTime) : examEndTime;
     }
 
     const tick = () => {
@@ -123,7 +129,7 @@ export default function ExamCountdown({
     const timer = window.setInterval(tick, 1000);
     tick();
     return () => window.clearInterval(timer);
-  }, [projectId, classToken, freshAttempt, startedAt, serverOffsetMs, maxSubmitMinutes, minSubmitMinutes, sessionEndAt, submittedRef]);
+  }, [projectId, classToken, freshAttempt, startedAt, serverOffsetMs, maxSubmitMinutes, minSubmitMinutes, examEndTime, sessionEndAt, submittedRef]);
 
   useEffect(() => {
     if (!passMode || !passModePerSeconds || !passQuestionId) {

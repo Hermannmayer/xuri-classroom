@@ -122,6 +122,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private static final String SHARE_URL_PREFIX = "/api/public/share/";
 
+	private static final int MAX_SHARE_EXPIRE_DAYS = 365;
+
 	private static final String ORIGIN_ANSWER = "answer";
 
 	private static final String ORIGIN_QUESTION = "question";
@@ -197,6 +199,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private cn.surveyking.server.mapper.ClassResourceMapper classResourceMapper;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private cn.surveyking.server.mapper.ProjectPartnerMapper projectPartnerMapper;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private cn.surveyking.server.mapper.RepoPartnerMapper repoPartnerMapper;
+
 	@Override
 	@CacheEvict(cacheNames = "fileCache", allEntries = true)
 	public void deleteFile(String id) {
@@ -271,7 +279,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				continue;
 			}
 			if (!filePermissionEvaluator.canRead(file)) {
-				skipped.add(file.getOriginalName() + "：无读取权限");
+				skipped.add(id + "：无读取权限");
 				continue;
 			}
 			files.add(file);
@@ -286,7 +294,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		try (ZipOutputStream zout = new ZipOutputStream(java.nio.file.Files.newOutputStream(tempZip),
 				StandardCharsets.UTF_8)) {
 			for (File file : files) {
-				if (writtenBytes >= maxZipBytes) {
+				if (writtenBytes >= maxZipBytes
+						|| (file.getFileSize() != null && file.getFileSize() > 0 && writtenBytes + file.getFileSize() > maxZipBytes)) {
 					skipped.add(file.getOriginalName() + "：超过批量打包大小上限");
 					continue;
 				}
@@ -296,10 +305,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					byte[] buf = new byte[8192];
 					int read;
 					while ((read = input.read(buf)) != -1) {
+						if (writtenBytes + read > maxZipBytes) {
+							throw new ErrorCodeException(ErrorCode.FileSizeExceeded);
+						}
 						zout.write(buf, 0, read);
 						writtenBytes += read;
 					}
 					zout.closeEntry();
+				}
+				catch (ErrorCodeException e) {
+					throw e;
 				}
 				catch (RuntimeException | IOException e) {
 					log.warn("批量打包跳过文件 id={} name={}", file.getId(), file.getOriginalName(), e);
@@ -353,15 +368,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return null;
 		}
 		int sharedFlag = Boolean.TRUE.equals(request.getPublicRead()) ? 1 : 0;
-		File existing = getOne(Wrappers.<File>lambdaQuery()
+		var query = Wrappers.<File>lambdaQuery()
 			.eq(File::getSha256, hash)
 			.ne(File::getDeleted, true)
 			.eq(File::getCreateBy, currentUserId)
 			.eq(File::getShared, sharedFlag)
-			.eq(File::getVisibility, sharedFlag)
-			.eq(StringUtils.isNotBlank(request.getFolderId()), File::getFolderId, request.getFolderId())
-			.orderByAsc(File::getCreateAt)
-			.last("limit 1"));
+			.eq(File::getVisibility, sharedFlag);
+		if (StringUtils.isNotBlank(request.getFolderId())) {
+			query.eq(File::getFolderId, request.getFolderId().trim());
+		}
+		else {
+			query.isNull(File::getFolderId);
+		}
+		File existing = getOne(query.orderByAsc(File::getCreateAt).last("limit 1"));
 		if (existing == null) {
 			return null;
 		}
@@ -621,7 +640,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
 		}
 		assertCurrentUserOwnsFileOrManager(file);
-		int expireDays = days == null || days <= 0 ? storageProperties.getShareExpireDays() : days;
+		int rawDays = days == null || days <= 0 ? storageProperties.getShareExpireDays() : days;
+		int expireDays = Math.min(Math.max(rawDays, 1), MAX_SHARE_EXPIRE_DAYS);
 		FileShare share = new FileShare().setFileId(fileId)
 			.setToken(newShareToken())
 			.setExpireAt(new Date(System.currentTimeMillis() + expireDays * 24L * 60L * 60L * 1000L))
@@ -697,18 +717,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				|| share.getExpireAt().before(new Date())) {
 			throw new AccessDeniedException("分享链接已失效");
 		}
-		var counter = Wrappers.<FileShare>lambdaUpdate()
-			.eq(FileShare::getId, share.getId())
-			.setSql("download_count = download_count + 1");
-		if (share.getMaxDownloads() != null && share.getMaxDownloads() > 0) {
-			counter.apply("download_count < max_downloads");
-		}
-		if (fileShareMapper.update(null, counter) == 0) {
-			throw new AccessDeniedException("分享链接已失效");
-		}
 		File file = getById(share.getFileId());
 		if (file == null) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);
+		}
+		var counter = Wrappers.<FileShare>lambdaUpdate()
+			.eq(FileShare::getId, share.getId())
+			.setSql("download_count = COALESCE(download_count, 0) + 1");
+		if (share.getMaxDownloads() != null && share.getMaxDownloads() > 0) {
+			counter.apply("COALESCE(download_count, 0) < max_downloads");
+		}
+		if (fileShareMapper.update(null, counter) == 0) {
+			throw new AccessDeniedException("分享链接已失效");
 		}
 		ResponseEntity<Resource> response = buildFileResponse(new FileQuery(file.getId()), file);
 		HttpHeaders headers = new HttpHeaders();
@@ -1093,6 +1113,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			}
 		}
 
+		validateUploadOwnerAndVisibility(request);
 		assertUploadAllowed(request, uploadSchema, originalName, extName);
 		validateMagicBytes(uploadFile, extName);
 		assertUploadSize(request, uploadSchema, uploadFile.getSize());
@@ -1310,18 +1331,26 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		catch (IOException e) {
 			throw new ErrorCodeException(ErrorCode.FileUploadError);
 		}
-		if (n < 4) {
-			return;
-		}
 		boolean ok = switch (ext) {
-			case "pdf" -> head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F';
-			case "zip", "docx", "xlsx", "pptx" ->
-				head[0] == 'P' && head[1] == 'K' && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
-			case "doc", "xls", "ppt" -> (head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF && (head[2] & 0xFF) == 0x11
-					&& (head[3] & 0xFF) == 0xE0;
+			case "pdf" -> n >= 4 && head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F';
+			case "zip", "docx", "xlsx", "pptx" -> n >= 4 && head[0] == 'P' && head[1] == 'K'
+					&& ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
+			case "doc", "xls", "ppt" -> n >= 4 && (head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF
+					&& (head[2] & 0xFF) == 0x11 && (head[3] & 0xFF) == 0xE0;
 			case "mp4", "m4a" -> n >= 8 && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p';
-			case "mp3" -> (head[0] == 'I' && head[1] == 'D' && head[2] == '3')
-					|| ((head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0);
+			case "mp3" -> n >= 3 && ((head[0] == 'I' && head[1] == 'D' && head[2] == '3')
+					|| ((head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0));
+			case "webp" -> n >= 12 && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+					&& head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P';
+			case "ico" -> n >= 6 && head[0] == 0x00 && head[1] == 0x00 && (head[2] == 0x01 || head[2] == 0x02)
+					&& head[3] == 0x00 && (head[4] != 0 || head[5] != 0);
+			case "png" -> n >= 8 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G'
+					&& head[4] == 0x0D && head[5] == 0x0A && head[6] == 0x1A && head[7] == 0x0A;
+			case "jpg", "jpeg" -> n >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8
+					&& (head[2] & 0xFF) == 0xFF;
+			case "gif" -> n >= 6 && head[0] == 'G' && head[1] == 'I' && head[2] == 'F' && head[3] == '8'
+					&& (head[4] == '7' || head[4] == '9') && head[5] == 'a';
+			case "bmp" -> n >= 2 && head[0] == 'B' && head[1] == 'M';
 			default -> true;
 		};
 		if (!ok) {
@@ -1336,19 +1365,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	}
 
 	private void assertQuestionAccepts(SurveySchema uploadSchema, String originalName, String extName) {
+		if (!isAllowedExtension(extName)) {
+			throw new ErrorCodeException(FileUploadError);
+		}
 		if (uploadSchema != null) {
 			SurveySchema.Attribute attribute = getUploadAttribute(uploadSchema);
 			String fileAccept = attribute.getFileAccept();
 			if (StringUtils.isNotEmpty(fileAccept)) {
 				boolean notAllowExtension = Arrays.stream(fileAccept.split(","))
-					.map(type -> type.trim().replaceFirst("\\.", ""))
+					.map(type -> type.trim().replaceFirst("^\\.", ""))
 					.noneMatch(type -> type.equalsIgnoreCase(extName));
 				if (notAllowExtension) {
 					throw new ErrorCodeException(FileUploadError);
 				}
-			}
-			else if (!isAllowedExtension(extName)) {
-				throw new ErrorCodeException(FileUploadError);
 			}
 			if ((SurveySchema.QuestionType.Signature.equals(uploadSchema.getType())
 					|| SurveySchema.QuestionType.RichText.equals(uploadSchema.getType())
@@ -1356,10 +1385,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					&& !isSupportImage(originalName)) {
 				throw new ErrorCodeException(FileUploadError);
 			}
-			return;
-		}
-		if (!isAllowedExtension(extName)) {
-			throw new ErrorCodeException(FileUploadError);
 		}
 	}
 
@@ -1403,9 +1428,148 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
+	/** 校验上传请求的 ownerType / ownerId / publicRead，防止普通用户伪造课程上传、越权挂载他人业务对象或强制公开可读 */
+	private void validateUploadOwnerAndVisibility(UploadFileRequest request) {
+		if (Boolean.TRUE.equals(request.getPublicUpload())) {
+			request.setOwnerType(null);
+			request.setOwnerId(null);
+			request.setPublicRead(null);
+			return;
+		}
+		String ownerType = StringUtils.trimToNull(request.getOwnerType());
+		String ownerId = StringUtils.trimToNull(request.getOwnerId());
+		request.setOwnerType(ownerType);
+		request.setOwnerId(ownerId);
+		boolean isAdminOrManager = SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
+		if (Boolean.TRUE.equals(request.getPublicRead())
+				&& !Boolean.TRUE.equals(request.getAllowAvatarPublicRead())
+				&& !canSetPublicRead(isAdminOrManager)) {
+			throw new AccessDeniedException("无权限设置公开可读文件");
+		}
+		if (ownerType == null) {
+			return;
+		}
+		String userId = SecurityContextUtils.getUserId();
+		switch (ownerType) {
+			case ORIGIN_COURSE -> {
+				if (!canUploadCourseFile(isAdminOrManager)) {
+					throw new AccessDeniedException("无权限上传课程文件");
+				}
+			}
+			case "project" -> {
+				if (ownerId == null) {
+					throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+				}
+				if (!isAdminOrManager) {
+					Project project = projectMapper.selectById(ownerId);
+					if (project == null || !canWriteProject(project, userId)) {
+						throw new AccessDeniedException("无权限向该项目上传文件");
+					}
+				}
+			}
+			case "repo" -> {
+				if (ownerId == null) {
+					throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+				}
+				if (!isAdminOrManager) {
+					cn.surveyking.server.domain.model.Repo repo = repoMapper.selectById(ownerId);
+					if (repo == null || !canWriteRepo(repo, userId)) {
+						throw new AccessDeniedException("无权限向该题库上传文件");
+					}
+				}
+			}
+			case "answer" -> {
+				if (ownerId == null) {
+					throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+				}
+				if (!isAdminOrManager) {
+					Answer answer = answerMapper.selectById(ownerId);
+					if (answer == null || (!Objects.equals(answer.getCreateBy(), userId)
+							&& !canWriteProjectById(answer.getProjectId(), userId))) {
+						throw new AccessDeniedException("无权限向该答卷绑定文件");
+					}
+				}
+			}
+			default -> throw new ErrorCodeException(ErrorCode.FileReferenceInvalid);
+		}
+	}
+
+	private boolean canSetPublicRead(boolean isAdminOrManager) {
+		return isAdminOrManager || SecurityContextUtils.hasAuthority("project:create")
+				|| SecurityContextUtils.hasAuthority("project:update")
+				|| SecurityContextUtils.hasAuthority("repo:create")
+				|| SecurityContextUtils.hasAuthority("repo:update")
+				|| SecurityContextUtils.hasAuthority("system:setting:update")
+				|| SecurityContextUtils.hasAuthority("notice:manage:system")
+				|| SecurityContextUtils.hasAuthority("notice:manage:class");
+	}
+
+	private boolean canUploadCourseFile(boolean isAdminOrManager) {
+		return isAdminOrManager || SecurityContextUtils.hasAuthority("course:create")
+				|| SecurityContextUtils.hasAuthority("course:update")
+				|| SecurityContextUtils.hasAuthority("class:manage")
+				|| SecurityContextUtils.hasAuthority("ROLE_teacher");
+	}
+
+	private boolean canWriteProjectById(String projectId, String userId) {
+		if (StringUtils.isBlank(projectId)) {
+			return false;
+		}
+		Project project = projectMapper.selectById(projectId);
+		return project != null && canWriteProject(project, userId);
+	}
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private cn.surveyking.server.service.UserDeptScopeService userDeptScopeService;
+
+	private boolean canWriteProject(Project project, String userId) {
+		if (Objects.equals(project.getCreateBy(), userId)) {
+			return true;
+		}
+		if (projectPartnerMapper != null && StringUtils.isNotBlank(userId)) {
+			java.util.Set<String> deptScope = userDeptScopeService != null
+					? userDeptScopeService.resolveDeptScope(userId) : java.util.Collections.emptySet();
+			return projectPartnerMapper.selectCount(Wrappers.<cn.surveyking.server.domain.model.ProjectPartner>lambdaQuery()
+					.eq(cn.surveyking.server.domain.model.ProjectPartner::getProjectId, project.getId())
+					.and(w -> {
+						w.eq(cn.surveyking.server.domain.model.ProjectPartner::getUserId, userId);
+						if (deptScope != null && !deptScope.isEmpty()) {
+							w.or().isNotNull(cn.surveyking.server.domain.model.ProjectPartner::getGroupId)
+									.in(cn.surveyking.server.domain.model.ProjectPartner::getGroupId, deptScope);
+						}
+					})) > 0;
+		}
+		return false;
+	}
+
+	private boolean canWriteRepo(cn.surveyking.server.domain.model.Repo repo, String userId) {
+		if (Objects.equals(repo.getCreateBy(), userId)) {
+			return true;
+		}
+		if (repoPartnerMapper != null && StringUtils.isNotBlank(userId)) {
+			java.util.Set<String> deptScope = userDeptScopeService != null
+					? userDeptScopeService.resolveDeptScope(userId) : java.util.Collections.emptySet();
+			return repoPartnerMapper.selectList(Wrappers.<cn.surveyking.server.domain.model.RepoPartner>lambdaQuery()
+					.eq(cn.surveyking.server.domain.model.RepoPartner::getRepoId, repo.getId())
+					.and(w -> {
+						w.eq(cn.surveyking.server.domain.model.RepoPartner::getUserId, userId);
+						if (deptScope != null && !deptScope.isEmpty()) {
+							w.or().isNotNull(cn.surveyking.server.domain.model.RepoPartner::getDeptId)
+									.in(cn.surveyking.server.domain.model.RepoPartner::getDeptId, deptScope);
+						}
+					}))
+					.stream()
+					.anyMatch(p -> (p.getAccessLevel() == null ? 2 : p.getAccessLevel()) >= 2);
+		}
+		return false;
+	}
+
 	/** 档位判定：课程上传走课程规则，其余按当前登录身份（老师/个人） */
 	private String policyScene(UploadFileRequest request, SurveySchema uploadSchema) {
-		if (request != null && ORIGIN_COURSE.equals(request.getOwnerType())) {
+		boolean isAdminOrManager = SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
+		if (request != null && ORIGIN_COURSE.equals(request.getOwnerType()) && canUploadCourseFile(isAdminOrManager)) {
 			return FilePolicyService.SCENE_COURSE;
 		}
 		return filePolicyService.currentScene();
@@ -1810,7 +1974,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					throw new ErrorCodeException(FileUploadError);
 				}
 				reader.setInput(imageInputStream, true, true);
-				long pixels = Math.multiplyExact((long) reader.getWidth(0), (long) reader.getHeight(0));
+				int width = reader.getWidth(0);
+				int height = reader.getHeight(0);
+				if (width <= 0 || height <= 0) {
+					throw new ErrorCodeException(FileUploadError);
+				}
+				long pixels = Math.multiplyExact((long) width, (long) height);
 				if (pixels <= 0 || pixels > storageProperties.getMaxImagePixels()) {
 					throw new ErrorCodeException(FileUploadError);
 				}

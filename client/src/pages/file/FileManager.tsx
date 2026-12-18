@@ -253,7 +253,10 @@ export default function FileManager() {
   const marquee = useMarqueeSelection({
     containerRef: gridRef,
     enabled: showGrid && canBatch && listRows.length > 0,
-    onSelect: (ids, additive) => setSelectedIds((prev) => (additive ? Array.from(new Set([...prev, ...ids])) : ids)),
+    onSelect: (ids, additive) => {
+      const fileIds = ids.filter((id) => !id.startsWith('folder:'));
+      setSelectedIds((prev) => (additive ? Array.from(new Set([...prev, ...fileIds])) : fileIds));
+    },
   });
 
   const loadFolderList = useCallback(async () => {
@@ -676,7 +679,6 @@ export default function FileManager() {
     return (
       <GridCell
         key={'folder:' + folder.id}
-        marqueeId={'folder:' + folder.id}
         title={folder.name || UNNAMED_FOLDER}
         selectable={manage}
         selected={selectedFolderIds.includes(folder.id)}

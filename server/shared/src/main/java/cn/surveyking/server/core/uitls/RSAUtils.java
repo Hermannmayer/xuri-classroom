@@ -13,7 +13,6 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 import java.util.HashMap;
 
 
@@ -23,9 +22,20 @@ import java.util.HashMap;
 public class RSAUtils {
 
 
-	public static String DEFAULT_PUBLIC_KEY = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCAh/pzDlAqf13DbP5lVE2koX7RvJKGfrA5Ml5XWCQ6kNQkyb2Mv1L8GOIMLvlyMWt3My5weilkJGWS9R943g7Ze3bZZiCV994BFvX0IdJstVoppKiJllF1i7+6UNjo9Or/qzFBRmy70Z5i44BhvKws32gPHS4Sib1p1mDXVbV6JQIDAQAB";
+	public static String DEFAULT_PUBLIC_KEY;
 
-	public static String DEFAULT_PRIVATE_KEY = "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAICH+nMOUCp/XcNs/mVUTaShftG8koZ+sDkyXldYJDqQ1CTJvYy/UvwY4gwu+XIxa3czLnB6KWQkZZL1H3jeDtl7dtlmIJX33gEW9fQh0my1WimkqImWUXWLv7pQ2Oj06v+rMUFGbLvRnmLjgGG8rCzfaA8dLhKJvWnWYNdVtXolAgMBAAECgYBI72CSS4v4IaBOVhoh2+3XPwEc+TnYcimDu25HeC/OwAJyAby7EpJ/lYsoSLuqLhsCYBu5HclBF1pAQzKhvriDqSqq8fs0psToB3PrRDbTbqg6XrWxOjf/5xqa1mN/tICZgqItnNkFT0w+WkBJpxZfMdohw3raEDPGSrr9UZj9vQJBALWvD3Y3oAFgaOdI3AiZKkZ+FunuTlq0r1bBNs/NYKxJBxI5HdZhKDt9JCv8Us3NGox9M4auSjwO/BQ/rOyTVE8CQQC1Gw+TXR6sbmrMlbgFYlEQiK0gJvz/V/MaJqO2lad+ojgEFu2CmXahlKPJoul4F40Etzft5B3HVs8Tz2132wlLAkAznFQ/F9QbMAD82qSuyJvKxJzLvUeC2tsIQQDKDSSOLHyWv6TrNlRQed8ho57+GWqWSCav9qjd4L/ZHLGJztxfAkAZLiIEQzY4k0GWIFrtpLXQrrAjgEg82GWchTLN+BDJspRHPUjYl62+2YPMTTJY2C1rMm48TTM2vAMepgB6YaHxAkEAgyAh6Zw4V4BROS+ysU7pjdsqqGIr8NWpjtQWKPLSn5RgDgzK6UMWpB7A39p3C/5vYR/Os288GdYUrASJzWr6Cw==";
+	public static String DEFAULT_PRIVATE_KEY;
+
+	static {
+		try {
+			HashMap<String, String> initialKeyPair = genKeyPair();
+			DEFAULT_PUBLIC_KEY = initialKeyPair.get("publicKey");
+			DEFAULT_PRIVATE_KEY = initialKeyPair.get("privateKey");
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new ExceptionInInitializerError(e);
+		}
+	}
 
 	@Value("${sk.security.rsa.public-key:}")
 	private String configuredPublicKey;
@@ -55,7 +65,7 @@ public class RSAUtils {
 	public static HashMap<String, String> genKeyPair() throws NoSuchAlgorithmException {
 		HashMap<String, String> keyMap = new HashMap<>();
 		KeyPairGenerator keyPairGen = KeyPairGenerator.getInstance("RSA");
-		keyPairGen.initialize(1024, new SecureRandom());
+		keyPairGen.initialize(2048, new SecureRandom());
 		KeyPair keyPair = keyPairGen.generateKeyPair();
 		RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
 		RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();

@@ -66,24 +66,19 @@ public class AnswerSubmitIdempotency implements SubmitIdempotencyStore {
 		// Fixed lock stripes never evict, avoiding lock-removal races between concurrent callers.
 	}
 
-	/** 提交幂等键 = 项目 + 答题人 + 答案指纹 */
+	/** 提交幂等键 = 项目 + 答题人 + 答案指纹（含 freshAttempt 并发保护） */
 	public String buildSubmitIdempotencyKey(AnswerRequest request) {
-
-		if (Boolean.TRUE.equals(request.getFreshAttempt())) {
-			return null;
-		}
 		String projectId = request.getProjectId();
 		if (!StringUtils.hasText(projectId) || ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
 			return null;
 		}
 		String actor = resolveSubmitActor(projectId);
 		if (!StringUtils.hasText(actor)) {
-
-
 			return null;
 		}
 
-		int fingerprint = Objects.hash(request.getAnswer(), request.getTempSave());
+		int fingerprint = Objects.hash(request.getAnswer(), request.getTempSave(),
+				StringUtils.hasText(request.getIdempotencyKey()) ? request.getIdempotencyKey().trim() : null);
 		return projectId + "|" + actor + "|" + fingerprint;
 	}
 

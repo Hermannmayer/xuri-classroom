@@ -197,7 +197,9 @@ export default function RichTextEditor({
       attributes: { class: 'rich-text-content' },
       transformPastedHTML: (html) => sanitizeHtml(html),
     },
-    onUpdate: ({ editor: current }) => onChange(current.getHTML()),
+    onUpdate: ({ editor: current }) => {
+      if (!disabled) onChange(current.getHTML());
+    },
   });
 
   useEffect(() => {
@@ -215,6 +217,7 @@ export default function RichTextEditor({
   }, [editor, value]);
 
   const uploadImage = async (file: File) => {
+    if (disabled) return;
     setUploading(true);
     try {
       const form = new FormData();
@@ -246,14 +249,14 @@ export default function RichTextEditor({
 
   const insertLibraryImage = (ids: string[]) => {
     const id = ids[0];
-    if (!editor || !id) return;
+    if (disabled || !editor || !id) return;
     editor.chain().focus().setImage({ src: publicFileUrl(id), alt: '' }).run();
     message.success('图片已插入');
     setPickerOpen(false);
   };
 
   const setLink = () => {
-    if (!editor) return;
+    if (disabled || !editor) return;
     const previous = editor.getAttributes('link').href as string | undefined;
     const raw = window.prompt('链接地址（http/https/mailto）', previous || 'https://');
     if (raw === null) return;
@@ -270,14 +273,14 @@ export default function RichTextEditor({
   };
 
   const insertFormula = () => {
-    if (!editor) return;
+    if (disabled || !editor) return;
     const latex = window.prompt('输入 LaTeX 公式，例如 \\frac{1}{2}', '');
     if (!latex || !latex.trim()) return;
     editor.chain().focus().insertContent({ type: 'formula', attrs: { latex: latex.trim() } }).run();
   };
 
   const insertQuestionRef = () => {
-    if (!editor) return;
+    if (disabled || !editor) return;
     const raw = window.prompt('输入要引用的题目编号或题目 id', '');
     if (!raw || !raw.trim()) return;
     const value = raw.trim();
@@ -321,8 +324,10 @@ export default function RichTextEditor({
       <div className="rt-toolbar" role="toolbar" aria-label="富文本工具栏">
         <select
           className="rt-select"
+          disabled={disabled}
           value={fontSizes.includes(Number(currentSize)) ? currentSize : '14'}
           onChange={(event) => {
+            if (disabled) return;
             editor.chain().focus().setMark('textStyle', { fontSize: event.target.value + 'px' }).run();
           }}
           title="字号"
@@ -333,8 +338,9 @@ export default function RichTextEditor({
           type="button"
           className="rt-btn"
           title="文字颜色"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => colorRef.current?.click()}
+          onClick={() => { if (!disabled) colorRef.current?.click(); }}
         >
           <FontColorsOutlined />
         </button>
@@ -359,8 +365,8 @@ export default function RichTextEditor({
         {mode !== 'answer' &&
           tool('library-image', '插入已有图片', <FolderOpenOutlined />, () => setPickerOpen(true))}
         {tool('code', '代码块', <CodeOutlined />, () => editor.chain().focus().toggleCodeBlock().run(), editor.isActive('codeBlock'))}
-        <button type="button" className="rt-btn rt-text-btn" title="插入公式" onMouseDown={(event) => event.preventDefault()} onClick={insertFormula}>fx</button>
-        <button type="button" className="rt-btn rt-text-btn" title="题目引用" onMouseDown={(event) => event.preventDefault()} onClick={insertQuestionRef}>题</button>
+        <button type="button" className="rt-btn rt-text-btn" title="插入公式" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={insertFormula}>fx</button>
+        <button type="button" className="rt-btn rt-text-btn" title="题目引用" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={insertQuestionRef}>题</button>
         <span className="rt-sep" />
         {tool('undo', '撤销', <UndoOutlined />, () => editor.chain().focus().undo().run(), false, !editor.can().undo())}
         {tool('redo', '重做', <RedoOutlined />, () => editor.chain().focus().redo().run(), false, !editor.can().redo())}
@@ -372,8 +378,10 @@ export default function RichTextEditor({
         ref={fileRef}
         type="file"
         accept="image/png,image/jpeg,image/gif,image/webp"
+        disabled={disabled}
         style={{ display: 'none' }}
         onChange={(event) => {
+          if (disabled) return;
           const file = event.target.files?.[0];
           if (file) void uploadImage(file);
         }}
@@ -381,8 +389,11 @@ export default function RichTextEditor({
       <input
         ref={colorRef}
         type="color"
+        disabled={disabled}
         style={{ display: 'none' }}
-        onChange={(event) => editor.chain().focus().setColor(event.target.value).run()}
+        onChange={(event) => {
+          if (!disabled) editor.chain().focus().setColor(event.target.value).run();
+        }}
       />
       {mode !== 'answer' && (
         <FilePickerModal

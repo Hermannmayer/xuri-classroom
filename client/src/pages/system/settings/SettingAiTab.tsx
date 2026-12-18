@@ -178,6 +178,7 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           rateLimitPerMinute: Number(v.rateLimitPerMinute ?? 10),
         },
       });
+      form.setFieldValue('apiKey', '');
       onDirtyChange(false);
       message.success('AI 设置已保存');
       await loadAiOverview();

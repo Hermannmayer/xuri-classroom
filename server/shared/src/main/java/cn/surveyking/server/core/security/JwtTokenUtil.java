@@ -115,7 +115,7 @@ public class JwtTokenUtil {
 			return;
 		}
 		pruneExpiredRevocations();
-		userRevokedBefore.put(userId, System.currentTimeMillis());
+		userRevokedBefore.put(userId, (System.currentTimeMillis() / 1000L) * 1000L);
 	}
 
 	/** 判断 JWT 是否已被主动吊销 */

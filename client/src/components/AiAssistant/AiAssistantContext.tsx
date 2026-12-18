@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { chatWithAi, getAiStatus, type AiChatAction, type AiStatus } from '../../api/ai';
+import { LOGOUT_EVENT } from '../../utils/answerStorage';
 import { usePageContext, type AiPageContextInfo } from './usePageContext';
 
 
@@ -90,6 +91,8 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const timeoutTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const lastContextLabelRef = useRef<string | undefined>(context.label);
   const [status, setStatus] = useState<AiStatus>();
   const [statusLoading, setStatusLoading] = useState(false);
@@ -143,12 +146,17 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       setSending(true);
       const controller = new AbortController();
       abortRef.current = controller;
+      if (timeoutTimerRef.current !== null) {
+        window.clearTimeout(timeoutTimerRef.current);
+      }
       const timeoutTimer = window.setTimeout(() => controller.abort(), 120_000);
+      timeoutTimerRef.current = timeoutTimer;
       try {
         const reply = await chatWithAi(
           { messages: history, context: context.payload },
           { signal: controller.signal },
         );
+        if (!mountedRef.current || controller.signal.aborted) return;
         const bubble: AiChatBubble = {
           id: newBubbleId(),
           role: 'assistant',
@@ -162,6 +170,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
         messagesRef.current = [...messagesRef.current, bubble];
         setMessages(messagesRef.current);
       } catch (error) {
+        if (!mountedRef.current) return;
         const msg = (error as Error)?.message || 'AI 暂时不可用，请稍后再试';
         const bubble: AiChatBubble = { id: newBubbleId(), role: 'assistant', content: '', error: msg };
         messagesRef.current = [...messagesRef.current, bubble];
@@ -171,26 +180,61 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
         }
       } finally {
         window.clearTimeout(timeoutTimer);
+        if (timeoutTimerRef.current === timeoutTimer) {
+          timeoutTimerRef.current = null;
+        }
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
         sendingRef.current = false;
-        setSending(false);
+        if (mountedRef.current) {
+          setSending(false);
+        }
       }
     },
     [context.payload, refreshStatus],
   );
 
   const stopGenerating = useCallback(() => {
+    if (timeoutTimerRef.current !== null) {
+      window.clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = null;
+    }
     abortRef.current?.abort();
   }, []);
 
   const clear = useCallback(() => {
+    if (timeoutTimerRef.current !== null) {
+      window.clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = null;
+    }
     abortRef.current?.abort();
     messagesRef.current = [];
     setMessages([]);
-    saveSessionHistory([]);
+    try {
+      window.sessionStorage.removeItem(SESSION_HISTORY_KEY);
+    } catch {
+      // ignore storage errors
+    }
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const handleLogout = () => {
+      clear();
+      setOpen(false);
+    };
+    window.addEventListener(LOGOUT_EVENT, handleLogout);
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener(LOGOUT_EVENT, handleLogout);
+      if (timeoutTimerRef.current !== null) {
+        window.clearTimeout(timeoutTimerRef.current);
+        timeoutTimerRef.current = null;
+      }
+      abortRef.current?.abort();
+    };
+  }, [clear]);
 
   const value = useMemo<AiAssistantValue>(
     () => ({

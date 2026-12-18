@@ -89,7 +89,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 	private SpelExpressionParser spelParser = new SpelExpressionParser();
 
-	private List<String> projectSettingUpdateKeys;
+	private volatile List<String> projectSettingUpdateKeys;
 
 	@Override
 	public PaginationResponse<ProjectView> listProject(ProjectQuery query) {
@@ -665,10 +665,13 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 	/** spel漏洞修复，只允许更新指定参数 */
 	private void validateSettingKey(String expressionString) {
-		if (projectSettingUpdateKeys == null) {
-			projectSettingUpdateKeys = ClassUtils.flatClassFields(ProjectSetting.class, new ArrayList<>(), 2);
+		List<String> keys = projectSettingUpdateKeys;
+		if (keys == null) {
+			keys = java.util.Collections.unmodifiableList(
+					ClassUtils.flatClassFields(ProjectSetting.class, new ArrayList<>(), 2));
+			projectSettingUpdateKeys = keys;
 		}
-		if (!projectSettingUpdateKeys.contains(expressionString)) {
+		if (isBlank(expressionString) || !keys.contains(expressionString)) {
 			throw new ValidationException("非法的更新参数");
 		}
 	}

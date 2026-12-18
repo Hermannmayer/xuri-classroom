@@ -107,6 +107,7 @@ public class AiApi {
 	@PostMapping("/paper/pick")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public Map<String, Object> pickPaper(@RequestBody AiPaperPickRequest request) {
+		assertNotIntercepted();
 		String jobId = aiPaperPickService.pick(request);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("jobId", jobId);
@@ -168,6 +169,7 @@ public class AiApi {
 	@PostMapping("/paper/check")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public Map<String, Object> checkPaper(@RequestBody AiPaperCheckRequest request) {
+		assertNotIntercepted();
 		String jobId = aiPaperCheckService.check(request);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("jobId", jobId);
@@ -180,6 +182,7 @@ public class AiApi {
 	@PostMapping("/repo/audit")
 	@PreAuthorize("hasAuthority('ai:use')")
 	public Map<String, Object> auditRepo(@RequestBody AiRepoAuditRequest request) {
+		assertNotIntercepted();
 		String jobId = aiRepoAuditService.audit(request);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("jobId", jobId);
@@ -205,6 +208,7 @@ public class AiApi {
 	@PostMapping("/practice/recommend")
 	@PreAuthorize("hasAuthority('ai:use') and (hasAuthority('project:report') or hasRole('admin'))")
 	public Map<String, Object> recommendPractice(@RequestBody AiPracticeRecommendRequest request) {
+		assertNotIntercepted();
 		String jobId = aiPracticeRecommendService.recommend(request);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("jobId", jobId);
@@ -331,6 +335,13 @@ public class AiApi {
 	@PreAuthorize("hasAuthority('ai:use')")
 	public AiUsageView usageToday() {
 		return aiUsageService.today();
+	}
+
+	private void assertNotIntercepted() {
+		if (aiInvocationInterceptor != null && aiInvocationInterceptor.isActive()) {
+			throw new cn.surveyking.server.core.exception.ErrorCodeException(
+					cn.surveyking.server.core.constant.ErrorCode.ValidationError, "当前模式已拦截外部 AI 调用");
+		}
 	}
 
 }

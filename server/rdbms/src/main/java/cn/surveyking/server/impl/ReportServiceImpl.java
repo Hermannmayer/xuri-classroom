@@ -128,7 +128,8 @@ public class ReportServiceImpl implements ReportService {
 			}
 			for (Answer answer : batch) {
 				started += 1;
-				if (Integer.valueOf(1).equals(answer.getTempSave())) {
+				boolean isDraft = Integer.valueOf(0).equals(answer.getTempSave());
+				if (!isDraft) {
 					submitted += 1;
 				}
 				if (Boolean.TRUE.equals(answer.getIsAnonymous())) {
@@ -142,7 +143,7 @@ public class ReportServiceImpl implements ReportService {
 						durationCount += 1;
 					}
 				}
-				if (Integer.valueOf(0).equals(answer.getTempSave())) {
+				if (isDraft) {
 					continue;
 				}
 				Map<String, Double> qScoreMap = answer.getExamInfo() != null
@@ -225,11 +226,11 @@ public class ReportServiceImpl implements ReportService {
 			ReportAnalyticsView.QuestionStatRow row = new ReportAnalyticsView.QuestionStatRow();
 			row.setId(qid);
 			row.setMax(max);
-			row.setTotal(started);
+			row.setTotal(submitted);
 			row.setAnswered(cnt[0]);
 			row.setScored(cnt[1]);
 			row.setWrong(cnt[1] - cnt[2]);
-			row.setBlank(started - cnt[0]);
+			row.setBlank(Math.max(0, submitted - cnt[0]));
 			row.setRate(cnt[1] > 0 ? cnt[2] * 100.0 / cnt[1] : null);
 			row.setAvg(cnt[1] > 0 ? qScoreSum.get(qid)[0] / cnt[1] : null);
 			Double highRate = groupCorrectRate(highGroup, qid, max);

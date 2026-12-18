@@ -180,6 +180,7 @@ export default function PublicAnswer() {
   const passDeadlineRef = useRef(0);
   const confirmModalRef = useRef<{ destroy: () => void } | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
+  const tempSaveTimerRef = useRef<number | null>(null);
 
   const passSettledRef = useRef<string | null>(null);
   const passTimerRef = useRef<number | undefined>(undefined);
@@ -313,7 +314,7 @@ export default function PublicAnswer() {
 
   useEffect(() => {
     if (!project || result) return;
-    if (project.answer) return;
+    if (project.answer && Object.keys(project.answer).length > 0) return;
 
     const draft = readDraft(id);
     const draftValues = draft?.values as Record<string, AnswerValue> | undefined;
@@ -348,6 +349,8 @@ export default function PublicAnswer() {
     if (project.setting?.answerSetting?.autoSave === false) return;
     if (Object.keys(values).length === 0) return;
     const timer = window.setTimeout(async () => {
+      tempSaveTimerRef.current = null;
+      if (submittingRef.current || submittedRef.current) return;
       try {
         await post('/api/public/tempSaveAnswer', {
           projectId: id,
@@ -361,7 +364,13 @@ export default function PublicAnswer() {
         // 暂存失败不打扰用户，本地草稿仍然在
       }
     }, 8000);
-    return () => window.clearTimeout(timer);
+    tempSaveTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (tempSaveTimerRef.current === timer) {
+        tempSaveTimerRef.current = null;
+      }
+    };
   }, [values, project, result, id]);
 
   useEffect(() => {
@@ -1141,6 +1150,10 @@ export default function PublicAnswer() {
         return;
       }
     }
+    if (tempSaveTimerRef.current !== null) {
+      window.clearTimeout(tempSaveTimerRef.current);
+      tempSaveTimerRef.current = null;
+    }
     submittingRef.current = true;
     if (mode === 'auto') submittedRef.current = true;
     setSubmitting(true);
@@ -1749,7 +1762,7 @@ export default function PublicAnswer() {
             已提交
           </div>
           {html ? (
-            <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html, { FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'style'], FORBID_ATTR: ['style'] }) }} />
+            <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html, { FORBID_TAGS: ['form', 'input', 'textarea', 'select', 'button', 'iframe', 'object', 'embed', 'style'], FORBID_ATTR: ['style'] }) }} />
           ) : (
             <div style={{ color: 'var(--bp-text-soft)', fontSize: 13 }}>感谢你的填写。</div>
           )}
@@ -1965,6 +1978,7 @@ export default function PublicAnswer() {
           serverOffsetMs={serverOffsetMs}
           maxSubmitMinutes={project?.setting?.examSetting?.maxSubmitMinutes}
           minSubmitMinutes={minSubmitMinutes}
+          examEndTime={project?.setting?.examSetting?.endTime}
           sessionEndAt={sessionEndAt}
           passMode={passMode}
           passModePerSeconds={passModePerSeconds}

@@ -125,7 +125,7 @@ User=${RUN_USER}
 Group=${RUN_USER}
 WorkingDirectory=${INSTALL_DIR}
 EnvironmentFile=${ENV_FILE}
-ExecStart=${JAVA_BIN} -jar ${TARGET_JAR}
+ExecStart="${JAVA_BIN}" -Djava.awt.headless=true -jar "${TARGET_JAR}"
 SuccessExitStatus=143
 Restart=always
 RestartSec=5

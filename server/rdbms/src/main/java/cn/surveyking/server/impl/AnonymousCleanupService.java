@@ -34,7 +34,7 @@ import java.util.Date;
 public class AnonymousCleanupService {
 
 
-	public static final int DEFAULT_RETENTION_DAYS = 90;
+	public static final int DEFAULT_RETENTION_DAYS = 30;
 
 
 	public static final int MIN_RETENTION_DAYS = 1;
@@ -59,8 +59,8 @@ public class AnonymousCleanupService {
 		SysInfo info = sysInfoMapper.selectById(SYS_INFO_ID);
 		SystemInfo.SystemSetting setting = info == null ? null : info.getSetting();
 
-		if (setting != null && Boolean.FALSE.equals(setting.getAnonymousCleanupEnabled())) {
-			log.info("匿名答卷自动清理已关闭，跳过");
+		if (setting == null || !Boolean.TRUE.equals(setting.getAnonymousCleanupEnabled())) {
+			log.info("匿名答卷自动清理未开启，跳过");
 			return;
 		}
 		int retentionDays = normalizeRetentionDays(setting == null ? null : setting.getAnonymousRetentionDays());
@@ -133,7 +133,7 @@ public class AnonymousCleanupService {
 		}
 	}
 
-	/** 保留天数：缺省 90，越界夹到 1~3650 */
+	/** 保留天数：缺省 30，越界夹到 1~3650 */
 	private int normalizeRetentionDays(Integer days) {
 		if (days == null) {
 			return DEFAULT_RETENTION_DAYS;

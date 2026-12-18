@@ -21,22 +21,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-
-
-
-
-
-
-
-
-
-
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AiUsageServiceImpl implements AiUsageService {
-
 
 	private static final int MAX_ERROR_LENGTH = 500;
 
@@ -74,27 +62,34 @@ public class AiUsageServiceImpl implements AiUsageService {
 	@Override
 	public void record(String userId, String scene, String model, int promptTokens, int completionTokens, long costMs,
 			String status, String error) {
+		record(userId, scene, model, promptTokens, completionTokens, null, costMs, status, error);
+	}
+
+	/** 记一笔用量：上游返回了 totalTokens 时优先采信（避免忽略 reasoning_tokens 等额外计费项） */
+	public void record(String userId, String scene, String model, int promptTokens, int completionTokens,
+			Integer totalTokens, long costMs, String status, String error) {
 		synchronized (quotaLock) {
 			try {
 				int prompt = Math.max(0, promptTokens);
 				int completion = Math.max(0, completionTokens);
+				int total = (totalTokens != null && totalTokens.intValue() > 0) ? totalTokens.intValue()
+						: (prompt + completion);
 				AiUsage usage = new AiUsage();
 				usage.setUserId(StringUtils.hasText(userId) ? userId : "-");
 				usage.setScene(StringUtils.hasText(scene) ? scene : "-");
 				usage.setModel(model);
 				usage.setPromptTokens(Integer.valueOf(prompt));
 				usage.setCompletionTokens(Integer.valueOf(completion));
-				usage.setTotalTokens(Integer.valueOf(prompt + completion));
+				usage.setTotalTokens(Integer.valueOf(total));
 				usage.setCostMs(Long.valueOf(Math.max(0L, costMs)));
 				usage.setStatus(StringUtils.hasText(status) ? status : AiUsage.STATUS_OK);
 				usage.setError(truncate(error));
 				usage.setCreateAt(new Date());
 				aiUsageMapper.insert(usage);
 				log.info("AI 用量: user={}, scene={}, model={}, tokens={}+{}={}, costMs={}, status={}", usage.getUserId(),
-						usage.getScene(), model, prompt, completion, prompt + completion, costMs, usage.getStatus());
+						usage.getScene(), model, prompt, completion, total, costMs, usage.getStatus());
 			}
 			catch (Exception e) {
-
 				log.error("AI 用量记账失败（不影响本次调用）: user={}, scene={}", userId, scene, e);
 			}
 		}

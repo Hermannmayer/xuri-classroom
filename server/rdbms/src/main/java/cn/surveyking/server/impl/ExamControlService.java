@@ -183,16 +183,17 @@ public class ExamControlService {
 			answer = answerService.getOne(Wrappers.<Answer>lambdaQuery()
 				.eq(Answer::getProjectId, request.getProjectId())
 				.eq(Answer::getCreateBy, SecurityContextUtils.getUserId())
+				.eq(Answer::getTempSave, 0)
 				.orderByDesc(Answer::getCreateAt)
 				.last("limit 1"));
 		}
-		if (answer == null) {
+		if (answer == null || Integer.valueOf(1).equals(answer.getTempSave())) {
 			return 0;
 		}
 
 		synchronized (switchScreenLocks.get(answer.getId(), k -> new Object())) {
 			Answer latest = answerService.getById(answer.getId());
-			if (latest == null) {
+			if (latest == null || Integer.valueOf(1).equals(latest.getTempSave())) {
 				return 0;
 			}
 			AnswerMetaInfo metaInfo = latest.getMetaInfo() == null ? new AnswerMetaInfo() : latest.getMetaInfo();
@@ -291,7 +292,9 @@ public class ExamControlService {
 			return;
 		}
 
-		if (ProjectModeEnum.exam.equals(project.getMode()) && answerView.getExamInfo() != null) {
+		boolean scoringEnabled = ProjectModeEnum.exam.equals(project.getMode())
+				|| Boolean.TRUE.equals(examSetting.getScoringEnabled());
+		if (scoringEnabled && answerView.getExamInfo() != null) {
 			LinkedHashMap<String, Double> questionScore = answerView.getExamInfo().getQuestionScore();
 			if (questionScore != null) {
 				timeouts.forEach(questionId -> questionScore.put(questionId, 0.0D));
@@ -314,11 +317,14 @@ public class ExamControlService {
 		}
 		savedMeta.setPassModeTimeouts(new ArrayList<>(timeouts));
 		saved.setMetaInfo(savedMeta);
-		if (ProjectModeEnum.exam.equals(project.getMode())) {
+		if (scoringEnabled) {
 			saved.setExamScore(answerView.getExamScore());
 			saved.setExamInfo(answerView.getExamInfo());
 		}
 		answerService.updateById(saved);
+		if (scoringEnabled) {
+			answerService.rebuildAnswerItems(saved);
+		}
 	}
 
 	/** 判断考试是否结束，未设置默认为已结束 */

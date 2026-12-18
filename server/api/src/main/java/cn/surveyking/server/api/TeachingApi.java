@@ -129,7 +129,7 @@ public class TeachingApi {
 
 	/** 修改班级（名称 / 上级 / 有效期） */
 	@PostMapping("/classes/update")
-	@PreAuthorize("hasAuthority('system:dept:update') or hasRole('admin')")
+	@PreAuthorize("hasAnyAuthority('system:dept:update','class:list') or hasRole('admin')")
 	public void updateClass(@RequestBody DeptRequest request) {
 		classService.updateClass(request);
 	}

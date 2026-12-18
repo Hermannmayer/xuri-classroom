@@ -43,8 +43,8 @@ public class LocalAdminResetApi {
 	@PostMapping("/local-reset-admin")
 	public Map<String, Object> localResetAdmin(@RequestBody Map<String, String> body, HttpServletRequest request) {
 		String remoteAddr = request == null ? null : request.getRemoteAddr();
-		if (!isLoopback(remoteAddr)) {
-			throw new AccessDeniedException("仅允许本机回环地址调用");
+		if (!isLoopback(remoteAddr) || hasProxyForwardHeaders(request)) {
+			throw new AccessDeniedException("仅允许本机回环地址直接调用");
 		}
 		String token = body == null ? null : body.get("token");
 		String newPassword = body == null ? null : body.get("newPassword");
@@ -97,6 +97,15 @@ public class LocalAdminResetApi {
 
 	private static boolean isLoopback(String addr) {
 		return "127.0.0.1".equals(addr) || "::1".equals(addr) || "0:0:0:0:0:0:0:1".equals(addr);
+	}
+
+	private static boolean hasProxyForwardHeaders(HttpServletRequest request) {
+		if (request == null) {
+			return false;
+		}
+		return StringUtils.hasText(request.getHeader("X-Forwarded-For"))
+				|| StringUtils.hasText(request.getHeader("X-Real-IP"))
+				|| StringUtils.hasText(request.getHeader("Forwarded"));
 	}
 
 	private static boolean isStrongPassword(String password) {

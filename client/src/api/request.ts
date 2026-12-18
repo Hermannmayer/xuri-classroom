@@ -28,7 +28,7 @@ export function isAbortError(err: unknown): boolean {
   return (err instanceof ApiError && err.code === -2) || (err instanceof DOMException && err.name === 'AbortError');
 }
 
-function isUnauthorizedCode(code: number): boolean {
+export function isUnauthorizedCode(code: number): boolean {
   return code === 401 || (code >= 40100 && code < 40200);
 }
 
@@ -51,6 +51,10 @@ let onUnauthorized = () => {
 };
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
+}
+
+export function triggerUnauthorized() {
+  onUnauthorized();
 }
 
 const CHINESE = /[\u4e00-\u9fa5]/;

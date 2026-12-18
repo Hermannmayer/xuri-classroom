@@ -352,7 +352,7 @@ export default function SurveyData() {
           setTimeOnServer(false);
           if (!degradedWarned.current) {
             degradedWarned.current = true;
-            message.warning('按交卷时间过滤暂时只在前端生效（后端未接受该参数），筛选结果仍然准确');
+            message.warning('按交卷时间过滤暂时只在当前页生效（后端未接受该参数），翻页后需重新查看');
           }
         }
       } else {
@@ -522,6 +522,7 @@ export default function SurveyData() {
           <Space size={4}>
             {v === 1 ? <Tag color="success">已提交</Tag> : <Tag color="warning">暂存</Tag>}
             {gradeStatusOf(row) === 'pending' && <Tag color="processing">待批改</Tag>}
+            {gradeStatusOf(row) === 'graded' && <Tag color="cyan">已批改</Tag>}
             {(row as { aiGraded?: boolean }).aiGraded && <Tag color="purple">AI 待复核</Tag>}
           </Space>
         ),

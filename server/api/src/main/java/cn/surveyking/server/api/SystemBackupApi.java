@@ -75,12 +75,21 @@ public class SystemBackupApi {
 		return result;
 	}
 
-	/** 手动清理过期的匿名答卷（按系统设置里的保留天数） */
+	/** 手动清理过期的匿名答卷（支持显式传 days 参数，缺省按系统设置里的保留天数） */
 	@PostMapping("/anonymous/cleanup")
 	@PreAuthorize("hasRole('admin') or hasAuthority('system:setting:update')")
-	public Map<String, Object> cleanupAnonymousAnswers() {
+	public Map<String, Object> cleanupAnonymousAnswers(@RequestParam(required = false) Integer days,
+			@RequestBody(required = false) Map<String, Object> body) {
+		Integer effectiveDays = days;
+		if (effectiveDays == null && body != null) {
+			Object rawDays = body.get("days") != null ? body.get("days") : body.get("retentionDays");
+			if (rawDays instanceof Number n) {
+				effectiveDays = n.intValue();
+			}
+		}
 		Map<String, Object> result = new HashMap<>();
-		result.put("deleted", anonymousCleanupService.runNow());
+		result.put("deleted", effectiveDays != null ? anonymousCleanupService.runNow(effectiveDays)
+				: anonymousCleanupService.runNow());
 		return result;
 	}
 

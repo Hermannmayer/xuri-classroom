@@ -59,7 +59,7 @@ public class DeptApi {
 	}
 
 	@PostMapping("/dept/sort")
-	@PreAuthorize("hasAuthority('system:dept:create')")
+	@PreAuthorize("hasAuthority('system:dept:update')")
 	public void sortOrg(@RequestBody DeptSortRequest request) {
 		deptService.sortDept(request);
 	}

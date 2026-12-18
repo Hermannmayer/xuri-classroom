@@ -21,6 +21,42 @@ const SANITIZE_CONFIG = {
   FORBID_ATTR: ['onerror', 'onload', 'onclick'],
 };
 
+const SAFE_STYLE_PROPS = new Set([
+  'color',
+  'background-color',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'text-align',
+  'text-decoration',
+]);
+
+let styleHookInstalled = false;
+function ensureSafeStyleHook() {
+  if (styleHookInstalled) return;
+  styleHookInstalled = true;
+  DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+    if (data.attrName !== 'style') return;
+    const kept = data.attrValue
+      .split(';')
+      .map((decl) => decl.trim())
+      .filter((decl) => {
+        const idx = decl.indexOf(':');
+        if (idx <= 0) return false;
+        const prop = decl.slice(0, idx).trim().toLowerCase();
+        const val = decl.slice(idx + 1).trim().toLowerCase();
+        if (!SAFE_STYLE_PROPS.has(prop)) return false;
+        if (val.includes('url(') || val.includes('expression(') || val.includes('javascript:')) return false;
+        return true;
+      });
+    if (kept.length === 0) {
+      data.keepAttr = false;
+    } else {
+      data.attrValue = kept.join('; ');
+    }
+  });
+}
+
 export interface RichTextContentProps {
   html?: string;
   style?: CSSProperties;
@@ -44,7 +80,10 @@ function RichTextContent({
 }: RichTextContentProps) {
   const ref = useRef<HTMLElement>(null);
   const [previewSrc, setPreviewSrc] = useState<string>();
-  const clean = useMemo(() => DOMPurify.sanitize(html ?? '', SANITIZE_CONFIG), [html]);
+  const clean = useMemo(() => {
+    ensureSafeStyleHook();
+    return DOMPurify.sanitize(html ?? '', SANITIZE_CONFIG);
+  }, [html]);
 
   useEffect(() => {
     if (!zoomable && !onImageClick) return;
@@ -54,6 +93,8 @@ function RichTextContent({
     for (const image of images) {
       image.title = '点击放大查看';
       image.style.cursor = 'zoom-in';
+      image.tabIndex = 0;
+      image.setAttribute('role', 'button');
     }
     const openImage = (target: EventTarget | null) => {
       if (!(target instanceof HTMLImageElement)) return false;

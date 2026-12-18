@@ -406,9 +406,15 @@ public class McpTools {
 		}
 	}
 
+	private static final int MAX_SCHEMA_DEPTH = 32;
+
 	/** 整卷满分：递归累加 examScore（容器节点自己不占分） */
 	static double sumExamScore(SurveySchema schema) {
-		if (schema == null) {
+		return sumExamScore(schema, 0);
+	}
+
+	private static double sumExamScore(SurveySchema schema, int depth) {
+		if (schema == null || depth > MAX_SCHEMA_DEPTH) {
 			return 0D;
 		}
 		double total = 0D;
@@ -418,7 +424,7 @@ public class McpTools {
 		}
 		if (schema.getChildren() != null) {
 			for (SurveySchema child : schema.getChildren()) {
-				total += sumExamScore(child);
+				total += sumExamScore(child, depth + 1);
 			}
 		}
 		return total;

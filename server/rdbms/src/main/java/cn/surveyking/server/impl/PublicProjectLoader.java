@@ -248,6 +248,13 @@ public class PublicProjectLoader {
 				if (draft != null) {
 					projectView.setAnswerId(draft.getId());
 					projectView.setAnswer(draft.getTempAnswer());
+					projectView.setTempAnswer(draft.getTempAnswer());
+					if (draft.getMetaInfo() != null) {
+						projectView.setMetaInfo(draft.getMetaInfo());
+					}
+					if (draft.getSurvey() != null) {
+						projectView.setSurvey(trimSnapshotForPublic(project, draft.getSurvey()));
+					}
 				}
 			}
 		}

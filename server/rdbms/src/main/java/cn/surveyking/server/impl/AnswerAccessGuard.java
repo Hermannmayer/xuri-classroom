@@ -71,7 +71,8 @@ public class AnswerAccessGuard {
 			throw new AccessDeniedException("无权限访问该答案");
 		}
 
-		if (Objects.equals(answer.getCreateBy(), SecurityContextUtils.getUserId())) {
+		String currentUserId = SecurityContextUtils.getUserId();
+		if (StringUtils.hasText(currentUserId) && Objects.equals(answer.getCreateBy(), currentUserId)) {
 			return;
 		}
 		if (canManageProject(answer.getProjectId())) {

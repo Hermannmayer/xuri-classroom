@@ -50,6 +50,7 @@ interface NoticeFormValues {
   title: string;
 
   classId?: string;
+  classAudience?: 'all' | 'student' | 'teacher';
   pinned?: boolean;
 
   expireAt?: Dayjs;
@@ -75,6 +76,10 @@ function plainText(html: string): string {
     .replace(/&nbsp;/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function hasRichContent(html: string): boolean {
+  return Boolean(plainText(html)) || /<img\b/i.test(html);
 }
 
 /** 转义 HTML 特殊字符：AI 返回的是纯文本，不转义就会被富文本编辑器当成标签解析 */
@@ -107,6 +112,7 @@ export default function NoticeEditor({
   const [classError, setClassError] = useState<string>();
 
   const [audience, setAudience] = useState<NoticeAudienceTarget>('all');
+  const [draftId, setDraftId] = useState<string | undefined>(notice?.id);
 
 
   const [draftOpen, setDraftOpen] = useState(false);
@@ -153,6 +159,7 @@ export default function NoticeEditor({
     form.resetFields();
     setContent(notice?.content ?? '');
     setAudience(initialTarget(notice));
+    setDraftId(notice?.id);
 
     setDraftOpen(false);
     setDraftError(undefined);
@@ -160,6 +167,11 @@ export default function NoticeEditor({
     form.setFieldsValue({
       title: notice?.title ?? '',
       classId: notice?.scopeType === 'class' ? (notice.scopeId ?? undefined) : undefined,
+      classAudience:
+        notice?.scopeType === 'class' &&
+        (notice.audience === 'all' || notice.audience === 'student' || notice.audience === 'teacher')
+          ? notice.audience
+          : 'all',
       pinned: Boolean(notice?.pinned),
       expireAt: notice?.expireAt ? dayjs(notice.expireAt) : undefined,
     });
@@ -244,7 +256,7 @@ export default function NoticeEditor({
       message.warning('请选择要接收公告的班级');
       return;
     }
-    if (!plainText(content)) {
+    if (!hasRichContent(content)) {
       message.warning('请填写公告正文');
       return;
     }
@@ -253,19 +265,10 @@ export default function NoticeEditor({
       return;
     }
 
-
-
-
-    const classAudience =
-      notice?.scopeType === 'class' && (notice.audience === 'teacher' || notice.audience === 'student')
-        ? notice.audience
-        : 'student';
+    const classAudience = values.classAudience ?? 'all';
     const body = {
       title: values.title.trim(),
       content,
-
-
-
 
       type: notice?.type === 'ai_result' ? 'ai_result' : 'notice',
 
@@ -282,13 +285,13 @@ export default function NoticeEditor({
 
     setSaving(publish ? 'publish' : 'draft');
     try {
-      let id = notice?.id;
+      let id = notice?.id ?? draftId;
       if (id) {
         await post('/api/notice/update', { id, ...body });
       } else {
-
         const created = await post<{ id?: string } | string | null>('/api/notice/create', body);
         id = typeof created === 'string' ? created : (created?.id ?? undefined);
+        if (id) setDraftId(id);
       }
       if (publish) {
         if (id) {
@@ -403,6 +406,18 @@ export default function NoticeEditor({
             onChange={setAudience}
           />
         </Form.Item>
+
+        {classScoped && (
+          <Form.Item name="classAudience" label="班级内接收人" initialValue="all">
+            <Select
+              options={[
+                { value: 'all', label: '全班师生' },
+                { value: 'student', label: '仅班级学员' },
+                { value: 'teacher', label: '仅班级教师' },
+              ]}
+            />
+          </Form.Item>
+        )}
 
         {classScoped && (
           <Form.Item

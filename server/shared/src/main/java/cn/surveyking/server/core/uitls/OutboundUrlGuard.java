@@ -36,6 +36,24 @@ public final class OutboundUrlGuard {
 		return requireHttpUrl(raw, true);
 	}
 
+	/**
+	 * 校验已解析的 AI 目标主机与地址列表，供 Netty DNS 解析器在建连前防 DNS Rebinding（TOCTOU）。
+	 */
+	public static void assertAiResolvedAddresses(String host, InetAddress[] addresses, boolean allowPrivateEndpoints) {
+		if (allowPrivateEndpoints) {
+			return;
+		}
+		if (host == null || host.isBlank() || addresses == null || addresses.length == 0) {
+			throw new IllegalArgumentException("无法解析主机名");
+		}
+		boolean hostAllowlisted = isHostInAiAllowlist(host);
+		for (InetAddress address : addresses) {
+			if (isInternal(address) && !(hostAllowlisted || isAddressInAiAllowlist(address))) {
+				throw new IllegalArgumentException("不允许访问内网或本机地址");
+			}
+		}
+	}
+
 	public static URL requirePublicHttpUrl(String raw) {
 		return requireHttpUrl(raw, false);
 	}

@@ -12,6 +12,7 @@ import RichTextContent from '../../../components/RichTextContent';
 import { formatRichOrMarkdownHtml } from '../../../utils/markdown';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
+import { isAdminRole } from '../../../auth/roles';
 import { formatBytes, SaveBar, type SettingTabProps } from './settingShared';
 import { useFeatureFlags } from '../../../contexts/FeatureFlagContext';
 import { OssLinksRow } from '../../../components/AdminOssModal';
@@ -88,6 +89,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
 
   const applyTimerRef = useRef<number | null>(null);
   const canSeeNotice = can(authorities, PERMISSION_CODES.noticeList);
+  const canExportDiag = isAdminRole(authorities) || can(authorities, PERMISSION_CODES.systemLogList);
 
   const localAppVersion = document.querySelector<HTMLMetaElement>('meta[name="app-version"]')?.content || '';
   const localAppBuild = document.querySelector<HTMLMetaElement>('meta[name="app-build"]')?.content || '';
@@ -657,7 +659,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           遇到问题（报错、白屏、批改结果不对）时，先在这里下载诊断日志，连同截图一起发给管理员
           {!flags.pro ? '或附带提交到官方开源仓库 Issue' : ''}。压缩包里只有运行日志和环境信息，不含答卷内容和密码。
         </div>
-        {canUpdate && (
+        {canExportDiag && (
           <div>
             <Button
               size="small"
@@ -681,7 +683,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
         )}
       </div>
 
-      {!flags.pro && (
+      {canUpdate && !flags.pro && (
         <>
           <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
           <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>

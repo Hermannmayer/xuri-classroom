@@ -71,6 +71,8 @@ public class NoticeServiceImpl implements NoticeService {
 
 	private static final int SUMMARY_LENGTH = 120;
 
+	private static final int MAX_BATCH_READ_IDS = 200;
+
 
 
 
@@ -164,6 +166,9 @@ public class NoticeServiceImpl implements NoticeService {
 		List<String> noticeIds = collectNoticeIds(request);
 		if (noticeIds.isEmpty()) {
 			throw new ValidationException("请选择要标记已读的公告");
+		}
+		if (noticeIds.size() > MAX_BATCH_READ_IDS) {
+			throw new ValidationException("单次最多标记 " + MAX_BATCH_READ_IDS + " 条公告已读");
 		}
 		User user = loadUser(userId);
 		Set<String> deptScope = resolveDeptScope(userId);
@@ -395,8 +400,7 @@ public class NoticeServiceImpl implements NoticeService {
 			String normalizedStatus = status.toLowerCase(Locale.ROOT);
 			wrapper.eq(Notice::getStatus, normalizedStatus);
 			if (!canManageSystem() && !Notice.STATUS_PUBLISHED.equals(normalizedStatus)) {
-				wrapper.and(w -> w.eq(Notice::getCreateBy, userId)
-						.or(c -> c.eq(Notice::getScopeType, Notice.SCOPE_CLASS)));
+				wrapper.eq(Notice::getCreateBy, userId);
 			}
 		}
 		else {
@@ -495,8 +499,21 @@ public class NoticeServiceImpl implements NoticeService {
 		if (canManageSystem()) {
 			return true;
 		}
-		return canManageClass() && Objects.equals(userId, notice.getCreateBy())
-				&& Notice.SCOPE_CLASS.equals(trim(notice.getScopeType()));
+		if (!canManageClass() || !Objects.equals(userId, notice.getCreateBy())
+				|| !Notice.SCOPE_CLASS.equals(trim(notice.getScopeType()))) {
+			return false;
+		}
+		String scopeId = trim(notice.getScopeId());
+		if (!StringUtils.hasText(scopeId)) {
+			return false;
+		}
+		try {
+			classService.assertManage(scopeId);
+			return true;
+		}
+		catch (AccessDeniedException | ValidationException e) {
+			return false;
+		}
 	}
 
 	private boolean canManageSystem() {

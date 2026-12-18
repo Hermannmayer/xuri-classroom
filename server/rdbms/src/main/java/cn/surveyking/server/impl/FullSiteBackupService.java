@@ -44,6 +44,8 @@ public class FullSiteBackupService {
 
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX");
 
+	private static final DateTimeFormatter SQL_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
 	private static final char TICK = 96;
 
 	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "updates", "export", "logs", "backup", "backups");
@@ -86,45 +88,79 @@ public class FullSiteBackupService {
 		BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(zip, StandardCharsets.UTF_8));
 		int count = 0;
 		try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-			writer.write("SET NAMES utf8mb4;\n");
-			writer.write("SET FOREIGN_KEY_CHECKS=0;\n\n");
-			List<String> tables = new ArrayList<>();
-			try (ResultSet result = statement.executeQuery("SHOW TABLES")) {
-				while (result.next()) {
-					tables.add(result.getString(1));
-				}
-			}
-			for (String table : tables) {
-				String quoted = quoteIdentifier(table);
-				writer.write("DROP TABLE IF EXISTS " + quoted + ";\n");
-				try (ResultSet result = statement.executeQuery("SHOW CREATE TABLE " + quoted)) {
-					if (result.next()) {
-						writer.write(result.getString(2));
-						writer.write(";\n\n");
+			boolean mysqlFamily = isMysqlOrMariaDb(connection);
+			boolean prevAutoCommit = connection.getAutoCommit();
+			boolean snapshotStarted = false;
+			try {
+				if (mysqlFamily) {
+					try {
+						connection.setAutoCommit(false);
+						statement.execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+						statement.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT");
+						snapshotStarted = true;
 					}
-				}
-				List<String> columns = readableColumns(statement, quoted);
-				if (!columns.isEmpty()) {
-					String select = "SELECT " + columns.stream().map(FullSiteBackupService::quoteIdentifier)
-							.collect(java.util.stream.Collectors.joining(",")) + " FROM " + quoted;
-					try (ResultSet result = statement.executeQuery(select)) {
-						while (result.next()) {
-							writer.write("INSERT INTO " + quoted + " ("
-									+ columns.stream().map(FullSiteBackupService::quoteIdentifier)
-											.collect(java.util.stream.Collectors.joining(","))
-									+ ") VALUES (");
-							for (int i = 1; i <= columns.size(); i++) {
-								if (i > 1) writer.write(",");
-								writer.write(sqlValue(result.getObject(i)));
-							}
-							writer.write(");\n");
+					catch (Exception snapshotEx) {
+						log.debug("开启一致性快照事务失败，降级为普通读取: {}", snapshotEx.getMessage());
+						try {
+							connection.setAutoCommit(prevAutoCommit);
+						}
+						catch (Exception ignored) {
 						}
 					}
 				}
-				writer.write("\n");
-				count++;
+				writer.write("SET NAMES utf8mb4;\n");
+				writer.write("SET FOREIGN_KEY_CHECKS=0;\n\n");
+				List<String> tables = listBaseTables(statement, mysqlFamily);
+				for (String table : tables) {
+					String quoted = quoteIdentifier(table);
+					writer.write("DROP TABLE IF EXISTS " + quoted + ";\n");
+					try (ResultSet result = statement.executeQuery("SHOW CREATE TABLE " + quoted)) {
+						if (result.next()) {
+							writer.write(result.getString(2));
+							writer.write(";\n\n");
+						}
+					}
+					List<String> columns = readableColumns(statement, quoted);
+					if (!columns.isEmpty()) {
+						String colList = columns.stream().map(FullSiteBackupService::quoteIdentifier)
+								.collect(java.util.stream.Collectors.joining(","));
+						String select = "SELECT " + colList + " FROM " + quoted;
+						try (Statement selectStmt = connection.createStatement(ResultSet.TYPE_FORWARD_ONLY,
+								ResultSet.CONCUR_READ_ONLY)) {
+							if (mysqlFamily) {
+								selectStmt.setFetchSize(Integer.MIN_VALUE);
+							}
+							try (ResultSet result = selectStmt.executeQuery(select)) {
+								while (result.next()) {
+									writer.write("INSERT INTO " + quoted + " (" + colList + ") VALUES (");
+									for (int i = 1; i <= columns.size(); i++) {
+										if (i > 1) writer.write(",");
+										writer.write(sqlValue(result.getObject(i)));
+									}
+									writer.write(");\n");
+								}
+							}
+						}
+					}
+					writer.write("\n");
+					count++;
+				}
+				writer.write("SET FOREIGN_KEY_CHECKS=1;\n");
 			}
-			writer.write("SET FOREIGN_KEY_CHECKS=1;\n");
+			finally {
+				if (snapshotStarted) {
+					try {
+						connection.commit();
+					}
+					catch (Exception ignored) {
+					}
+					try {
+						connection.setAutoCommit(prevAutoCommit);
+					}
+					catch (Exception ignored) {
+					}
+				}
+			}
 		}
 		finally {
 			writer.flush();
@@ -132,6 +168,41 @@ public class FullSiteBackupService {
 		}
 		log.info("整站备份：数据库表 {} 张", count);
 		return count;
+	}
+
+	private static boolean isMysqlOrMariaDb(Connection connection) {
+		try {
+			String product = connection.getMetaData().getDatabaseProductName();
+			if (product == null) {
+				return false;
+			}
+			String lower = product.toLowerCase(java.util.Locale.ROOT);
+			return lower.contains("mysql") || lower.contains("mariadb");
+		}
+		catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static List<String> listBaseTables(Statement statement, boolean mysqlFamily) throws Exception {
+		List<String> tables = new ArrayList<>();
+		if (mysqlFamily) {
+			try (ResultSet result = statement.executeQuery("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")) {
+				while (result.next()) {
+					tables.add(result.getString(1));
+				}
+				return tables;
+			}
+			catch (Exception ignored) {
+				tables.clear();
+			}
+		}
+		try (ResultSet result = statement.executeQuery("SHOW TABLES")) {
+			while (result.next()) {
+				tables.add(result.getString(1));
+			}
+		}
+		return tables;
 	}
 
 	private static List<String> readableColumns(Statement statement, String quoted) throws Exception {
@@ -659,6 +730,15 @@ public class FullSiteBackupService {
 		}
 		if (value instanceof Number || value instanceof Boolean) {
 			return String.valueOf(value);
+		}
+		if (value instanceof java.time.LocalDateTime ldt) {
+			return "'" + ldt.format(SQL_DATE_TIME) + "'";
+		}
+		if (value instanceof java.time.OffsetDateTime odt) {
+			return "'" + odt.toLocalDateTime().format(SQL_DATE_TIME) + "'";
+		}
+		if (value instanceof java.time.ZonedDateTime zdt) {
+			return "'" + zdt.toLocalDateTime().format(SQL_DATE_TIME) + "'";
 		}
 		String text = String.valueOf(value)
 				.replace("\\", "\\\\")

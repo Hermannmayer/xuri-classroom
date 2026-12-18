@@ -5,14 +5,17 @@ import cn.surveyking.server.core.constant.ProjectModeEnum;
 import cn.surveyking.server.core.security.AuthenticationCookieService;
 import cn.surveyking.server.core.security.CookieSigner;
 import cn.surveyking.server.core.uitls.ContextHelper;
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.domain.mapper.ProjectViewMapper;
+import cn.surveyking.server.domain.model.Answer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -109,7 +112,7 @@ public class RandomSurveyProcessor {
 			return false;
 		}
 
-		List<SurveySchema> selectedQuestions = selectQuestionsFromRepo(project, randomSurveyCondition);
+		List<SurveySchema> selectedQuestions = selectQuestionsFromRepo(source, randomSurveyCondition);
 
 		if (!selectedQuestions.isEmpty()) {
 			SurveySchema randomSchema = buildRandomSchema(source, selectedQuestions, projectView);
@@ -135,15 +138,17 @@ public class RandomSurveyProcessor {
 		}
 
 		try {
-			AnswerQuery answerQuery = new AnswerQuery();
-			answerQuery.setId(answerId);
-			AnswerView answerView = answerService.getAnswer(answerQuery);
+			Answer answer = answerService.getById(answerId);
 
-			if (answerView != null && Objects.equals(project.getId(), answerView.getProjectId())
-					&& answerView.getSurvey() != null) {
-				projectView.setSurvey(answerView.getSurvey());
-				projectView.setTempAnswer(answerView.getTempAnswer());
-				return answerView.getSurvey();
+			if (answer != null && Objects.equals(project.getId(), answer.getProjectId())
+					&& answer.getSurvey() != null) {
+				if (StringUtils.hasText(answer.getCreateBy())
+						&& !Objects.equals(answer.getCreateBy(), SecurityContextUtils.getUserId())) {
+					return null;
+				}
+				projectView.setSurvey(answer.getSurvey());
+				projectView.setTempAnswer(answer.getTempAnswer());
+				return answer.getSurvey();
 			}
 		}
 		catch (Exception e) {
@@ -174,12 +179,13 @@ public class RandomSurveyProcessor {
 	}
 
 	/** 从题库中选择题目 */
-	private List<SurveySchema> selectQuestionsFromRepo(ProjectView project,
+	private List<SurveySchema> selectQuestionsFromRepo(SurveySchema source,
 			List<ProjectSetting.RandomSurveyCondition> randomSurveyCondition) {
-		List<SurveySchema> questionSchemaList = repoService.pickQuestionFromRepo(randomSurveyCondition);
+		List<SurveySchema> picked = repoService.pickQuestionFromRepo(randomSurveyCondition);
+		List<SurveySchema> questionSchemaList = picked != null ? picked : Collections.emptyList();
 
-		if (project.getSurvey() != null && !CollectionUtils.isEmpty(project.getSurvey().getChildren())) {
-			questionSchemaList = Stream.concat(project.getSurvey().getChildren().stream(), questionSchemaList.stream())
+		if (source != null && !CollectionUtils.isEmpty(source.getChildren())) {
+			questionSchemaList = Stream.concat(source.getChildren().stream(), questionSchemaList.stream())
 				.collect(Collectors.toList());
 		}
 
@@ -305,7 +311,7 @@ public class RandomSurveyProcessor {
 			}
 
 			List<ProjectSetting.RandomSurveyCondition> conditions = attributeObj.getRandomSurvey();
-			if (conditions.isEmpty()) {
+			if (CollectionUtils.isEmpty(conditions)) {
 				return Collections.emptyList();
 			}
 

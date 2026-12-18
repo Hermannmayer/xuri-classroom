@@ -469,6 +469,21 @@ public class SystemServiceImpl implements SystemService {
 			return;
 		}
 
+		UserPermissionGuard permissionGuard = userPermissionGuardProvider == null ? null
+				: userPermissionGuardProvider.getIfAvailable();
+		String callerDataScope = permissionGuard != null
+				? permissionGuard.resolveDataScope(SecurityContextUtils.getUserId())
+				: "self";
+		if (dataScopeRank(resolvedScope) > dataScopeRank(callerDataScope)) {
+			throw new AccessDeniedException("不能授予高于当前用户的数据范围");
+		}
+		if (existingRole != null) {
+			String existingScope = resolveRoleDataScope(existingRole, resolveRoleCategory(existingRole));
+			if (dataScopeRank(existingScope) > dataScopeRank(callerDataScope)) {
+				throw new AccessDeniedException("不能修改数据范围高于当前用户的角色");
+			}
+		}
+
 		Set<String> callerAuthorities = SecurityContextUtils.getUser().getAuthorities().stream()
 				.map(authority -> authority.getAuthority()).collect(Collectors.toSet());
 		Set<String> effectiveAuthorities = new HashSet<>(authorities);
@@ -681,6 +696,16 @@ public class SystemServiceImpl implements SystemService {
 		view.setEffectiveAuthorities(new ArrayList<>(effectiveAuthSet));
 		view.setAuthoritySources(sourcesMap);
 		return view;
+	}
+
+	private int dataScopeRank(String scope) {
+		if ("all".equalsIgnoreCase(scope)) {
+			return 2;
+		}
+		if ("assigned".equalsIgnoreCase(scope)) {
+			return 1;
+		}
+		return 0;
 	}
 
 	private String widenDataScope(String current, String next) {

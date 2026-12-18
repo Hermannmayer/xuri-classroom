@@ -8,9 +8,12 @@ import cn.surveyking.server.ai.domain.StreamResponseEvent;
 import cn.surveyking.server.ai.domain.AiMessage;
 import cn.surveyking.server.ai.service.AiChatService;
 import cn.surveyking.server.ai.service.ChatService;
+import cn.surveyking.server.ai.service.ConversationCacheService;
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import reactor.core.publisher.Flux;
 
 import java.util.Collections;
@@ -28,6 +31,9 @@ public class ChatServiceImpl implements ChatService {
 
 	@Autowired
 	private OpenAiCompatibleChatServiceImpl openAiCompatibleChatService;
+
+	@Autowired(required = false)
+	private ConversationCacheService conversationCacheService;
 
 	@Override
 	public List<ModelType> getAllModelTypes() {
@@ -51,7 +57,7 @@ public class ChatServiceImpl implements ChatService {
 		if (conversationRequest == null) {
 			conversationRequest = new ConversationRequest();
 		}
-		if (org.springframework.util.StringUtils.hasText(model)) {
+		if (StringUtils.hasText(model)) {
 			conversationRequest.setModel(model);
 		}
 		return openAiCompatibleChatService.createConversation(conversationRequest);
@@ -59,13 +65,20 @@ public class ChatServiceImpl implements ChatService {
 
 	@Override
 	public Flux<StreamResponseEvent> createChatStream(ChatRequest chatRequest, String conversationId, String model) {
-
-		Consumer<AiMessage> emptyConsumer = message -> {
-
-			log.debug("Received AI message: {}", message.getContent());
+		String userId = SecurityContextUtils.isAuthenticated() ? SecurityContextUtils.getUserId() : null;
+		Consumer<AiMessage> replyConsumer = message -> {
+			if (message != null && StringUtils.hasText(message.getContent()) && StringUtils.hasText(conversationId)
+					&& conversationCacheService != null) {
+				ChatRequest.EnterMessage assistantMessage = new ChatRequest.EnterMessage();
+				assistantMessage.setRole("assistant");
+				assistantMessage.setContent(message.getContent());
+				conversationCacheService.addMessage(userId, conversationId, assistantMessage);
+			}
+			log.debug("Received AI message length={}",
+					message == null || message.getContent() == null ? 0 : message.getContent().length());
 		};
 
-		return openAiCompatibleChatService.createChatStream(chatRequest, conversationId, model, emptyConsumer);
+		return openAiCompatibleChatService.createChatStream(chatRequest, conversationId, model, replyConsumer);
 	}
 
 }

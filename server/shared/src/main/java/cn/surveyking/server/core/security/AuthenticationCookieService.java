@@ -1,6 +1,7 @@
 package cn.surveyking.server.core.security;
 
 import cn.surveyking.server.core.constant.AppConsts;
+import cn.surveyking.server.core.uitls.IPUtils;
 import cn.surveyking.server.domain.dto.UserTokenView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
@@ -29,7 +30,14 @@ public class AuthenticationCookieService {
 	}
 
 	public boolean isSecure(HttpServletRequest request) {
-		return request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+		if (request == null) {
+			return false;
+		}
+		if (request.isSecure()) {
+			return true;
+		}
+		return IPUtils.isTrustedProxy(request.getRemoteAddr())
+				&& "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
 	}
 
 }

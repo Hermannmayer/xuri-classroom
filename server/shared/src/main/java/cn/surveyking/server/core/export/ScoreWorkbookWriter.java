@@ -81,7 +81,7 @@ public final class ScoreWorkbookWriter {
 				: "Xuri Classroom";
 		try (Workbook wb = new Workbook(out, creator, "2.12")) {
 			writeSummarySheet(wb, projectName, rows, decorator, exportCtx, masker, maskCtx);
-			writeDistributionSheet(wb, rows);
+			writeDistributionSheet(wb, project, rows);
 			writeDetailSheet(wb, project, eff, rows, masker, maskCtx);
 			writeQuestionAnalysisSheet(wb, project, rows);
 			wb.finish();
@@ -156,13 +156,31 @@ public final class ScoreWorkbookWriter {
 			.reversed());
 		SimpleDateFormat sdf = new SimpleDateFormat(DATE_FMT);
 		int r = 4;
-		int rank = 1;
+		int pos = 0;
+		int lastRank = 0;
+		Double lastScore = null;
 		for (AnswerView row : sorted) {
+			pos++;
+			Double currentScore = row.getExamScore();
+			int displayRank;
+			if (currentScore != null && lastScore != null && Double.compare(currentScore, lastScore) == 0) {
+				displayRank = lastRank;
+			}
+			else {
+				displayRank = pos;
+				lastRank = displayRank;
+				lastScore = currentScore;
+			}
 			Object rawName = displayName(row);
 			if (masker != null) {
 				rawName = masker.mask("name", rawName, maskCtx);
 			}
-			ws.value(r, 0, rank++);
+			if (currentScore != null) {
+				ws.value(r, 0, displayRank);
+			}
+			else {
+				ws.value(r, 0, "—");
+			}
 			ws.value(r, 1, safeText(String.valueOf(rawName)));
 			ws.value(r, 2, Boolean.TRUE.equals(row.getIsAnonymous()) ? "匿名" : "实名");
 			ws.value(r, 3, "第 " + ((row.getAttemptNo() == null ? 0 : row.getAttemptNo()) + 1) + " 次");
@@ -186,31 +204,75 @@ public final class ScoreWorkbookWriter {
 		ws.flush();
 	}
 
-	private static void writeDistributionSheet(Workbook wb, List<AnswerView> rows) throws IOException {
+	private static void writeDistributionSheet(Workbook wb, ProjectView project, List<AnswerView> rows)
+			throws IOException {
 		Worksheet ws = wb.newWorksheet("分数段与班级对比");
 		ws.freezePane(0, 1);
 		ws.value(0, 0, "分数段");
 		ws.value(0, 1, "人数");
 		ws.value(0, 2, "占比(%)");
+		double totalScore = resolveTotalScore(project, rows);
+		double b60 = totalScore * 0.6;
+		double b70 = totalScore * 0.7;
+		double b80 = totalScore * 0.8;
+		double b90 = totalScore * 0.9;
 		int[] buckets = new int[5];
 		int scored = 0;
 		for (AnswerView row : rows) {
 			if (row.getExamScore() == null) continue;
 			scored++;
 			double s = row.getExamScore();
-			if (s < 60) buckets[0]++;
-			else if (s < 70) buckets[1]++;
-			else if (s < 80) buckets[2]++;
-			else if (s < 90) buckets[3]++;
+			if (s < b60) buckets[0]++;
+			else if (s < b70) buckets[1]++;
+			else if (s < b80) buckets[2]++;
+			else if (s < b90) buckets[3]++;
 			else buckets[4]++;
 		}
-		String[] labels = { "0-59", "60-69", "70-79", "80-89", "90-100+" };
+		String[] labels = {
+			"[0, " + formatBound(b60) + ")",
+			"[" + formatBound(b60) + ", " + formatBound(b70) + ")",
+			"[" + formatBound(b70) + ", " + formatBound(b80) + ")",
+			"[" + formatBound(b80) + ", " + formatBound(b90) + ")",
+			"[" + formatBound(b90) + ", " + formatBound(totalScore) + "]"
+		};
 		for (int i = 0; i < labels.length; i++) {
 			ws.value(i + 1, 0, labels[i]);
 			ws.value(i + 1, 1, buckets[i]);
 			ws.value(i + 1, 2, scored > 0 ? Math.round(buckets[i] * 10000.0 / scored) / 100.0 : 0.0);
 		}
 		ws.flush();
+	}
+
+	private static double resolveTotalScore(ProjectView project, List<AnswerView> rows) {
+		double total = 0;
+		if (project != null && project.getSurvey() != null) {
+			for (SurveySchema q : SchemaHelper.flatSurveySchema(project.getSurvey())) {
+				if (q != null && q.getAttribute() != null && q.getAttribute().getExamScore() != null
+						&& q.getAttribute().getExamScore() > 0) {
+					total += q.getAttribute().getExamScore();
+				}
+			}
+		}
+		if (total > 0) {
+			return total;
+		}
+		double maxObserved = 0;
+		if (rows != null) {
+			for (AnswerView row : rows) {
+				if (row.getExamScore() != null && row.getExamScore() > maxObserved) {
+					maxObserved = row.getExamScore();
+				}
+			}
+		}
+		return maxObserved > 0 ? maxObserved : 100.0;
+	}
+
+	private static String formatBound(double value) {
+		double rounded = Math.round(value * 10.0) / 10.0;
+		if (rounded == Math.rint(rounded)) {
+			return String.valueOf((long) rounded);
+		}
+		return String.valueOf(rounded);
 	}
 
 	private static void writeDetailSheet(Workbook wb, ProjectView project, AnswerExportCriteria criteria,

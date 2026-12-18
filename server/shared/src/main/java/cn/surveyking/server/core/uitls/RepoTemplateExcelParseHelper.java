@@ -753,12 +753,14 @@ public class RepoTemplateExcelParseHelper {
 		return r.stream().allMatch(cell -> cell == null || isBlank(cell.getText()));
 	}
 
-	/** 避免列索引为空时获取值报错 */
+	/** 避免列索引为空或单元格为数字/公式时获取值报错 */
 	private String getCellAsString(Row row, String cellName) {
-		if (name2index.get(cellName) == null) {
+		Integer index = name2index.get(cellName);
+		if (index == null || index < 0 || index >= row.getCellCount() || row.getCell(index) == null) {
 			return null;
 		}
-		return row.getCellAsString(name2index.get(cellName)).orElse(null);
+		String text = row.getCellText(index);
+		return (text == null || text.isEmpty()) ? null : text;
 	}
 
 	private Double getCellAsDouble(Row row, String cellName) {

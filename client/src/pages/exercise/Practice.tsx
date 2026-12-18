@@ -214,6 +214,7 @@ export default function Practice() {
   const loadingMoreRef = useRef(false);
 
   const jumpLockRef = useRef(false);
+  const submittedRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const commitQuestions = useCallback((next: SurveySchema[]) => {
@@ -330,6 +331,8 @@ export default function Practice() {
   useEffect(() => {
     let alive = true;
     const key = practiceKey(repoId);
+    submittedRef.current = false;
+    setPhase('answer');
     setInitialized(false);
     setLoading(true);
     setError(undefined);
@@ -449,7 +452,7 @@ export default function Practice() {
 
 
   useEffect(() => {
-    if (!initialized || !root) return;
+    if (!initialized || !root || phase === 'result' || submittedRef.current) return;
 
     if (root.id !== `practice-${repoId}`) return;
     const progress: PracticeProgress = {
@@ -468,7 +471,7 @@ export default function Practice() {
     } catch {
       // localStorage 满/被禁用时不影响继续答题
     }
-  }, [initialized, root, values, index, layout, repoId, repoName, sheetTotal, paged]);
+  }, [initialized, root, phase, values, index, layout, repoId, repoName, sheetTotal, paged]);
 
   useEffect(() => {
     if (questions.length) setInitialized(true);
@@ -530,17 +533,7 @@ export default function Practice() {
     try {
 
 
-      let guard = 0;
-      while (pagedRef.current && questionsRef.current.length < totalRef.current && guard < 200) {
-        const ok = await loadMore();
-        if (!ok) break;
-        guard += 1;
-      }
-      if (pagedRef.current && questionsRef.current.length < totalRef.current) {
-        throw new Error('题目还没加载完，请检查网络后重试');
-      }
       const finalRoot = buildRoot(`practice-${repoId}`, repoName, questionsRef.current);
-
 
       await post('/api/public/saveAnswer', {
         projectId: 'exercise',
@@ -550,6 +543,7 @@ export default function Practice() {
         answer: values,
         tempSave: 1,
       });
+      submittedRef.current = true;
       localStorage.removeItem(practiceKey(repoId));
       message.success(`练习已提交，共 ${flatOf(questionsRef.current).length} 道题`);
       setPhase('result');

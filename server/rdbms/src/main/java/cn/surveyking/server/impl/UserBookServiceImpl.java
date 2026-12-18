@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.IService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -66,6 +67,21 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 
 
 	public static final Integer BOOK_TYPE_FAVORITE = 2;
+
+	private static final Object[] UPSERT_LOCKS = createUpsertLocks(64);
+
+	private static Object[] createUpsertLocks(int count) {
+		Object[] locks = new Object[count];
+		for (int i = 0; i < count; i++) {
+			locks[i] = new Object();
+		}
+		return locks;
+	}
+
+	private static Object lockFor(String userId, String projectId) {
+		String key = (userId == null ? "" : userId) + "|" + (projectId == null ? "" : projectId);
+		return UPSERT_LOCKS[Math.floorMod(key.hashCode(), UPSERT_LOCKS.length)];
+	}
 
 	/** 旧签名，保留只为兼容还没更新的调用点（SurveyServiceImpl#saveAnswer） */
 	@Deprecated
@@ -172,7 +188,25 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 				else {
 					removeQuery.isNull(UserBook::getProjectId);
 				}
-				remove(removeQuery);
+				List<UserBook> existingBooks = list(removeQuery);
+				List<String> idsToDelete = new ArrayList<>();
+				List<UserBook> toPreserve = new ArrayList<>();
+				for (UserBook ub : existingBooks) {
+					if (StringUtils.hasText(ub.getNote())) {
+						ub.setStatus(1);
+						ub.setWrongTimes(0);
+						toPreserve.add(ub);
+					}
+					else {
+						idsToDelete.add(ub.getId());
+					}
+				}
+				if (!toPreserve.isEmpty()) {
+					updateBatchById(toPreserve);
+				}
+				if (!idsToDelete.isEmpty()) {
+					removeByIds(idsToDelete);
+				}
 			}
 		}
 		catch (Exception e) {
@@ -202,63 +236,78 @@ public class UserBookServiceImpl extends BaseService<UserBookMapper, UserBook> i
 
 	private void upsertWrongQuestions(List<String> wrongQuestionIds, Map<String, SurveySchema> questionSchemas,
 			SurveySchema survey, String projectId, String repoId, String userId) {
-		LambdaQueryWrapper<UserBook> existQuery = Wrappers.<UserBook>lambdaQuery()
-				.in(UserBook::getTemplateId, wrongQuestionIds).eq(UserBook::getType, BOOK_TYPE_WRONG)
-				.eq(UserBook::getCreateBy, userId);
-		if (StringUtils.hasText(projectId)) {
-			existQuery.eq(UserBook::getProjectId, projectId);
+		List<String> distinctIds = wrongQuestionIds.stream().filter(StringUtils::hasText).distinct()
+				.collect(Collectors.toList());
+		if (distinctIds.isEmpty()) {
+			return;
 		}
-		else {
-			existQuery.isNull(UserBook::getProjectId);
-		}
-		List<UserBook> existUserBooks = list(existQuery);
-		existUserBooks.forEach(userBook -> {
-			userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1);
-			if (userBook.getQuestionSnapshot() == null) {
-				SurveySchema snap = questionSchemas.get(userBook.getTemplateId());
+		synchronized (lockFor(userId, projectId)) {
+			LambdaQueryWrapper<UserBook> existQuery = Wrappers.<UserBook>lambdaQuery()
+					.in(UserBook::getTemplateId, distinctIds).eq(UserBook::getType, BOOK_TYPE_WRONG)
+					.eq(UserBook::getCreateBy, userId);
+			if (StringUtils.hasText(projectId)) {
+				existQuery.eq(UserBook::getProjectId, projectId);
+			}
+			else {
+				existQuery.isNull(UserBook::getProjectId);
+			}
+			Map<String, UserBook> existByTemplateId = new LinkedHashMap<>();
+			for (UserBook ub : list(existQuery)) {
+				if (ub != null && StringUtils.hasText(ub.getTemplateId())) {
+					existByTemplateId.putIfAbsent(ub.getTemplateId(), ub);
+				}
+			}
+			List<UserBook> toUpdate = new ArrayList<>(existByTemplateId.values());
+			toUpdate.forEach(userBook -> {
+				userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1);
+				userBook.setStatus(0);
+				if (userBook.getQuestionSnapshot() == null) {
+					SurveySchema snap = questionSchemas.get(userBook.getTemplateId());
+					if (snap != null) {
+						userBook.setQuestionSnapshot(snap.deepCopy());
+					}
+				}
+			});
+			if (!toUpdate.isEmpty()) {
+				updateBatchById(toUpdate);
+			}
+
+			Set<String> existIdSet = existByTemplateId.keySet();
+			List<String> notExistQuestionIds = distinctIds.stream().filter(questionId -> !existIdSet.contains(questionId))
+					.collect(Collectors.toList());
+			if (notExistQuestionIds.isEmpty()) {
+				return;
+			}
+			Map<String, Template> templates = templateService.listByIds(notExistQuestionIds).stream()
+					.collect(Collectors.toMap(Template::getId, template -> template, (left, right) -> left));
+			Map<String, String> titles = questionTitles(survey);
+			List<UserBook> toSave = notExistQuestionIds.stream().map(questionId -> {
+				UserBook userBook = new UserBook();
+				userBook.setCreateBy(userId);
+				userBook.setWrongTimes(1);
+				userBook.setTemplateId(questionId);
+				Template template = templates.get(questionId);
+				userBook.setName(resolveName(template, titles.get(questionId), questionId));
+				userBook.setType(BOOK_TYPE_WRONG);
+				userBook.setProjectId(StringUtils.hasText(projectId) ? projectId : null);
+				userBook.setRepoId(template != null ? template.getRepoId() : repoId);
+				SurveySchema snap = questionSchemas.get(questionId);
+				if (snap == null && template != null && template.getTemplate() != null) {
+					snap = template.getTemplate().deepCopy();
+					snap.setId(template.getId());
+				}
 				if (snap != null) {
 					userBook.setQuestionSnapshot(snap.deepCopy());
 				}
+				return userBook;
+			}).collect(Collectors.toList());
+			try {
+				saveBatch(toSave);
 			}
-		});
-		if (!existUserBooks.isEmpty()) {
-			updateBatchById(existUserBooks);
+			catch (DuplicateKeyException e) {
+				log.debug("并发写入错题本命中唯一约束，跳过重复记录: userId={}, projectId={}", userId, projectId);
+			}
 		}
-
-
-
-		List<String> existTemplateIds = existUserBooks.stream().map(UserBook::getTemplateId)
-				.collect(Collectors.toList());
-		Set<String> existIdSet = new HashSet<>(existTemplateIds);
-		List<String> notExistQuestionIds = wrongQuestionIds.stream().filter(questionId -> !existIdSet.contains(questionId))
-				.collect(Collectors.toList());
-		if (notExistQuestionIds.isEmpty()) {
-			return;
-		}
-		Map<String, Template> templates = templateService.listByIds(notExistQuestionIds).stream()
-				.collect(Collectors.toMap(Template::getId, template -> template, (left, right) -> left));
-		Map<String, String> titles = questionTitles(survey);
-		List<UserBook> toSave = notExistQuestionIds.stream().map(questionId -> {
-			UserBook userBook = new UserBook();
-			userBook.setCreateBy(userId);
-			userBook.setWrongTimes(1);
-			userBook.setTemplateId(questionId);
-			Template template = templates.get(questionId);
-			userBook.setName(resolveName(template, titles.get(questionId), questionId));
-			userBook.setType(BOOK_TYPE_WRONG);
-			userBook.setProjectId(StringUtils.hasText(projectId) ? projectId : null);
-			userBook.setRepoId(template != null ? template.getRepoId() : repoId);
-			SurveySchema snap = questionSchemas.get(questionId);
-			if (snap == null && template != null && template.getTemplate() != null) {
-				snap = template.getTemplate().deepCopy();
-				snap.setId(template.getId());
-			}
-			if (snap != null) {
-				userBook.setQuestionSnapshot(snap.deepCopy());
-			}
-			return userBook;
-		}).collect(Collectors.toList());
-		saveBatch(toSave);
 	}
 
 	/** 答案里这道题是否真的作答：null / 空白字符串 / 空集合 / 空对象都算没答 */

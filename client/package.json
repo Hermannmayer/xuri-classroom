@@ -29,8 +29,6 @@
     "@tiptap/pm": "3.34.0",
     "@tiptap/react": "3.34.0",
     "@tiptap/starter-kit": "3.34.0",
-    "@types/crypto-js": "^4.2.2",
-    "@types/katex": "^0.16.8",
     "antd": "^6.7.1",
     "crypto-js": "^4.1.1",
     "dayjs": "^1.11.13",
@@ -44,6 +42,8 @@
     "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "@types/katex": "^0.16.8",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",

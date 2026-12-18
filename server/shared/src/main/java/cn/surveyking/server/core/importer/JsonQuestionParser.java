@@ -32,6 +32,8 @@ public class JsonQuestionParser {
 
 	private static final int MAX_ASSET_BYTES = 8 * 1024 * 1024;
 
+	private static final int MAX_DEPTH = 32;
+
 	private final MultipartFile file;
 
 	public JsonQuestionParser(MultipartFile file) {
@@ -75,10 +77,10 @@ public class JsonQuestionParser {
 		}
 
 		Set<String> ids = new HashSet<>();
-		reId(survey, ids);
+		reId(survey, ids, 0);
 
 		List<SurveySchema> flat = new ArrayList<>();
-		flatten(survey, flat);
+		flatten(survey, flat, 0);
 		if (flat.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.FileParseError, "JSON 里没有可导入的题目");
 		}
@@ -124,7 +126,13 @@ public class JsonQuestionParser {
 		}
 	}
 
-	private void reId(SurveySchema node, Set<String> ids) {
+	private void reId(SurveySchema node, Set<String> ids, int depth) {
+		if (node == null) {
+			return;
+		}
+		if (depth > MAX_DEPTH) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "JSON 嵌套层级过深，最多支持 " + MAX_DEPTH + " 层");
+		}
 		String oldId = node.getId();
 		String newId = NanoIdUtils.randomNanoId(6, ids);
 		node.setId(newId);
@@ -135,7 +143,7 @@ public class JsonQuestionParser {
 		}
 		if (node.getChildren() != null) {
 			for (SurveySchema child : node.getChildren()) {
-				reId(child, ids);
+				reId(child, ids, depth + 1);
 			}
 		}
 		if (node.getType() == SurveySchema.QuestionType.Radio || node.getType() == SurveySchema.QuestionType.Checkbox
@@ -162,13 +170,19 @@ public class JsonQuestionParser {
 		question.setDataSource(sources.isEmpty() ? null : sources);
 	}
 
-	private void flatten(SurveySchema node, List<SurveySchema> out) {
+	private void flatten(SurveySchema node, List<SurveySchema> out, int depth) {
+		if (node == null) {
+			return;
+		}
+		if (depth > MAX_DEPTH) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "JSON 嵌套层级过深，最多支持 " + MAX_DEPTH + " 层");
+		}
 		if (node.getType() != null && SurveySchema.QuestionType.dataType().contains(node.getType())) {
 			out.add(node);
 		}
 		if (node.getChildren() != null) {
 			for (SurveySchema child : node.getChildren()) {
-				flatten(child, out);
+				flatten(child, out, depth + 1);
 			}
 		}
 	}

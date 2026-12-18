@@ -3,6 +3,7 @@ package cn.surveyking.server.mcp;
 import cn.surveyking.server.core.audit.AuditRecorder;
 import cn.surveyking.server.core.extension.spi.SystemCapabilityProvider;
 import cn.surveyking.server.core.constant.ProjectModeEnum;
+import cn.surveyking.server.core.security.RateLimiter;
 import cn.surveyking.server.domain.dto.DownloadQuery;
 import cn.surveyking.server.domain.dto.ProjectQuery;
 import cn.surveyking.server.domain.dto.ProjectRequest;
@@ -10,8 +11,10 @@ import cn.surveyking.server.domain.dto.ProjectSetting;
 import cn.surveyking.server.domain.dto.ProjectStatusRequest;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import cn.surveyking.server.service.ApiIdempotencyService;
+import cn.surveyking.server.service.ApiTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,43 +35,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import java.util.TreeMap;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class McpServer {
 
-
 	public static final String PROTOCOL_VERSION = "2025-03-26";
 
 	public static final String SERVER_NAME = "xuri-classroom";
-
 
 	static final int PARSE_ERROR = -32700;
 
@@ -80,24 +56,26 @@ public class McpServer {
 
 	static final int INTERNAL_ERROR = -32603;
 
-
 	static final int FORBIDDEN = -32001;
 
+	static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
-	static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
+	private static final long RATE_WINDOW_MILLIS = 60_000L;
+
+	private static final String PARAM_HASH_PREFIX = "/*mcp-param-hash:";
+
+	private static final String PARAM_HASH_SUFFIX = "*/";
+
+	private static final int LOCK_STRIPES = 256;
 
 	private static final ZoneId ZONE = ZoneId.of("GMT+8");
 
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-
-
-
-
-
-
 	private static final ObjectMapper LENIENT = JsonMapper.builder()
 			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+	private final Object[] idempotencyLocks = initLocks();
 
 	private final McpTokenResolver tokenResolver;
 
@@ -109,12 +87,31 @@ public class McpServer {
 
 	private final AuditRecorder auditRecorder;
 
-
 	private final ObjectMapper objectMapper;
 
+	@Autowired(required = false)
+	private RateLimiter rateLimiter;
 
 	@Value("${version:}")
 	private String serverVersion = "";
+
+	@Value("${sk.mcp.website-url:}")
+	private String websiteUrl = "";
+
+	@Value("${sk.mcp.rate-limit-per-minute:120}")
+	private int rateLimitPerMinute = 120;
+
+	private static Object[] initLocks() {
+		Object[] locks = new Object[LOCK_STRIPES];
+		for (int i = 0; i < LOCK_STRIPES; i++) {
+			locks[i] = new Object();
+		}
+		return locks;
+	}
+
+	private Object idempotencyLock(String key) {
+		return idempotencyLocks[Math.floorMod(key.hashCode(), LOCK_STRIPES)];
+	}
 
 	/** 处理一次 MCP 请求 */
 	public HttpResult handle(String body, HttpServletRequest request) {
@@ -123,7 +120,6 @@ public class McpServer {
 			return dispatch(body, caller);
 		}
 		finally {
-
 			SecurityContextHolder.clearContext();
 		}
 	}
@@ -135,7 +131,6 @@ public class McpServer {
 		error.put("error_description", message);
 		return toJson(error);
 	}
-
 
 	public record HttpResult(int status, String body) {
 	}
@@ -152,7 +147,6 @@ public class McpServer {
 			return error(null, PARSE_ERROR, "请求体不是合法 JSON");
 		}
 		if (root == null || root.isNull() || !root.isObject()) {
-
 			return error(null, INVALID_REQUEST, "只接受单个 JSON-RPC 对象（不支持批量数组）");
 		}
 		JsonNode id = root.get("id");
@@ -160,6 +154,12 @@ public class McpServer {
 		String method = root.path("method").asString(null);
 		if (!StringUtils.hasText(method)) {
 			return error(id, INVALID_REQUEST, "缺少 method");
+		}
+		if (rateLimiter != null && caller != null && rateLimitPerMinute > 0) {
+			String bucket = "mcp:" + caller.userId() + ":" + caller.tokenName();
+			if (!rateLimiter.tryAcquire(bucket, rateLimitPerMinute, RATE_WINDOW_MILLIS)) {
+				return error(id, FORBIDDEN, "MCP 调用频率超过上限，请稍后再试");
+			}
 		}
 		try {
 			return switch (method) {
@@ -169,7 +169,6 @@ public class McpServer {
 				case "tools/call" -> ok(id, callTool(root.path("params"), caller));
 				default -> {
 					if (notification && method.startsWith("notifications/")) {
-
 						yield new HttpResult(202, "");
 					}
 					yield error(id, METHOD_NOT_FOUND, "不支持的方法：" + method);
@@ -199,10 +198,10 @@ public class McpServer {
 				? capabilityProvider.brandMeta().appName()
 				: "旭日云课堂";
 		serverInfo.put("title", brandTitle);
-		serverInfo.put("websiteUrl", "https://github.com/Hermannmayer/xuri-classroom");
-		serverInfo.put("description", brandTitle
-				+ "（作者 Hermannmayer · AGPL-3.0 | GitHub: https://github.com/Hermannmayer/xuri-classroom"
-				+ " | Gitee: https://gitee.com/MayerHerman/xuri-classroom）");
+		if (StringUtils.hasText(websiteUrl)) {
+			serverInfo.put("websiteUrl", websiteUrl.trim());
+		}
+		serverInfo.put("description", brandTitle + " MCP Server");
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("protocolVersion", PROTOCOL_VERSION);
 		result.put("capabilities", capabilities);
@@ -221,7 +220,6 @@ public class McpServer {
 			item.put("inputSchema", readJson(definition.inputSchema()));
 			Map<String, Object> annotations = new LinkedHashMap<>();
 			annotations.put("title", definition.title());
-
 			annotations.put("readOnlyHint", !definition.write());
 			annotations.put("destructiveHint", false);
 			item.put("annotations", annotations);
@@ -261,30 +259,39 @@ public class McpServer {
 		String detail = "tool=" + definition.name() + " · token=" + caller.tokenName() + " · user="
 				+ caller.userId();
 
-		if (composed != null) {
-			String cached = idempotencyService.find(caller.userId(), composed);
-			if (cached != null) {
-				auditRecorder.record(action, targetId, detail + " · 幂等命中，回放上次结果", true, null);
-				return toolResult(cached, false);
-			}
+		if (composed == null) {
+			return executeTool(definition, args, caller, null, null, null, targetId, action, detail);
 		}
 
+		String paramHash = computeArgsHash(args);
+		String lockKey = caller.userId() + ":" + composed;
+		synchronized (idempotencyLock(lockKey)) {
+			String cached = idempotencyService.find(caller.userId(), composed);
+			if (cached != null) {
+				String replayPayload = unwrapAndVerifyParamHash(cached, paramHash, idempotencyKey);
+				auditRecorder.record(action, targetId, detail + " · 幂等命中，回放上次结果", true, null);
+				return toolResult(replayPayload, false);
+			}
+			return executeTool(definition, args, caller, composed, paramHash, idempotencyKey, targetId, action, detail);
+		}
+	}
+
+	private Object executeTool(McpToolDefinition definition, JsonNode args, McpCaller caller, String composed,
+			String paramHash, String idempotencyKey, String targetId, String action, String detail) {
 		try {
 			Object raw = invoke(definition.name(), args, caller);
 			String json = toJson(raw);
 			if (composed != null) {
-				idempotencyService.remember(caller.userId(), composed, json);
+				String stored = paramHash != null ? PARAM_HASH_PREFIX + paramHash + PARAM_HASH_SUFFIX + json : json;
+				idempotencyService.remember(caller.userId(), composed, stored);
 			}
 			auditRecorder.record(action, targetId, detail + " · 成功", true, null);
 			return toolResult(json, false);
 		}
 		catch (McpInvalidParamsException e) {
-
 			throw e;
 		}
 		catch (AccessDeniedException e) {
-
-
 			String message = reasonOf(e, definition);
 			auditRecorder.record(action, targetId, detail, false, message);
 			return toolResult("执行失败：" + message, true);
@@ -295,6 +302,59 @@ public class McpServer {
 			log.warn("MCP 工具执行失败 tool={} token={} 原因={}", definition.name(), caller.tokenName(), message);
 			return toolResult("执行失败：" + message, true);
 		}
+	}
+
+	private String computeArgsHash(JsonNode args) {
+		if (args == null || args.isNull() || args.isMissingNode()) {
+			return ApiTokenService.sha256("{}");
+		}
+		try {
+			Object canonical = canonicalize(args);
+			return ApiTokenService.sha256(objectMapper.writeValueAsString(canonical));
+		}
+		catch (Exception e) {
+			return ApiTokenService.sha256(args.toString());
+		}
+	}
+
+	private static Object canonicalize(JsonNode node) {
+		if (node == null || node.isNull()) {
+			return null;
+		}
+		if (node.isObject()) {
+			Map<String, Object> sorted = new TreeMap<>();
+			node.properties().forEach(entry -> sorted.put(entry.getKey(), canonicalize(entry.getValue())));
+			return sorted;
+		}
+		if (node.isArray()) {
+			List<Object> list = new ArrayList<>();
+			for (JsonNode item : node) {
+				list.add(canonicalize(item));
+			}
+			return list;
+		}
+		if (node.isBoolean()) {
+			return node.asBoolean();
+		}
+		if (node.isNumber()) {
+			return node.numberValue();
+		}
+		return node.asString();
+	}
+
+	private static String unwrapAndVerifyParamHash(String cached, String currentHash, String idempotencyKey) {
+		if (!cached.startsWith(PARAM_HASH_PREFIX)) {
+			return cached;
+		}
+		int end = cached.indexOf(PARAM_HASH_SUFFIX, PARAM_HASH_PREFIX.length());
+		if (end < 0) {
+			return cached;
+		}
+		String storedHash = cached.substring(PARAM_HASH_PREFIX.length(), end);
+		if (currentHash != null && !storedHash.equals(currentHash)) {
+			throw new McpInvalidParamsException("幂等键 " + idempotencyKey + " 已被用于不同参数的请求，请更换 idempotencyKey");
+		}
+		return cached.substring(end + PARAM_HASH_SUFFIX.length());
 	}
 
 	/** 工具分发：参数在这里显式挑，不把整包 JSON 直接反序列化成 DTO（避免未知字段把调用打挂） */
@@ -319,7 +379,6 @@ public class McpServer {
 	private ProjectQuery projectQuery(JsonNode args) {
 		ProjectQuery query = new ProjectQuery();
 		query.setMode(projectMode(args));
-
 		query.setName(text(args, "keyword"));
 		query.setCategory(text(args, "category"));
 		Integer current = integer(args, "current");
@@ -367,8 +426,6 @@ public class McpServer {
 	private DownloadQuery downloadQuery(JsonNode args) {
 		DownloadQuery query = new DownloadQuery();
 		query.setProjectId(requiredText(args, "projectId"));
-
-
 		query.setClassId(text(args, "classId"));
 		query.setAttemptNo(integer(args, "attemptNo"));
 		query.setIncludeAnalysis(bool(args, "includeAnalysis"));
@@ -568,7 +625,6 @@ public class McpServer {
 		if (!StringUtils.hasText(message)) {
 			message = e.getClass().getSimpleName();
 		}
-
 		int index = message.indexOf('\n');
 		return index > 0 ? message.substring(0, index) : message;
 	}

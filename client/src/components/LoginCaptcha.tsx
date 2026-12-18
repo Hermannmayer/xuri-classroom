@@ -80,8 +80,20 @@ export default function LoginCaptcha({
   const drag = useRef<{ startX: number; startLeft: number } | null>(null);
   const tokenRef = useRef('');
   const secretRef = useRef('');
+  const mountedRef = useRef(true);
+  const retryTimerRef = useRef<number | null>(null);
+  const reqSeqRef = useRef(0);
+
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
+    clearRetryTimer();
+    const seq = ++reqSeqRef.current;
     setPhase('loading');
     setMsg('');
     setLeft(0);
@@ -95,6 +107,7 @@ export default function LoginCaptcha({
         ts: Date.now(),
         clientUid: getClientUid(),
       });
+      if (!mountedRef.current || reqSeqRef.current !== seq) return;
       const data = res?.repData;
       if (
         res?.repCode !== '0000' ||
@@ -112,16 +125,22 @@ export default function LoginCaptcha({
       setImages({ bg: data.originalImageBase64, piece: data.jigsawImageBase64 });
       setPhase('ready');
     } catch (e) {
-
+      if (!mountedRef.current || reqSeqRef.current !== seq) return;
       console.error('captcha get failed', e);
       setPhase('fail');
       setMsg('验证码加载失败，请检查网络后重试');
     }
-  }, []);
+  }, [clearRetryTimer]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void refresh();
-  }, [refresh]);
+    return () => {
+      mountedRef.current = false;
+      reqSeqRef.current += 1;
+      clearRetryTimer();
+    };
+  }, [refresh, clearRetryTimer]);
 
   const moveTo = (next: number) => {
     const barWidth = bgRef.current?.clientWidth ?? BG_WIDTH;
@@ -131,6 +150,8 @@ export default function LoginCaptcha({
   };
 
   const check = async () => {
+    clearRetryTimer();
+    const seq = ++reqSeqRef.current;
     const barWidth = bgRef.current?.clientWidth ?? BG_WIDTH;
 
     const x = Math.round((leftRef.current * BG_WIDTH) / barWidth);
@@ -143,11 +164,10 @@ export default function LoginCaptcha({
         token: tokenRef.current,
         pointJson,
       });
+      if (!mountedRef.current || reqSeqRef.current !== seq) return;
       if (res?.repCode === '0000') {
         setPhase('ok');
         setMsg('验证成功');
-
-
 
         onVerified(aesEncrypt(`${tokenRef.current}---${JSON.stringify({ x, y: 5 })}`, secretRef.current));
         return;
@@ -155,11 +175,18 @@ export default function LoginCaptcha({
       setPhase('fail');
 
       setMsg(res?.repCode === '6111' ? '验证失败，请重试' : friendlyMessage(res?.repMsg));
-      setTimeout(() => void refresh(), 1000);
-    } catch (e) {
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        if (mountedRef.current) void refresh();
+      }, 1000);
+    } catch {
+      if (!mountedRef.current || reqSeqRef.current !== seq) return;
       setPhase('fail');
       setMsg('验证失败，请重试');
-      setTimeout(() => void refresh(), 1000);
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        if (mountedRef.current) void refresh();
+      }, 1000);
     }
   };
 

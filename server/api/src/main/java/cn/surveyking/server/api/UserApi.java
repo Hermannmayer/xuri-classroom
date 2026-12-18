@@ -51,6 +51,8 @@ public class UserApi {
 
 	private final LoginAttemptLimiter loginAttemptLimiter;
 
+	private final cn.surveyking.server.core.security.RateLimiter rateLimiter;
+
 	private final cn.surveyking.server.core.audit.AuditRecorder auditRecorder;
 
 	private final FileService fileService;
@@ -134,8 +136,21 @@ public class UserApi {
 	}
 
 	@PostMapping("/public/register")
-	public void register(@RequestBody RegisterRequest request) {
-		userService.register(request);
+	public void register(@RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+		String clientAddress = cn.surveyking.server.core.uitls.IPUtils.getClientIpAddress(httpRequest);
+		if (StringUtils.hasText(clientAddress)
+				&& !rateLimiter.tryAcquire("register:ip:" + clientAddress, 10, 60_000L)) {
+			throw new ErrorCodeException(ErrorCode.TOO_MANY_REQUESTS);
+		}
+		try {
+			userService.register(request);
+		}
+		catch (ErrorCodeException e) {
+			if (ErrorCode.UsernameExists.equals(e.getErrorCode())) {
+				throw new ErrorCodeException(ErrorCode.RegisterError);
+			}
+			throw e;
+		}
 	}
 
 	/** 注册页可选的班级：只返回开启了「开放注册」的班级，未登录可访问 */
@@ -177,6 +192,7 @@ public class UserApi {
 		uploadReq.setFile(file);
 		uploadReq.setPublicUpload(false);
 		uploadReq.setPublicRead(true);
+		uploadReq.setAllowAvatarPublicRead(true);
 		FileView view = fileService.upload(uploadReq);
 		String avatarUrl = "/api/public/preview/" + view.getId();
 		UserProfileRequest profileReq = new UserProfileRequest();

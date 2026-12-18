@@ -1,5 +1,6 @@
 package cn.surveyking.server.core.config;
 
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,13 +32,15 @@ public class AdminAttributionHeaderFilter extends OncePerRequestFilter {
 		if (uri == null) {
 			return true;
 		}
-		return !(uri.startsWith("/api/system/") || uri.equals("/api/system") || uri.startsWith("/api/public/setup/"));
+		return !uri.startsWith("/api/system/");
 	}
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
 			throws ServletException, IOException {
-		response.setHeader("X-Powered-By", HEADER_VALUE);
+		if (SecurityContextUtils.isAuthenticated() && SecurityContextUtils.isAdmin()) {
+			response.setHeader("X-Powered-By", HEADER_VALUE);
+		}
 		filterChain.doFilter(request, response);
 	}
 

@@ -243,7 +243,10 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 						.or().apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
 			}
 			else {
-				x.eq(Repo::getCreateBy, currentUserId).or(y -> y.eq(Repo::getShared, true))
+				x.eq(Repo::getCreateBy, currentUserId).or(y -> y.eq(Repo::getShared, true)).or().apply(
+						"EXISTS (SELECT 1 FROM t_repo_partner rp WHERE rp.repo_id = t_repo.id AND (rp.user_id = {0} OR (rp.dept_id IS NOT NULL AND rp.dept_id IN ("
+								+ UserDeptScopeService.DEPT_SCOPE_SQL + "))))",
+						currentUserId)
 
 						.or().apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
 			}
@@ -443,20 +446,24 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		if (repoCategoryMapper.countSubtree(newPath) > 0 || repoMapper.countReposInCategory(newPath) > 0) {
 			throw new ValidationException("分类已存在");
 		}
-		Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
-		if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
-			throw new ValidationException(
-					"改名后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH + " 个字符，请换个短一点的名字");
+		if (SecurityContextUtils.isAdmin()) {
+			Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
+			if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
+				throw new ValidationException(
+						"改名后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH + " 个字符，请换个短一点的名字");
+			}
+			try {
+				repoCategoryMapper.updateSubtreePath(oldPath, newPath);
+				repoMapper.updateCategoryPrefix(oldPath, newPath);
+			}
+			catch (DuplicateKeyException e) {
+				throw new ValidationException("分类已存在");
+			}
+			repoCategoryMapper.update(null, Wrappers.<RepoCategory>lambdaUpdate()
+					.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
+			return;
 		}
-		try {
-			repoCategoryMapper.updateSubtreePath(oldPath, newPath);
-			repoMapper.updateCategoryPrefix(oldPath, newPath);
-		}
-		catch (DuplicateKeyException e) {
-			throw new ValidationException("分类已存在");
-		}
-		repoCategoryMapper.update(null, Wrappers.<RepoCategory>lambdaUpdate()
-				.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
+		mutateCategorySubtreeScoped(oldPath, newPath, name, null, false);
 	}
 
 	/** 移动分类：整棵子树换前缀、题库归属同事务跟换，并拒绝移到自身或自己的子分类下 */
@@ -493,23 +500,109 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		if (repoCategoryMapper.countSubtree(newPath) > 0 || repoMapper.countReposInCategory(newPath) > 0) {
 			throw new ValidationException("目标位置已有同名分类");
 		}
-		Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
-		if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
-			throw new ValidationException("移动后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH
-					+ " 个字符，请换个浅一点的目标分类");
+		if (SecurityContextUtils.isAdmin()) {
+			Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
+			if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
+				throw new ValidationException("移动后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH
+						+ " 个字符，请换个浅一点的目标分类");
+			}
+			try {
+				repoCategoryMapper.updateSubtreePath(oldPath, newPath);
+				repoMapper.updateCategoryPrefix(oldPath, newPath);
+			}
+			catch (DuplicateKeyException e) {
+				throw new ValidationException("目标位置已有同名分类");
+			}
+			RepoCategory parent = StringUtils.hasText(parentPath)
+					? repoCategoryMapper.selectOne(
+							Wrappers.<RepoCategory>lambdaQuery().eq(RepoCategory::getPath, parentPath).last("limit 1"))
+					: null;
+			repoCategoryMapper.updateParentId(newPath, parent == null ? null : parent.getId());
+			return;
 		}
-		try {
-			repoCategoryMapper.updateSubtreePath(oldPath, newPath);
-			repoMapper.updateCategoryPrefix(oldPath, newPath);
+		mutateCategorySubtreeScoped(oldPath, newPath, name, parentPath, true);
+	}
+
+	/** 非管理员重命名/移动分类：仅修改当前用户有权管理的题库，绝不篡改他人私有题库分类 */
+	private void mutateCategorySubtreeScoped(String oldPath, String newPath, String name, String parentPath,
+			boolean isMove) {
+		String userId = SecurityContextUtils.getUserId();
+		User current = userMapper.selectById(userId);
+		if (current != null && "student".equals(current.getUserType())) {
+			throw new AccessDeniedException("学员没有题库管理权限");
 		}
-		catch (DuplicateKeyException e) {
-			throw new ValidationException("目标位置已有同名分类");
+		Set<String> deptScope = userDeptScopeService.resolveDeptScope(userId);
+		List<Repo> allReposInSubtree = list(Wrappers.<Repo>lambdaQuery()
+				.select(Repo::getId, Repo::getCategory, Repo::getCreateBy)
+				.and(w -> w.eq(Repo::getCategory, oldPath)
+						.or().likeRight(Repo::getCategory, oldPath + CATEGORY_PATH_SEPARATOR)));
+		List<Repo> manageableRepos = new ArrayList<>();
+		boolean hasOtherRepos = false;
+		for (Repo repo : allReposInSubtree) {
+			if (canManageRepoEntity(repo, userId, deptScope)) {
+				manageableRepos.add(repo);
+			}
+			else {
+				hasOtherRepos = true;
+			}
 		}
-		RepoCategory parent = StringUtils.hasText(parentPath)
-				? repoCategoryMapper.selectOne(
-						Wrappers.<RepoCategory>lambdaQuery().eq(RepoCategory::getPath, parentPath).last("limit 1"))
-				: null;
-		repoCategoryMapper.updateParentId(newPath, parent == null ? null : parent.getId());
+		List<RepoCategory> categories = repoCategoryMapper.selectList(Wrappers.<RepoCategory>lambdaQuery()
+				.and(w -> w.eq(RepoCategory::getPath, oldPath)
+						.or().likeRight(RepoCategory::getPath, oldPath + CATEGORY_PATH_SEPARATOR)));
+		boolean allOwnCategories = !categories.isEmpty()
+				&& categories.stream().allMatch(c -> Objects.equals(c.getCreateBy(), userId));
+		if (manageableRepos.isEmpty() && !allOwnCategories) {
+			throw new AccessDeniedException("无权限修改该分类");
+		}
+		for (Repo repo : manageableRepos) {
+			String currentCat = normalizeCategoryPath(repo.getCategory());
+			String updatedCat = currentCat.equals(oldPath) ? newPath : newPath + currentCat.substring(oldPath.length());
+			if (updatedCat.length() > MAX_REPO_CATEGORY_LENGTH) {
+				throw new ValidationException((isMove ? "移动" : "改名") + "后分类下题库的路径会超过 "
+						+ MAX_REPO_CATEGORY_LENGTH + " 个字符，请换个短一点的名字");
+			}
+		}
+		for (Repo repo : manageableRepos) {
+			String currentCat = normalizeCategoryPath(repo.getCategory());
+			String updatedCat = currentCat.equals(oldPath) ? newPath : newPath + currentCat.substring(oldPath.length());
+			update(Wrappers.<Repo>lambdaUpdate().eq(Repo::getId, repo.getId()).set(Repo::getCategory, updatedCat));
+		}
+		if (!hasOtherRepos && allOwnCategories) {
+			try {
+				repoCategoryMapper.updateSubtreePath(oldPath, newPath);
+			}
+			catch (DuplicateKeyException e) {
+				throw new ValidationException(isMove ? "目标位置已有同名分类" : "分类已存在");
+			}
+			if (isMove) {
+				RepoCategory parent = StringUtils.hasText(parentPath)
+						? repoCategoryMapper.selectOne(Wrappers.<RepoCategory>lambdaQuery()
+								.eq(RepoCategory::getPath, parentPath).last("limit 1"))
+						: null;
+				repoCategoryMapper.updateParentId(newPath, parent == null ? null : parent.getId());
+			}
+			else {
+				repoCategoryMapper.update(null, Wrappers.<RepoCategory>lambdaUpdate()
+						.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
+			}
+		}
+	}
+
+	private boolean canManageRepoEntity(Repo repo, String userId, Set<String> deptScope) {
+		if (repo == null) {
+			return false;
+		}
+		if (SecurityContextUtils.isAdmin() || Objects.equals(repo.getCreateBy(), userId)) {
+			return true;
+		}
+		return repoPartnerMapper
+				.selectList(Wrappers.<RepoPartner>lambdaQuery().eq(RepoPartner::getRepoId, repo.getId()).and(w -> {
+					w.eq(RepoPartner::getUserId, userId);
+					if (deptScope != null && !deptScope.isEmpty()) {
+						w.or().isNotNull(RepoPartner::getDeptId).in(RepoPartner::getDeptId, deptScope);
+					}
+				}))
+				.stream().anyMatch(partner -> (partner.getAccessLevel() == null ? 2 : partner.getAccessLevel()) >= 2);
 	}
 
 	/** 删除分类：子树里还有题库就整单拒绝，允许时连整棵子分类的登记行一起删 */
@@ -518,6 +611,20 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		String path = normalizeCategoryPath(request == null ? null : request.getPath());
 		if (!StringUtils.hasText(path)) {
 			throw new ValidationException("分类不能为空");
+		}
+		if (!SecurityContextUtils.isAdmin()) {
+			String userId = SecurityContextUtils.getUserId();
+			User current = userMapper.selectById(userId);
+			if (current != null && "student".equals(current.getUserType())) {
+				throw new AccessDeniedException("学员没有题库管理权限");
+			}
+			List<RepoCategory> categories = repoCategoryMapper.selectList(Wrappers.<RepoCategory>lambdaQuery()
+					.and(w -> w.eq(RepoCategory::getPath, path)
+							.or().likeRight(RepoCategory::getPath, path + CATEGORY_PATH_SEPARATOR)));
+			if (!categories.isEmpty()
+					&& categories.stream().anyMatch(c -> !Objects.equals(c.getCreateBy(), userId))) {
+				throw new AccessDeniedException("无权限删除他人创建的分类");
+			}
 		}
 		RepoMapper repoMapper = getBaseMapper();
 		long repos = repoMapper.countReposInCategory(path);
@@ -1334,25 +1441,42 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			userBook.setName(template.getName());
 			userBook.setType(BOOK_TYPE_WRONG);
 
-			template.getTemplate().getAttribute().setExamScore(5.0);
-			template.getTemplate().setId(template.getId());
-			AnswerScoreEvaluator answerScoreEvaluator = new AnswerScoreEvaluator(template.getTemplate(),
+			SurveySchema schema = template.getTemplate();
+			if (schema == null) {
+				throw new ValidationException("题目内容缺失");
+			}
+			SurveySchema.Attribute attribute = schema.getAttribute();
+			if (attribute == null) {
+				attribute = SurveySchema.Attribute.builder().build();
+				schema.setAttribute(attribute);
+			}
+			attribute.setExamScore(5.0);
+			schema.setId(template.getId());
+			AnswerScoreEvaluator answerScoreEvaluator = new AnswerScoreEvaluator(schema,
 					request.getAnswer());
 			Double qScore = answerScoreEvaluator.eval();
 			UserInfo userInfo = SecurityContextUtils.getUser();
+			int baseCorrect = existingUserBook == null ? 0
+					: Optional.ofNullable(existingUserBook.getCorrectTimes()).orElse(0);
+			int baseWrong = existingUserBook == null ? 0
+					: Optional.ofNullable(existingUserBook.getWrongTimes()).orElse(0);
+			int threshold = userInfo == null ? 0 : Optional.ofNullable(userInfo.getCorrectTimes()).orElse(0);
 
-
-			if (qScore > 0) {
-				userBook.setCorrectTimes(Optional.ofNullable(userBook.getCorrectTimes()).orElse(0) + 1);
-
-				if (Optional.ofNullable(userInfo.getCorrectTimes()).orElse(0) >= userBook.getCorrectTimes()) {
+			if (qScore != null && qScore > 0) {
+				int nextCorrect = baseCorrect + 1;
+				userBook.setCorrectTimes(nextCorrect);
+				result.setCorrectTimes(nextCorrect);
+				if (threshold > 0 && nextCorrect >= threshold) {
 					userBook.setWrongTimes(0);
+					result.setWrongTimes(0);
 				}
 			}
 			else {
-
-				userBook.setWrongTimes(Optional.ofNullable(userBook.getWrongTimes()).orElse(0) + 1);
+				int nextWrong = baseWrong + 1;
+				userBook.setWrongTimes(nextWrong);
 				userBook.setCorrectTimes(0);
+				result.setWrongTimes(nextWrong);
+				result.setCorrectTimes(0);
 			}
 
 			result.setQscore(qScore);

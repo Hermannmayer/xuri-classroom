@@ -534,11 +534,20 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 	@Override
 	public DashboardTrendView teacherTrend(int days) {
 		int window = normalizeDays(days);
-		List<String> ids = visibleProjectIdsOfCurrentUser();
+		String userId = SecurityContextUtils.getUserId();
+		List<String> classIds = visibleClassIds();
+		Set<String> managedIds = safe("teacher.managedProjectIds", () -> managedProjectIds(userId),
+				Collections.emptySet());
+		Set<String> projectIds = new LinkedHashSet<>(managedIds);
+		projectIds.addAll(safe("teacher.classProjectIds", () -> classAssignedProjectIds(classIds),
+				Collections.emptySet()));
+		List<String> ids = projectIdList(visibleProjectRows(projectIds));
 		if (ids.isEmpty()) {
 			return buildTrend(window, null, "teacherTrend");
 		}
-		return buildTrend(window, formalAnswers().in("project_id", ids), "teacherTrend");
+		QueryWrapper<Answer> scope = formalAnswers();
+		applyTeacherAnswerScope(scope, ids, managedIds, classIds);
+		return buildTrend(window, scope, "teacherTrend");
 	}
 
 	/** 当前登录人可见的、可作答的项目 id（老师首页与老师趋势的统一入口，避免两处各算一遍） */
@@ -564,7 +573,9 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 
 						"SUM(CASE WHEN exam_score IS NOT NULL AND (grade_status IS NULL OR grade_status <> '"
 								+ GRADE_PENDING + "') THEN 1 ELSE 0 END) AS graded_cnt",
-						"AVG(exam_score) AS avg_score", "COUNT(DISTINCT create_by) AS active_cnt")
+						"AVG(CASE WHEN grade_status IS NULL OR grade_status <> '" + GRADE_PENDING
+								+ "' THEN exam_score ELSE NULL END) AS avg_score",
+						"COUNT(DISTINCT create_by) AS active_cnt")
 				.ge("create_at", since).groupBy("DATE(create_at)")), Collections.emptyList());
 			for (Map<String, Object> row : rows) {
 				if (row == null) {
@@ -605,7 +616,11 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		List<String> classIds = visibleClassIds();
 		view.setClasses(classIds.size());
 		view.setStudents(classIds.isEmpty() ? 0L : safe("teacher.students", () -> countStudentsInClasses(classIds), 0L));
-		Set<String> projectIds = safe("teacher.projectIds", () -> visibleProjectIds(userId, classIds), Collections.emptySet());
+		Set<String> managedIds = safe("teacher.managedProjectIds", () -> managedProjectIds(userId),
+				Collections.emptySet());
+		Set<String> projectIds = new LinkedHashSet<>(managedIds);
+		projectIds.addAll(safe("teacher.classProjectIds", () -> classAssignedProjectIds(classIds),
+				Collections.emptySet()));
 
 		List<Map<String, Object>> realProjects = visibleProjectRows(projectIds);
 		List<String> ids = projectIdList(realProjects);
@@ -615,16 +630,22 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		if (ids.isEmpty()) {
 			return view;
 		}
-		Map<String, Object> stats = safe("teacher.answers", () -> firstRow(answerMapper.selectMaps(formalAnswers()
-				.select("COUNT(*) AS cnt", "SUM(CASE WHEN grade_status = '" + GRADE_PENDING + "' THEN 1 ELSE 0 END) AS pending_cnt",
-						"AVG(exam_score) AS avg_score")
-				.in("project_id", ids))), Collections.emptyMap());
+		QueryWrapper<Answer> statsWrapper = formalAnswers()
+				.select("COUNT(*) AS cnt",
+						"SUM(CASE WHEN grade_status = '" + GRADE_PENDING + "' THEN 1 ELSE 0 END) AS pending_cnt",
+						"AVG(CASE WHEN grade_status IS NULL OR grade_status <> '" + GRADE_PENDING
+								+ "' THEN exam_score ELSE NULL END) AS avg_score");
+		applyTeacherAnswerScope(statsWrapper, ids, managedIds, classIds);
+		Map<String, Object> stats = safe("teacher.answers", () -> firstRow(answerMapper.selectMaps(statsWrapper)),
+				Collections.emptyMap());
 		view.setAnswers(asLong(stats.get("cnt")));
 		view.setPendingGrading(asLong(stats.get("pending_cnt")));
 		view.setAvgScore(roundOrNull(asDouble(stats.get("avg_score"))));
-		view.setGraded7d(safeCount("teacher.graded7d", () -> answerMapper.selectCount(formalAnswers()
-				.eq("grade_status", GRADE_GRADED).ge("graded_at", daysAgo(RECENT_DAYS)).in("project_id", ids))));
-		view.setRecent(buildRecentProjects(realProjects, ids));
+		QueryWrapper<Answer> graded7dWrapper = formalAnswers()
+				.eq("grade_status", GRADE_GRADED).ge("graded_at", daysAgo(RECENT_DAYS));
+		applyTeacherAnswerScope(graded7dWrapper, ids, managedIds, classIds);
+		view.setGraded7d(safeCount("teacher.graded7d", () -> answerMapper.selectCount(graded7dWrapper)));
+		view.setRecent(buildRecentProjects(realProjects, ids, managedIds, classIds));
 		return view;
 	}
 
@@ -667,6 +688,13 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 
 	/** 可见项目 id：自己建的 + 所有者/协作者（含按组授权）+ 可见班级上分配过的资源 */
 	private Set<String> visibleProjectIds(String userId, List<String> classIds) {
+		Set<String> ids = new LinkedHashSet<>(managedProjectIds(userId));
+		ids.addAll(classAssignedProjectIds(classIds));
+		return ids;
+	}
+
+	/** 教师拥有项目级权限的项目 id（可看该项目全部答卷） */
+	private Set<String> managedProjectIds(String userId) {
 		Set<String> ids = new LinkedHashSet<>();
 		if (!StringUtils.hasText(userId) || AppConsts.ANONYMOUS_USER_ID.equals(userId)) {
 			return ids;
@@ -680,18 +708,57 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 			partnerQuery.eq("user_id", userId);
 		}
 		else {
-
 			partnerQuery.and(wrapper -> wrapper.eq("user_id", userId).or().in("group_id", deptScope));
 		}
 		projectPartnerMapper.selectObjs(partnerQuery).stream().filter(Objects::nonNull).map(String::valueOf)
 				.forEach(ids::add);
-		if (!classIds.isEmpty()) {
+		return ids;
+	}
+
+	/** 仅通过班级资源分配可见的项目 id（统计时须按可见班级过滤，排除跨班答卷） */
+	private Set<String> classAssignedProjectIds(List<String> classIds) {
+		Set<String> ids = new LinkedHashSet<>();
+		if (classIds != null && !classIds.isEmpty()) {
 			classResourceMapper
 					.selectObjs(new QueryWrapper<ClassResource>().select("resource_id")
 							.eq("resource_type", ClassResource.TYPE_PROJECT).in("class_id", classIds))
 					.stream().filter(Objects::nonNull).map(String::valueOf).forEach(ids::add);
 		}
 		return ids;
+	}
+
+	/** 教师答卷范围过滤：项目级项目看全部答卷，班级级项目只看教师可见班级的答卷 */
+	private void applyTeacherAnswerScope(QueryWrapper<Answer> wrapper, List<String> allIds, Set<String> managedIds,
+			List<String> classIds) {
+		List<String> fullProjectIds = new ArrayList<>();
+		List<String> classOnlyProjectIds = new ArrayList<>();
+		for (String id : allIds) {
+			if (managedIds != null && managedIds.contains(id)) {
+				fullProjectIds.add(id);
+			}
+			else {
+				classOnlyProjectIds.add(id);
+			}
+		}
+		if (classOnlyProjectIds.isEmpty()) {
+			wrapper.in("project_id", fullProjectIds);
+		}
+		else if (fullProjectIds.isEmpty()) {
+			if (classIds == null || classIds.isEmpty()) {
+				wrapper.apply("1 = 0");
+			}
+			else {
+				wrapper.in("project_id", classOnlyProjectIds).in("class_id", classIds);
+			}
+		}
+		else {
+			wrapper.and(w -> {
+				w.in("project_id", fullProjectIds);
+				if (classIds != null && !classIds.isEmpty()) {
+					w.or(cw -> cw.in("project_id", classOnlyProjectIds).in("class_id", classIds));
+				}
+			});
+		}
 	}
 
 	/** 老师可见的、可作答的项目行（id / name / mode / status / create_at） */
@@ -716,13 +783,17 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 	}
 
 	/** 最近有动静的 8 个项目：一条 group by project_id 拿齐答卷数/平均分/待批改/最后交卷时间， 再按「最后交卷时间倒序、没交过的按建卷时间倒序」排序 */
-	private List<TeacherDashboardView.Recent> buildRecentProjects(List<Map<String, Object>> projectRows, List<String> ids) {
+	private List<TeacherDashboardView.Recent> buildRecentProjects(List<Map<String, Object>> projectRows,
+			List<String> ids, Set<String> managedIds, List<String> classIds) {
 		Map<String, Map<String, Object>> statsByProject = new HashMap<>();
-		for (Map<String, Object> row : safe("teacher.recent", () -> answerMapper
-				.selectMaps(formalAnswers().select("project_id", "COUNT(*) AS cnt", "AVG(exam_score) AS avg_score",
-						"SUM(CASE WHEN grade_status = '" + GRADE_PENDING + "' THEN 1 ELSE 0 END) AS pending_cnt",
-						"MAX(create_at) AS last_at")
-						.in("project_id", ids).groupBy("project_id")),
+		QueryWrapper<Answer> recentWrapper = formalAnswers().select("project_id", "COUNT(*) AS cnt",
+				"AVG(CASE WHEN grade_status IS NULL OR grade_status <> '" + GRADE_PENDING
+						+ "' THEN exam_score ELSE NULL END) AS avg_score",
+				"SUM(CASE WHEN grade_status = '" + GRADE_PENDING + "' THEN 1 ELSE 0 END) AS pending_cnt",
+				"MAX(create_at) AS last_at");
+		applyTeacherAnswerScope(recentWrapper, ids, managedIds, classIds);
+		recentWrapper.groupBy("project_id");
+		for (Map<String, Object> row : safe("teacher.recent", () -> answerMapper.selectMaps(recentWrapper),
 				Collections.<Map<String, Object>>emptyList())) {
 			if (row != null) {
 				statsByProject.put(asString(row.get("project_id")), row);

@@ -253,7 +253,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				: answerAccessGuard.readableClassIds(query.getProjectId());
 		boolean scopedByClass = !classScope.isEmpty();
 
-		boolean includeAnonymous = canSeeAll && Boolean.TRUE.equals(query.getIncludeAnonymous());
+		boolean includeAnonymous = canSeeAll && !Boolean.FALSE.equals(query.getIncludeAnonymous());
 		String currentUserId = SecurityContextUtils.getUserId();
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> wrapper = Wrappers
 			.<Answer>lambdaQuery()
@@ -336,11 +336,27 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			answerView = answerViewMapper.toView(answer);
 		}
 		else if (query.getProjectId() != null && Boolean.TRUE.equals(query.getLatest())) {
-			answerView = answerViewMapper.toView(list(Wrappers.<Answer>lambdaQuery()
-				.eq(Answer::getProjectId, query.getProjectId())
-				.eq(SecurityContextUtils.isAuthenticated(), Answer::getCreateBy, SecurityContextUtils.getUserId())
-				.eq(query.getCreateBy() != null, Answer::getCreateBy, query.getCreateBy())
-				.orderByDesc(Answer::getCreateAt)).stream().findFirst().orElse(null));
+			com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Answer> latestWrapper = Wrappers
+				.<Answer>lambdaQuery()
+				.eq(Answer::getProjectId, query.getProjectId());
+			if (SecurityContextUtils.isAuthenticated()) {
+				latestWrapper.eq(Answer::getCreateBy, SecurityContextUtils.getUserId());
+				if (query.getCreateBy() != null) {
+					latestWrapper.eq(Answer::getCreateBy, query.getCreateBy());
+				}
+			}
+			else if (StringUtils.hasText(query.getCreateBy())) {
+				latestWrapper.eq(Answer::getCreateBy, query.getCreateBy());
+			}
+			else {
+				String subjectId = anonymousIdentityService.currentSubjectId();
+				if (!StringUtils.hasText(subjectId)) {
+					return null;
+				}
+				latestWrapper.isNull(Answer::getCreateBy).eq(Answer::getAnonymousSubjectId, subjectId);
+			}
+			answerView = answerViewMapper.toView(
+				list(latestWrapper.orderByDesc(Answer::getCreateAt).last("limit 1")).stream().findFirst().orElse(null));
 		}
 		if (answerView == null) {
 			return null;
@@ -583,7 +599,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 	}
 
 	/** 投影写失败不应该让交卷失败：统计侧有「覆盖数不足就回退内存算法」的兜底 */
-	private void rebuildAnswerItems(Answer answer) {
+	void rebuildAnswerItems(Answer answer) {
 		try {
 			answerItemProjector.rebuild(answer);
 		}
@@ -693,6 +709,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setCreateByName(query.getCreateByName());
 		answerQuery.setMinScore(query.getMinScore());
 		answerQuery.setMaxScore(query.getMaxScore());
+		applyExportHttpFilters(answerQuery);
 		if (query.getPageSize() != 0) {
 			answerQuery.setCurrent(query.getCurrent());
 			answerQuery.setPageSize(query.getPageSize());
@@ -739,6 +756,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		answerQuery.setCreateByName(query.getCreateByName());
 		answerQuery.setMinScore(query.getMinScore());
 		answerQuery.setMaxScore(query.getMaxScore());
+		applyExportHttpFilters(answerQuery);
 		answerQuery.setPageSize(Integer.MAX_VALUE);
 		List<AnswerView> answerViews = listAnswerByClass(answerQuery).getList();
 		return answerExporter.downloadSurvey(project, answerViews, query);
@@ -810,12 +828,67 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				answerItemAnswerRebuilder.rebuild(itemsByAnswer.getOrDefault(view.getId(), Collections.emptyList()))));
 	}
 
+	/** 导出复用列表筛选：从当前 HTTP 请求透传 tempSave / aiReview 条件，避免导出结果与列表口径不一致 */
+	private void applyExportHttpFilters(AnswerQuery answerQuery) {
+		if ("ai".equalsIgnoreCase(answerQuery.getGradeStatus())) {
+			answerQuery.setAiReview(Boolean.TRUE);
+			answerQuery.setGradeStatus(null);
+		}
+		HttpServletRequest httpRequest = null;
+		try {
+			httpRequest = ContextHelper.getCurrentHttpRequest();
+		}
+		catch (Exception ignored) {
+		}
+		if (httpRequest == null) {
+			return;
+		}
+		String tempSaveParam = httpRequest.getParameter("tempSave");
+		if (StringUtils.hasText(tempSaveParam)) {
+			try {
+				answerQuery.setTempSave(Integer.valueOf(tempSaveParam.trim()));
+			}
+			catch (NumberFormatException ignored) {
+			}
+		}
+		String aiReviewParam = httpRequest.getParameter("aiReview");
+		if ("true".equalsIgnoreCase(aiReviewParam == null ? null : aiReviewParam.trim())) {
+			answerQuery.setAiReview(Boolean.TRUE);
+		}
+	}
+
 	@Override
 	public List<AnswerView> listAnswerDeleted(AnswerQuery query) {
-		List<AnswerView> list = answerViewMapper.toView(getBaseMapper().selectLogicDeleted(query.getProjectId()));
+		if (query == null || !StringUtils.hasText(query.getProjectId())) {
+			return Collections.emptyList();
+		}
+		answerAccessGuard.assertProjectAccess(query.getProjectId());
+		boolean canSeeAll = answerAccessGuard.canManageProject(query.getProjectId());
+		Set<String> classScope = canSeeAll ? Collections.emptySet()
+				: answerAccessGuard.readableClassIds(query.getProjectId());
+		List<Answer> deleted = getBaseMapper().selectLogicDeleted(query.getProjectId());
+		if (deleted == null || deleted.isEmpty()) {
+			return Collections.emptyList();
+		}
+		if (!canSeeAll) {
+			deleted = deleted.stream()
+				.filter(a -> a != null && StringUtils.hasText(a.getClassId()) && classScope.contains(a.getClassId()))
+				.collect(Collectors.toList());
+		}
+		if (StringUtils.hasText(query.getClassId())) {
+			deleted = deleted.stream()
+				.filter(a -> a != null && Objects.equals(query.getClassId(), a.getClassId()))
+				.collect(Collectors.toList());
+		}
+		List<AnswerView> list = answerViewMapper.toView(deleted);
+		if (list == null || list.isEmpty()) {
+			return Collections.emptyList();
+		}
 		Project project = projectMapper.selectById(query.getProjectId());
-		FlatSurveySchemaByType schemaByType = answerSchemaDecorator.parseSurveySchemaByType(project.getSurvey());
-		list.forEach(view -> answerSchemaDecorator.setAnswerExtraInfo(view, schemaByType));
+		if (project != null && project.getSurvey() != null) {
+			FlatSurveySchemaByType schemaByType = answerSchemaDecorator.parseSurveySchemaByType(project.getSurvey());
+			list.forEach(view -> answerSchemaDecorator.setAnswerExtraInfo(view, schemaByType));
+		}
 		return list;
 	}
 
@@ -880,9 +953,15 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 				examInfo.setQuestionScore(evaluator.getQuestionScore());
 				answer.setExamInfo(examInfo);
 			}
-			answerGradeService.onSubmitted(answer, project.getSurvey());
 		}
 		saveBatch(answers);
+		for (Answer answer : answers) {
+			Project project = answer.getProjectId() == null ? null : projectCache.get(answer.getProjectId());
+			if (project != null && project.getSurvey() != null) {
+				answerGradeService.onSubmitted(answer, project.getSurvey());
+			}
+			rebuildAnswerItems(answer);
+		}
 	}
 
 	/** 导入时的计分开关：与 AnswerScoringService 同一口径（显式配置优先，未配置时考试默认计分） */

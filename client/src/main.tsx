@@ -47,7 +47,18 @@ function metaContent(name: string): string | null {
   return document.querySelector<HTMLMetaElement>('meta[name="' + name + '"]')?.content || null;
 }
 
+function isActiveWorkRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/s/') ||
+    pathname.includes('/answer') ||
+    pathname.includes('/edit') ||
+    pathname.includes('/practice') ||
+    pathname.includes('/exercise')
+  );
+}
+
 function hardReload() {
+  if (isActiveWorkRoute(window.location.pathname)) return;
   const url = new URL(window.location.href);
   url.searchParams.set('_v', String(Date.now()));
   window.location.replace(url.toString());
@@ -90,10 +101,14 @@ function showStaleBuildBanner(serverVersion?: string) {
   document.body.appendChild(bar);
 }
 
+let buildCheckInFlight = false;
+
 /** 旧包检测：后端换了新 jar 时，浏览器可能还拿着旧 index.html；先自动刷新一次，仍不一致再提示 */
 async function ensureFreshBuild() {
+  if (buildCheckInFlight) return;
   const local = metaContent('app-build');
   if (!local) return;
+  buildCheckInFlight = true;
   try {
     const res = await fetch('/api/system/version', {
       cache: 'no-store',
@@ -111,8 +126,14 @@ async function ensureFreshBuild() {
       document.getElementById('sk-stale-build')?.remove();
       return;
     }
-    if (!sessionStorage.getItem(BUILD_RELOAD_KEY)) {
-      sessionStorage.setItem(BUILD_RELOAD_KEY, '1');
+    if (isActiveWorkRoute(window.location.pathname)) {
+      if (versionDiffers || buildDiffers) {
+        showStaleBuildBanner(data?.version || data?.webBuild);
+      }
+      return;
+    }
+    if (sessionStorage.getItem(BUILD_RELOAD_KEY) !== local) {
+      sessionStorage.setItem(BUILD_RELOAD_KEY, local);
       hardReload();
       return;
     }
@@ -121,6 +142,8 @@ async function ensureFreshBuild() {
     }
   } catch {
     // 版本检查失败不影响正常使用
+  } finally {
+    buildCheckInFlight = false;
   }
 }
 

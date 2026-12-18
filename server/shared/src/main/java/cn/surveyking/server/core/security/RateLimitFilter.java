@@ -87,10 +87,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			writeTooManyRequests(response);
 			return;
 		}
-		if (actorKey.startsWith("anon:") && !rateLimiter.tryAcquire("ip:" + ip + rule.suffix(),
-				maxIpFallbackPerMinute, WINDOW_MS)) {
-			log.warn("ip fallback rate limit exceeded: ip={}, uri={}, limit={}/minute", ip, request.getRequestURI(),
-					maxIpFallbackPerMinute);
+		int ipLimit = Math.min(rule.limit(), maxIpFallbackPerMinute);
+		if (actorKey.startsWith("anon:") && !rateLimiter.tryAcquire("ip:" + ip + rule.suffix(), ipLimit, WINDOW_MS)) {
+			log.warn("ip rate limit exceeded for anonymous actor: ip={}, uri={}, limit={}/minute", ip,
+					request.getRequestURI(), ipLimit);
 			writeTooManyRequests(response);
 			return;
 		}

@@ -3,6 +3,8 @@ package cn.surveyking.server.core.uitls;
 import cn.surveyking.server.domain.dto.SurveySchema;
 import lombok.extern.slf4j.Slf4j;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 
 
@@ -44,7 +46,7 @@ public class AnswerScoreEvaluator {
 
 	/** 计算总分 */
 	public Double eval() {
-		return doEval(schema);
+		return doEval(schema).doubleValue();
 	}
 
 	/** 获取问题的分值 */
@@ -52,19 +54,20 @@ public class AnswerScoreEvaluator {
 		return this.questionScore;
 	}
 
-	private Double doEval(SurveySchema qSchema) {
+	private BigDecimal doEval(SurveySchema qSchema) {
 
 		boolean hasManualOverride = manualOverrides != null && qSchema.getId() != null
 				&& manualOverrides.get(qSchema.getId()) != null;
-		double score = (hasManualOverride || isManual(qSchema)) ? manualScore(qSchema)
+		double rawScore = (hasManualOverride || isManual(qSchema)) ? manualScore(qSchema)
 				: evaluatorList.stream().filter(x -> x.support(qSchema)).findFirst().orElse(new DefaultEvaluator())
 						.eval(qSchema);
+		BigDecimal score = BigDecimal.valueOf(rawScore);
 		if (SurveySchema.QuestionType.dataType().contains(qSchema.getType())) {
-			questionScore.put(qSchema.getId(), score);
+			questionScore.put(qSchema.getId(), score.doubleValue());
 		}
 		if (qSchema.getChildren() != null) {
 			for (SurveySchema child : qSchema.getChildren()) {
-				score += doEval(child);
+				score = score.add(doEval(child));
 			}
 		}
 		return score;
@@ -192,25 +195,43 @@ public class AnswerScoreEvaluator {
 				return .0;
 			}
 			Map qValue = (Map) raw;
-			double sum = 0;
+			BigDecimal sum = BigDecimal.ZERO;
+			int correctOptionCount = 0;
+			int matchedCorrectCount = 0;
+			boolean anyOptionScoreSet = false;
 			for (SurveySchema option : qSchema.getChildren()) {
 				String correct = option.getAttribute() == null ? null : option.getAttribute().getExamCorrectAnswer();
+				if (correct != null) {
+					correctOptionCount++;
+				}
+				if (option.getAttribute() != null && option.getAttribute().getExamScore() != null) {
+					anyOptionScoreSet = true;
+				}
 				if (!isBlank(qSchema) && correct == null && qValue.containsKey(option.getId())) {
 					return .0;
 				}
 
 				Object optionValue = qValue.get(option.getId());
 				if (optionValueMatchCorrectAnswer(qSchema, option.getId(), optionValue)) {
-					Double optScore = option.getAttribute() == null ? null : option.getAttribute().getExamScore();
-					if (optScore == null) {
-						log.warn("问卷{}问题{}选项{}未设置分值", schema.getId(), qSchema.getId(), option.getId());
+					if (correct != null || isBlank(qSchema)) {
+						matchedCorrectCount++;
 					}
-					else {
-						sum += optScore;
+					Double optScore = option.getAttribute() == null ? null : option.getAttribute().getExamScore();
+					if (optScore != null) {
+						sum = sum.add(BigDecimal.valueOf(optScore));
 					}
 				}
 			}
-			return sum;
+			if (!anyOptionScoreSet && matchedCorrectCount > 0 && correctOptionCount > 0) {
+				Double qScore = qSchema.getAttribute().getExamScore();
+				if (qScore != null) {
+					return BigDecimal.valueOf(qScore)
+						.multiply(BigDecimal.valueOf(matchedCorrectCount))
+						.divide(BigDecimal.valueOf(correctOptionCount), 2, RoundingMode.HALF_UP)
+						.doubleValue();
+				}
+			}
+			return sum.doubleValue();
 		}
 
 		@Override
@@ -235,20 +256,24 @@ public class AnswerScoreEvaluator {
 				return .0;
 			}
 			Map qValue = (Map) raw;
-			double sum = 0;
+			BigDecimal sum = BigDecimal.ZERO;
 			for (SurveySchema option : qSchema.getChildren()) {
-
+				String correct = option.getAttribute() == null ? null : option.getAttribute().getExamCorrectAnswer();
+				if (!isBlank(qSchema) && correct == null) {
+					continue;
+				}
 				Object optionValue = qValue.get(option.getId());
 				if (optionValueMatchCorrectAnswer(qSchema, option.getId(), optionValue)) {
 					Double score = option.getAttribute() == null ? null : option.getAttribute().getExamScore();
 					if (score == null) {
-						score = .0;
 						log.warn("问卷{}问题{}选项{}未设置分值", schema.getId(), qSchema.getId(), option.getId());
 					}
-					sum += score;
+					else {
+						sum = sum.add(BigDecimal.valueOf(score));
+					}
 				}
 			}
-			return sum;
+			return sum.doubleValue();
 		}
 
 		@Override
@@ -283,6 +308,12 @@ public class AnswerScoreEvaluator {
 		}
 
 		if (!isBlank(qSchema)) {
+			if (Boolean.FALSE.equals(optionValue)) {
+				return false;
+			}
+			if (optionValue instanceof String s && s.isBlank()) {
+				return false;
+			}
 			return true;
 		}
 		SurveySchema.ExamMatchRule matchRule = qSchema.getAttribute().getExamMatchRule();
@@ -300,13 +331,18 @@ public class AnswerScoreEvaluator {
 			return false;
 		}
 
-		String actual = optionValue.toString().replace("\r\n", "\n").trim();
-		for (String rawItem : correctAnswer.replace("\r\n", "\n").split("\n")) {
+		String actual = optionValue.toString().replace("\r\n", "\n").replace("\r", "\n").trim();
+		String actualLower = actual.toLowerCase(Locale.ROOT);
+		for (String rawItem : correctAnswer.replace("\r\n", "\n").replace("\r", "\n").split("\n")) {
 			String item = rawItem.trim();
-			if (SurveySchema.ExamMatchRule.completeSame.equals(matchRule) && item.equals(actual)) {
+			if (item.isEmpty()) {
+				continue;
+			}
+			if (SurveySchema.ExamMatchRule.completeSame.equals(matchRule) && item.equalsIgnoreCase(actual)) {
 				return true;
 			}
-			if (SurveySchema.ExamMatchRule.contain.equals(matchRule) && !item.isEmpty() && actual.contains(item)) {
+			if (SurveySchema.ExamMatchRule.contain.equals(matchRule)
+					&& actualLower.contains(item.toLowerCase(Locale.ROOT))) {
 				return true;
 			}
 		}

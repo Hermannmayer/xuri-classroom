@@ -424,9 +424,16 @@ public class SystemUpdateApi {
 		}
 	}
 
+	private static final java.util.regex.Pattern GITHUB_REPO_PATTERN = java.util.regex.Pattern
+			.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+
 	private void fillFromGithub(UpdateCheckView view, String githubRepo, String githubApiBase) throws Exception {
+		String repo = githubRepo == null ? "" : githubRepo.trim();
+		if (!GITHUB_REPO_PATTERN.matcher(repo).matches()) {
+			throw new IllegalArgumentException("GitHub 仓库格式不合法，应为 owner/repo");
+		}
 		String base = StringUtils.hasText(githubApiBase) ? githubApiBase.trim() : "https://api.github.com";
-		String url = base.replaceAll("/+$", "") + "/repos/" + githubRepo.trim() + "/releases/latest";
+		String url = base.replaceAll("/+$", "") + "/repos/" + repo + "/releases/latest";
 		HttpURLConnection connection = null;
 		try {
 			connection = OutboundUrlGuard.openSafeConnection(url, 5, conn -> {

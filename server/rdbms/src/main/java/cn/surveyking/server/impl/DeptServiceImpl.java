@@ -477,6 +477,7 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		List<User> primaryMembers = loadPrimaryMembers(id);
 		List<UserDept> extraBindings = userDeptMapper
 				.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getDeptId, id));
+		assertMembersManageableForDelete(primaryMembers, extraBindings);
 		long memberCount = (long) primaryMembers.size() + extraBindings.size();
 		String memberAction = normalizeMemberAction(request.getMemberAction());
 		if (memberCount > 0 && memberAction == null) {
@@ -634,6 +635,42 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 					Wrappers.<ClassResource>lambdaQuery().eq(ClassResource::getClassId, current.getId()));
 			if (students > 0 || resources > 0 || hasChildren) {
 				throw new ValidationException("这个班还有学员/资源/子班，不能改成容器班；请先清理后再改");
+			}
+		}
+	}
+
+	private void assertMembersManageableForDelete(List<User> primaryMembers, List<UserDept> extraBindings) {
+		if (SecurityContextUtils.isAdmin()) {
+			return;
+		}
+		Set<String> memberIds = new HashSet<>();
+		if (primaryMembers != null) {
+			for (User user : primaryMembers) {
+				if (user != null && isNotBlank(user.getId())) {
+					memberIds.add(user.getId());
+				}
+			}
+		}
+		if (extraBindings != null) {
+			for (UserDept binding : extraBindings) {
+				if (binding != null && isNotBlank(binding.getUserId())) {
+					memberIds.add(binding.getUserId());
+				}
+			}
+		}
+		if (memberIds.isEmpty()) {
+			return;
+		}
+		Set<String> callerAuthorities = SecurityContextUtils.getUser().getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
+		for (String memberId : memberIds) {
+			cn.surveyking.server.domain.dto.UserInfo memberInfo = userService.loadUserById(memberId);
+			if (memberInfo == null || memberInfo.getAuthorityList() == null) {
+				continue;
+			}
+			Set<String> memberAuthorities = new HashSet<>(memberInfo.getAuthorityList());
+			if (memberAuthorities.contains(AppConsts.ROLE_ADMIN) || !callerAuthorities.containsAll(memberAuthorities)) {
+				throw new AccessDeniedException("不能删除包含高于当前用户权限成员的用户组");
 			}
 		}
 	}

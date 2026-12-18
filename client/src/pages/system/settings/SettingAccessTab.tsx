@@ -55,10 +55,10 @@ export default function SettingAccessTab({ canUpdate, onDirtyChange }: SettingTa
       captchaEnabled: Boolean(sys?.setting?.captchaEnabled),
       registerEnabled: Boolean(sys?.registerInfo?.registerEnabled),
       roles: sys?.registerInfo?.roles ?? [],
-      anonymousCleanupEnabled: Boolean(anonymous.anonymousCleanupEnabled),
+      anonymousCleanupEnabled: anonymous.anonymousCleanupEnabled ?? false,
       anonymousRetentionDays: anonymous.anonymousRetentionDays ?? 30,
-      anonymousPurgeEnabled: Boolean(anonymous.anonymousPurgeEnabled),
-      anonymousPurgeDelayDays: anonymous.anonymousPurgeDelayDays ?? 7,
+      anonymousPurgeEnabled: anonymous.anonymousPurgeEnabled ?? false,
+      anonymousPurgeDelayDays: anonymous.anonymousPurgeDelayDays ?? 30,
     });
     onDirtyChange(false);
   }, [form, onDirtyChange]);
@@ -88,7 +88,7 @@ export default function SettingAccessTab({ canUpdate, onDirtyChange }: SettingTa
       onOk: async () => {
         setCleaning(true);
         try {
-          const res = await post<{ deleted?: number }>('/api/system/anonymous/cleanup', {});
+          const res = await post<{ deleted?: number }>('/api/system/anonymous/cleanup', { days });
           message.success(`已清理 ${res?.deleted ?? 0} 份过期匿名答卷`);
           await load();
         } catch (e) {

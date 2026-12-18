@@ -23,10 +23,13 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import jakarta.validation.ValidationException;
+import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -117,57 +120,85 @@ public class ProjectAnswerValidator {
 				&& project != null && project.getSurvey() != null) {
 			validateUnconditionalRequired(project.getSurvey(), request.getAnswer());
 		}
+		if (project == null || project.getSurvey() == null || request == null || request.getAnswer() == null) {
+			return;
+		}
 		List<SurveySchema> uniqueSchemaList = SchemaHelper.findSchemaListByAttribute(project.getSurvey(), "unique",
 				true);
 		SchemaHelper.TreeNode treeNode = SchemaHelper.SurveySchema2TreeNode(project.getSurvey());
 		uniqueSchemaList.forEach(optionSchema -> {
-
-			String questionId = treeNode.getTreeNodeMap().get(optionSchema.getId()).getParent().getData().getId();
-			Object questionValue = request.getAnswer().get(questionId);
-			if (questionValue == null) {
+			SchemaHelper.TreeNode optionNode = treeNode.getTreeNodeMap().get(optionSchema.getId());
+			if (optionNode == null || optionNode.getParent() == null || optionNode.getParent().getData() == null) {
 				return;
 			}
-			String uniqueQuery = String.format("\"%s\":", optionSchema.getId());
-			if (SurveySchema.DataType.number == optionSchema.getAttribute().getDataType()) {
-				uniqueQuery += ((Map) questionValue).get(optionSchema.getId());
+			String questionId = optionNode.getParent().getData().getId();
+			Object questionValue = request.getAnswer().get(questionId);
+			if (!(questionValue instanceof Map<?, ?> valueMap)) {
+				return;
 			}
-			else {
-				uniqueQuery += "\"" + ((Map) questionValue).get(optionSchema.getId()) + "\"";
+			Object optionVal = valueMap.get(optionSchema.getId());
+			if (optionVal == null || (optionVal instanceof String s && isBlank(s))) {
+				return;
 			}
-			AnswerQuery query = new AnswerQuery();
-			query.setProjectId(project.getId());
-			query.setValueQuery(uniqueQuery);
-			if (answerService.count(query) > 0) {
-				String uniqueText = optionSchema.getAttribute().getUniqueText();
+			boolean isNumber = optionSchema.getAttribute() != null
+					&& SurveySchema.DataType.number == optionSchema.getAttribute().getDataType();
+			String uniqueQuery = isNumber
+					? String.format("\"%s\":%s", optionSchema.getId(), optionVal)
+					: String.format("\"%s\":\"%s\"", optionSchema.getId(), optionVal);
+			List<AnswerView> candidates = answerService.listByProjectAndLikeConditions(project.getId(),
+					Collections.singletonList(uniqueQuery));
+			boolean duplicateFound = candidates != null && candidates.stream().anyMatch(existing -> {
+				if (existing == null || existing.getAnswer() == null) {
+					return false;
+				}
+				if (isNotBlank(request.getId()) && request.getId().equals(existing.getId())) {
+					return false;
+				}
+				Object existingQVal = existing.getAnswer().get(questionId);
+				if (!(existingQVal instanceof Map<?, ?> existingMap)) {
+					return false;
+				}
+				return optionValuesEqual(existingMap.get(optionSchema.getId()), optionVal, isNumber);
+			});
+			if (duplicateFound) {
+				String uniqueText = optionSchema.getAttribute() == null ? null
+						: optionSchema.getAttribute().getUniqueText();
 				throw new ValidationException(isNotBlank(uniqueText) ? uniqueText : i18n("survey.answer.duplicate"));
 			}
 		});
 
 		List<SurveySchema> hasQuotaSchemaList = SchemaHelper.findSchemaHasAttribute(project.getSurvey(), "quota");
-		if (hasQuotaSchemaList.size() > 0) {
+		if (!hasQuotaSchemaList.isEmpty()) {
 			ProjectQuery query = new ProjectQuery();
 			query.setId(request.getProjectId());
 			PublicStatisticsView statisticsView = projectStatisticsService.statProject(query);
 
 			hasQuotaSchemaList.forEach(optionSchema -> {
-				String questionId = treeNode.getTreeNodeMap().get(optionSchema.getId()).getParent().getData().getId();
-				Object questionValue = request.getAnswer().get(questionId);
-				if (questionValue == null) {
+				SchemaHelper.TreeNode optionNode = treeNode.getTreeNodeMap().get(optionSchema.getId());
+				if (optionNode == null || optionNode.getParent() == null || optionNode.getParent().getData() == null) {
 					return;
 				}
-				boolean optionNotChecked = ((Map) questionValue).get(optionSchema.getId()) == null;
+				String questionId = optionNode.getParent().getData().getId();
+				Object questionValue = request.getAnswer().get(questionId);
+				if (!(questionValue instanceof Map<?, ?> valueMap)) {
+					return;
+				}
+				boolean optionNotChecked = valueMap.get(optionSchema.getId()) == null;
 				if (optionNotChecked) {
 					return;
 				}
-				PublicStatisticsView.QuestionStatistics questionStatistics = statisticsView.getQuestionStatistics()
-					.get(questionId);
-				int optionSelectedCount = questionStatistics.getOptionStatistics()
-					.stream()
-					.filter(x -> x.getOptionId().equals(optionSchema.getId()))
-					.findFirst()
-					.orElse(new PublicStatisticsView.OptionStatistics())
-					.getCount();
-				Integer quota = optionSchema.getAttribute().getQuota();
+				PublicStatisticsView.QuestionStatistics questionStatistics = statisticsView == null
+						|| statisticsView.getQuestionStatistics() == null ? null
+						: statisticsView.getQuestionStatistics().get(questionId);
+				int optionSelectedCount = questionStatistics == null || questionStatistics.getOptionStatistics() == null
+						? 0
+						: questionStatistics.getOptionStatistics()
+							.stream()
+							.filter(x -> x != null && optionSchema.getId().equals(x.getOptionId()))
+							.findFirst()
+							.orElse(new PublicStatisticsView.OptionStatistics())
+							.getCount();
+				Integer quota = optionSchema.getAttribute() == null ? null : optionSchema.getAttribute().getQuota();
 				if (quota != null && optionSelectedCount + 1 > quota) {
 					throw new ValidationException(i18n("survey.option.limitExceeded"));
 				}
@@ -319,6 +350,21 @@ public class ProjectAnswerValidator {
 			return true;
 		}
 		return false;
+	}
+
+	private boolean optionValuesEqual(Object a, Object b, boolean isNumber) {
+		if (a == null || b == null) {
+			return false;
+		}
+		if (isNumber) {
+			try {
+				return new BigDecimal(a.toString().trim()).compareTo(new BigDecimal(b.toString().trim())) == 0;
+			}
+			catch (NumberFormatException ignored) {
+				return Objects.equals(a.toString(), b.toString());
+			}
+		}
+		return Objects.equals(a.toString(), b.toString());
 	}
 
 	private String i18n(String key, Object... args) {

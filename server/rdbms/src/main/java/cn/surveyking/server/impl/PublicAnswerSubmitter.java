@@ -69,11 +69,27 @@ public class PublicAnswerSubmitter {
 
 	private final AuthenticationCookieService authenticationCookieService;
 
+	private static final int IDEMPOTENCY_LOCK_STRIPES = 1024;
+
+	private final Object[] idempotencyLockStripes = initIdempotencyLockStripes();
+
 	private final com.github.benmanes.caffeine.cache.Cache<String, PublicAnswerView> idempotencyCache = com.github.benmanes.caffeine.cache.Caffeine
 		.newBuilder()
 		.maximumSize(20_000L)
 		.expireAfterWrite(Duration.ofMinutes(10))
 		.build();
+
+	private static Object[] initIdempotencyLockStripes() {
+		Object[] stripes = new Object[IDEMPOTENCY_LOCK_STRIPES];
+		for (int i = 0; i < IDEMPOTENCY_LOCK_STRIPES; i++) {
+			stripes[i] = new Object();
+		}
+		return stripes;
+	}
+
+	private Object idempotencyLockFor(String key) {
+		return idempotencyLockStripes[Math.floorMod(key.hashCode(), IDEMPOTENCY_LOCK_STRIPES)];
+	}
 
 	@Transactional(rollbackFor = Exception.class)
 	public PublicAnswerView saveAnswer(AnswerRequest request) {
@@ -85,12 +101,35 @@ public class PublicAnswerSubmitter {
 		String idemCacheKey = !isTempSave && isNotBlank(request.getIdempotencyKey()) && isNotBlank(subjectId)
 				? projectId + ":" + subjectId + ":" + request.getIdempotencyKey().trim()
 				: null;
-		if (idemCacheKey != null) {
-			PublicAnswerView cached = idempotencyCache.getIfPresent(idemCacheKey);
+		if (idemCacheKey == null) {
+			return doSaveAnswer(request, projectId, isTempSave);
+		}
+		PublicAnswerView cached = idempotencyCache.getIfPresent(idemCacheKey);
+		if (cached != null) {
+			return cached;
+		}
+		synchronized (idempotencyLockFor(idemCacheKey)) {
+			cached = idempotencyCache.getIfPresent(idemCacheKey);
 			if (cached != null) {
 				return cached;
 			}
+			PublicAnswerView result = doSaveAnswer(request, projectId, isTempSave);
+			idempotencyCache.put(idemCacheKey, result);
+			if (TransactionSynchronizationManager.isActualTransactionActive()) {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						if (status != STATUS_COMMITTED) {
+							idempotencyCache.invalidate(idemCacheKey);
+						}
+					}
+				});
+			}
+			return result;
 		}
+	}
+
+	private PublicAnswerView doSaveAnswer(AnswerRequest request, String projectId, boolean isTempSave) {
 		PublicAnswerView result = new PublicAnswerView();
 		ProjectView project = projectService.getProject(projectId);
 
@@ -224,19 +263,7 @@ public class PublicAnswerSubmitter {
 		if (!isTempSave) {
 			examControlService.evictExamStartTime(projectId);
 		}
-		if (idemCacheKey != null) {
-			if (TransactionSynchronizationManager.isActualTransactionActive()) {
-				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-					@Override
-					public void afterCommit() {
-						idempotencyCache.put(idemCacheKey, result);
-					}
-				});
-			}
-			else {
-				idempotencyCache.put(idemCacheKey, result);
-			}
-		}
+
 
 		if (Boolean.TRUE.equals(answerView.getIsAnonymous())
 				&& !ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
@@ -313,7 +340,7 @@ public class PublicAnswerSubmitter {
 			projectAnswerValidator.validateProject(project);
 			projectAnswerValidator.validateAnswer(project, request);
 
-			if (SecurityContextUtils.isAuthenticated() && setting != null
+			if (SecurityContextUtils.isAuthenticated() && setting != null && setting.getSubmittedSetting() != null
 					&& Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
 				needGetLatest = true;
 			}
@@ -321,7 +348,8 @@ public class PublicAnswerSubmitter {
 		catch (ErrorCodeException e) {
 
 			if (ErrorCode.SurveySubmitted.equals(e.getErrorCode()) && SecurityContextUtils.isAuthenticated()
-					&& setting != null && Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
+					&& setting != null && setting.getSubmittedSetting() != null
+					&& Boolean.TRUE.equals(setting.getSubmittedSetting().getEnableUpdate())) {
 				needGetLatest = true;
 			}
 			else {
@@ -352,18 +380,27 @@ public class PublicAnswerSubmitter {
 			LambdaQueryWrapper<ProjectPartner> queryWrapper = Wrappers.<ProjectPartner>lambdaQuery()
 				.eq(ProjectPartner::getProjectId, project.getId());
 			if (ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType() == whitelistType) {
-				queryWrapper.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId())
-					.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
 				if (!SecurityContextUtils.isAuthenticated()) {
 					return;
 				}
+				queryWrapper.eq(ProjectPartner::getUserId, SecurityContextUtils.getUserId())
+					.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_SYS_USER.getType());
 			}
 			else if (ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType() == whitelistType) {
+				if (!isNotBlank(request.getWhitelistName())) {
+					return;
+				}
 				queryWrapper.eq(ProjectPartner::getUserName, request.getWhitelistName())
 					.eq(ProjectPartner::getType, ProjectPartnerTypeEnum.RESPONDENT_IMP_USER.getType());
 			}
+			else {
+				return;
+			}
 
 			ProjectPartner projectPartner = projectPartnerMapper.selectOne(queryWrapper);
+			if (projectPartner == null) {
+				return;
+			}
 			projectPartner.setStatus(AppConsts.ProjectPartnerStatus.ANSWERED);
 			projectPartnerMapper.updateById(projectPartner);
 

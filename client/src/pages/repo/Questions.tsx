@@ -1386,7 +1386,7 @@ export default function RepoQuestions() {
         repoName={repoName}
         onClose={() => setImportOpen(false)}
         onSubmit={async ({ preview, format, sourceText, sourceFile }) => {
-          if (format === 'ai') {
+          if (format === 'ai' || format === 'word') {
             await importRepoQuestions({ repoId, questions: preview.flat });
             message.success('已导入 ' + preview.flat.length + ' 题');
             await load();

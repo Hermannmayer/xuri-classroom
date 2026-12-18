@@ -7,6 +7,7 @@ import { getCurrentUser, getSystem, logout } from '../api';
 import { ApiError } from '../api/request';
 import type { SystemInfo, UserInfo } from '../api';
 import { AUTH_CHANGED_KEY, can, notifyAuthChanged } from '../auth/permissions';
+import { clearAnswerStorage, LOGOUT_EVENT } from '../utils/answerStorage';
 import ZoomControl from '../components/ZoomControl';
 import { applyZoom, readZoom, snapZoom } from '../utils/uiZoom';
 import { post } from '../api';
@@ -133,17 +134,17 @@ export default function BasicLayout() {
   const location = useLocation();
   const isMobile = useIsMobile();
   const aiEnabled = useFeatureFlag('ai');
-  const { flags } = useFeatureFlags();
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const brandName = getBrandName(system);
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
   const isSystemAdmin = can(authorities, PERMISSION_CODES.systemSettingUpdate);
 
   useEffect(() => {
-    if (isSystemAdmin && !flags.pro) {
+    if (flagsLoaded && isSystemAdmin && !flags.pro) {
       printAdminConsoleSignature(system?.version);
     }
-  }, [isSystemAdmin, flags.pro, system?.version]);
+  }, [flagsLoaded, isSystemAdmin, flags.pro, system?.version]);
   const { mode, setMode, toggle } = useThemeMode();
   const { t, setLocale } = useI18n();
   // 页面缩放：整体放大，方便年长老师看清。
@@ -662,7 +663,8 @@ export default function BasicLayout() {
                 onClick: async ({ key }) => {
                   if (key === 'logout') {
                     await logout().catch(() => undefined);
-                    window.dispatchEvent(new Event('sk:logout'));
+                    clearAnswerStorage();
+                    window.dispatchEvent(new Event(LOGOUT_EVENT));
 
                     notifyAuthChanged();
                     navigate('/user/login', { replace: true });

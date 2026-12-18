@@ -38,6 +38,7 @@ import LinkAction from '../../components/LinkAction';
 import ActionGuard from '../../extensions/ActionGuard';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
+import { isAdminRole } from '../../auth/roles';
 import {
   get,
   getWithPagination,
@@ -135,6 +136,15 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
   const canCreateRole = can(myAuthorities, PERMISSION_CODES.systemRoleCreate);
   const canUpdateRole = can(myAuthorities, PERMISSION_CODES.systemRoleUpdate);
   const canDeleteRole = can(myAuthorities, PERMISSION_CODES.systemRoleDelete);
+  const operatorHasAllScope = useMemo(() => {
+    if (isAdminRole(myAuthorities)) return true;
+    const myRoleCodes = new Set(
+      myAuthorities
+        .filter((a) => a.toUpperCase().startsWith('ROLE_'))
+        .map((a) => a.slice(5).toLowerCase()),
+    );
+    return roles.some((r) => r.code && myRoleCodes.has(r.code.toLowerCase()) && r.dataScope === 'all');
+  }, [myAuthorities, roles]);
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleView | null>(null);
@@ -759,15 +769,18 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                     数据可见范围（Data Scope）
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-                    {DATA_SCOPE_OPTIONS.map((opt) => {
+                    {DATA_SCOPE_OPTIONS.filter(
+                      (opt) => opt.value !== 'all' || operatorHasAllScope || draftDataScope === 'all',
+                    ).map((opt) => {
                       const active = draftDataScope === opt.value;
+                      const optionLocked = editorLocked || (opt.value === 'all' && !operatorHasAllScope);
                       return (
                         <div
                           key={opt.value}
                           role="button"
-                          tabIndex={editorLocked ? -1 : 0}
+                          tabIndex={optionLocked ? -1 : 0}
                           onClick={() => {
-                            if (editorLocked) return;
+                            if (optionLocked) return;
                             setDraftState((prev) => ({
                               roleId: activeRoleId,
                               codes: prev.roleId === activeRoleId ? prev.codes : new Set(activeAuthorities),
@@ -777,9 +790,10 @@ export default function SystemPermissions({ embedded = false }: { embedded?: boo
                           style={{
                             padding: '8px 10px',
                             borderRadius: 6,
-                            cursor: editorLocked ? 'not-allowed' : 'pointer',
+                            cursor: optionLocked ? 'not-allowed' : 'pointer',
                             border: `1px solid ${active ? 'var(--bp-orange)' : 'var(--bp-line)'}`,
                             background: active ? 'var(--bp-orange-tint)' : 'var(--bp-panel)',
+                            opacity: optionLocked && !active ? 0.6 : 1,
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

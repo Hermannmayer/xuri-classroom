@@ -3,7 +3,6 @@ import { appMessage as message } from '../../utils/antdFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Empty, Modal, Spin, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
-import { renderAsync } from 'docx-preview';
 import { fileUrl, inlineFileUrl, previewHtmlUrl, previewInfo } from '../../api/file';
 import type { FileItem, PreviewInfo } from '../../api/file';
 
@@ -62,16 +61,21 @@ export default function FilePreview(props: { open: boolean; file?: FileItem; onC
     const container = docxRef.current;
     if (!container) return;
     let alive = true;
+    const controller = new AbortController();
     container.innerHTML = '';
     void (async () => {
       try {
-        const response = await fetch(fileUrl(fileId), { credentials: 'include' });
+        const [response, { renderAsync }] = await Promise.all([
+          fetch(fileUrl(fileId), { credentials: 'include', signal: controller.signal }),
+          import('docx-preview'),
+        ]);
         if (!response.ok) throw new Error('下载文件失败（HTTP ' + response.status + '）');
         const buffer = await response.arrayBuffer();
-        if (!alive || !docxRef.current) return;
+        if (!alive || controller.signal.aborted || !docxRef.current) return;
         docxRef.current.innerHTML = '';
         await renderAsync(buffer, docxRef.current, undefined, { inWrapper: true });
       } catch (e) {
+        if (controller.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
         const text = (e as Error).message || '文档渲染失败';
         if (alive) {
           setError(text);
@@ -81,6 +85,7 @@ export default function FilePreview(props: { open: boolean; file?: FileItem; onC
     })();
     return () => {
       alive = false;
+      controller.abort();
     };
   }, [info?.mode, fileId, loading]);
 

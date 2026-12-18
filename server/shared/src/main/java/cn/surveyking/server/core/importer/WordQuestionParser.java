@@ -58,49 +58,24 @@ public class WordQuestionParser {
 		Map<String, byte[]> attachments = new LinkedHashMap<>();
 		int[] imageSeq = { 0 };
 		int[] skippedImages = { 0 };
-		int formulas = 0;
+		int[] formulas = { 0 };
 		try (XWPFDocument doc = new XWPFDocument(file.getInputStream())) {
 			for (IBodyElement element : doc.getBodyElements()) {
 				if (element instanceof XWPFParagraph) {
-					XWPFParagraph paragraph = (XWPFParagraph) element;
-					StringBuilder text = new StringBuilder(paragraph.getText() == null ? "" : paragraph.getText());
-					for (XWPFRun run : paragraph.getRuns()) {
-						for (XWPFPicture picture : run.getEmbeddedPictures()) {
-							XWPFPictureData data = picture.getPictureData();
-							if (data == null || data.getData() == null || data.getData().length == 0) {
-								continue;
-							}
-							String ext = data.suggestFileExtension() == null ? "" : data.suggestFileExtension().toLowerCase();
-							if (!Arrays.asList("png", "jpg", "jpeg", "gif", "bmp").contains(ext)) {
-								continue;
-							}
-							if (imageSeq[0] >= MAX_IMAGES || data.getData().length > MAX_IMAGE_BYTES) {
-								skippedImages[0] += 1;
-								continue;
-							}
-							String token = "[[IMG:" + (++imageSeq[0]) + "]]";
-							attachments.put(token, data.getData());
-							if (text.length() > 0) {
-								text.append(' ');
-							}
-							text.append(token);
-						}
-						if (containsFormula(run)) {
-							formulas++;
-						}
-					}
-					String paragraphText = text.toString().trim();
+					String text = extractParagraphText((XWPFParagraph) element, attachments, imageSeq, skippedImages,
+							formulas);
+					String paragraphText = text.trim();
 					if (paragraphText.matches("(\\[\\[IMG:\\d+\\]\\]\\s*)+") && !lines.isEmpty()) {
 
 						int last = lines.size() - 1;
 						lines.set(last, (lines.get(last) + " " + paragraphText).trim());
 					}
 					else {
-						lines.add(text.toString());
+						lines.add(text);
 					}
 				}
 				else if (element instanceof XWPFTable) {
-					appendTable(lines, (XWPFTable) element);
+					appendTable(lines, (XWPFTable) element, attachments, imageSeq, skippedImages, formulas);
 				}
 			}
 		}
@@ -112,7 +87,7 @@ public class WordQuestionParser {
 					"Word 解析失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
 		}
 
-		return buildPreview(lines, attachments, formulas, skippedImages[0]);
+		return buildPreview(lines, attachments, formulas[0], skippedImages[0]);
 	}
 
 	/** 解析结果：按「一、二、三」大题标题切段后的题目树、扁平题目与解析警告 */
@@ -284,14 +259,63 @@ public class WordQuestionParser {
 		}
 	}
 
-	private void appendTable(List<String> lines, XWPFTable table) {
+	private String extractParagraphText(XWPFParagraph paragraph, Map<String, byte[]> attachments, int[] imageSeq,
+			int[] skippedImages, int[] formulas) {
+		StringBuilder text = new StringBuilder(paragraph.getText() == null ? "" : paragraph.getText());
+		for (XWPFRun run : paragraph.getRuns()) {
+			for (XWPFPicture picture : run.getEmbeddedPictures()) {
+				XWPFPictureData data = picture.getPictureData();
+				if (data == null || data.getData() == null || data.getData().length == 0) {
+					continue;
+				}
+				String ext = data.suggestFileExtension() == null ? "" : data.suggestFileExtension().toLowerCase();
+				if (!Arrays.asList("png", "jpg", "jpeg", "gif", "bmp").contains(ext)) {
+					continue;
+				}
+				if (imageSeq[0] >= MAX_IMAGES || data.getData().length > MAX_IMAGE_BYTES) {
+					skippedImages[0] += 1;
+					continue;
+				}
+				String token = "[[IMG:" + (++imageSeq[0]) + "]]";
+				attachments.put(token, data.getData());
+				if (text.length() > 0) {
+					text.append(' ');
+				}
+				text.append(token);
+			}
+			if (containsFormula(run)) {
+				formulas[0]++;
+			}
+		}
+		return text.toString();
+	}
+
+	private void appendTable(List<String> lines, XWPFTable table, Map<String, byte[]> attachments, int[] imageSeq,
+			int[] skippedImages, int[] formulas) {
 		for (XWPFTableRow row : table.getRows()) {
 			StringBuilder rowText = new StringBuilder();
 			for (XWPFTableCell cell : row.getTableCells()) {
+				StringBuilder cellText = new StringBuilder();
+				List<XWPFParagraph> cellParagraphs = cell.getParagraphs();
+				if (cellParagraphs != null && !cellParagraphs.isEmpty()) {
+					for (XWPFParagraph p : cellParagraphs) {
+						String extracted = extractParagraphText(p, attachments, imageSeq, skippedImages, formulas)
+								.trim();
+						if (!extracted.isEmpty()) {
+							if (cellText.length() > 0) {
+								cellText.append(' ');
+							}
+							cellText.append(extracted);
+						}
+					}
+				}
+				else if (cell.getText() != null) {
+					cellText.append(cell.getText().trim());
+				}
 				if (rowText.length() > 0) {
 					rowText.append(' ');
 				}
-				rowText.append(cell.getText() == null ? "" : cell.getText().trim());
+				rowText.append(cellText);
 			}
 			lines.add(rowText.toString());
 		}
