@@ -25,7 +25,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { getBrandName } from '../config/brand';
 import { useFeatureFlag, useFeatureFlags } from '../contexts/FeatureFlagContext';
 import AdminOssModal from '../components/AdminOssModal';
-import { printAdminConsoleSignature } from '../config/ossMeta';
+import { printAdminConsoleSignature, shouldShowOssAttribution } from '../config/ossMeta';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
@@ -141,7 +141,7 @@ export default function BasicLayout() {
   const isSystemAdmin = can(authorities, PERMISSION_CODES.systemSettingUpdate);
 
   useEffect(() => {
-    if (flagsLoaded && isSystemAdmin && !flags.pro) {
+    if (__XURI_OSS_ATTRIBUTION__ && isSystemAdmin && shouldShowOssAttribution(flagsLoaded, flags.pro)) {
       printAdminConsoleSignature(system?.version);
     }
   }, [flagsLoaded, isSystemAdmin, flags.pro, system?.version]);
@@ -471,7 +471,7 @@ export default function BasicLayout() {
             onClick={({ key }) => navigate(key)}
             style={{ background: 'transparent', borderInlineEnd: 0 }}
           />
-          {isSystemAdmin && !flags.pro && !collapsed && (
+          {__XURI_OSS_ATTRIBUTION__ && isSystemAdmin && shouldShowOssAttribution(flagsLoaded, flags.pro) && !collapsed && (
             <div
               style={{
                 padding: '10px 14px',
@@ -698,7 +698,7 @@ export default function BasicLayout() {
           roles={helpRoles}
           authorities={authorities}
         />
-        {isSystemAdmin && !flags.pro && (
+        {__XURI_OSS_ATTRIBUTION__ && isSystemAdmin && shouldShowOssAttribution(flagsLoaded, flags.pro) && (
           <AdminOssModal
             open={ossModalOpen}
             onClose={() => setOssModalOpen(false)}

@@ -719,7 +719,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "bash",
           "cd /deploy/nas/live",
           "docker compose exec -T db sh -c 'mysqldump -uroot -p\"$MYSQL_ROOT_PASSWORD\" \\",
-          "--single-transaction --routines --triggers --databases surveyking' | gzip > /path/p4-before-$(date +%Y%m%d-%H%M%S).sql.gz"
+          "--single-transaction --routines --triggers --databases <你的数据库名>' | gzip > /path/p4-before-$(date +%Y%m%d-%H%M%S).sql.gz"
         ],
         "bullets": []
       }

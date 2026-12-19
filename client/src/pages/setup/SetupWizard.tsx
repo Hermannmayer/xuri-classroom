@@ -7,7 +7,7 @@ import { get, post } from '../../api';
 import { encryptPassword } from '../../utils/crypto';
 import { DEFAULT_BRAND_NAME } from '../../config/brand';
 import { OssLinksRow } from '../../components/AdminOssModal';
-import { OSS_META } from '../../config/ossMeta';
+import { OSS_META, shouldShowOssAttribution } from '../../config/ossMeta';
 
 interface SetupStatusView {
   initialized: boolean;
@@ -20,7 +20,7 @@ interface SetupStatusView {
 /** 首次部署初始化向导：未初始化站点配置品牌与管理员密码，已初始化站点自动锁定 */
 export default function SetupWizard() {
   const navigate = useNavigate();
-  const { flags } = useFeatureFlags();
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
@@ -114,7 +114,7 @@ export default function SetupWizard() {
       }}
     >
       <div style={{ width: '100%', maxWidth: 560 }}>
-        {!flags.pro && !loading && status && !status.initialized && (
+        {__XURI_OSS_ATTRIBUTION__ && shouldShowOssAttribution(flagsLoaded, flags.pro) && !loading && status && !status.initialized && (
           <Alert
             type="info"
             showIcon

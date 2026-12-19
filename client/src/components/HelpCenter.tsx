@@ -4,7 +4,7 @@ import { ArrowLeftOutlined, SearchOutlined } from '@ant-design/icons';
 import { can } from '../auth/permissions';
 import { PERMISSION_CODES } from '../auth/permission-codes';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
-import { OSS_META } from '../config/ossMeta';
+import { OSS_META, shouldShowOssAttribution } from '../config/ossMeta';
 import { HELP_TOPICS, type HelpTopic } from '../help/helpContent';
 import '../styles/help.css';
 
@@ -38,8 +38,8 @@ export default function HelpCenter({ open, onClose, roles, authorities }: HelpCe
   const [selected, setSelected] = useState<HelpTopic>();
   const canPreviewRoles = roles.includes('admin');
   const [activeRole, setActiveRole] = useState<'admin' | 'teacher' | 'student'>('admin');
-  const { flags } = useFeatureFlags();
-  const showAdminOssLinks = can(authorities, PERMISSION_CODES.systemSettingUpdate) && !flags.pro && (!canPreviewRoles || activeRole === 'admin');
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
+  const showAdminOssLinks = __XURI_OSS_ATTRIBUTION__ && can(authorities, PERMISSION_CODES.systemSettingUpdate) && shouldShowOssAttribution(flagsLoaded, flags.pro) && (!canPreviewRoles || activeRole === 'admin');
 
   const visibleTopics = useMemo(() => {
     const allowedRoles = canPreviewRoles ? [activeRole] : roles;

@@ -7,7 +7,7 @@ import { PERMISSION_CODES } from '../auth/permission-codes';
 import RichTextContent from './RichTextContent';
 import { formatRichOrMarkdownHtml } from '../utils/markdown';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
-import { OSS_META } from '../config/ossMeta';
+import { OSS_META, shouldShowOssAttribution } from '../config/ossMeta';
 
 interface UpdateInfo {
   currentVersion?: string;
@@ -31,7 +31,7 @@ const MIN_INTERVAL_MS = 12 * 60 * 60 * 1000;
 /** 管理员登录后检查更新；只提示，不执行升级 */
 export default function UpdateBanner({ authorities }: { authorities: string[] }) {
   const navigate = useNavigate();
-  const { flags } = useFeatureFlags();
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const [info, setInfo] = useState<UpdateInfo>();
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export default function UpdateBanner({ authorities }: { authorities: string[] })
           <Button size="small" onClick={() => navigate('/system/setting')}>
             查看更新说明
           </Button>
-          {!flags.pro && (
+          {__XURI_OSS_ATTRIBUTION__ && shouldShowOssAttribution(flagsLoaded, flags.pro) && (
             <>
               <Button size="small" onClick={() => window.open(OSS_META.githubUrl, '_blank', 'noopener,noreferrer')}>
                 GitHub

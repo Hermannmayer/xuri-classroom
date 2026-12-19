@@ -60,6 +60,9 @@ public class FullSiteBackupService {
 	@Value("${sk.backup.max-size-bytes:2147483648}")
 	private long maxBackupSize;
 
+	@Value("${xuri.oss.attribution-enabled:true}")
+	private boolean ossAttributionEnabled = true;
+
 	public Path createBackup() throws IOException {
 		Path root = Paths.get(fileRootPath).toAbsolutePath().normalize();
 		long pending = pendingFileBytes(root);
@@ -269,27 +272,36 @@ public class FullSiteBackupService {
 
 	private void writeManifest(ZipOutputStream zip, int tables, int files) throws IOException {
 		zip.putNextEntry(new ZipEntry("manifest.json"));
-		String manifest = "{\n  \"format\": \"xuri-full-backup\",\n  \"version\": 1,\n"
-				+ "  \"generatedAt\": \"" + OffsetDateTime.now().format(TIME) + "\",\n"
-				+ "  \"tables\": " + tables + ",\n  \"files\": " + files + ",\n"
-				+ "  \"storagePlatforms\": [\"" + LOCAL_STORAGE_PLATFORM + "\"],\n"
-				+ "  \"source\": \"https://github.com/Hermannmayer/xuri-classroom\",\n"
-				+ "  \"mirror\": \"https://gitee.com/MayerHerman/xuri-classroom\"\n}\n";
-		zip.write(manifest.getBytes(StandardCharsets.UTF_8));
+		StringBuilder sb = new StringBuilder();
+		sb.append("{\n  \"format\": \"xuri-full-backup\",\n  \"version\": 1,\n")
+				.append("  \"generatedAt\": \"").append(OffsetDateTime.now().format(TIME)).append("\",\n")
+				.append("  \"tables\": ").append(tables).append(",\n  \"files\": ").append(files).append(",\n")
+				.append("  \"storagePlatforms\": [\"").append(LOCAL_STORAGE_PLATFORM).append("\"]");
+		if (ossAttributionEnabled) {
+			sb.append(",\n  \"source\": \"https://github.com/Hermannmayer/xuri-classroom\",\n")
+					.append("  \"mirror\": \"https://gitee.com/MayerHerman/xuri-classroom\"");
+		}
+		sb.append("\n}\n");
+		zip.write(sb.toString().getBytes(StandardCharsets.UTF_8));
 		zip.closeEntry();
 	}
 
 	private void writeReadme(ZipOutputStream zip) throws IOException {
 		zip.putNextEntry(new ZipEntry("README.txt"));
-		String readme = "旭日云课堂（Xuri Classroom）整站备份包\n"
-				+ "========================================\n"
-				+ "项目作者：Hermannmayer（AGPL-3.0 开源项目）\n"
-				+ "GitHub  ：https://github.com/Hermannmayer/xuri-classroom\n"
-				+ "Gitee   ：https://gitee.com/MayerHerman/xuri-classroom\n"
-				+ "恢复文档：https://hermannmayer.github.io/xuri-classroom/\n"
-				+ "\n"
-				+ "提示：请勿直接修改 database.sql 与 manifest.json，恢复时在管理员后台「系统设置 -> 备份与恢复」上传本 ZIP 即可。\n";
-		zip.write(readme.getBytes(StandardCharsets.UTF_8));
+		StringBuilder sb = new StringBuilder();
+		if (ossAttributionEnabled) {
+			sb.append("旭日云课堂（Xuri Classroom）整站备份包\n")
+					.append("========================================\n")
+					.append("项目作者：Hermannmayer（AGPL-3.0 开源项目）\n")
+					.append("GitHub  ：https://github.com/Hermannmayer/xuri-classroom\n")
+					.append("Gitee   ：https://gitee.com/MayerHerman/xuri-classroom\n")
+					.append("恢复文档：https://hermannmayer.github.io/xuri-classroom/\n\n");
+		} else {
+			sb.append("系统整站备份包\n")
+					.append("========================================\n\n");
+		}
+		sb.append("提示：请勿直接修改 database.sql 与 manifest.json，恢复时在管理员后台「系统设置 -> 备份与恢复」上传本 ZIP 即可。\n");
+		zip.write(sb.toString().getBytes(StandardCharsets.UTF_8));
 		zip.closeEntry();
 	}
 

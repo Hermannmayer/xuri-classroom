@@ -16,7 +16,7 @@ import { isAdminRole } from '../../../auth/roles';
 import { formatBytes, SaveBar, type SettingTabProps } from './settingShared';
 import { useFeatureFlags } from '../../../contexts/FeatureFlagContext';
 import { OssLinksRow } from '../../../components/AdminOssModal';
-import { OSS_META } from '../../../config/ossMeta';
+import { OSS_META, shouldShowOssAttribution } from '../../../config/ossMeta';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { ExtensionRegistry } from '../../../extensions/registry';
 
@@ -62,7 +62,7 @@ interface UpdateDownloadItem {
 
 export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTabProps) {
   const [form] = Form.useForm();
-  const { flags } = useFeatureFlags();
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -675,7 +675,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
         <div style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>诊断日志</div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.75 }}>
           遇到问题（报错、白屏、批改结果不对）时，先在这里下载诊断日志，连同截图一起发给管理员
-          {!flags.pro ? '或附带提交到官方开源仓库 Issue' : ''}。压缩包里只有运行日志和环境信息，不含答卷内容和密码。
+          {__XURI_OSS_ATTRIBUTION__ && shouldShowOssAttribution(flagsLoaded, flags.pro) ? '或附带提交到官方开源仓库 Issue' : ''}。压缩包里只有运行日志和环境信息，不含答卷内容和密码。
         </div>
         {canExportDiag && (
           <div>
@@ -701,7 +701,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
         )}
       </div>
 
-      {canUpdate && !flags.pro && (
+      {__XURI_OSS_ATTRIBUTION__ && canUpdate && shouldShowOssAttribution(flagsLoaded, flags.pro) && (
         <>
           <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
           <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>

@@ -1,5 +1,13 @@
 // 开源项目归属与仓库元信息收口：仅用于部署向导与管理员运维界面（受权限与非白标开关双重门禁）。
 
+export const OSS_ATTRIBUTION_ENABLED =
+  typeof __XURI_OSS_ATTRIBUTION__ === 'undefined' ? true : __XURI_OSS_ATTRIBUTION__;
+
+/** 统一前端开源归属显示门禁：编译期开关 + 首屏 flagsLoaded + 非商业版 */
+export function shouldShowOssAttribution(flagsLoaded: boolean, isPro?: boolean): boolean {
+  return OSS_ATTRIBUTION_ENABLED && flagsLoaded && !isPro;
+}
+
 export const OSS_META = {
   projectName: '旭日云课堂（Xuri Classroom）',
   author: 'Hermannmayer',

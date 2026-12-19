@@ -73,6 +73,9 @@ public class DiagnosticsExporter {
 	@Value("${spring.datasource.hikari.maximum-pool-size:20}")
 	private int dbPoolMax;
 
+	@Value("${xuri.oss.attribution-enabled:true}")
+	private boolean ossAttributionEnabled = true;
+
 	@Value("${spring.threads.virtual.enabled:true}")
 	private boolean virtualThreadsEnabled;
 
@@ -168,9 +171,11 @@ public class DiagnosticsExporter {
 			.append(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")))
 			.append('\n');
 		text.append("应用版本：").append(appVersion).append('\n');
-		text.append("开源仓库：https://github.com/Hermannmayer/xuri-classroom\n");
-		text.append("国内镜像：https://gitee.com/MayerHerman/xuri-classroom\n");
-		text.append("问题反馈：https://github.com/Hermannmayer/xuri-classroom/issues\n");
+		if (ossAttributionEnabled) {
+			text.append("开源仓库：https://github.com/Hermannmayer/xuri-classroom\n");
+			text.append("国内镜像：https://gitee.com/MayerHerman/xuri-classroom\n");
+			text.append("问题反馈：https://github.com/Hermannmayer/xuri-classroom/issues\n");
+		}
 		text.append("激活 Profile：").append(resolveProfiles()).append('\n');
 		text.append("保留范围：最近 ").append(days).append(" 天\n");
 		text.append("日志目录：").append(root).append(Files.isDirectory(root) ? "（存在）" : "（不存在）").append('\n');

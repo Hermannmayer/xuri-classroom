@@ -49,7 +49,13 @@ function appBuildMeta(): Plugin {
       const envBuildId = process.env.APP_BUILD_ID?.trim();
       const gitSha = envBuildId ? '' : detectGitSha();
       const buildId = envBuildId || (gitSha ? `${version}.${gitSha}` : version);
-      return html.replace(
+      let out = html;
+      if (stripOssAttribution) {
+        out = out
+          .replace(/<!--\s*Powered by Xuri Classroom[\s\S]*?-->\s*\n?/i, '')
+          .replace(/^\s*<meta\s+name=["']generator["'][^>]*>\s*\n?/im, '');
+      }
+      return out.replace(
         '</head>',
         '  <meta name="app-version" content="' +
           version +
@@ -73,9 +79,37 @@ const extProfile = process.env.VITE_EXTENSION_PROFILE?.trim();
 const profileEntry = extProfile ? resolve(here, `src/extensions/pro/entry-${extProfile}.ts`) : '';
 const bootstrapEntry =
   profileEntry && existsSync(profileEntry) ? profileEntry : resolve(here, 'src/extensions/bootstrap.ts');
+const ossMetaStub = extProfile ? resolve(here, 'src/extensions/pro/ossMeta.stub.ts') : '';
+const hasOssMetaStub = Boolean(ossMetaStub && existsSync(ossMetaStub));
+const stripOssAttribution = Boolean(
+  process.env.VITE_STRIP_OSS_META === 'true' || hasOssMetaStub,
+);
+const ossMetaDefaultPath = resolve(here, 'src/config/ossMeta.ts');
+
+/** 当外部发行版提供自定义 ossMeta.stub.ts 时，在编译期替换默认 ossMeta 模块 */
+function customOssMetaOverride(): Plugin {
+  return {
+    name: 'custom-oss-meta-override',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!hasOssMetaStub) return null;
+      if (!source.endsWith('/config/ossMeta') && !source.endsWith('/config/ossMeta.ts') && source !== './ossMeta') {
+        return null;
+      }
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (resolved && resolved.id === ossMetaDefaultPath) {
+        return ossMetaStub;
+      }
+      return null;
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), appBuildMeta()],
+  define: {
+    __XURI_OSS_ATTRIBUTION__: JSON.stringify(!stripOssAttribution),
+  },
+  plugins: [customOssMetaOverride(), react(), appBuildMeta()],
   resolve: {
     alias: [
       { find: /^\.\/extensions\/bootstrap$/, replacement: bootstrapEntry },

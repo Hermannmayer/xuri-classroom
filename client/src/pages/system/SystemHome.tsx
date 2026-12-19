@@ -15,7 +15,7 @@ import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { useFeatureFlags } from '../../contexts/FeatureFlagContext';
 import { OssLinksRow } from '../../components/AdminOssModal';
-import { OSS_META } from '../../config/ossMeta';
+import { OSS_META, shouldShowOssAttribution } from '../../config/ossMeta';
 
 interface Entry {
   key: string;
@@ -79,7 +79,7 @@ const ENTRIES: Entry[] = [
 
 export default function SystemHome() {
   const navigate = useNavigate();
-  const { flags } = useFeatureFlags();
+  const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const [authorities, setAuthorities] = useState<string[]>();
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export default function SystemHome() {
           </button>
         ))}
       </div>
-      {can(authorities, PERMISSION_CODES.systemSettingUpdate) && !flags.pro && (
+      {__XURI_OSS_ATTRIBUTION__ && can(authorities, PERMISSION_CODES.systemSettingUpdate) && shouldShowOssAttribution(flagsLoaded, flags.pro) && (
         <div
           className="bp-card"
           style={{ marginTop: 16, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
