@@ -2,7 +2,7 @@ import { defineConfig, type DefaultTheme } from 'vitepress'
 
 const base = process.env.DOCS_BASE || '/'
 const repo = 'https://github.com/Hermannmayer/xuri-classroom'
-const gitee = 'https://gitee.com/hermannmayer/xuri-classroom'
+const gitee = 'https://gitee.com/MayerHerman/xuri-classroom'
 
 const enDevSidebar: DefaultTheme.SidebarItem[] = [
   {
