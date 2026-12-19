@@ -780,7 +780,7 @@ export default function SurveyReport() {
                         className="rich-text-content sk-ai-md"
                         style={{ fontSize: 13, lineHeight: 1.85 }}
                       />
-                      <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: aiMocked, scene: 'report' }} />
+                      <ExtensionSlot name="ai.result.footer" slotProps={{ mocked: aiMocked, scene: 'report' }} />
                     </>
                   ) : (
                     <Empty

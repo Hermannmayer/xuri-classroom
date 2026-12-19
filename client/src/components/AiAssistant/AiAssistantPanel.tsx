@@ -130,6 +130,7 @@ export default function AiAssistantPanel({ onClose }: { onClose: () => void }) {
           </Tag>
         ) : null}
         <div style={{ flex: 1, minWidth: 4 }} />
+        <ExtensionSlot name="ai.panel.header.actions" />
         <Tooltip title="AI 能力说明与模型设置（新标签打开）">
           <Button
             type="text"
@@ -361,8 +362,7 @@ function Bubble({ bubble }: { bubble: AiChatBubble }) {
           {!mine && meta && <div style={{ marginTop: 4, fontSize: 10, color: 'var(--bp-hint)' }}>{meta}</div>}
         </div>
         {!mine && bubble.action && <AiActionCard action={bubble.action} />}
-        {!mine && <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: bubble.mocked, scene: 'assistant', includeSlot: false }} />}
-        {!mine && <ExtensionSlot name="ai.result.footer" slotProps={{ scene: 'assistant' }} />}
+        {!mine && <ExtensionSlot name="ai.result.footer" slotProps={{ scene: 'assistant', mocked: bubble.mocked }} />}
       </div>
     </div>
   );

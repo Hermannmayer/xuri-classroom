@@ -17,6 +17,8 @@ import { formatBytes, SaveBar, type SettingTabProps } from './settingShared';
 import { useFeatureFlags } from '../../../contexts/FeatureFlagContext';
 import { OssLinksRow } from '../../../components/AdminOssModal';
 import { OSS_META } from '../../../config/ossMeta';
+import ExtensionSlot from '../../../extensions/ExtensionSlot';
+import { ExtensionRegistry } from '../../../extensions/registry';
 
 interface UpdateAsset {
   file?: string;
@@ -94,6 +96,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
   const localAppVersion = document.querySelector<HTMLMetaElement>('meta[name="app-version"]')?.content || '';
   const localAppBuild = document.querySelector<HTMLMetaElement>('meta[name="app-build"]')?.content || '';
   const frontendStale = Boolean(schemaInfo?.webBuild && localAppBuild && schemaInfo.webBuild !== localAppBuild);
+  const hasCustomUpdateSlot = ExtensionRegistry.getSlotComponents('setting.system.update').length > 0;
 
   useEffect(() => {
     void loadAuthorities().then(setAuthorities);
@@ -160,7 +163,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           updateCheckIntervalHours: sys?.setting?.updateCheckIntervalHours ?? 24,
         });
         onDirtyChange(false);
-        if (enabled) {
+        if (enabled && !hasCustomUpdateSlot) {
           void loadPendingUpdate();
           void loadUpdateInfo();
           void loadDownloadStatus();
@@ -181,7 +184,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
     return () => {
       alive = false;
     };
-  }, [form, onDirtyChange, loadPendingUpdate, loadUpdateInfo, loadDownloadStatus, loadDownloadHistory]);
+  }, [form, onDirtyChange, hasCustomUpdateSlot, loadPendingUpdate, loadUpdateInfo, loadDownloadStatus, loadDownloadHistory]);
 
   const applyUpdateNow = useCallback(async () => {
     setApplying(true);
@@ -222,7 +225,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
   );
 
   useEffect(() => {
-    if (!runningDownload) return;
+    if (hasCustomUpdateSlot || !runningDownload) return;
     const timer = window.setInterval(async () => {
       try {
         const next = await get<UpdateDownloadStatus>('/api/system/update/download/status');
@@ -242,7 +245,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [runningDownload, autoApplyAfterDownload, loadDownloadHistory, applyUpdateNow]);
+  }, [hasCustomUpdateSlot, runningDownload, autoApplyAfterDownload, loadDownloadHistory, applyUpdateNow]);
 
   const checkUpdateNow = async () => {
     setCheckingUpdate(true);
@@ -347,6 +350,19 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
 
   return (
     <>
+      {hasCustomUpdateSlot ? (
+        <ExtensionSlot
+          name="setting.system.update"
+          slotProps={{
+            currentVersion,
+            localAppVersion,
+            frontendStale,
+            onReloadFrontend: () => window.location.reload(),
+            onForceReloadFrontend: () => void forceReloadFrontend(),
+          }}
+        />
+      ) : (
+        <>
       <Card
         className="bp-corners bp-card"
         style={{ marginBottom: 16 }}
@@ -607,6 +623,8 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
 
         {canUpdate && <SaveBar loading={saving} onSave={() => void save()} />}
       </Form>
+      )}
+        </>
       )}
 
       <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />

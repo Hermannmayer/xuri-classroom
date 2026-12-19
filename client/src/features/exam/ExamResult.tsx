@@ -992,7 +992,7 @@ export default function ExamResult() {
           </div>
         )}
         <ExtensionSlot name="exam.result.footer" />
-        <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="result" />} />
+        <BrandFooter variant="result" />
       </div>
     </div>
   );

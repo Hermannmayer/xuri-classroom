@@ -173,7 +173,7 @@ export default function AiRewriteDrawer({
           <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
             共 {suggestions.length} 条建议，选一条采纳：
           </div>
-          <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked, scene: 'rewrite' }} />
+          <ExtensionSlot name="ai.result.footer" slotProps={{ mocked, scene: 'rewrite' }} />
           {suggestions.map((suggestion, index) => (
             <div
               key={index}

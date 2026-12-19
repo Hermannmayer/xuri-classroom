@@ -364,7 +364,7 @@ export default function NoticeEditor({
       )}
       {draftMocked && (
         <div style={{ marginBottom: 12 }}>
-          <ExtensionSlot name="ai.mock-badge" slotProps={{ mocked: draftMocked, scene: 'notice' }} />
+          <ExtensionSlot name="ai.result.footer" slotProps={{ mocked: draftMocked, scene: 'notice' }} />
         </div>
       )}
 

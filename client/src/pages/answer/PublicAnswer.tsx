@@ -13,7 +13,6 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
 import { useI18n } from '../../i18n/I18nProvider';
 import BrandFooter from '../../components/BrandFooter';
-import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { applyZoom, readZoom } from '../../utils/uiZoom';
 import { COPY_PROTECT_EVENT } from '../../components/CopyGuard';
 import type { AnswerValue } from '../../renderer/types';
@@ -2308,7 +2307,7 @@ export default function PublicAnswer() {
             </div>
           )}
           <div className={onePage ? 'sk-onepage-pad' : undefined} style={{ paddingBottom: onePage ? undefined : 84 }}>
-            <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="answer" />} />
+            <BrandFooter variant="answer" />
           </div>
         </div>
       </div>

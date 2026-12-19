@@ -285,7 +285,7 @@ export default function Login() {
         </div>
 
         <footer className="sk-login-global-footer">
-          <ExtensionSlot name="brand.footer" fallback={<BrandFooter variant="app" />} />
+          <BrandFooter variant="app" />
         </footer>
       </div>
 

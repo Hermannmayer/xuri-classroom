@@ -131,6 +131,9 @@ export default defineConfig({
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) {
             return 'react-vendor';
           }
+          if (id.includes('/@ant-design/icons')) {
+            return 'antd-icons-vendor';
+          }
           if (id.includes('/antd/') || id.includes('/@ant-design/')) {
             return 'antd-vendor';
           }

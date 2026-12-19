@@ -362,7 +362,6 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           </ActionGuard>
         </ProtectionRow>
       </div>
-      <ExtensionSlot name="settings.brand.extra" />
     </>
   );
 }

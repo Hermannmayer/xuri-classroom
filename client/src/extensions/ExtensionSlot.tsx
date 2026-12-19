@@ -1,5 +1,5 @@
 // 渲染指定名称的前端扩展插槽，未注册外部组件时回退到 fallback。
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { ExtensionRegistry } from './registry';
 
 interface ExtensionSlotProps {
@@ -15,10 +15,10 @@ export default function ExtensionSlot({ name, fallback = null, slotProps = {} }:
     return <>{fallback}</>;
   }
   return (
-    <>
+    <Suspense fallback={null}>
       {components.map((Comp, idx) => (
         <Comp key={`${name}-${idx}`} {...slotProps} />
       ))}
-    </>
+    </Suspense>
   );
 }
