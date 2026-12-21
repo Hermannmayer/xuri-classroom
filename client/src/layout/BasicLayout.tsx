@@ -24,6 +24,7 @@ import { isStudentRole, isTeacherRole } from '../auth/roles';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { getBrandName } from '../config/brand';
 import { useFeatureFlag, useFeatureFlags } from '../contexts/FeatureFlagContext';
+import { useEnabledFeatures } from '../extensions/FeatureFlagContext';
 import AdminOssModal from '../components/AdminOssModal';
 import { printAdminConsoleSignature, shouldShowOssAttribution } from '../config/ossMeta';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
@@ -139,6 +140,7 @@ export default function BasicLayout() {
   const authorities = user?.authorityList ?? [];
   const helpRoles = useMemo(() => resolveHelpRoles(authorities), [authorities]);
   const isSystemAdmin = can(authorities, PERMISSION_CODES.systemSettingUpdate);
+  const enabledFeatures = useEnabledFeatures();
 
   useEffect(() => {
     if (__XURI_OSS_ATTRIBUTION__ && isSystemAdmin && shouldShowOssAttribution(flagsLoaded, flags.pro)) {
@@ -242,6 +244,19 @@ export default function BasicLayout() {
 
 
 
+    const licenseLocked =
+      typeof window !== 'undefined' && Boolean((window as unknown as Record<string, unknown>).__XURI_LICENSE_LOCKED__);
+    const featureSet = new Set(enabledFeatures.map((f) => f.trim().toLowerCase()));
+    const hasMenuFeature = (raw?: string) => {
+      if (!raw || !raw.trim() || licenseLocked) return true;
+      if (featureSet.has('all') || featureSet.has('*')) return true;
+      const reqs = raw
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      return reqs.length === 0 || reqs.some((k) => featureSet.has(k));
+    };
+
     // 用统一角色判定：学员也有 project:list（要看考试），不能据此当老师
     const canTeach = isTeacherRole(authorities);
     const studentOnly = isStudentRole(authorities);
@@ -254,6 +269,7 @@ export default function BasicLayout() {
       }
       for (const extMenu of ExtensionRegistry.getMenus()) {
         if (extMenu.section !== 'teaching') continue;
+        if (!hasMenuFeature(extMenu.feature)) continue;
         const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
         if (perms.length === 0 || perms.some((code) => allow(code))) {
           teachingChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -311,6 +327,7 @@ export default function BasicLayout() {
     if (allow(PERMISSION_CODES.systemLogList)) systemChildren.push({ key: '/system/audit', label: t('menu.system.audit', '操作日志') });
     for (const extMenu of ExtensionRegistry.getMenus()) {
       if (extMenu.section !== 'system') continue;
+      if (!hasMenuFeature(extMenu.feature)) continue;
       const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
       if (perms.length === 0 || perms.some((code) => allow(code))) {
         systemChildren.push({ key: extMenu.path, label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label });
@@ -324,7 +341,7 @@ export default function BasicLayout() {
 
 
     return menu;
-  }, [user, t]);
+  }, [user, t, enabledFeatures]);
 
   const quickNavItems = useMemo(() => {
     const out: QuickNavItem[] = [];

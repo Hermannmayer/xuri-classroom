@@ -36,6 +36,8 @@ public class FileApi {
 
 	private final FilePolicyService filePolicyService;
 
+	private final cn.surveyking.server.impl.FileChunkUploadService fileChunkUploadService;
+
 
 
 
@@ -162,6 +164,31 @@ public class FileApi {
 	public FileIngestResult ingest(@RequestParam(value = "platform", required = false) String platform,
 			@RequestParam(value = "prefix", required = false) String prefix) {
 		return fileIngestService.ingest(platform, prefix);
+	}
+
+	/** 初始化大文件分片断点续传 */
+	@PostMapping("/chunk/init")
+	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
+	public cn.surveyking.server.impl.FileChunkUploadService.ChunkInitResponse chunkInit(
+			@RequestBody cn.surveyking.server.impl.FileChunkUploadService.ChunkInitRequest request) {
+		return fileChunkUploadService.init(request);
+	}
+
+	/** 上传单个文件分片 */
+	@PostMapping("/chunk/part")
+	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
+	public void chunkPart(@RequestParam("uploadId") String uploadId,
+			@RequestParam("chunkIndex") int chunkIndex,
+			@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+		fileChunkUploadService.uploadPart(uploadId, chunkIndex, file);
+	}
+
+	/** 合并分片并统一入库 */
+	@PostMapping("/chunk/complete")
+	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
+	public FileView chunkComplete(
+			@RequestBody cn.surveyking.server.impl.FileChunkUploadService.ChunkCompleteRequest request) {
+		return fileChunkUploadService.complete(request);
 	}
 
 	/** 批量下载：把选中的文件打成一个 zip */

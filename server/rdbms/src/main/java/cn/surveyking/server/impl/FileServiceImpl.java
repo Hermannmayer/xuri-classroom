@@ -176,6 +176,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	private final FilePolicyService filePolicyService;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private cn.surveyking.server.service.FileIngestService fileIngestService;
+
 	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
@@ -1196,6 +1202,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			if (StringUtils.isNotBlank(request.getOwnerType()) && StringUtils.isNotBlank(request.getOwnerId())) {
 				fileRefService.bind(fileId, request.getOwnerType(), request.getOwnerId(), request.getQuestionId());
 			}
+			if (eventPublisher != null) {
+				eventPublisher.publishEvent(new cn.surveyking.server.core.event.FileUploadedEvent(this, fileId,
+						originalName, file.getMimeType(), file.getFileSize(), platform, filePath, file.getOrigin(),
+						file.getCreateBy(), request.getOptions()));
+			}
 			FileView fileView = fileViewMapper.toView(file);
 			if (anonymousOwner) {
 				fileView.setCreateBy(AppConsts.ANONYMOUS_USER_ID);
@@ -1851,13 +1862,23 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				return uploadFile;
 			}
 			long originalBytes = uploadFile.getSize();
+			cn.surveyking.server.domain.dto.SystemInfo.FilePolicy.ImagePolicy imagePolicy = effectiveImagePolicy();
+			if (Boolean.FALSE.equals(imagePolicy.getEnabled()) || Boolean.TRUE.equals(imagePolicy.getKeepOriginal())) {
+				return uploadFile;
+			}
+			int skipBelowKb = imagePolicy.getSkipBelowKb() == null ? 0 : imagePolicy.getSkipBelowKb();
+			if (skipBelowKb > 0 && originalBytes < skipBelowKb * 1024L) {
+				return uploadFile;
+			}
 			BufferedImage image = ImageIO.read(inputStream);
 			if (image == null) {
 				throw new ErrorCodeException(FileUploadError);
 			}
 			int originalWidth = image.getWidth();
 			int originalHeight = image.getHeight();
-			int maxImageWidth = storageProperties.getMaxImageWidth();
+			int maxImageWidth = imagePolicy.getMaxWidth() != null && imagePolicy.getMaxWidth() > 0
+					? imagePolicy.getMaxWidth()
+					: storageProperties.getMaxImageWidth();
 			if (maxImageWidth > 0 && originalWidth > maxImageWidth) {
 
 				image = scaleToWidth(image, maxImageWidth);
@@ -1948,8 +1969,32 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		return flattened;
 	}
 
-	/** 读取配置里的 JPEG 质量，写错（1）时回落到默认值，别让一张图因为配置问题传不上去 */
+	/** 读取图片压缩策略配置，读取失败或未配置时回落到默认策略 */
+	private cn.surveyking.server.domain.dto.SystemInfo.FilePolicy.ImagePolicy effectiveImagePolicy() {
+		try {
+			cn.surveyking.server.domain.dto.SystemInfo.FilePolicy policy = filePolicyService.getPolicy();
+			if (policy != null && policy.getImagePolicy() != null) {
+				return policy.getImagePolicy();
+			}
+		}
+		catch (RuntimeException ex) {
+			log.debug("读取图片处理策略失败，沿用默认配置", ex);
+		}
+		cn.surveyking.server.domain.dto.SystemInfo.FilePolicy.ImagePolicy fallback = new cn.surveyking.server.domain.dto.SystemInfo.FilePolicy.ImagePolicy();
+		fallback.setEnabled(true);
+		fallback.setMaxWidth(storageProperties.getMaxImageWidth() > 0 ? storageProperties.getMaxImageWidth() : 1920);
+		fallback.setQuality((double) DEFAULT_IMAGE_QUALITY);
+		fallback.setSkipBelowKb(0);
+		fallback.setKeepOriginal(false);
+		return fallback;
+	}
+
+	/** 读取配置里的 JPEG 质量，优先采用图片策略配置 */
 	private float imageQuality() {
+		cn.surveyking.server.domain.dto.SystemInfo.FilePolicy.ImagePolicy imagePolicy = effectiveImagePolicy();
+		if (imagePolicy.getQuality() != null && imagePolicy.getQuality() > 0 && imagePolicy.getQuality() <= 1.0) {
+			return imagePolicy.getQuality().floatValue();
+		}
 		float quality = storageProperties.getImageQuality();
 		return quality > 0f && quality <= 1f ? quality : DEFAULT_IMAGE_QUALITY;
 	}
@@ -2128,6 +2173,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	@Override
 	public PaginationResponse<FileView> listPage(FileQuery query) {
+		if (fileIngestService != null) {
+			fileIngestService.syncRemoteIfNeeded(false);
+		}
 		boolean adminScope = "admin".equals(query.getScope());
 		if (adminScope && !SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
 			throw new AccessDeniedException("无权限查看全站文件");
@@ -2192,6 +2240,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	 * 文件选择器：既能挑「全站公开」的文件，也能挑「我自己上传」的文件（含我的文件空间）， 否则老师把自己传的私有资料挂到题目/课程上时根本选不到。
 	 */
 	public PaginationResponse<FileView> pickerPage(FileQuery query) {
+		if (fileIngestService != null) {
+			fileIngestService.syncRemoteIfNeeded(false);
+		}
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
 		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
 				size);

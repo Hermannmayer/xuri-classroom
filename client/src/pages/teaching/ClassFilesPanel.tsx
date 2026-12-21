@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Button, Empty, Modal, Popconfirm, Space, Spin, Table, Upload } from 'antd';
 import type { UploadFile } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { FolderOpenOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import FilePickerModal from '../../components/FilePickerModal';
 import { download, get, post } from '../../api';
 import { fileUrl, uploadFile } from '../../api/file';
 import LinkAction from '../../components/LinkAction';
@@ -52,6 +53,7 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
   const [forbidden, setForbidden] = useState(false);
   const [previewRow, setPreviewRow] = useState<ClassFileResource>();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
@@ -221,6 +223,9 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
             {rows.length > 0 ? '共 ' + rows.length + ' 份资料' : ''}
           </span>
           <div style={{ flex: 1 }} />
+          <Button size="small" icon={<FolderOpenOutlined />} onClick={() => setPickerOpen(true)}>
+            从文件库添加
+          </Button>
           <Button
             size="small"
             type="primary"
@@ -347,6 +352,30 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
           </div>
         )}
       </Modal>
+
+      <FilePickerModal
+        open={pickerOpen}
+        title="选择文件库资料"
+        multiple
+        onCancel={() => setPickerOpen(false)}
+        onOk={async (ids) => {
+          setPickerOpen(false);
+          if (!ids.length) return;
+          try {
+            for (const fileId of ids) {
+              await post('/api/teaching/classes/resources', {
+                deptId: classId,
+                resourceType: 'file',
+                resourceId: fileId,
+              });
+            }
+            message.success(`已添加 ${ids.length} 份资料到本班`);
+            await load();
+          } catch (e) {
+            message.error((e as Error).message || '添加资料失败');
+          }
+        }}
+      />
 
       <FilePreview open={Boolean(previewRow)} file={filePreview} onClose={() => setPreviewRow(undefined)} />
     </div>

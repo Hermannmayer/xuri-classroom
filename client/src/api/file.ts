@@ -363,3 +363,112 @@ export const restoreFiles = (ids: string[]) =>
 
 export const purgeFiles = (ids: string[]) =>
   post<{ deleted: number; failed: number }>('/api/file/purge/batch', { ids });
+
+export interface ChunkInitResponse {
+  uploadId: string;
+  uploadedChunks: number[];
+}
+
+export const initFileChunkUpload = (data: {
+  fileName: string;
+  fileSize: number;
+  totalChunks: number;
+  fingerprint?: string;
+}) => post<ChunkInitResponse>('/api/file/chunk/init', data);
+
+export const uploadFileChunk = (uploadId: string, chunkIndex: number, chunk: Blob) => {
+  const form = new FormData();
+  form.append('uploadId', uploadId);
+  form.append('chunkIndex', String(chunkIndex));
+  form.append('file', chunk, `${chunkIndex}.part`);
+  return post<void>('/api/file/chunk/part', form);
+};
+
+export const completeFileChunkUpload = (data: {
+  uploadId: string;
+  fileName: string;
+  contentType?: string;
+  totalChunks: number;
+  folderId?: string;
+  ownerType?: string;
+  ownerId?: string;
+  questionId?: string;
+  projectId?: string;
+  publicRead?: boolean;
+  options?: Record<string, unknown>;
+}) => post<FileItem>('/api/file/chunk/complete', data);
+
+const CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
+const SMART_CHUNK_THRESHOLD_BYTES = 20 * 1024 * 1024;
+
+export interface SmartUploadOptions {
+  folderId?: string;
+  ownerType?: string;
+  ownerId?: string;
+  questionId?: string;
+  projectId?: string;
+  publicRead?: boolean;
+  options?: Record<string, unknown>;
+  onProgress?: (percent: number) => void;
+}
+
+/** 智能上传：视频或大于 20MB 的文件自动走分片断点续传，其余小文件直传 /api/file/create */
+export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {}): Promise<FileItem> {
+  const isVideo = (file.type || '').toLowerCase().startsWith('video/') ||
+    /\.(mp4|mov|mkv|avi|webm|flv|m4v|wmv)$/i.test(file.name);
+  const useChunk = isVideo || file.size > SMART_CHUNK_THRESHOLD_BYTES;
+  if (!useChunk) {
+    const form = new FormData();
+    form.append('file', file);
+    if (opts.folderId) form.append('folderId', opts.folderId);
+    if (opts.ownerType) form.append('ownerType', opts.ownerType);
+    if (opts.ownerId) form.append('ownerId', opts.ownerId);
+    if (opts.questionId) form.append('questionId', opts.questionId);
+    if (opts.projectId) form.append('projectId', opts.projectId);
+    if (opts.publicRead !== undefined) form.append('publicRead', String(opts.publicRead));
+    if (opts.options) {
+      Object.entries(opts.options).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) {
+          form.append(`options[${k}]`, String(v));
+        }
+      });
+    }
+    opts.onProgress?.(20);
+    const res = await post<FileItem>('/api/file/create', form);
+    opts.onProgress?.(100);
+    return res;
+  }
+  const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE_BYTES));
+  const fingerprint = `${file.name}_${file.size}_${file.lastModified}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48);
+  const init = await initFileChunkUpload({
+    fileName: file.name,
+    fileSize: file.size,
+    totalChunks,
+    fingerprint,
+  });
+  const doneSet = new Set(init.uploadedChunks || []);
+  for (let i = 0; i < totalChunks; i += 1) {
+    if (!doneSet.has(i)) {
+      const start = i * CHUNK_SIZE_BYTES;
+      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+      await uploadFileChunk(init.uploadId, i, file.slice(start, end));
+      doneSet.add(i);
+    }
+    opts.onProgress?.(Math.min(95, Math.round((doneSet.size / totalChunks) * 95)));
+  }
+  const completed = await completeFileChunkUpload({
+    uploadId: init.uploadId,
+    fileName: file.name,
+    contentType: file.type || undefined,
+    totalChunks,
+    folderId: opts.folderId,
+    ownerType: opts.ownerType,
+    ownerId: opts.ownerId,
+    questionId: opts.questionId,
+    projectId: opts.projectId,
+    publicRead: opts.publicRead,
+    options: opts.options,
+  });
+  opts.onProgress?.(100);
+  return completed;
+}

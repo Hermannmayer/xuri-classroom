@@ -41,7 +41,7 @@ import {
   moveFiles,
   thumbUrl,
   updateFolder,
-  uploadFileWithProgress,
+  uploadFileSmart,
 } from '../../api/file';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
@@ -1003,9 +1003,10 @@ export default function FileManager() {
                     const raw = file as File;
                     setUploadPercent(0);
                     try {
-                      const uploaded = await uploadFileWithProgress(raw, { folderId }, (pct) =>
-                        setUploadPercent(pct),
-                      );
+                      const uploaded = await uploadFileSmart(raw, {
+                        folderId,
+                        onProgress: (pct) => setUploadPercent(pct),
+                      });
                       message.success(
                         (uploaded as { duplicate?: boolean } | undefined)?.duplicate
                           ? '已存在相同内容的文件，已复用：' + raw.name

@@ -90,8 +90,14 @@ export default function SystemSetting() {
       ops: [],
     };
 
+    const licenseLocked =
+      typeof window !== 'undefined' && Boolean((window as unknown as Record<string, unknown>).__XURI_LICENSE_LOCKED__);
+    const featureSet = new Set(enabledFeatures.map((f) => f.trim().toLowerCase()));
     for (const ext of ExtensionRegistry.getSettingTabs()) {
-      if (ext.feature && !enabledFeatures.includes(ext.feature)) continue;
+      if (ext.feature && !licenseLocked && !featureSet.has('all') && !featureSet.has('*')) {
+        const reqs = ext.feature.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+        if (reqs.length > 0 && !reqs.some((k) => featureSet.has(k))) continue;
+      }
       const perms = ext.perm ? (Array.isArray(ext.perm) ? ext.perm : [ext.perm]) : [];
       if (perms.length > 0 && !perms.some((code) => can(authorities, code))) continue;
       const Comp = ext.element;

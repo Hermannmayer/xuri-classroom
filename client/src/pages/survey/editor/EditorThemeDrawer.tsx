@@ -2,8 +2,10 @@ import { appMessage as message } from '../../../utils/antdFeedback';
 /**
  * 编辑器主题与逻辑总览抽屉。
  */
+import { useState } from 'react';
 import { Button, Drawer, Input, Space, Tabs, Upload } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { FolderOpenOutlined, UploadOutlined } from '@ant-design/icons';
+import FilePickerModal from '../../../components/FilePickerModal';
 import type { SurveySchema } from '../../../schema/types';
 import type { FlatQuestion } from '../../../schema/flatten';
 import { parseRule } from '../../../schema/rules/buildExpression';
@@ -31,6 +33,7 @@ export default function EditorThemeDrawer({
   flatQuestions,
   onSelectQuestion,
 }: EditorThemeDrawerProps) {
+  const [pickerField, setPickerField] = useState<'backgroundImage' | 'headerImage' | null>(null);
   return (
     <Drawer
       title="主题 / 逻辑"
@@ -102,7 +105,7 @@ export default function EditorThemeDrawer({
                         未设置
                       </div>
                     )}
-                    <Space>
+                    <Space wrap>
                       <Upload
                         accept="image/*"
                         showUploadList={false}
@@ -112,6 +115,9 @@ export default function EditorThemeDrawer({
                           {themeText[item.key] ? '替换' : '上传'}
                         </Button>
                       </Upload>
+                      <Button size="small" icon={<FolderOpenOutlined />} onClick={() => setPickerField(item.key)}>
+                        从文件库选择
+                      </Button>
                       <Button
                         size="small"
                         danger
@@ -195,6 +201,21 @@ export default function EditorThemeDrawer({
             ),
           },
         ]}
+      />
+      <FilePickerModal
+        open={Boolean(pickerField)}
+        title="选择主题图片"
+        multiple={false}
+        accept="image/*"
+        publicRead
+        onCancel={() => setPickerField(null)}
+        onOk={(ids) => {
+          const target = pickerField;
+          setPickerField(null);
+          if (target && ids[0]) {
+            setThemeText((value) => ({ ...value, [target]: '/api/public/preview/' + ids[0] }));
+          }
+        }}
       />
     </Drawer>
   );

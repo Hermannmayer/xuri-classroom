@@ -41,6 +41,9 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 			if (policy.getCourse() == null) {
 				policy.setCourse(new SystemInfo.FilePolicy.FilePolicyRule());
 			}
+			if (policy.getImagePolicy() == null) {
+				policy.setImagePolicy(defaultImagePolicy());
+			}
 			return policy;
 		}
 		catch (RuntimeException ex) {
@@ -55,6 +58,7 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 		normalized.setPersonal(normalizeRule(policy == null ? null : policy.getPersonal()));
 		normalized.setTeacher(normalizeRule(policy == null ? null : policy.getTeacher()));
 		normalized.setCourse(normalizeRule(policy == null ? null : policy.getCourse()));
+		normalized.setImagePolicy(normalizeImagePolicy(policy == null ? null : policy.getImagePolicy()));
 		SystemInfo.SystemSetting setting = new SystemInfo.SystemSetting();
 		setting.setFilePolicy(normalized);
 		SystemInfoRequest request = new SystemInfoRequest();
@@ -92,7 +96,41 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 		policy.setPersonal(new SystemInfo.FilePolicy.FilePolicyRule());
 		policy.setTeacher(new SystemInfo.FilePolicy.FilePolicyRule());
 		policy.setCourse(new SystemInfo.FilePolicy.FilePolicyRule());
+		policy.setImagePolicy(defaultImagePolicy());
 		return policy;
+	}
+
+	private static SystemInfo.FilePolicy.ImagePolicy defaultImagePolicy() {
+		SystemInfo.FilePolicy.ImagePolicy image = new SystemInfo.FilePolicy.ImagePolicy();
+		image.setEnabled(true);
+		image.setMaxWidth(1920);
+		image.setQuality(0.82);
+		image.setSkipBelowKb(100);
+		image.setKeepOriginal(false);
+		return image;
+	}
+
+	private static SystemInfo.FilePolicy.ImagePolicy normalizeImagePolicy(SystemInfo.FilePolicy.ImagePolicy source) {
+		SystemInfo.FilePolicy.ImagePolicy target = defaultImagePolicy();
+		if (source == null) {
+			return target;
+		}
+		if (source.getEnabled() != null) {
+			target.setEnabled(source.getEnabled());
+		}
+		if (source.getMaxWidth() != null && source.getMaxWidth() >= 320 && source.getMaxWidth() <= 8192) {
+			target.setMaxWidth(source.getMaxWidth());
+		}
+		if (source.getQuality() != null && source.getQuality() >= 0.4 && source.getQuality() <= 1.0) {
+			target.setQuality(source.getQuality());
+		}
+		if (source.getSkipBelowKb() != null && source.getSkipBelowKb() >= 0) {
+			target.setSkipBelowKb(source.getSkipBelowKb());
+		}
+		if (source.getKeepOriginal() != null) {
+			target.setKeepOriginal(source.getKeepOriginal());
+		}
+		return target;
 	}
 
 	/** 规范化：负数当未配置；扩展名去点、转小写、去重，空列表当未配置 */

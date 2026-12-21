@@ -7,4 +7,8 @@ public interface FileIngestService {
 
 	FileIngestResult ingest(String platform, String prefix);
 
+	/** 当默认存储为可列举的对象存储时，在后台无感增量挂载新对象到文件库 */
+	default void syncRemoteIfNeeded(boolean force) {
+	}
+
 }

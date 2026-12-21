@@ -274,6 +274,23 @@ public class SystemInfo {
 
 		private FilePolicyRule course;
 
+		/** 图片上传压缩处理策略，留空沿用系统默认 */
+		private ImagePolicy imagePolicy;
+
+		@Data
+		public static class ImagePolicy {
+
+			private Boolean enabled;
+
+			private Integer maxWidth;
+
+			private Double quality;
+
+			private Integer skipBelowKb;
+
+			private Boolean keepOriginal;
+		}
+
 		@Data
 		public static class FilePolicyRule {
 

@@ -15,11 +15,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** 存量纳管：按 marker 分页扫存储平台，把还没有 t_file 行的对象登记进来，排除非业务目录 */
 @Service
@@ -30,7 +35,13 @@ public class FileIngestServiceImpl implements FileIngestService {
 	private static final int PAGE_SIZE = 500;
 
 	private static final List<String> EXCLUDED_PREFIXES = List.of("update/", "export/", "logs/", "backup/",
-			"temp/");
+			"temp/", "hls/", "_tmp/");
+
+	private static final long REMOTE_SYNC_COOLDOWN_MS = 60_000L;
+
+	private final AtomicLong lastSyncAt = new AtomicLong(0L);
+
+	private final AtomicBoolean syncing = new AtomicBoolean(false);
 
 	private final StorageService storageService;
 
@@ -100,6 +111,35 @@ public class FileIngestServiceImpl implements FileIngestService {
 		}
 	}
 
+	@Override
+	public void syncRemoteIfNeeded(boolean force) {
+		String platform = storageService.defaultPlatform();
+		if (StringUtils.isBlank(platform) || !storageService.supportsListing(platform)
+				|| platform.toLowerCase(Locale.ROOT).startsWith("local")) {
+			return;
+		}
+		long now = System.currentTimeMillis();
+		long prev = lastSyncAt.get();
+		if (!force && (now - prev < REMOTE_SYNC_COOLDOWN_MS)) {
+			return;
+		}
+		if (!syncing.compareAndSet(false, true)) {
+			return;
+		}
+		lastSyncAt.set(now);
+		CompletableFuture.runAsync(() -> {
+			try {
+				ingest(platform, null);
+			}
+			catch (RuntimeException ex) {
+				log.warn("[file-ingest] 后台无感挂载 OSS 文件失败 platform={}", platform, ex);
+			}
+			finally {
+				syncing.set(false);
+			}
+		});
+	}
+
 	private File buildFile(String platform, StorageObject object) {
 		String key = object.getKey();
 		String fileName = key.substring(key.lastIndexOf('/') + 1);
@@ -110,13 +150,32 @@ public class FileIngestServiceImpl implements FileIngestService {
 		file.setFilePath(key);
 		file.setStoragePlatform(platform);
 		file.setFileSize(object.getSize());
+		file.setMimeType(guessMimeType(fileName));
 		file.setStorageType(StorageTypeEnum.FILE_CABINET.getType());
 		file.setOrigin("imported");
-		file.setVisibility(0);
-		file.setShared(0);
+		file.setVisibility(1);
+		file.setShared(1);
 		file.setCreateAt(new Date());
 		file.setCreateBy(SecurityContextUtils.getUserId());
 		return file;
+	}
+
+	private static String guessMimeType(String fileName) {
+		String guessed = URLConnection.guessContentTypeFromName(fileName);
+		if (StringUtils.isNotBlank(guessed)) {
+			return guessed;
+		}
+		String lower = fileName.toLowerCase(Locale.ROOT);
+		if (lower.endsWith(".mp4")) return "video/mp4";
+		if (lower.endsWith(".mov")) return "video/quicktime";
+		if (lower.endsWith(".mkv")) return "video/x-matroska";
+		if (lower.endsWith(".webm")) return "video/webm";
+		if (lower.endsWith(".webp")) return "image/webp";
+		if (lower.endsWith(".pdf")) return "application/pdf";
+		if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+		if (lower.endsWith(".pptx")) return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+		if (lower.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+		return "application/octet-stream";
 	}
 
 	private boolean isExcluded(String key) {

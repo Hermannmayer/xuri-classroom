@@ -38,6 +38,8 @@ public class UploadFileRequest {
 
 	private Boolean publicRead;
 
+	private java.util.Map<String, Object> options;
+
 	@JsonIgnore
 	public Boolean publicUpload;
 

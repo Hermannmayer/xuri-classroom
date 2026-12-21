@@ -4,7 +4,8 @@ import { appMessage as message } from '../../../utils/antdFeedback';
  */
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Form, Input, Segmented, Spin, Switch, Upload } from 'antd';
-import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, FolderOpenOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import FilePickerModal from '../../../components/FilePickerModal';
 import { getSystem, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import { can, loadAuthorities } from '../../../auth/permissions';
@@ -37,6 +38,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
   const [authorities, setAuthorities] = useState<string[]>([]);
   const [protection, setProtection] = useState<ProtectionSetting>(DEFAULT_PROTECTION);
   const [savingProtection, setSavingProtection] = useState(false);
@@ -196,18 +198,23 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
         </Form.Item>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: -10, marginBottom: 18 }}>
           {canUploadLogo && canUpdate && (
-            <Upload
-              accept="image/*"
-              showUploadList={false}
-              beforeUpload={(file) => {
-                void uploadLogo(file);
-                return false;
-              }}
-            >
-              <Button size="small" icon={<UploadOutlined />} loading={uploading}>
-                上传图片
+            <>
+              <Upload
+                accept="image/*"
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  void uploadLogo(file);
+                  return false;
+                }}
+              >
+                <Button size="small" icon={<UploadOutlined />} loading={uploading}>
+                  上传图片
+                </Button>
+              </Upload>
+              <Button size="small" icon={<FolderOpenOutlined />} onClick={() => setLogoPickerOpen(true)}>
+                从文件库选择
               </Button>
-            </Upload>
+            </>
           )}
           {logo ? (
             <img
@@ -304,6 +311,22 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           </ActionGuard>
         )}
       </Form>
+      <FilePickerModal
+        open={logoPickerOpen}
+        title="选择系统 Logo"
+        multiple={false}
+        accept="image/*"
+        publicRead
+        onCancel={() => setLogoPickerOpen(false)}
+        onOk={(ids) => {
+          setLogoPickerOpen(false);
+          if (ids[0]) {
+            form.setFieldValue('avatar', '/api/public/preview/' + ids[0]);
+            onDirtyChange(true);
+            message.success('已选择 Logo，记得点保存');
+          }
+        }}
+      />
 
       <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>

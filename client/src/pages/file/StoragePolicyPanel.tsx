@@ -1,7 +1,7 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 // 文件页的「存储与限制」抽屉：上半是空间占用（只看不删），下半是三档上传策略（个人/老师/课程）
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Form, InputNumber, Progress, Select, Spin, Table, Tabs } from 'antd';
+import { Button, Empty, Form, InputNumber, Progress, Select, Spin, Switch, Table, Tabs } from 'antd';
 import { get, post } from '../../api/request';
 
 interface StatRow {
@@ -37,10 +37,19 @@ interface PolicyRule {
   allowedTypes?: string[] | null;
 }
 
+interface ImagePolicy {
+  enabled?: boolean;
+  maxWidth?: number;
+  quality?: number;
+  skipBelowKb?: number;
+  keepOriginal?: boolean;
+}
+
 interface FilePolicy {
   personal?: PolicyRule;
   teacher?: PolicyRule;
   course?: PolicyRule;
+  imagePolicy?: ImagePolicy;
 }
 
 export function formatBytes(bytes?: number) {
@@ -232,6 +241,38 @@ function UploadPolicy() {
             </Form.Item>
           </div>
         ))}
+        <div
+          style={{
+            border: '1px solid var(--bp-line-soft)',
+            borderRadius: 6,
+            padding: 12,
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600 }}>图片处理策略（整站通用）</div>
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
+            自动对上传图片执行等比缩放与质量压缩；GIF/SVG 与透明 PNG 会保留特性不被破坏。
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+            <Form.Item name={['imagePolicy', 'enabled']} label="启用自动压缩" valuePropName="checked" style={{ marginBottom: 0 }}>
+              <Switch />
+            </Form.Item>
+            <Form.Item name={['imagePolicy', 'keepOriginal']} label="保留原图（不覆盖压缩）" valuePropName="checked" style={{ marginBottom: 0 }}>
+              <Switch />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <Form.Item name={['imagePolicy', 'maxWidth']} label="最大宽度 (px)" style={{ marginBottom: 0, minWidth: 140 }}>
+              <InputNumber min={320} max={8192} placeholder="1920" style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name={['imagePolicy', 'quality']} label="JPEG 质量 (0.4~1)" style={{ marginBottom: 0, minWidth: 140 }}>
+              <InputNumber min={0.4} max={1} step={0.05} placeholder="0.82" style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name={['imagePolicy', 'skipBelowKb']} label="小于阈值跳过 (KB)" style={{ marginBottom: 0, minWidth: 150 }}>
+              <InputNumber min={0} max={10240} placeholder="100" style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+        </div>
       </Form>
       <Button type="primary" onClick={() => void save()} loading={saving}>
         保存策略
