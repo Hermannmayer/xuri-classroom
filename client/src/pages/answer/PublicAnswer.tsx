@@ -9,6 +9,8 @@ import { ApiError, get, post } from '../../api';
 import { startSurveyWechatOAuth } from '../../api/oauth';
 import type { PublicSessionFields } from '../../api/project';
 import ZoomControl from '../../components/ZoomControl';
+import AnswerSheetView from '../../components/AnswerSheetView';
+import { groupAnswerSheetItems, readSheetViewMode, writeSheetViewMode, type SheetViewMode } from '../../utils/answerSheet';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -158,6 +160,11 @@ export default function PublicAnswer() {
   });
   const [page, setPage] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetViewMode, setSheetViewMode] = useState<SheetViewMode>(() => readSheetViewMode());
+  const handleSheetViewModeChange = (mode: SheetViewMode) => {
+    setSheetViewMode(mode);
+    writeSheetViewMode(mode);
+  };
 
   const [answersOpen, setAnswersOpen] = useState(false);
   const [nearBottom, setNearBottom] = useState(false);
@@ -1574,9 +1581,18 @@ export default function PublicAnswer() {
     finishPassQuestion(false);
   };
 
+  const sheetGrouping = useMemo(
+    () => groupAnswerSheetItems(visibleQuestions, (q) => q.type, (q) => Boolean(answered[q.id])),
+    [visibleQuestions, answered],
+  );
+
   const Sheet = (
-    <div className="sk-sheet">
-      {visibleQuestions.map((q, i) => {
+    <AnswerSheetView
+      items={visibleQuestions}
+      grouping={sheetGrouping}
+      mode={sheetViewMode}
+      onModeChange={handleSheetViewModeChange}
+      renderItem={(q, i) => {
         const cls = [
           answered[q.id] ? 'answered' : '',
           i === currentIndex && onePage ? 'current' : '',
@@ -1604,8 +1620,8 @@ export default function PublicAnswer() {
             {marks[q.id] && <span className="sk-sheet-mark" aria-hidden="true" />}
           </button>
         );
-      })}
-    </div>
+      }}
+    />
   );
 
   if (loading) {

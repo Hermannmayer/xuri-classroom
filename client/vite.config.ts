@@ -132,6 +132,10 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    // Vite 8 默认 target 为 baseline-widely-available（Safari 16.4+），会导致 iOS 14-16.3 及信创旧内核白屏；
+    // 显式锁定到 Chrome 78 / Firefox 78 ESR / Safari 14，兼顾信创终端、Firefox ESR、旧款 iPhone 与微信 WKWebView。
+    target: ['es2020', 'chrome78', 'edge88', 'firefox78', 'safari14'],
+    cssTarget: ['chrome78', 'firefox78', 'safari14'],
     modulePreload: {
       resolveDependencies(_filename, deps) {
         return deps.filter(

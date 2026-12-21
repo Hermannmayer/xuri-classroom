@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../../utils/antdFeedback';
+import { copyText } from '../../../utils/clipboard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Empty, Radio, Space, Spin, Tag } from 'antd';
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
@@ -100,10 +101,9 @@ export default function AiRewriteDrawer({
   };
 
   const copy = async (suggestion: AiRewriteSuggestion) => {
-    try {
-      await navigator.clipboard.writeText(suggestion.text);
+    if (await copyText(suggestion.text)) {
       message.success('建议已复制');
-    } catch {
+    } else {
       message.info('复制失败，可手动选中文本');
     }
   };

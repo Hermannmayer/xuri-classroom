@@ -51,7 +51,7 @@ function renderInline(text: string): string {
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
   s = s.replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
-  s = s.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
   for (let i = 0; i < codeTokens.length; i++) {
     s = s.replace(`\u0000CODE${i}\u0000`, codeTokens[i]);

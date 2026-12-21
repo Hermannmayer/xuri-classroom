@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../utils/antdFeedback';
+import { copyText as copyToClipboard } from '../../utils/clipboard';
 /** 系统设置中的第三方登录配置面板：管理微信、企业微信、钉钉、QQ、飞书的接入凭证、配置教程与平台直达链接 */
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, Collapse, Form, Input, Space, Spin, Switch, Tag } from 'antd';
@@ -74,10 +75,9 @@ export default function OAuthSettingPanel({ canUpdate }: OAuthSettingPanelProps)
       message.warning('请先填写系统外部访问地址');
       return;
     }
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyToClipboard(text)) {
       message.success(`${label}已复制`);
-    } catch {
+    } else {
       message.error('复制失败，请手动复制');
     }
   };

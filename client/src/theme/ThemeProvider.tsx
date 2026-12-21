@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ConfigProvider } from 'antd';
+import { StyleProvider, legacyLogicalPropertiesTransformer } from '@ant-design/cssinjs';
 import type { ReactNode } from 'react';
 import {
   AVAILABLE_THEMES,
@@ -9,6 +10,17 @@ import {
 import type { ThemeId, ThemeMode, ThemePresetMeta } from './presets';
 
 const THEME_STORAGE_KEY = 'xuri-ui-theme';
+
+/** 信创旧内核（Chromium 78-87）或旧版 Safari 不支持 :where() / CSS 逻辑属性时，自动降级 AntD 样式注入 */
+const NEEDS_LEGACY_CSSINJS = (() => {
+  try {
+    if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return true;
+    return !CSS.supports('selector(:where(a))') || !CSS.supports('margin-inline', '1px');
+  } catch {
+    return true;
+  }
+})();
+const LEGACY_TRANSFORMERS = [legacyLogicalPropertiesTransformer];
 const MODE_STORAGE_KEY = 'sk-theme';
 
 function readThemeId(): ThemeId {
@@ -136,9 +148,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [themeId, setThemeId, mode, setMode, toggle],
   );
 
+  const content = <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>;
+
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>
+      {NEEDS_LEGACY_CSSINJS ? (
+        <StyleProvider hashPriority="high" transformers={LEGACY_TRANSFORMERS}>
+          {content}
+        </StyleProvider>
+      ) : (
+        content
+      )}
     </ThemeContext.Provider>
   );
 }

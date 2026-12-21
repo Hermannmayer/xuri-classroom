@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../../utils/antdFeedback';
+import { copyText } from '../../../utils/clipboard';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Drawer, Empty, InputNumber, Progress, Select, Space, Table, Tag } from 'antd';
 import { CopyOutlined, RobotOutlined } from '@ant-design/icons';
@@ -215,10 +216,9 @@ export default function AiPracticeRecommendDrawer({
       .map((question, index) => `${index + 1}. ${plainText(question.title)}`)
       .join('\n');
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       message.success('题干已复制');
-    } catch {
+    } else {
       message.info('复制失败，可手动选中文本');
     }
   };

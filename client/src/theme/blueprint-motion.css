@@ -315,6 +315,7 @@ html:not([data-xuri-visual-theme='classic']):not([data-xuri-login-fx='off']) .sk
  * ============================================================================ */
 .sk-login-page {
   position: relative;
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   align-items: center;

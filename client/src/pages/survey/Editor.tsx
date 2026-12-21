@@ -1,4 +1,5 @@
 import { appMessage as message, appModal } from '../../utils/antdFeedback';
+import { copyText } from '../../utils/clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Checkbox, Dropdown, Input, InputNumber, Modal, Radio, Segmented, Space, Spin, Switch, Tabs, Tooltip } from 'antd';
 import {
@@ -359,10 +360,9 @@ export default function SurveyEditor() {
 
   const share = async () => {
     const url = location.origin + '/s/' + id;
-    try {
-      await navigator.clipboard.writeText(url);
+    if (await copyText(url)) {
       message.success('答题链接已复制');
-    } catch {
+    } else {
       message.info(url);
     }
   };

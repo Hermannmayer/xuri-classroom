@@ -60,6 +60,58 @@
   color: var(--bp-orange);
 }
 
+.sk-sheet-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 2px;
+  border: 1px solid var(--bp-line-soft);
+  border-radius: var(--xuri-radius-md);
+}
+.sk-sheet-mode-btn {
+  height: 26px;
+  border: none;
+  border-radius: var(--xuri-radius-sm, 4px);
+  background: transparent;
+  color: var(--bp-text-soft);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+.sk-sheet-mode-btn:hover {
+  color: var(--bp-text);
+}
+.sk-sheet-mode-btn.active {
+  background: var(--bp-answered-bg);
+  color: var(--bp-blue);
+  font-weight: 600;
+}
+.sk-sheet-groups {
+  display: grid;
+  gap: 12px;
+}
+.sk-sheet-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.sk-sheet-group-title {
+  font-weight: 600;
+  color: var(--bp-text);
+}
+.sk-sheet-group-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--bp-hint);
+}
+.sk-sheet-group-count.done {
+  color: var(--bp-blue);
+}
+
 
 .sk-mark {
   flex: 0 0 auto;

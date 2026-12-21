@@ -8,6 +8,8 @@ import dayjs from 'dayjs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import ZoomControl from '../../components/ZoomControl';
+import AnswerSheetView from '../../components/AnswerSheetView';
+import { groupAnswerSheetItems, readSheetViewMode, writeSheetViewMode, type SheetViewMode } from '../../utils/answerSheet';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
 import { applyZoom, readZoom } from '../../utils/uiZoom';
@@ -313,6 +315,11 @@ export default function BookPractice() {
   const { mode, toggle: toggleTheme } = useThemeMode();
   const [zoom, setZoom] = useState(() => readZoom());
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetViewMode, setSheetViewMode] = useState<SheetViewMode>(() => readSheetViewMode());
+  const handleSheetViewModeChange = (mode: SheetViewMode) => {
+    setSheetViewMode(mode);
+    writeSheetViewMode(mode);
+  };
   const autoNextRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(autoNextRef.current), []);
 
@@ -963,8 +970,12 @@ export default function BookPractice() {
                 open={sheetOpen}
                 onClose={() => setSheetOpen(false)}
               >
-                <div className="sk-sheet">
-                  {flat.map((q, i) => {
+                <AnswerSheetView
+                  items={flat}
+                  grouping={groupAnswerSheetItems(flat, (q) => q.type, (q) => !isEmptyAnswer(values[q.id], true))}
+                  mode={sheetViewMode}
+                  onModeChange={handleSheetViewModeChange}
+                  renderItem={(q, i) => {
                     const cls = [
                       !isEmptyAnswer(values[q.id], true) ? 'answered' : '',
                       i === qIndex ? 'current' : '',
@@ -993,8 +1004,8 @@ export default function BookPractice() {
                         {i + 1}
                       </button>
                     );
-                  })}
-                </div>
+                  }}
+                />
               </Drawer>
             </>
           )}

@@ -1,4 +1,5 @@
 /** 班级答卷抽屉：按 projectId + deptId 查看本班答卷（顶部统计条 + 可筛选列表 + 未交名单）， 并支持一次导出多种格式（Excel 明细 / 成绩单 PDF / 答题卷 PDF / 长图 PNG / 成绩确认单） */
+import { copyText } from '../../utils/clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -1146,12 +1147,9 @@ export default function ClassAnswersDrawer({
   /** ------ 复制未交名单（浏览器不让复制时如实提示，别假装成功） ------ */
   const copyRoster = async () => {
     if (rosterList.length === 0) return;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('浏览器不支持剪贴板');
-      await navigator.clipboard.writeText(rosterClipboardText(rosterList));
+    if (await copyText(rosterClipboardText(rosterList))) {
       message.success(`已复制 ${rosterList.length} 人的名单`);
-    } catch {
-
+    } else {
       message.warning('当前环境不能自动复制，请手动选择表格内容');
     }
   };

@@ -3,12 +3,56 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="renderer" content="webkit" />
+    <meta name="force-rendering" content="webkit" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="generator" content="Xuri Classroom (https://github.com/Hermannmayer/xuri-classroom)" />
     <title>考试与学习平台</title>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var shown = false;
+        function showBootError(reason) {
+          if (shown) return;
+          var root = document.getElementById('root');
+          if (!root || root.childNodes.length > 0) return;
+          shown = true;
+          var box = document.createElement('div');
+          box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:20px 18px;background:#fff;border:1px solid #d9d9d9;font:14px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;color:#222;box-shadow:0 6px 24px rgba(0,0,0,.08);';
+          var title = document.createElement('div');
+          title.style.cssText = 'font-weight:600;font-size:15px;margin-bottom:8px;';
+          title.textContent = '页面加载失败';
+          var desc = document.createElement('div');
+          desc.style.cssText = 'color:#555;margin-bottom:14px;word-break:break-word;';
+          desc.textContent = '可能是当前浏览器版本偏低或网络波动导致脚本未能正常启动，请点击刷新重试，或升级系统浏览器后访问。';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '刷新重试';
+          btn.style.cssText = 'padding:6px 14px;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;font-size:13px;cursor:pointer;';
+          btn.onclick = function () { window.location.reload(); };
+          box.appendChild(title);
+          box.appendChild(desc);
+          box.appendChild(btn);
+          if (reason) {
+            var detail = document.createElement('div');
+            detail.style.cssText = 'margin-top:12px;font-size:12px;color:#888;word-break:break-all;';
+            detail.textContent = String(reason).slice(0, 180);
+            box.appendChild(detail);
+          }
+          root.appendChild(box);
+        }
+        window.addEventListener('error', function (e) {
+          showBootError(e && (e.message || (e.error && e.error.message)));
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason;
+          showBootError(r && (r.message || r));
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

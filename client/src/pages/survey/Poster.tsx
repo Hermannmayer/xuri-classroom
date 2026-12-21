@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../utils/antdFeedback';
+import { copyText } from '../../utils/clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, Card, Col, Input, Radio, Row, Space, Spin } from 'antd';
@@ -191,10 +192,9 @@ export default function SurveyPoster() {
   };
 
   const copyShareUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    if (await copyText(shareUrl)) {
       message.success('链接已复制');
-    } catch {
+    } else {
       message.error('复制失败，请手动复制');
     }
   };

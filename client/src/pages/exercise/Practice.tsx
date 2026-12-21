@@ -6,6 +6,8 @@ import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MenuOutlined
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { get, getWithPagination, post } from '../../api';
 import ZoomControl from '../../components/ZoomControl';
+import AnswerSheetView from '../../components/AnswerSheetView';
+import { groupAnswerSheetItems, readSheetViewMode, writeSheetViewMode, type SheetViewMode } from '../../utils/answerSheet';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useThemeMode } from '../../theme/ThemeProvider';
 import { applyZoom, readZoom } from '../../utils/uiZoom';
@@ -201,6 +203,11 @@ export default function Practice() {
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [marks, setMarks] = useState<Record<string, boolean>>(() => readMarks(repoId));
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetViewMode, setSheetViewMode] = useState<SheetViewMode>(() => readSheetViewMode());
+  const handleSheetViewModeChange = (mode: SheetViewMode) => {
+    setSheetViewMode(mode);
+    writeSheetViewMode(mode);
+  };
   const autoNextRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(autoNextRef.current), []);
   useEffect(() => {
@@ -1023,40 +1030,77 @@ export default function Practice() {
                 ? `已加载 ${flat.length} / 共 ${sheetTotal} 题 · 灰色序号点击后再取题`
                 : `共 ${sheetTotal} 题`}
             </div>
-            <div
-              style={{
+            {(() => {
+              const gridStyle = {
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))',
                 gap: 8,
-              }}
-            >
-              {Array.from({ length: sheetTotal }, (_, itemIndex) => {
-                const question = itemIndex < flat.length ? flat[itemIndex] : undefined;
-                const loaded = Boolean(question);
-                const answered = question ? answeredIds.has(question.id) : false;
-                const isCurrent = itemIndex === currentIndex;
-                const isJumping = jumpingTo === itemIndex;
-                return (
-                  <button
-                    key={itemIndex}
-                    type="button"
-                    disabled={isJumping}
-                    onClick={() => {
-                      setSheetOpen(false);
-                      void goTo(itemIndex);
-                    }}
-                    title={
-                      loaded
-                        ? `第 ${itemIndex + 1} 题${answered ? ' · 已答' : ''}`
-                        : `第 ${itemIndex + 1} 题 · 未加载，点击后先取题`
-                    }
-                    style={sheetButtonStyle({ answered, isCurrent, loaded, loading: isJumping })}
-                  >
-                    {itemIndex + 1}
-                  </button>
-                );
-              })}
-            </div>
+              } as const;
+              const unloadedCount = Math.max(0, sheetTotal - flat.length);
+              const unloadedButtons =
+                unloadedCount > 0
+                  ? Array.from({ length: unloadedCount }, (_, offset) => {
+                      const itemIndex = flat.length + offset;
+                      const isCurrent = itemIndex === currentIndex;
+                      const isJumping = jumpingTo === itemIndex;
+                      return (
+                        <button
+                          key={itemIndex}
+                          type="button"
+                          disabled={isJumping}
+                          onClick={() => {
+                            setSheetOpen(false);
+                            void goTo(itemIndex);
+                          }}
+                          title={`第 ${itemIndex + 1} 题 · 未加载，点击后先取题`}
+                          style={sheetButtonStyle({ answered: false, isCurrent, loaded: false, loading: isJumping })}
+                        >
+                          {itemIndex + 1}
+                        </button>
+                      );
+                    })
+                  : null;
+              return (
+                <AnswerSheetView
+                  items={flat}
+                  grouping={groupAnswerSheetItems(flat, (q) => q.type, (q) => answeredIds.has(q.id))}
+                  mode={sheetViewMode}
+                  onModeChange={handleSheetViewModeChange}
+                  gridClassName=""
+                  gridStyle={gridStyle}
+                  renderItem={(question, itemIndex) => {
+                    const answered = answeredIds.has(question.id);
+                    const isCurrent = itemIndex === currentIndex;
+                    const isJumping = jumpingTo === itemIndex;
+                    return (
+                      <button
+                        key={question.id}
+                        type="button"
+                        disabled={isJumping}
+                        onClick={() => {
+                          setSheetOpen(false);
+                          void goTo(itemIndex);
+                        }}
+                        title={`第 ${itemIndex + 1} 题${answered ? ' · 已答' : ''}`}
+                        style={sheetButtonStyle({ answered, isCurrent, loaded: true, loading: isJumping })}
+                      >
+                        {itemIndex + 1}
+                      </button>
+                    );
+                  }}
+                  trailingGroup={
+                    unloadedButtons
+                      ? {
+                          label: '待加载',
+                          countLabel: `${unloadedCount} 题`,
+                          content: unloadedButtons,
+                        }
+                      : null
+                  }
+                  flatTrailing={unloadedButtons}
+                />
+              );
+            })()}
           </Drawer>
         </>
       )}

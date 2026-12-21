@@ -1,4 +1,5 @@
 /** 未交名单：数据页把「交卷状态」切成「未交」时，列表位置换成这块 */
+import { copyText } from '../../../utils/clipboard';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Button, Empty, Space, Spin, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -85,12 +86,9 @@ export default function UnsubmittedPanel({
 
   const copy = async () => {
     const text = toClipboardText(list);
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('浏览器不支持剪贴板');
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       message.success(`已复制 ${list.length} 人的名单`);
-    } catch {
-
+    } else {
       message.warning('当前环境不能自动复制，请手动选择表格内容');
     }
   };

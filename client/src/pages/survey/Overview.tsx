@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../utils/antdFeedback';
+import { copyText } from '../../utils/clipboard';
 import BackButton from '../../components/BackButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AutoComplete, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Spin, Switch, Tag, TreeSelect } from 'antd';
@@ -1037,8 +1038,10 @@ export default function SurveyOverview() {
                       size="small"
                       icon={<CopyOutlined />}
                       onClick={() => {
-                        navigator.clipboard?.writeText(shareUrl);
-                        message.success('已复制');
+                        void copyText(shareUrl).then((ok) => {
+                          if (ok) message.success('已复制');
+                          else message.info(shareUrl, 6);
+                        });
                       }}
                     >
                       复制

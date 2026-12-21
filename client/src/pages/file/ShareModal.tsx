@@ -1,4 +1,5 @@
 import { appMessage as message } from '../../utils/antdFeedback';
+import { copyText } from '../../utils/clipboard';
 /** 文件分享弹窗：查看有效分享链接、支持自定义有效期与下载次数上限，支持复制与撤销 */
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Empty, Input, InputNumber, Modal, Segmented, Space, Spin, Tag, Typography } from 'antd';
@@ -84,11 +85,9 @@ export default function ShareModal({
   const copy = async (url?: string) => {
     if (!url) return;
     const full = window.location.origin + url;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('浏览器不支持剪贴板');
-      await navigator.clipboard.writeText(full);
+    if (await copyText(full)) {
       message.success('链接已复制');
-    } catch {
+    } else {
       message.info(full, 8);
     }
   };
