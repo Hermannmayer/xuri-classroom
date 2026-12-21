@@ -42,6 +42,7 @@ import {
   thumbUrl,
   updateFolder,
   uploadFileSmart,
+  type UploadProgressInfo,
 } from '../../api/file';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
@@ -109,6 +110,8 @@ export default function FileManager() {
   const uploadRef = useRef({ total: 0, done: 0 });
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
   const [uploadPercent, setUploadPercent] = useState<number>();
+  const [uploadDetail, setUploadDetail] = useState<UploadProgressInfo>();
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
   const [viewMode, setViewMode] = useViewMode('file-list');
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -971,10 +974,57 @@ export default function FileManager() {
           </LeftRail>
         )}
 
-        <div style={{ flex: '1 1 520px', minWidth: 0, maxWidth: '100%' }}>
+        <div
+          style={{ flex: '1 1 520px', minWidth: 0, maxWidth: '100%' }}
+          onDragOver={(e) => {
+            if (!canUpload) return;
+            e.preventDefault();
+            if (!draggingFiles) setDraggingFiles(true);
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) setDraggingFiles(false);
+          }}
+          onDrop={(e) => {
+            if (!canUpload) return;
+            e.preventDefault();
+            setDraggingFiles(false);
+            const dropped = Array.from(e.dataTransfer?.files || []);
+            if (!dropped.length) {
+              message.warning('未获取到文件内容；如从网盘拖拽，请先同步到本地或点击「上传」');
+              return;
+            }
+            void (async () => {
+              uploadRef.current.total += dropped.length;
+              markUploading();
+              for (const raw of dropped) {
+                try {
+                  await uploadFileSmart(raw, {
+                    folderId,
+                    onProgress: (pct) => setUploadPercent(pct),
+                    onProgressDetail: (info) => setUploadDetail(info),
+                  });
+                  message.success('已上传：' + raw.name);
+                } catch (err) {
+                  message.error((err as Error).message || '上传失败：' + raw.name);
+                } finally {
+                  uploadRef.current.done += 1;
+                  markUploading();
+                }
+              }
+              uploadRef.current = { total: 0, done: 0 };
+              setUploading(undefined);
+              setUploadPercent(undefined);
+              setUploadDetail(undefined);
+              await loadFiles();
+            })();
+          }}
+        >
           <Card
             className="bp-card bp-corners"
-            style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)' }}
+            style={{
+              border: draggingFiles ? '2px dashed var(--xuri-color-accent)' : '1px solid var(--bp-line)',
+              background: 'var(--bp-panel)',
+            }}
           >
             <div
               style={{
@@ -1006,6 +1056,7 @@ export default function FileManager() {
                       const uploaded = await uploadFileSmart(raw, {
                         folderId,
                         onProgress: (pct) => setUploadPercent(pct),
+                        onProgressDetail: (info) => setUploadDetail(info),
                       });
                       message.success(
                         (uploaded as { duplicate?: boolean } | undefined)?.duplicate
@@ -1022,6 +1073,7 @@ export default function FileManager() {
                         uploadRef.current = { total: 0, done: 0 };
                         setUploading(undefined);
                         setUploadPercent(undefined);
+                        setUploadDetail(undefined);
                         await loadFiles();
                       } else {
                         markUploading();
@@ -1031,7 +1083,17 @@ export default function FileManager() {
                 >
                   <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploading)}>
                     {uploading
-                      ? `上传中 ${uploading.done}/${uploading.total}${uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''}`
+                      ? `上传中 ${uploading.done}/${uploading.total}${
+                          uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''
+                        }${
+                          uploadDetail && uploadDetail.speedBytesPerSec > 0
+                            ? ` · ${(uploadDetail.speedBytesPerSec / 1024 / 1024).toFixed(1)} MB/s`
+                            : ''
+                        }${
+                          uploadDetail && uploadDetail.etaSec > 0
+                            ? ` · 约剩 ${Math.ceil(uploadDetail.etaSec)}s`
+                            : ''
+                        }`
                       : '上传'}
                   </Button>
                 </Upload>

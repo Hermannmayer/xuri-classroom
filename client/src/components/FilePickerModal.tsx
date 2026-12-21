@@ -1,16 +1,30 @@
 import { appMessage as message } from '../utils/antdFeedback';
-// 统一文件选择器：支持从文件库选择（已无感挂载 OSS 对象）与本地上传（自动分片）。
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Checkbox, Empty, Input, Modal, Progress, Space, Table, Tabs, Tag, Upload } from 'antd';
-import { InboxOutlined, SearchOutlined } from '@ant-design/icons';
+// 统一文件选择器：默认直进文件库，左侧目录树支持新建文件夹，顶部直传到当前目录并兼容网盘拖拽。
+import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Button,
+  Checkbox,
+  Empty,
+  Input,
+  Modal,
+  Progress,
+  Segmented,
+  Space,
+  Table,
+  Tag,
+  Upload,
+} from 'antd';
+import { FolderAddOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
 import FolderTree from './FolderTree';
 import TableScrollRegion from './TableScrollRegion';
 import {
+  createFolder,
   listFolders,
   listPickerFiles,
   uploadFileSmart,
   type FileFolderItem,
   type FileItem,
+  type UploadProgressInfo,
 } from '../api/file';
 import { useIsMobile } from '../hooks/useIsMobile';
 
@@ -19,7 +33,6 @@ export interface FilePickerModalProps {
   title?: string;
   multiple?: boolean;
   accept?: string;
-  defaultTab?: 'library' | 'upload';
   folderId?: string;
   publicRead?: boolean;
   uploadOptions?: Record<string, unknown>;
@@ -27,6 +40,8 @@ export interface FilePickerModalProps {
   onCancel: () => void;
   onOk: (ids: string[], files: FileItem[]) => void;
 }
+
+type QuickCategory = 'all' | 'video' | 'image' | 'doc' | 'other';
 
 function sizeText(bytes?: number): string {
   const size = Number(bytes);
@@ -37,25 +52,48 @@ function sizeText(bytes?: number): string {
   return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB';
 }
 
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
 function fileType(name?: string): string {
   const raw = name || '';
   const ext = raw.split('.').pop() || '';
   return ext && ext !== raw ? ext.toUpperCase() : '—';
 }
 
-function acceptFilter(accept?: string): (name?: string, mime?: string) => boolean {
+function detectCategory(name?: string, mime?: string): QuickCategory {
+  const m = (mime || '').toLowerCase();
+  const ext = ((name || '').split('.').pop() || '').toLowerCase();
+  if (m.startsWith('video/') || ['mp4', 'mov', 'mkv', 'avi', 'webm', 'flv', 'm4v', 'wmv'].includes(ext)) {
+    return 'video';
+  }
+  if (m.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return 'image';
+  }
+  if (['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'md'].includes(ext)) {
+    return 'doc';
+  }
+  return 'other';
+}
+
+function matchesAccept(name?: string, mime?: string, accept?: string): boolean {
   const tokens = (accept || '')
     .split(',')
     .map((item) => item.trim().toLowerCase().replace(/^\./, ''))
     .filter(Boolean);
-  if (!tokens.length) return () => true;
-  return (name, mime) => {
-    const ext = ((name || '').split('.').pop() || '').toLowerCase();
-    const m = (mime || '').toLowerCase();
-    return tokens.some((token) =>
-      token.endsWith('/*') ? m.startsWith(token.slice(0, -1)) : token === ext || token === m,
-    );
-  };
+  if (!tokens.length) return true;
+  const ext = ((name || '').split('.').pop() || '').toLowerCase();
+  const m = (mime || '').toLowerCase();
+  if (tokens.some((token) => (token.endsWith('/*') ? m.startsWith(token.slice(0, -1)) : token === ext || token === m))) {
+    return true;
+  }
+  if (tokens.includes('video/*') && detectCategory(name, mime) === 'video') return true;
+  if (tokens.includes('image/*') && detectCategory(name, mime) === 'image') return true;
+  return false;
 }
 
 export default function FilePickerModal({
@@ -63,7 +101,6 @@ export default function FilePickerModal({
   title = '选择文件',
   multiple = true,
   accept,
-  defaultTab = 'library',
   folderId: initialFolderId,
   publicRead,
   uploadOptions,
@@ -73,57 +110,59 @@ export default function FilePickerModal({
 }: FilePickerModalProps) {
   const isMobile = useIsMobile();
   const seqRef = useRef(0);
-  const [activeTab, setActiveTab] = useState<'library' | 'upload'>(defaultTab);
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
   const [foldersLoading, setFoldersLoading] = useState(false);
   const [folderId, setFolderId] = useState<string | undefined>(initialFolderId);
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [quickCat, setQuickCat] = useState<QuickCategory>('all');
   const [rows, setRows] = useState<FileItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Map<string, FileItem>>(new Map());
+  const [draggingOver, setDraggingOver] = useState(false);
 
-  const [uploading, setUploading] = useState(false);
-  const [uploadPercent, setUploadPercent] = useState(0);
-  const [uploadedFiles, setUploadedFiles] = useState<FileItem[]>([]);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+
+  const [uploadingName, setUploadingName] = useState('');
+  const [progressInfo, setProgressInfo] = useState<UploadProgressInfo | null>(null);
 
   useEffect(() => {
     if (open) {
-      setActiveTab(defaultTab);
       setFolderId(initialFolderId);
       return;
     }
     setFolderId(undefined);
     setKeywordInput('');
     setKeyword('');
+    setQuickCat('all');
     setPage(1);
     setSelected(new Map());
-    setUploading(false);
-    setUploadPercent(0);
-    setUploadedFiles([]);
-  }, [open, defaultTab, initialFolderId]);
+    setUploadingName('');
+    setProgressInfo(null);
+    setDraggingOver(false);
+  }, [open, initialFolderId]);
+
+  const loadFolders = useCallback(async () => {
+    setFoldersLoading(true);
+    try {
+      const list = await listFolders();
+      setFolders(Array.isArray(list) ? list : []);
+    } catch (error) {
+      message.error((error as Error).message);
+    } finally {
+      setFoldersLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    let alive = true;
-    setFoldersLoading(true);
-    listFolders()
-      .then((list) => {
-        if (alive) setFolders(Array.isArray(list) ? list : []);
-      })
-      .catch((error: Error) => {
-        if (alive) message.error(error.message);
-      })
-      .finally(() => {
-        if (alive) setFoldersLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [open]);
+    void loadFolders();
+  }, [open, loadFolders]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -159,21 +198,31 @@ export default function FilePickerModal({
   }, [keyword, folderId, page, pageSize]);
 
   useEffect(() => {
-    if (!open || activeTab !== 'library') return;
+    if (!open) return;
     void loadLibrary();
-  }, [open, activeTab, loadLibrary]);
+  }, [open, loadLibrary]);
 
-  const matches = useMemo(() => acceptFilter(accept), [accept]);
-  const visibleRows = useMemo(() => rows.filter((r) => matches(r.originalName, r.mimeType)), [rows, matches]);
+  const currentFolderName = useMemo(() => {
+    if (!folderId) return '全部文件';
+    return folders.find((f) => f.id === folderId)?.name || '当前目录';
+  }, [folderId, folders]);
+
+  const visibleRows = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (!matchesAccept(r.originalName, r.mimeType, accept)) return false;
+        if (quickCat !== 'all' && detectCategory(r.originalName, r.mimeType) !== quickCat) return false;
+        return true;
+      }),
+    [rows, accept, quickCat],
+  );
 
   const select = (row: FileItem, checked: boolean) => {
     setSelected((previous) => {
       const next = new Map(previous);
       if (!multiple) {
-        if (checked) {
-          next.clear();
-          next.set(row.id, row);
-        }
+        next.clear();
+        if (checked) next.set(row.id, row);
         return next;
       }
       if (checked) next.set(row.id, row);
@@ -182,38 +231,82 @@ export default function FilePickerModal({
     });
   };
 
-  const handleLocalUpload = async (file: File) => {
-    setUploading(true);
-    setUploadPercent(0);
-    try {
-      const uploaded = await uploadFileSmart(file, {
-        folderId: folderId || initialFolderId,
-        publicRead,
-        options: uploadOptions,
-        onProgress: (p) => setUploadPercent(p),
+  const handleUploadFiles = async (fileList: File[]) => {
+    if (!fileList.length) {
+      message.warning('未获取到文件内容；如从网盘拖拽，请先同步到本地或点击「上传文件」');
+      return;
+    }
+    const candidates = accept ? fileList.filter((f) => matchesAccept(f.name, f.type, accept)) : fileList;
+    if (!candidates.length) {
+      message.warning(`所选文件格式不符合要求（${accept}）`);
+      return;
+    }
+    for (const file of candidates) {
+      setUploadingName(file.name);
+      setProgressInfo({
+        percent: 0,
+        loadedBytes: 0,
+        totalBytes: file.size,
+        speedBytesPerSec: 0,
+        elapsedSec: 0,
+        etaSec: 0,
+        phase: 'uploading',
       });
-      setUploadedFiles((prev) => (multiple ? [...prev, uploaded] : [uploaded]));
-      if (!multiple) {
-        onOk([uploaded.id], [uploaded]);
-        return;
+      try {
+        const uploaded = await uploadFileSmart(file, {
+          folderId,
+          publicRead,
+          options: uploadOptions,
+          onProgressDetail: (info) => setProgressInfo(info),
+        });
+        if (!multiple) {
+          setUploadingName('');
+          setProgressInfo(null);
+          onOk([uploaded.id], [uploaded]);
+          return;
+        }
+        setSelected((prev) => {
+          const next = new Map(prev);
+          next.set(uploaded.id, uploaded);
+          return next;
+        });
+        message.success(`已上传：${uploaded.originalName || file.name}`);
+      } catch (error) {
+        message.error((error as Error).message || `上传失败：${file.name}`);
       }
-      message.success(`已上传：${uploaded.originalName || file.name}`);
+    }
+    setUploadingName('');
+    setProgressInfo(null);
+    await loadLibrary();
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDraggingOver(false);
+    const files = Array.from(event.dataTransfer?.files || []);
+    void handleUploadFiles(files);
+  };
+
+  const handleCreateFolder = async () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    setCreatingFolder(true);
+    try {
+      const created = await createFolder({ name: trimmed, parentId: folderId });
+      setNewFolderOpen(false);
+      setNewFolderName('');
+      await loadFolders();
+      if (created?.id) setFolderId(created.id);
+      message.success(`已新建文件夹「${trimmed}」`);
     } catch (error) {
-      message.error((error as Error).message || '上传失败');
+      message.error((error as Error).message || '新建文件夹失败');
     } finally {
-      setUploading(false);
+      setCreatingFolder(false);
     }
   };
 
   const submit = () => {
-    if (activeTab === 'upload') {
-      if (!uploadedFiles.length) return;
-      onOk(
-        uploadedFiles.map((f) => f.id),
-        uploadedFiles,
-      );
-      return;
-    }
     const files = Array.from(selected.values());
     if (!files.length) return;
     onOk(
@@ -222,173 +315,235 @@ export default function FilePickerModal({
     );
   };
 
-  const okDisabled = activeTab === 'upload' ? uploadedFiles.length === 0 : selected.size === 0;
-
   return (
-    <Modal
-      title={title}
-      open={open}
-      width="min(980px, 96vw)"
-      okText="确定"
-      cancelText="取消"
-      okButtonProps={{ disabled: okDisabled }}
-      onOk={submit}
-      onCancel={onCancel}
-      destroyOnHidden
-    >
-      <Tabs
-        activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as 'library' | 'upload')}
-        items={[
-          {
-            key: 'library',
-            label: '从文件库选择',
-            children: (
-              <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 12 }}>
-                <div
-                  style={{
-                    width: isMobile ? '100%' : 220,
-                    flexShrink: 0,
-                    paddingRight: isMobile ? 0 : 8,
-                    paddingBottom: isMobile ? 8 : 0,
-                    borderRight: isMobile ? 'none' : '1px solid var(--bp-line)',
-                    borderBottom: isMobile ? '1px solid var(--bp-line)' : 'none',
-                  }}
-                >
-                  <FolderTree
-                    folders={folders}
-                    loading={foldersLoading}
-                    selectedId={folderId}
-                    rootTitle="全部文件"
-                    maxHeight={isMobile ? 180 : 400}
-                    onSelect={(next) => {
-                      setFolderId(next);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Input
-                    allowClear
-                    prefix={<SearchOutlined />}
-                    placeholder="搜索文件名"
-                    value={keywordInput}
-                    onChange={(event) => setKeywordInput(event.target.value)}
-                    style={{ marginBottom: 8 }}
-                  />
-                  <TableScrollRegion label="文件库文件">
-                    <Table<FileItem>
-                      rowKey="id"
-                      size="small"
-                      loading={loading}
-                      dataSource={visibleRows}
-                      onRow={(row) => ({
-                        onClick: () => {
-                          if (!multiple) select(row, true);
-                        },
-                        style: { cursor: multiple ? 'default' : 'pointer' },
-                      })}
-                      scroll={{ x: 520, y: 310 }}
-                      locale={{
-                        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的文件" />,
-                      }}
-                      pagination={{
-                        current: page,
-                        pageSize,
-                        total,
-                        showSizeChanger: true,
-                        pageSizeOptions: [10, 20, 50],
-                        showTotal: (count) => '共 ' + count + ' 个文件',
-                        onChange: (nextPage, nextSize) => {
-                          setPage(nextPage);
-                          setPageSize(nextSize);
-                        },
-                      }}
-                      columns={[
-                        {
-                          title: '',
-                          width: 44,
-                          render: (_: unknown, row: FileItem) => (
-                            <Checkbox
-                              checked={selected.has(row.id)}
-                              onChange={(event) => select(row, event.target.checked)}
-                            />
-                          ),
-                        },
-                        {
-                          title: '名称',
-                          dataIndex: 'originalName',
-                          ellipsis: true,
-                          render: (value: string | undefined) => value || '(未命名)',
-                        },
-                        {
-                          title: '大小',
-                          dataIndex: 'fileSize',
-                          width: 90,
-                          render: (value?: number) => sizeText(value),
-                        },
-                        {
-                          title: '类型',
-                          key: 'type',
-                          width: 80,
-                          render: (_: unknown, row: FileItem) => <Tag>{fileType(row.originalName)}</Tag>,
-                        },
-                        {
-                          title: '创建时间',
-                          dataIndex: 'createAt',
-                          width: 170,
-                          render: (value?: string) => value || '—',
-                        },
-                      ]}
-                    />
-                  </TableScrollRegion>
-                </div>
-              </div>
-            ),
-          },
-          {
-            key: 'upload',
-            label: '本地上传',
-            children: (
-              <div style={{ padding: '8px 0' }}>
-                {uploadExtraSlot ? <div style={{ marginBottom: 12 }}>{uploadExtraSlot}</div> : null}
-                <Upload.Dragger
-                  accept={accept}
+    <>
+      <Modal
+        centered
+        title={title}
+        open={open}
+        width="min(1000px, 96vw)"
+        okText={`确定${selected.size > 0 ? `（已选 ${selected.size}）` : ''}`}
+        cancelText="取消"
+        okButtonProps={{ disabled: selected.size === 0 }}
+        onOk={submit}
+        onCancel={onCancel}
+        destroyOnHidden
+      >
+        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 12 }}>
+          <div
+            style={{
+              width: isMobile ? '100%' : 220,
+              flexShrink: 0,
+              paddingRight: isMobile ? 0 : 8,
+              borderRight: isMobile ? 'none' : '1px solid var(--bp-line)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--bp-text-soft)' }}>目录</span>
+              <Button
+                size="small"
+                type="text"
+                icon={<FolderAddOutlined />}
+                onClick={() => {
+                  setNewFolderName('');
+                  setNewFolderOpen(true);
+                }}
+              >
+                新建
+              </Button>
+            </div>
+            <FolderTree
+              folders={folders}
+              loading={foldersLoading}
+              selectedId={folderId}
+              rootTitle="全部文件"
+              maxHeight={isMobile ? 160 : 410}
+              onSelect={(next) => {
+                setFolderId(next);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: 'relative',
+              border: draggingOver ? '2px dashed var(--xuri-color-accent)' : '1px solid transparent',
+              borderRadius: 8,
+              padding: draggingOver ? 6 : 0,
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!draggingOver) setDraggingOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget === e.target) setDraggingOver(false);
+            }}
+            onDrop={handleDrop}
+          >
+            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }} wrap>
+              <Space wrap>
+                <Upload
                   multiple={multiple}
                   showUploadList={false}
-                  disabled={uploading}
-                  beforeUpload={(file) => {
-                    void handleLocalUpload(file as File);
+                  disabled={Boolean(uploadingName)}
+                  beforeUpload={(_file, list) => {
+                    if (list[0] === _file) {
+                      void handleUploadFiles(list as File[]);
+                    }
                     return false;
                   }}
                 >
-                  <p className="ant-upload-drag-icon">
-                    <InboxOutlined />
-                  </p>
-                  <p className="ant-upload-text">点击或拖拽文件到此区域上传</p>
-                  <p className="ant-upload-hint">视频及大于 20MB 的文件自动启用分片断点续传</p>
-                </Upload.Dragger>
-                {uploading ? (
-                  <div style={{ marginTop: 12 }}>
-                    <Progress percent={uploadPercent} status="active" />
-                  </div>
+                  <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploadingName)}>
+                    上传到「{currentFolderName}」
+                  </Button>
+                </Upload>
+                {!accept ? (
+                  <Segmented
+                    size="small"
+                    value={quickCat}
+                    onChange={(v) => setQuickCat(v as QuickCategory)}
+                    options={[
+                      { label: '全部', value: 'all' },
+                      { label: '视频', value: 'video' },
+                      { label: '图片', value: 'image' },
+                      { label: '文档', value: 'doc' },
+                      { label: '其他', value: 'other' },
+                    ]}
+                  />
                 ) : null}
-                {uploadedFiles.length > 0 ? (
-                  <div style={{ marginTop: 12, fontSize: 12 }}>
-                    <Space wrap>
-                      {uploadedFiles.map((f) => (
-                        <Tag key={f.id} color="green">
-                          {f.originalName}
-                        </Tag>
-                      ))}
-                    </Space>
-                  </div>
-                ) : null}
+              </Space>
+              <Input
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="搜索文件名"
+                value={keywordInput}
+                onChange={(event) => setKeywordInput(event.target.value)}
+                style={{ width: isMobile ? '100%' : 200 }}
+              />
+            </Space>
+
+            {uploadExtraSlot ? <div style={{ marginBottom: 8 }}>{uploadExtraSlot}</div> : null}
+
+            {progressInfo && uploadingName ? (
+              <div
+                style={{
+                  background: 'var(--bp-surface-2)',
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  marginBottom: 8,
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {progressInfo.phase === 'merging' ? '合并中：' : '上传中：'}
+                    {uploadingName}
+                  </span>
+                  <span style={{ color: 'var(--bp-text-soft)', whiteSpace: 'nowrap', marginLeft: 8 }}>
+                    {sizeText(progressInfo.loadedBytes)} / {sizeText(progressInfo.totalBytes)} ·{' '}
+                    {sizeText(progressInfo.speedBytesPerSec)}/s · 耗时 {formatDuration(progressInfo.elapsedSec)}
+                    {progressInfo.etaSec > 0 ? ` · 剩余 ${formatDuration(progressInfo.etaSec)}` : ''}
+                  </span>
+                </div>
+                <Progress percent={progressInfo.percent} size="small" status="active" style={{ marginBottom: 0 }} />
               </div>
-            ),
-          },
-        ]}
-      />
-    </Modal>
+            ) : null}
+
+            <TableScrollRegion label="文件库文件">
+              <Table<FileItem>
+                rowKey="id"
+                size="small"
+                loading={loading}
+                dataSource={visibleRows}
+                onRow={(row) => ({
+                  onClick: () => {
+                    if (!multiple) select(row, true);
+                  },
+                  style: { cursor: multiple ? 'default' : 'pointer' },
+                })}
+                scroll={{ x: 520, y: 310 }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="当前目录暂无文件，可拖入文件或点击上方上传"
+                    />
+                  ),
+                }}
+                pagination={{
+                  current: page,
+                  pageSize,
+                  total,
+                  showSizeChanger: true,
+                  pageSizeOptions: [10, 20, 50],
+                  showTotal: (count) => `共 ${count} 个`,
+                  onChange: (nextPage, nextSize) => {
+                    setPage(nextPage);
+                    setPageSize(nextSize);
+                  },
+                }}
+                columns={[
+                  {
+                    title: '',
+                    width: 44,
+                    render: (_: unknown, row: FileItem) => (
+                      <Checkbox
+                        checked={selected.has(row.id)}
+                        onChange={(event) => select(row, event.target.checked)}
+                      />
+                    ),
+                  },
+                  {
+                    title: '名称',
+                    dataIndex: 'originalName',
+                    ellipsis: true,
+                    render: (value: string | undefined) => value || '(未命名)',
+                  },
+                  {
+                    title: '大小',
+                    dataIndex: 'fileSize',
+                    width: 90,
+                    render: (value?: number) => sizeText(value),
+                  },
+                  {
+                    title: '类型',
+                    key: 'type',
+                    width: 76,
+                    render: (_: unknown, row: FileItem) => <Tag>{fileType(row.originalName)}</Tag>,
+                  },
+                  {
+                    title: '创建时间',
+                    dataIndex: 'createAt',
+                    width: 165,
+                    render: (value?: string) => value || '—',
+                  },
+                ]}
+              />
+            </TableScrollRegion>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        centered
+        title="新建文件夹"
+        open={newFolderOpen}
+        confirmLoading={creatingFolder}
+        onCancel={() => setNewFolderOpen(false)}
+        onOk={() => void handleCreateFolder()}
+        okText="创建"
+      >
+        <Input
+          autoFocus
+          placeholder={`在「${currentFolderName}」下新建文件夹`}
+          value={newFolderName}
+          onChange={(e) => setNewFolderName(e.target.value)}
+          onPressEnter={() => void handleCreateFolder()}
+        />
+      </Modal>
+    </>
   );
 }

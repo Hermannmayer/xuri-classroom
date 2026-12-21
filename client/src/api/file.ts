@@ -398,8 +398,20 @@ export const completeFileChunkUpload = (data: {
   options?: Record<string, unknown>;
 }) => post<FileItem>('/api/file/chunk/complete', data);
 
-const CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
-const SMART_CHUNK_THRESHOLD_BYTES = 20 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 10 * 1024 * 1024;
+const CHUNK_CONCURRENCY = 3;
+const CHUNK_MAX_RETRIES = 3;
+const SMART_CHUNK_THRESHOLD_BYTES = 15 * 1024 * 1024;
+
+export interface UploadProgressInfo {
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  speedBytesPerSec: number;
+  elapsedSec: number;
+  etaSec: number;
+  phase: 'uploading' | 'merging' | 'done';
+}
 
 export interface SmartUploadOptions {
   folderId?: string;
@@ -410,12 +422,53 @@ export interface SmartUploadOptions {
   publicRead?: boolean;
   options?: Record<string, unknown>;
   onProgress?: (percent: number) => void;
+  onProgressDetail?: (info: UploadProgressInfo) => void;
 }
 
-/** 智能上传：视频或大于 20MB 的文件自动走分片断点续传，其余小文件直传 /api/file/create */
+function buildProgressInfo(
+  loadedBytes: number,
+  totalBytes: number,
+  startedAtMs: number,
+  phase: 'uploading' | 'merging' | 'done',
+): UploadProgressInfo {
+  const safeTotal = Math.max(1, totalBytes);
+  const clamped = Math.min(safeTotal, Math.max(0, loadedBytes));
+  const elapsedSec = Math.max(0.05, (Date.now() - startedAtMs) / 1000);
+  const speedBytesPerSec = clamped / elapsedSec;
+  const remaining = Math.max(0, safeTotal - clamped);
+  const etaSec = phase === 'done' ? 0 : speedBytesPerSec > 0 ? remaining / speedBytesPerSec : 0;
+  const percent =
+    phase === 'done' ? 100 : phase === 'merging' ? 98 : Math.min(95, Math.round((clamped / safeTotal) * 95));
+  return { percent, loadedBytes: clamped, totalBytes, speedBytesPerSec, elapsedSec, etaSec, phase };
+}
+
+async function uploadChunkWithRetry(uploadId: string, chunkIndex: number, blob: Blob): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < CHUNK_MAX_RETRIES; attempt += 1) {
+    try {
+      await uploadFileChunk(uploadId, chunkIndex, blob);
+      return;
+    } catch (err) {
+      lastError = err;
+      if (attempt < CHUNK_MAX_RETRIES - 1) {
+        await new Promise((r) => window.setTimeout(r, 400 * Math.pow(2, attempt)));
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`分片 ${chunkIndex} 上传失败`);
+}
+
+/** 智能上传：视频或大于 15MB 的文件自动走 10MB×3 并发分片断点续传并带重试，小文件直传 /api/file/create */
 export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {}): Promise<FileItem> {
-  const isVideo = (file.type || '').toLowerCase().startsWith('video/') ||
-    /\.(mp4|mov|mkv|avi|webm|flv|m4v|wmv)$/i.test(file.name);
+  const startedAtMs = Date.now();
+  const report = (loaded: number, phase: 'uploading' | 'merging' | 'done') => {
+    const info = buildProgressInfo(loaded, file.size, startedAtMs, phase);
+    opts.onProgress?.(info.percent);
+    opts.onProgressDetail?.(info);
+  };
+  const isVideo =
+    (file.type || '').toLowerCase().startsWith('video/') ||
+    /\.(mp4|mov|mkv|avi|webm|flv|m4v|wmv|ts)$/i.test(file.name);
   const useChunk = isVideo || file.size > SMART_CHUNK_THRESHOLD_BYTES;
   if (!useChunk) {
     const form = new FormData();
@@ -433,11 +486,12 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
         }
       });
     }
-    opts.onProgress?.(20);
+    report(Math.round(file.size * 0.2), 'uploading');
     const res = await post<FileItem>('/api/file/create', form);
-    opts.onProgress?.(100);
+    report(file.size, 'done');
     return res;
   }
+
   const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE_BYTES));
   const fingerprint = `${file.name}_${file.size}_${file.lastModified}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48);
   const init = await initFileChunkUpload({
@@ -447,15 +501,32 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
     fingerprint,
   });
   const doneSet = new Set(init.uploadedChunks || []);
+  let loadedBytes = 0;
+  const pending: number[] = [];
   for (let i = 0; i < totalChunks; i += 1) {
-    if (!doneSet.has(i)) {
-      const start = i * CHUNK_SIZE_BYTES;
-      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
-      await uploadFileChunk(init.uploadId, i, file.slice(start, end));
-      doneSet.add(i);
-    }
-    opts.onProgress?.(Math.min(95, Math.round((doneSet.size / totalChunks) * 95)));
+    const chunkSize = Math.min(CHUNK_SIZE_BYTES, Math.max(0, file.size - i * CHUNK_SIZE_BYTES));
+    if (doneSet.has(i)) loadedBytes += chunkSize;
+    else pending.push(i);
   }
+  report(loadedBytes, 'uploading');
+
+  let cursor = 0;
+  const workerCount = Math.min(CHUNK_CONCURRENCY, pending.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < pending.length) {
+      const idx = pending[cursor];
+      cursor += 1;
+      const start = idx * CHUNK_SIZE_BYTES;
+      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+      await uploadChunkWithRetry(init.uploadId, idx, file.slice(start, end));
+      doneSet.add(idx);
+      loadedBytes += end - start;
+      report(loadedBytes, 'uploading');
+    }
+  });
+  await Promise.all(workers);
+
+  report(file.size, 'merging');
   const completed = await completeFileChunkUpload({
     uploadId: init.uploadId,
     fileName: file.name,
@@ -469,6 +540,6 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
     publicRead: opts.publicRead,
     options: opts.options,
   });
-  opts.onProgress?.(100);
+  report(file.size, 'done');
   return completed;
 }

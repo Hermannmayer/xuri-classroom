@@ -240,10 +240,37 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 		roots.forEach(node -> fillTreeNodeCount(node, filterMode));
 		if (filterMode != null) {
-			roots.removeIf(node -> !ProjectModeEnum.folder.equals(node.getMode())
-					&& (node.getCount() == null || node.getCount() == 0));
+			roots.removeIf(node -> {
+				if (!ProjectModeEnum.folder.equals(node.getMode())) {
+					return node.getCount() == null || node.getCount() == 0;
+				}
+				return folderBelongsOnlyToOtherMode(node, filterMode);
+			});
 		}
 		return roots;
+	}
+
+	private boolean folderBelongsOnlyToOtherMode(ProjectTreeNode folderNode, ProjectModeEnum targetMode) {
+		if (folderNode.getCount() != null && folderNode.getCount() > 0) {
+			return false;
+		}
+		return hasAnyProjectOfOtherMode(folderNode, targetMode);
+	}
+
+	private boolean hasAnyProjectOfOtherMode(ProjectTreeNode node, ProjectModeEnum targetMode) {
+		if (node.getChildren() == null) {
+			return false;
+		}
+		for (ProjectTreeNode child : node.getChildren()) {
+			if (!ProjectModeEnum.folder.equals(child.getMode()) && child.getMode() != null
+					&& !targetMode.equals(child.getMode())) {
+				return true;
+			}
+			if (ProjectModeEnum.folder.equals(child.getMode()) && hasAnyProjectOfOtherMode(child, targetMode)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -315,8 +342,12 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 				total += fillTreeNodeCount(child, mode);
 			}
 			if (mode != null) {
-				node.getChildren().removeIf(child -> !ProjectModeEnum.folder.equals(child.getMode())
-						&& Integer.valueOf(0).equals(child.getCount()));
+				node.getChildren().removeIf(child -> {
+					if (!ProjectModeEnum.folder.equals(child.getMode())) {
+						return Integer.valueOf(0).equals(child.getCount());
+					}
+					return folderBelongsOnlyToOtherMode(child, mode);
+				});
 			}
 		}
 		node.setCount(total);
