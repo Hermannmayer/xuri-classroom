@@ -14,6 +14,33 @@
 
 <!-- version list -->
 
+## v2.12.9 (2026-12-21)
+
+### 新功能与体验
+
+- **答题卡按题型分组（粉笔风格）**：新增 `AnswerSheetView` 与 `answerSheet` 分组工具，接入公开答题、题库练习、错题/收藏练习页面；多题型默认按题型聚合显示并保留原卷题号与跳转索引，单题型自动退化为平铺，检测到同题型不连续混排时自动展示「按题型 / 按顺序」切换（偏好持久化）。
+- **跨浏览器剪贴板复制降级**：新增 `utils/clipboard.ts`，在 HTTPS/localhost 优先使用 `navigator.clipboard.writeText`，在内网 HTTP 或旧版浏览器自动降级为 `textarea + document.execCommand('copy')`，并统一替换分享弹窗、编辑器、概览、海报、AI 抽屉、未交名单、OAuth 设置与班级答卷等 9 处复制入口。
+- **扩展模块自定义启动 Banner 与中性归属钩子**：允许启用扩展模块时提供自定义 `banner.txt`，补充中性归属钩子与构建期剥离支持，并合入 `v2.12.8` 前端扩展槽位补丁。
+
+### 兼容性与稳定性
+
+- **信创旧内核与旧版 Safari 兼容**：
+  - `vite.config.ts` 显式锁定 `target` 为 `['es2020', 'chrome78', 'edge88', 'firefox78', 'safari14']`、`cssTarget` 为 `['chrome78', 'firefox78', 'safari14']`；
+  - `ThemeProvider.tsx` 自动检测 `:where()` / CSS 逻辑属性支持情况，在旧内核下自动启用 `@ant-design/cssinjs` 的 `StyleProvider`（`hashPriority="high"` + `legacyLogicalPropertiesTransformer`）；
+  - `index.html` 增加双核浏览器 `webkit` 渲染提示与启动失败兜底错误界面；
+  - `signature.css` 与 `blueprint-motion.css` 补充 `100vh` 回退高度；
+  - `markdown.ts` 将斜体正则中的后行断言 `(?<!\*)` 替换为兼容旧版 Safari 的写法。
+
+### 反向代理与安全默认配置
+
+- **`application-pro.yml` 增强**：启用 `server.forward-headers-strategy: framework`，并补全 Gzip 压缩 `mime-types`，外层 Nginx 仅需整站透传并放宽上传体积与超时限制。
+- **`WebSecurityConfig.java` 安全响应头**：新增 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: strict-origin-when-cross-origin` 默认响应头。
+
+### 文档
+
+- 采用 Blueprint 主题重构 VitePress 文档站并同步 `helpContent`，修复首页截图、补充默认英文语言包与联系方式，修复 Gitee 仓库链接。
+
+> 本版本无新增数据库结构变更，从 v2.12.8 升级无需手动迁移。
 ## v2.12.8 (2026-12-18)
 
 ### 新功能
