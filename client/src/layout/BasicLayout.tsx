@@ -795,7 +795,12 @@ export default function BasicLayout() {
         >
           <Outlet context={{ user, system }} />
         </Content>
-        <div style={isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))' } : undefined}>
+        <div
+          style={{
+            marginTop: 'auto',
+            ...(isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))' } : {}),
+          }}
+        >
           <BrandFooter variant="admin" />
         </div>
       </Layout>

@@ -168,7 +168,7 @@ export default function DeleteDeptDialog({
         memberAction: memberCount > 0 ? action : 'UNASSIGN',
         moveToDeptId: memberCount > 0 && action === 'MOVE' ? moveToDeptId : undefined,
       });
-      message.success('已删除「' + (check.name || deptName || '该用户组') + '」');
+      message.success('已删除' + (deptType === 'class' ? '班级' : '用户组') + '「' + (check.name || deptName || '') + '」');
       onDeleted();
       onClose();
     } catch (e) {
@@ -178,9 +178,14 @@ export default function DeleteDeptDialog({
     }
   };
 
+  const isClass = deptType === 'class';
+  const noun = isClass ? '班级' : '用户组';
+  const childNoun = isClass ? '子班级' : '子分组';
+  const memberNoun = isClass ? '学员' : '成员';
+
   return (
     <Modal
-      title={'删除用户组：' + (deptName || check?.name || '')}
+      title={'删除' + noun + '：' + (deptName || check?.name || '')}
       open={open}
       onCancel={onClose}
       onOk={() => void submit()}
@@ -195,7 +200,7 @@ export default function DeleteDeptDialog({
         <div style={{ padding: '30px 0', textAlign: 'center' }}>
           <Spin />
           <div style={{ marginTop: 8, fontSize: 12, color: 'var(--bp-text-soft)' }}>
-            正在检查子组与成员…
+            正在检查{childNoun}与{memberNoun}…
           </div>
         </div>
       ) : checkError ? (
@@ -206,27 +211,27 @@ export default function DeleteDeptDialog({
             <Alert
               type="error"
               showIcon
-              title={'「' + (check.name || deptName || '该组') + '」下面还有 ' + childCount + ' 个子分组'}
+              title={'「' + (check.name || deptName || '该' + noun) + '」下面还有 ' + childCount + ' 个' + childNoun}
               description={
                 childNames.slice(0, 8).join('、') +
                 (childNames.length > 8 ? ' 等' : '') +
-                '；请先把子分组迁移或删除，再删本组。'
+                '；请先把' + childNoun + '迁移或删除，再删本' + noun + '。'
               }
             />
           )}
 
           <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.9 }}>
-            <div>子组：{childCount} 个</div>
+            <div>{childNoun}：{childCount} 个</div>
             <div>
-              成员：主组 {check.primaryMemberCount ?? 0} 人 · 附加组 {check.extraMemberCount ?? 0} 人
+              {memberNoun}：{isClass ? '主班' : '主组'} {check.primaryMemberCount ?? 0} 人 · {isClass ? '兼报' : '附加组'} {check.extraMemberCount ?? 0} 人
             </div>
             {memberCount > 0 ? (
               <div>
-                成员名单：{memberNames.slice(0, 8).join('、')}
+                {memberNoun}名单：{memberNames.slice(0, 8).join('、')}
                 {memberNames.length > 8 ? ' 等 ' + memberNames.length + ' 人' : ''}
               </div>
             ) : (
-              <div>这个组里没有成员，删除不会影响任何账号。</div>
+              <div>这个{noun}里没有{memberNoun}，删除不会影响任何账号。</div>
             )}
           </div>
 
@@ -234,15 +239,15 @@ export default function DeleteDeptDialog({
             <Alert
               type="warning"
               showIcon
-              title="这是最后一个用户组，删除后大家会变成未分组"
-              description="仍可继续删除；建议先新建一个用户组，再把成员迁移过去。"
+              title={'这是最后一个' + noun + '，删除后大家会变成未分' + (isClass ? '班' : '组')}
+              description={'仍可继续删除；建议先新建一个' + noun + '，再把' + memberNoun + '迁移过去。'}
             />
           )}
 
           {memberCount > 0 && (
             <div>
               <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 6 }}>
-                这些成员怎么处理？
+                这些{memberNoun}怎么处理？
               </div>
               <Radio.Group
                 value={action}
@@ -253,9 +258,9 @@ export default function DeleteDeptDialog({
                 }}
               >
                 <Space orientation="vertical">
-                  <Radio value="UNASSIGN">移出分组（变成未分组，账号仍可登录）</Radio>
+                  <Radio value="UNASSIGN">移出{noun}（变成未分{isClass ? '班' : '组'}，账号仍可登录）</Radio>
                   <Radio value="MOVE" disabled={Boolean(deptError)}>
-                    迁移到其他组（主组改成目标组）
+                    迁移到其他{noun}（{isClass ? '主班' : '主组'}改成目标{noun}）
                   </Radio>
                 </Space>
               </Radio.Group>
@@ -266,7 +271,7 @@ export default function DeleteDeptDialog({
                     <Alert
                       type="warning"
                       showIcon
-                      title="读取用户组失败，暂时不能迁移"
+                      title={'读取' + noun + '失败，暂时不能迁移'}
                       description={deptError}
                     />
                   ) : (

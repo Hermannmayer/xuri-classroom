@@ -27,6 +27,7 @@ import { ArrowLeftOutlined, DeleteOutlined, PauseCircleOutlined, PlayCircleOutli
 import { get, post } from '../../api';
 import ClassTreeSelect from '../../components/ClassTreeSelect';
 import StaffSelect from '../../components/StaffSelect';
+import UserPickerModal from '../../components/UserPickerModal';
 import { can, loadAuthorities } from '../../auth/permissions';
 import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
@@ -791,6 +792,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [grantSaving, setGrantSaving] = useState(false);
+  const [teacherPickerOpen, setTeacherPickerOpen] = useState(false);
   const [teachers, setTeachers] = useState<ClassTeacher[]>([]);
   const [teacherLoading, setTeacherLoading] = useState(false);
   const [options, setOptions] = useState<TeacherOption[]>([]);
@@ -1529,7 +1531,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                     ))}
                   {canDeptDelete && (
                     <Button danger icon={<DeleteOutlined />} onClick={() => setDeleteTarget(selected)}>
-                      删除分组
+                      {selected.classKind === 'group' ? '删除班级目录' : '删除班级'}
                     </Button>
                   )}
                 </Space>
@@ -2092,7 +2094,12 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
 
         <hr className="bp-dim" style={{ margin: '14px 0' }} />
 
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8 }}>添加任课老师</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+          <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>添加任课老师</span>
+          <Button size="small" onClick={() => setTeacherPickerOpen(true)}>
+            从教职工分组列表批量选择
+          </Button>
+        </div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 6 }}>
           权限级别（本次授权的老师都使用这个级别）
         </div>
@@ -2138,6 +2145,25 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
           </Button>
         </div>
       </Modal>
+
+      <UserPickerModal
+        open={teacherPickerOpen}
+        title="从教职工分组选择任课老师"
+        users={options.map((item) => ({
+          userId: item.id,
+          name: item.name,
+          username: item.username,
+          deptName: item.deptName,
+        }))}
+        loading={optionLoading}
+        existingIds={teachers.map((t) => t.userId).filter((id): id is string => Boolean(id))}
+        okText="加入待授权列表"
+        onCancel={() => setTeacherPickerOpen(false)}
+        onConfirm={(ids) => {
+          setSelectedUserIds((prev) => Array.from(new Set([...prev, ...ids])));
+          setTeacherPickerOpen(false);
+        }}
+      />
 
       <ImportMembersModal
         open={importOpen}

@@ -35,6 +35,7 @@ import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import ClassAnswersDrawer from './ClassAnswersDrawer';
 import ClassFilesPanel from './ClassFilesPanel';
+import ResourcePickerModal from '../../components/ResourcePickerModal';
 import ProjectBriefDrawer from './ProjectBriefDrawer';
 
 
@@ -486,6 +487,7 @@ export default function ClassResourcesPanel({
   const [repoLoading, setRepoLoading] = useState(false);
 
   const [assignOpen, setAssignOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkRow, setLinkRow] = useState<ClassResource>();
   const [linkToken, setLinkToken] = useState<string>('');
@@ -1370,7 +1372,7 @@ export default function ClassResourcesPanel({
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder="搜索并选择，可多选"
+              placeholder="搜索并选择，可多选（或点击下方按钮分类筛选）"
               loading={optionLoading}
               options={resourceOptions}
               notFoundContent={
@@ -1382,6 +1384,11 @@ export default function ClassResourcesPanel({
               }
             />
           </Form.Item>
+          <div style={{ marginTop: -12, marginBottom: 12 }}>
+            <Button size="small" onClick={() => setPickerOpen(true)}>
+              {kind === 'repo' ? '从题库目录分类筛选选择' : '从考试/问卷目录分类筛选选择'}
+            </Button>
+          </div>
 
           <Form.Item
             name="window"
@@ -1462,6 +1469,18 @@ export default function ClassResourcesPanel({
           )}
         </Form>
       </Modal>
+      <ResourcePickerModal
+        open={pickerOpen}
+        kind={kind === 'repo' ? 'repo' : 'exam'}
+        multiple
+        selectedIds={(assignForm.getFieldValue('resourceIds') as string[]) || []}
+        onCancel={() => setPickerOpen(false)}
+        onConfirm={(ids) => {
+          const prev = (assignForm.getFieldValue('resourceIds') as string[]) || [];
+          assignForm.setFieldValue('resourceIds', Array.from(new Set([...prev, ...ids])));
+          setPickerOpen(false);
+        }}
+      />
     </div>
   );
 }

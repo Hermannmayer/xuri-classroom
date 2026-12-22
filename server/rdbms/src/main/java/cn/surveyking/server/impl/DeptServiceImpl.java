@@ -467,12 +467,16 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		String id = request.getId().trim();
 		operationGuard.checkDeptDelete(id);
 		Dept dept = requireDept(id);
+		boolean isClass = Dept.TYPE_CLASS.equals(deptTypeOf(dept));
+		String noun = isClass ? "班级" : "用户组";
+		String childNoun = isClass ? "子班级" : "子组";
+		String memberNoun = isClass ? "学员" : "成员";
 		List<Dept> children = list(Wrappers.<Dept>lambdaQuery().eq(Dept::getParentId, id));
 		if (!children.isEmpty()) {
 			String names = children.stream().map(Dept::getName).filter(Objects::nonNull).limit(5)
 					.collect(Collectors.joining("、"));
-			throw new ValidationException("这个用户组下面还有子组" + (names.isEmpty() ? "" : "（" + names + "）")
-					+ "，请先删除或移动子组");
+			throw new ValidationException("这个" + noun + "下面还有" + childNoun + (names.isEmpty() ? "" : "（" + names + "）")
+					+ "，请先删除或移动" + childNoun);
 		}
 		List<User> primaryMembers = loadPrimaryMembers(id);
 		List<UserDept> extraBindings = userDeptMapper
@@ -481,12 +485,12 @@ public class DeptServiceImpl extends BaseService<DeptMapper, Dept> implements De
 		long memberCount = (long) primaryMembers.size() + extraBindings.size();
 		String memberAction = normalizeMemberAction(request.getMemberAction());
 		if (memberCount > 0 && memberAction == null) {
-			throw new ValidationException("这个用户组还有 " + memberCount + " 名成员，请选择迁移到其他组或移出分组");
+			throw new ValidationException("这个" + noun + "还有 " + memberCount + " 名" + memberNoun + "，请选择迁移到其他" + noun + "或移出" + noun);
 		}
 		if (MEMBER_ACTION_MOVE.equals(memberAction)) {
 			String moveToDeptId = request.getMoveToDeptId() == null ? null : request.getMoveToDeptId().trim();
 			if (!isNotBlank(moveToDeptId)) {
-				throw new ValidationException("请选择要迁移到的用户组");
+				throw new ValidationException("请选择要迁移到的" + noun);
 			}
 			assertMoveTargetAllowed(id, moveToDeptId);
 			movePrimaryMembers(primaryMembers, id, moveToDeptId);
