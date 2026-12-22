@@ -165,6 +165,13 @@ export default function FilePickerModal({
   }, []);
 
   useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     void loadFolders();
   }, [open, loadFolders]);
@@ -216,6 +223,13 @@ export default function FilePickerModal({
       if (seq === seqRef.current) setLoading(false);
     }
   }, [keyword, folderId, backendKind, publicRead, page, pageSize]);
+
+  useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;

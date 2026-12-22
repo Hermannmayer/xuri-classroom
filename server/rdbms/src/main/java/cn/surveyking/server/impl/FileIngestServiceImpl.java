@@ -22,7 +22,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -34,10 +37,20 @@ public class FileIngestServiceImpl implements FileIngestService {
 
 	private static final int PAGE_SIZE = 500;
 
-	private static final List<String> EXCLUDED_PREFIXES = List.of("update/", "export/", "logs/", "backup/",
-			"temp/", "hls/", "_tmp/");
+	private static final List<String> EXCLUDED_PREFIXES = List.of("update/", "updates/", "export/", "logs/",
+			"backup/", "backups/", "temp/", "hls/", "_tmp/");
+
+	private static final Set<String> FORBIDDEN_EXTS = Set.of("exe", "bat", "cmd", "sh", "jsp", "jspx", "php",
+			"asp", "aspx", "jar", "war", "class");
 
 	private static final long REMOTE_SYNC_COOLDOWN_MS = 60_000L;
+
+	private final ExecutorService ingestExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+			new LinkedBlockingQueue<>(4), r -> {
+				Thread t = new Thread(r, "file-ingest-worker");
+				t.setDaemon(true);
+				return t;
+			}, new ThreadPoolExecutor.DiscardPolicy());
 
 	private final AtomicLong lastSyncAt = new AtomicLong(0L);
 
@@ -51,7 +64,15 @@ public class FileIngestServiceImpl implements FileIngestService {
 
 	@Override
 	public FileIngestResult ingest(String platform, String prefix) {
-		return ingestInternal(platform, prefix, SecurityContextUtils.getUserId());
+		if (!syncing.compareAndSet(false, true)) {
+			throw new IllegalStateException("存量文件纳管正在执行中，请稍后再试");
+		}
+		try {
+			return ingestInternal(platform, prefix, SecurityContextUtils.getUserId());
+		}
+		finally {
+			syncing.set(false);
+		}
 	}
 
 	private FileIngestResult ingestInternal(String platform, String prefix, String operatorUserId) {
@@ -136,7 +157,7 @@ public class FileIngestServiceImpl implements FileIngestService {
 		}
 		lastSyncAt.set(now);
 		final String operatorUserId = SecurityContextUtils.getUserId();
-		CompletableFuture.runAsync(() -> {
+		ingestExecutor.execute(() -> {
 			try {
 				ingestInternal(platform, null, operatorUserId);
 			}
@@ -189,6 +210,16 @@ public class FileIngestServiceImpl implements FileIngestService {
 
 	private boolean isExcluded(String key) {
 		String normalized = key.startsWith("/") ? key.substring(1) : key;
+		if (normalized.contains("..")) {
+			return true;
+		}
+		int dot = normalized.lastIndexOf('.');
+		if (dot > normalized.lastIndexOf('/') && dot < normalized.length() - 1) {
+			String ext = normalized.substring(dot + 1).toLowerCase(Locale.ROOT);
+			if (FORBIDDEN_EXTS.contains(ext)) {
+				return true;
+			}
+		}
 		for (String excluded : EXCLUDED_PREFIXES) {
 			if (normalized.startsWith(excluded)) {
 				return true;

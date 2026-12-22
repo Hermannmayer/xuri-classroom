@@ -24,8 +24,8 @@
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>./logs/app/app.%d{yyyy-MM-dd}-%i.log.zip</fileNamePattern>
             <maxFileSize>50MB</maxFileSize>
-            <totalSizeCap>2GB</totalSizeCap>
-            <maxHistory>14</maxHistory>
+            <totalSizeCap>200MB</totalSizeCap>
+            <maxHistory>7</maxHistory>
         </rollingPolicy>
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>INFO</level>
@@ -41,8 +41,8 @@
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>./logs/access/access.%d{yyyy-MM-dd}-%i.log.zip</fileNamePattern>
             <maxFileSize>50MB</maxFileSize>
-            <totalSizeCap>2GB</totalSizeCap>
-            <maxHistory>14</maxHistory>
+            <totalSizeCap>100MB</totalSizeCap>
+            <maxHistory>7</maxHistory>
         </rollingPolicy>
         <encoder>
             <pattern>${LOG_PATTERN}</pattern>
@@ -55,8 +55,8 @@
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>./logs/error/error.%d{yyyy-MM-dd}-%i.log.zip</fileNamePattern>
             <maxFileSize>64MB</maxFileSize>
-            <totalSizeCap>5GB</totalSizeCap>
-            <maxHistory>60</maxHistory>
+            <totalSizeCap>200MB</totalSizeCap>
+            <maxHistory>14</maxHistory>
         </rollingPolicy>
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>ERROR</level>

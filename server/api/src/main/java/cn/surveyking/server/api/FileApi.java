@@ -191,6 +191,13 @@ public class FileApi {
 		return fileChunkUploadService.complete(request);
 	}
 
+	/** 主动取消分片上传并清理临时目录 */
+	@PostMapping("/chunk/abort")
+	@PreAuthorize("hasAnyAuthority('file:upload','file:import') or hasRole('admin')")
+	public void chunkAbort(@RequestParam("uploadId") String uploadId) {
+		fileChunkUploadService.abort(uploadId);
+	}
+
 	/** 批量下载：把选中的文件打成一个 zip */
 	@PostMapping("/download/zip")
 	@PreAuthorize("hasAuthority('file:detail')")

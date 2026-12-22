@@ -400,6 +400,9 @@ export const completeFileChunkUpload = (data: {
   options?: Record<string, unknown>;
 }) => post<FileItem>('/api/file/chunk/complete', data);
 
+export const abortFileChunkUpload = (uploadId: string) =>
+  post<void>(`/api/file/chunk/abort?uploadId=${encodeURIComponent(uploadId)}`);
+
 const CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
 const CHUNK_CONCURRENCY = 3;
 const CHUNK_MAX_RETRIES = 3;
@@ -462,6 +465,9 @@ async function uploadChunkWithRetry(
     } catch (err) {
       lastError = err;
       if (signal?.aborted) throw new Error('上传已取消');
+      if (err instanceof ApiError && err.code >= 400 && err.code < 500) {
+        throw err;
+      }
       if (attempt < CHUNK_MAX_RETRIES - 1) {
         await new Promise((r) => window.setTimeout(r, 400 * Math.pow(2, attempt)));
       }
@@ -555,7 +561,7 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
   const isVideo =
     (file.type || '').toLowerCase().startsWith('video/') ||
     /\.(mp4|mov|mkv|avi|webm|flv|m4v|wmv)$/i.test(file.name);
-  const useChunk = isVideo || file.size > SMART_CHUNK_THRESHOLD_BYTES;
+  const useChunk = file.size > 0 && (isVideo || file.size > SMART_CHUNK_THRESHOLD_BYTES);
   if (!useChunk) {
     report(0, 'uploading');
     const res = await uploadDirectWithProgress(file, opts, (loaded) => report(loaded, 'uploading'));
@@ -604,7 +610,10 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
     }
   });
   await Promise.all(workers);
-  if (opts.signal?.aborted) throw new Error('上传已取消');
+  if (opts.signal?.aborted) {
+    void abortFileChunkUpload(init.uploadId).catch(() => undefined);
+    throw new Error('上传已取消');
+  }
 
   report(file.size, 'merging');
   const completed = await completeFileChunkUpload({

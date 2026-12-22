@@ -970,7 +970,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			return SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
 		}
 		if ("biz".equals(ownerType)) {
-			return false;
+			if (SecurityContextUtils.isAdmin() || SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+				return true;
+			}
+			String name = folder.getName();
+			if (StringUtils.isNotBlank(folder.getParentId()) && (SecurityContextUtils.hasAuthority("course:manage")
+					|| SecurityContextUtils.hasAuthority("course:vod:manage"))) {
+				FileFolder parent = fileFolderMapper.selectById(folder.getParentId());
+				if (parent != null && ("课程".equals(parent.getName()) || "course".equalsIgnoreCase(parent.getOwnerId())
+						|| (name != null && name.contains("课程")))) {
+					return true;
+				}
+			}
+			return "course".equalsIgnoreCase(folder.getOwnerId())
+					&& (SecurityContextUtils.hasAuthority("course:manage")
+							|| SecurityContextUtils.hasAuthority("course:vod:manage"));
 		}
 		if ("dept".equals(ownerType)) {
 			return StringUtils.isNotBlank(folder.getOwnerId()) && canManageClassFolder(folder.getOwnerId());

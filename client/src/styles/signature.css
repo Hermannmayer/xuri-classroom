@@ -138,6 +138,7 @@
   left: 50%;
   width: 100vh;
   width: 100dvh;
+  height: 100vw;
   height: 100dvw;
   transform: translate(-50%, -50%) rotate(90deg);
   padding: max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))

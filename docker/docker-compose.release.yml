@@ -62,10 +62,12 @@ services:
 
       SK_WEB_SPA_ENABLED: 'true'
       FILE_STORAGE_LOCAL_ROOT_PATH: /app/files
-      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--Xmx768m}
+      XURI_UPDATE_CHECK_ENABLED: ${XURI_UPDATE_CHECK_ENABLED:-false}
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0}
       TZ: Asia/Shanghai
     volumes:
       - app-files:/app/files
+      - app-logs:/app/logs
     stop_grace_period: 30s
     logging:
       driver: json-file
@@ -79,3 +81,5 @@ volumes:
     name: xuri-classroom-db-data
   app-files:
     name: xuri-classroom-app-files
+  app-logs:
+    name: xuri-classroom-app-logs

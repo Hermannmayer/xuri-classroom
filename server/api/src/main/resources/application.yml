@@ -132,7 +132,7 @@ surveyking:
     mcp-max-per-minute: 60
   ai:
     siliconflow:
-      enabled: true
+      enabled: false
       base-url: https://api.siliconflow.cn
       token: ${AI_SILICONFLOW_TOKEN:your_token}
       model-id: deepseek-chat
@@ -155,4 +155,4 @@ dromara:
       - platform: local-1
         enable-storage: true
         enable-access: false
-        storage-path: ./files/
+        storage-path: ${FILE_STORAGE_LOCAL_ROOT_PATH:./files}/

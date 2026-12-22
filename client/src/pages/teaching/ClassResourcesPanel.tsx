@@ -28,6 +28,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import QRCode from 'qrcode';
+import { copyText } from '../../utils/clipboard';
 import { get, getWithPagination, post } from '../../api';
 import type { ProjectMode, ProjectView } from '../../api';
 import LinkAction from '../../components/LinkAction';
@@ -1240,9 +1241,13 @@ export default function ClassResourcesPanel({
             <Input.TextArea value={classLink} readOnly autoSize={{ minRows: 2, maxRows: 4 }} />
             <Space wrap>
               <Button
-                onClick={() => {
-                  void navigator.clipboard?.writeText(classLink);
-                  message.success('已复制班级专属链接');
+                onClick={async () => {
+                  const ok = await copyText(classLink);
+                  if (ok) {
+                    message.success('已复制班级专属链接');
+                  } else {
+                    message.error('复制失败，请手动选中文本复制');
+                  }
                 }}
               >
                 复制链接

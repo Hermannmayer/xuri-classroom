@@ -1,6 +1,10 @@
 server:
   port: 1991
-  forward-headers-strategy: framework
+  shutdown: graceful
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: 127\\.0\\.0\\.1|::1
   servlet:
     session:
       timeout: 1h
@@ -8,6 +12,9 @@ server:
     enabled: true
     min-response-size: 1024
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml,image/svg+xml
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 file-storage:
   local:
     root-path: ./files
