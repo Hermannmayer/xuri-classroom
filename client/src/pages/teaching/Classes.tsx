@@ -1437,7 +1437,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                   className={detailTab === 'exams' ? 'is-active' : ''}
                   onClick={() => setDetailTab('exams')}
                 >
-                  试卷
+                  考试与资料
                 </button>
                 <ExtensionSlot
                   name="class.detail.tab-buttons"
