@@ -182,6 +182,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private cn.surveyking.server.service.FileIngestService fileIngestService;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.springframework.beans.factory.ObjectProvider<java.util.List<cn.surveyking.server.core.extension.FileExternalStorageExtension>> externalStorageExtensionsProvider;
+
 	private final ObjectProvider<AnonymousIdentityService> anonymousIdentityServiceProvider;
 
 	private final AtomicLong seq = new AtomicLong(System.currentTimeMillis());
@@ -885,7 +888,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 		Set<String> referenced = paths.isEmpty() ? Collections.emptySet()
 				: getBaseMapper().selectReferencedPaths(paths, Collections.singletonList(file.getId()));
-		deleteUnreferencedBlobs(paths, referenced, platformOf(file));
+		if (!shouldSkipPhysicalDelete(file)) {
+			deleteUnreferencedBlobs(paths, referenced, platformOf(file));
+		}
 		fileRefService.deleteByFile(file.getId());
 		fileShareMapper.delete(Wrappers.<FileShare>lambdaQuery().eq(FileShare::getFileId, file.getId()));
 		getBaseMapper().deletePhysically(file.getId());
@@ -960,9 +965,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		}
 	}
 
-	/** 目录写入判定：系统抽屉只认 file:manage，班级目录只认本班老师，个人目录只认本人 */
+	/** 目录写入判定：系统抽屉只认 file:manage，班级目录只认本班老师，个人目录只认本人，只读挂载目录禁止写入 */
 	private boolean isWritableFolder(FileFolder folder) {
 		if (folder == null) {
+			return false;
+		}
+		if (isExternalReadOnlyFolder(folder)) {
 			return false;
 		}
 		String ownerType = folder.getOwnerType();
@@ -2598,6 +2606,65 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		throw new AccessDeniedException("无权限删除该文件");
 	}
 
+	private java.util.Optional<String> resolveExternalDownloadUrl(File file, int expireSeconds) {
+		if (externalStorageExtensionsProvider == null) {
+			return java.util.Optional.empty();
+		}
+		java.util.List<cn.surveyking.server.core.extension.FileExternalStorageExtension> exts = externalStorageExtensionsProvider
+			.getIfAvailable();
+		if (exts == null || exts.isEmpty()) {
+			return java.util.Optional.empty();
+		}
+		for (cn.surveyking.server.core.extension.FileExternalStorageExtension ext : exts) {
+			java.util.Optional<String> url = ext.resolveDownloadUrl(file.getId(), file.getOrigin(),
+					file.getStoragePlatform(), file.getFilePath(), expireSeconds);
+			if (url.isPresent()) {
+				return url;
+			}
+		}
+		return java.util.Optional.empty();
+	}
+
+	private boolean shouldSkipPhysicalDelete(File file) {
+		if (file != null && ("mount".equals(file.getOrigin()) || "external".equals(file.getOrigin()))) {
+			return true;
+		}
+		if (externalStorageExtensionsProvider == null) {
+			return false;
+		}
+		java.util.List<cn.surveyking.server.core.extension.FileExternalStorageExtension> exts = externalStorageExtensionsProvider
+			.getIfAvailable();
+		if (exts == null || exts.isEmpty()) {
+			return false;
+		}
+		for (cn.surveyking.server.core.extension.FileExternalStorageExtension ext : exts) {
+			if (ext.shouldSkipPhysicalDelete(file.getId(), file.getOrigin(), file.getStoragePlatform())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean isExternalReadOnlyFolder(FileFolder folder) {
+		if (folder != null && "oss_mount".equals(folder.getBizType())) {
+			return true;
+		}
+		if (externalStorageExtensionsProvider == null) {
+			return false;
+		}
+		java.util.List<cn.surveyking.server.core.extension.FileExternalStorageExtension> exts = externalStorageExtensionsProvider
+			.getIfAvailable();
+		if (exts == null || exts.isEmpty()) {
+			return false;
+		}
+		for (cn.surveyking.server.core.extension.FileExternalStorageExtension ext : exts) {
+			if (ext.isReadOnlyFolder(folder.getId(), folder.getBizType(), folder.getBizId())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void assertCanRead(File file) {
 		if (filePermissionEvaluator.canRead(file)) {
 			return;
@@ -2637,6 +2704,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 						AppConsts.DispositionTypeEnum.inline.name())
 				: HTTPUtils.getContentDispositionValue(file.getOriginalName());
 		boolean thumb = query.getId().contains("@");
+		if (!thumb) {
+			java.util.Optional<String> externalUrl = resolveExternalDownloadUrl(file, 300);
+			if (externalUrl.isPresent()) {
+				return ResponseEntity.status(HttpStatus.FOUND)
+					.location(java.net.URI.create(externalUrl.get()))
+					.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+					.build();
+			}
+		}
 		String filePath = thumb ? file.getThumbFilePath() : file.getFilePath();
 		if (StringUtils.isBlank(filePath)) {
 			throw new ErrorCodeException(ErrorCode.FileNotExists);

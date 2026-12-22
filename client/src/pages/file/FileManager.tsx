@@ -27,6 +27,7 @@ import {
   ViewToggle,
 } from '../../components/ListGrid';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import {
@@ -908,6 +909,19 @@ export default function FileManager() {
           </div>
         </div>
         <div style={{ flex: 1 }} />
+        <ExtensionSlot
+          name="file.header.actions"
+          slotProps={{
+            currentFolderId: folderId,
+            canManageStorage,
+            canUpload,
+            onRefresh: () => {
+              void loadFolderList();
+              void loadFiles();
+            },
+            onSelectFolder: selectFolder,
+          }}
+        />
         {canRestore && (
           <Button icon={<DeleteOutlined />} onClick={() => setTrashOpen(true)}>
             回收站
@@ -953,6 +967,21 @@ export default function FileManager() {
                     }}
                   />
                 </RailSection>
+                <ExtensionSlot
+                  name="file.rail.extra"
+                  slotProps={{
+                    folders,
+                    selectedId: folderId,
+                    onSelect: (id?: string) => {
+                      selectFolder(id);
+                      setMobileTreeOpen(false);
+                    },
+                    onRefresh: () => {
+                      void loadFolderList();
+                      void loadFiles();
+                    },
+                  }}
+                />
               </LeftRail>
             )}
           </div>
@@ -971,6 +1000,18 @@ export default function FileManager() {
                 onGroupSelect={() => selectFolder(undefined)}
               />
             </RailSection>
+            <ExtensionSlot
+              name="file.rail.extra"
+              slotProps={{
+                folders,
+                selectedId: folderId,
+                onSelect: selectFolder,
+                onRefresh: () => {
+                  void loadFolderList();
+                  void loadFiles();
+                },
+              }}
+            />
           </LeftRail>
         )}
 
@@ -1042,7 +1083,19 @@ export default function FileManager() {
               <Breadcrumb items={crumbItems} style={{ fontSize: 12 }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              {canUpload && (
+              <ExtensionSlot
+                name="file.toolbar.actions"
+                slotProps={{
+                  currentFolder: folders.find((f) => f.id === folderId) || null,
+                  canManageStorage,
+                  onRefresh: () => {
+                    void loadFolderList();
+                    void loadFiles();
+                  },
+                  onSelectFolder: selectFolder,
+                }}
+              />
+              {canUpload && folders.find((f) => f.id === folderId)?.bizType !== 'oss_mount' && (
                 <Upload
                   multiple
                   showUploadList={false}

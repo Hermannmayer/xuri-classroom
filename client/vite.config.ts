@@ -10,8 +10,10 @@ const target = process.env.VITE_API_TARGET || 'http://127.0.0.1:7007';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** 版本优先取仓库根 VERSION；容器里只挂 client 目录时退回 package.json */
+/** 版本优先取环境变量 APP_VERSION/VITE_APP_VERSION，其次仓库根 VERSION，再退回 package.json */
 function detectVersion(): string {
+  const envVer = (process.env.APP_VERSION || process.env.VITE_APP_VERSION || '').trim();
+  if (envVer) return envVer;
   const candidates = [resolve(here, '../VERSION'), resolve(here, 'VERSION')];
   for (const file of candidates) {
     try {
