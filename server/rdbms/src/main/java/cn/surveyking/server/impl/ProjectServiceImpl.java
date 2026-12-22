@@ -107,7 +107,12 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 		List<String> grantedProjectIds = SecurityContextUtils.isAdmin() ? java.util.Collections.emptyList()
 				: projectPartnerService.getProjectPerms();
+		boolean canManageProject = SecurityContextUtils.isAdmin()
+				|| SecurityContextUtils.hasAuthority("project:create")
+				|| SecurityContextUtils.hasAuthority("project:update")
+				|| SecurityContextUtils.hasAuthority("project:delete");
 		Page<Project> page = pageByQuery(query, Wrappers.<Project>lambdaQuery()
+				.eq(!canManageProject, Project::getStatus, 1)
 				.like(isNotBlank(query.getName()), Project::getName, query.getName())
 				.eq(isNotBlank(query.getParentId()), Project::getParentId, query.getParentId())
 

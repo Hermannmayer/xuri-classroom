@@ -292,6 +292,19 @@ export default function BasicLayout() {
       menu.push({ key: '/tasks', icon: <ProjectOutlined />, label: t('menu.tasks', '我的任务') });
     }
 
+    for (const extMenu of ExtensionRegistry.getMenus()) {
+      if (extMenu.section !== 'root') continue;
+      if (!hasMenuFeature(extMenu.feature)) continue;
+      const perms = extMenu.perm ? (Array.isArray(extMenu.perm) ? extMenu.perm : [extMenu.perm]) : [];
+      if (perms.length === 0 || perms.some((code) => allow(code))) {
+        menu.push({
+          key: extMenu.path,
+          icon: <ReadOutlined />,
+          label: extMenu.labelKey ? t(extMenu.labelKey, extMenu.label) : extMenu.label,
+        });
+      }
+    }
+
 
 
 
