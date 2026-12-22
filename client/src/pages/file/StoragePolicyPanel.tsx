@@ -257,7 +257,7 @@ function UploadPolicy() {
             <Form.Item name={['imagePolicy', 'enabled']} label="启用自动压缩" valuePropName="checked" style={{ marginBottom: 0 }}>
               <Switch />
             </Form.Item>
-            <Form.Item name={['imagePolicy', 'keepOriginal']} label="保留原图（不覆盖压缩）" valuePropName="checked" style={{ marginBottom: 0 }}>
+            <Form.Item name={['imagePolicy', 'keepOriginal']} label="原样存储（跳过缩放与重编码）" valuePropName="checked" style={{ marginBottom: 0 }}>
               <Switch />
             </Form.Item>
           </div>

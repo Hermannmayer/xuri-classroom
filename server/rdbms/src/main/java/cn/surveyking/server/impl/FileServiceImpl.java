@@ -394,6 +394,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			fileRefService.bind(existing.getId(), request.getOwnerType(), request.getOwnerId(),
 					request.getQuestionId());
 		}
+		if (eventPublisher != null && request.getOptions() != null && !request.getOptions().isEmpty()) {
+			eventPublisher.publishEvent(new cn.surveyking.server.core.event.FileUploadedEvent(this, existing.getId(),
+					existing.getOriginalName(), existing.getMimeType(), existing.getFileSize(),
+					existing.getStoragePlatform(), existing.getFilePath(), existing.getOrigin(),
+					existing.getCreateBy(), request.getOptions()));
+		}
 		FileView view = fileViewMapper.toView(existing);
 		view.setDuplicate(true);
 		return view;
@@ -1890,10 +1896,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 				throw new ErrorCodeException(FileUploadError);
 			}
 			byte[] compressed = output.toByteArray();
+			if ("jpeg".equals(format) && image.getWidth() == originalWidth && compressed.length >= originalBytes) {
+				return uploadFile;
+			}
+			String outContentType = "jpeg".equals(targetFormat) ? "image/jpeg" : "image/png";
 			log.debug("图片压缩：{} {}x{}/{} → {}x{}/{}", originalName, originalWidth, originalHeight, originalBytes,
 					image.getWidth(), image.getHeight(), compressed.length);
-			return new ByteArrayMultipartFile(uploadFile.getName(), originalName, uploadFile.getContentType(),
-					compressed);
+			return new ByteArrayMultipartFile(uploadFile.getName(), originalName, outContentType, compressed);
 		}
 		catch (IOException e) {
 			throw new ErrorCodeException(FileUploadError);
@@ -2173,12 +2182,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
 	@Override
 	public PaginationResponse<FileView> listPage(FileQuery query) {
-		if (fileIngestService != null) {
-			fileIngestService.syncRemoteIfNeeded(false);
-		}
 		boolean adminScope = "admin".equals(query.getScope());
 		if (adminScope && !SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
 			throw new AccessDeniedException("无权限查看全站文件");
+		}
+		if (adminScope && fileIngestService != null) {
+			fileIngestService.syncRemoteIfNeeded(false);
 		}
 		boolean trash = Boolean.TRUE.equals(query.getTrash());
 		if (trash && !SecurityContextUtils.hasAuthority("file:restore")) {
@@ -2240,9 +2249,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	 * 文件选择器：既能挑「全站公开」的文件，也能挑「我自己上传」的文件（含我的文件空间）， 否则老师把自己传的私有资料挂到题目/课程上时根本选不到。
 	 */
 	public PaginationResponse<FileView> pickerPage(FileQuery query) {
-		if (fileIngestService != null) {
-			fileIngestService.syncRemoteIfNeeded(false);
-		}
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
 		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
 				size);
@@ -2254,7 +2260,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			wrapper.eq(File::getFolderId, currentFolderId);
 		}
 		wrapper.eq(File::getDeleted, false);
-		if (!canManage) {
+		if (Boolean.TRUE.equals(query.getPublicOnly())) {
+			wrapper.eq(File::getVisibility, 1);
+		}
+		else if (!canManage) {
 			wrapper.and(w -> w.eq(File::getVisibility, 1)
 				.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)));
 		}
@@ -2352,6 +2361,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 					.or()
 					.like(File::getMimeType, "gzip")
 					.or(e -> applyExtMatch(e, "zip", "rar", "7z", "tar", "gz"));
+			case "video":
+				return c -> c.likeRight(File::getMimeType, "video/")
+					.or(e -> applyExtMatch(e, "mp4", "mov", "mkv", "avi", "webm", "flv", "m4v", "wmv"));
 			case "media":
 				return c -> c.likeRight(File::getMimeType, "audio/")
 					.or()

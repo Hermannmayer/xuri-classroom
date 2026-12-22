@@ -2,16 +2,21 @@
 package cn.surveyking.server.impl;
 
 import cn.surveyking.server.core.constant.ErrorCode;
+import cn.surveyking.server.core.constant.StorageTypeEnum;
 import cn.surveyking.server.core.exception.ErrorCodeException;
 import cn.surveyking.server.core.uitls.NanoIdUtils;
+import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
 import cn.surveyking.server.service.FileService;
+import cn.surveyking.server.storage.StorageProperties;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,13 +25,20 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -37,23 +49,42 @@ public class FileChunkUploadService {
 
 	private static final Pattern SAFE_UPLOAD_ID = Pattern.compile("^[A-Za-z0-9_-]{8,64}$");
 
+	private static final Pattern SAFE_USER_SEG = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+
 	private static final int MAX_CHUNKS = 2000;
 
-	private static final Path CHUNK_ROOT = Path.of(System.getProperty("java.io.tmpdir"), "xuri-file-chunks");
+	private static final long MAX_PART_BYTES = 32L * 1024 * 1024;
+
+	private static final long MAX_TOTAL_BYTES = 5L * 1024 * 1024 * 1024;
+
+	private static final long MAX_IN_MEMORY_BYTES = 50L * 1024 * 1024;
+
+	private static final String META_FILE = ".meta";
+
+	private final ConcurrentHashMap<String, Object> completeLocks = new ConcurrentHashMap<>();
 
 	private final FileService fileService;
 
+	private final StorageProperties storageProperties;
+
 	public ChunkInitResponse init(ChunkInitRequest request) {
+		String userId = requireCurrentUserId();
 		if (request == null || StringUtils.isBlank(request.getFileName())) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "文件名不能为空");
 		}
 		if (request.getTotalChunks() == null || request.getTotalChunks() < 1 || request.getTotalChunks() > MAX_CHUNKS) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "分片数量不合法");
 		}
+		if (request.getFileSize() != null
+				&& (request.getFileSize() <= 0 || request.getFileSize() > MAX_TOTAL_BYTES)) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "文件大小超出允许范围");
+		}
 		String uploadId = sanitizeOrGenerateId(request.getFingerprint());
-		Path dir = resolveUploadDir(uploadId);
+		Path dir = resolveUploadDir(userId, uploadId);
 		try {
 			Files.createDirectories(dir);
+			writeMetaIfAbsent(dir, userId, request.getTotalChunks(), request.getFileSize());
+			verifyMetaOwner(dir, userId);
 		}
 		catch (IOException e) {
 			throw new ErrorCodeException(ErrorCode.FileUploadError, "初始化分片目录失败");
@@ -81,39 +112,82 @@ public class FileChunkUploadService {
 	}
 
 	public void uploadPart(String uploadId, int chunkIndex, MultipartFile file) {
+		String userId = requireCurrentUserId();
 		if (chunkIndex < 0 || chunkIndex >= MAX_CHUNKS || file == null || file.isEmpty()) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "分片参数不合法");
 		}
-		Path dir = resolveUploadDir(uploadId);
+		if (file.getSize() > MAX_PART_BYTES) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "单个分片大小超出限制");
+		}
+		Path dir = resolveUploadDir(userId, uploadId);
+		Path tmpPart = dir.resolve(chunkIndex + ".part.tmp").normalize();
+		Path part = dir.resolve(chunkIndex + ".part").normalize();
+		if (!tmpPart.startsWith(dir) || !part.startsWith(dir)) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "非法分片路径");
+		}
 		try {
-			Files.createDirectories(dir);
-			Path part = dir.resolve(chunkIndex + ".part").normalize();
-			if (!part.startsWith(dir)) {
-				throw new ErrorCodeException(ErrorCode.ValidationError, "非法分片路径");
+			if (!Files.isDirectory(dir)) {
+				throw new ErrorCodeException(ErrorCode.ValidationError, "上传会话不存在或已过期");
 			}
+			verifyMetaOwner(dir, userId);
 			try (InputStream in = file.getInputStream()) {
-				Files.copy(in, part, StandardCopyOption.REPLACE_EXISTING);
+				Files.copy(in, tmpPart, StandardCopyOption.REPLACE_EXISTING);
+			}
+			try {
+				Files.move(tmpPart, part, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			}
+			catch (AtomicMoveNotSupportedException ex) {
+				Files.move(tmpPart, part, StandardCopyOption.REPLACE_EXISTING);
 			}
 		}
 		catch (IOException e) {
+			try {
+				Files.deleteIfExists(tmpPart);
+			}
+			catch (IOException ignored) {
+			}
 			throw new ErrorCodeException(ErrorCode.FileUploadError, "保存分片失败");
 		}
 	}
 
 	public FileView complete(ChunkCompleteRequest request) {
+		String userId = requireCurrentUserId();
 		if (request == null || StringUtils.isBlank(request.getUploadId())
 				|| StringUtils.isBlank(request.getFileName()) || request.getTotalChunks() == null
-				|| request.getTotalChunks() < 1) {
+				|| request.getTotalChunks() < 1 || request.getTotalChunks() > MAX_CHUNKS) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "合并参数不完整");
 		}
-		Path dir = resolveUploadDir(request.getUploadId());
+		String lockKey = userId + ":" + request.getUploadId();
+		Object lock = completeLocks.computeIfAbsent(lockKey, k -> new Object());
+		synchronized (lock) {
+			try {
+				return doComplete(userId, request);
+			}
+			finally {
+				completeLocks.remove(lockKey, lock);
+			}
+		}
+	}
+
+	private FileView doComplete(String userId, ChunkCompleteRequest request) {
+		Path dir = resolveUploadDir(userId, request.getUploadId());
+		if (!Files.isDirectory(dir)) {
+			throw new ErrorCodeException(ErrorCode.ValidationError, "上传会话不存在或已过期");
+		}
 		Path merged = dir.resolve("merged.bin").normalize();
+		boolean succeeded = false;
 		try {
+			verifyMetaOwner(dir, userId);
+			long totalBytes = 0L;
 			try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(merged))) {
 				for (int i = 0; i < request.getTotalChunks(); i++) {
 					Path part = dir.resolve(i + ".part").normalize();
 					if (!Files.exists(part)) {
 						throw new ErrorCodeException(ErrorCode.ValidationError, "缺少分片 " + i);
+					}
+					totalBytes += Files.size(part);
+					if (totalBytes > MAX_TOTAL_BYTES) {
+						throw new ErrorCodeException(ErrorCode.ValidationError, "合并文件大小超出限制");
 					}
 					Files.copy(part, out);
 				}
@@ -122,6 +196,7 @@ public class FileChunkUploadService {
 					request.getContentType(), merged);
 			UploadFileRequest uploadReq = new UploadFileRequest();
 			uploadReq.setFile(multipart);
+			uploadReq.setFileType(StorageTypeEnum.FILE_CABINET.getType());
 			uploadReq.setFolderId(request.getFolderId());
 			uploadReq.setOwnerType(request.getOwnerType());
 			uploadReq.setOwnerId(request.getOwnerId());
@@ -131,18 +206,108 @@ public class FileChunkUploadService {
 			uploadReq.setPublicUpload(false);
 			uploadReq.setAllowAvatarPublicRead(false);
 			uploadReq.setOptions(request.getOptions());
-			return fileService.upload(uploadReq);
+			FileView result = fileService.upload(uploadReq);
+			succeeded = true;
+			return result;
 		}
 		catch (IOException e) {
 			throw new ErrorCodeException(ErrorCode.FileUploadError, "合并分片失败");
 		}
 		finally {
 			try {
-				FileSystemUtils.deleteRecursively(dir);
+				if (succeeded) {
+					FileSystemUtils.deleteRecursively(dir);
+				}
+				else {
+					Files.deleteIfExists(merged);
+				}
 			}
 			catch (IOException ignored) {
 			}
 		}
+	}
+
+	/** 每天凌晨 03:15 清理超过 24 小时未合并的废弃分片目录 */
+	@Scheduled(cron = "0 15 3 * * ?")
+	public void cleanupExpiredChunks() {
+		Path root = resolveChunkRoot();
+		if (!Files.isDirectory(root)) {
+			return;
+		}
+		Instant cutoff = Instant.now().minus(24, ChronoUnit.HOURS);
+		try (Stream<Path> userDirs = Files.list(root)) {
+			userDirs.filter(Files::isDirectory).forEach(userDir -> {
+				try (Stream<Path> sessions = Files.list(userDir)) {
+					sessions.filter(Files::isDirectory).forEach(sessionDir -> {
+						try {
+							Instant modified = Files.getLastModifiedTime(sessionDir).toInstant();
+							if (modified.isBefore(cutoff)) {
+								FileSystemUtils.deleteRecursively(sessionDir);
+							}
+						}
+						catch (IOException ignored) {
+						}
+					});
+				}
+				catch (IOException ignored) {
+				}
+			});
+		}
+		catch (IOException ex) {
+			log.warn("[chunk-gc] 清理过期分片目录失败", ex);
+		}
+	}
+
+	private String requireCurrentUserId() {
+		String userId = SecurityContextUtils.getUserId();
+		if (StringUtils.isBlank(userId)) {
+			throw new AccessDeniedException("未登录用户无法执行分片上传");
+		}
+		String cleaned = userId.replaceAll("[^A-Za-z0-9_-]", "_");
+		if (!SAFE_USER_SEG.matcher(cleaned).matches()) {
+			throw new AccessDeniedException("用户标识异常");
+		}
+		return cleaned;
+	}
+
+	private void writeMetaIfAbsent(Path dir, String userId, int totalChunks, Long fileSize) throws IOException {
+		Path metaPath = dir.resolve(META_FILE);
+		if (Files.exists(metaPath)) {
+			return;
+		}
+		Properties props = new Properties();
+		props.setProperty("owner", userId);
+		props.setProperty("totalChunks", String.valueOf(totalChunks));
+		if (fileSize != null) {
+			props.setProperty("fileSize", String.valueOf(fileSize));
+		}
+		try (OutputStream out = Files.newOutputStream(metaPath)) {
+			props.store(out, "xuri chunk upload session");
+		}
+	}
+
+	private void verifyMetaOwner(Path dir, String userId) throws IOException {
+		Path metaPath = dir.resolve(META_FILE);
+		if (!Files.exists(metaPath)) {
+			throw new AccessDeniedException("分片会话元数据缺失，请重新初始化上传");
+		}
+		Properties props = new Properties();
+		try (InputStream in = Files.newInputStream(metaPath)) {
+			props.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		if (!Objects.equals(userId, props.getProperty("owner"))) {
+			throw new AccessDeniedException("无权限访问该分片上传会话");
+		}
+	}
+
+	private Path resolveChunkRoot() {
+		String localRoot = storageProperties != null && storageProperties.getLocal() != null
+				? storageProperties.getLocal().getRootPath()
+				: null;
+		if (StringUtils.isNotBlank(localRoot)) {
+			return Path.of(localRoot, "temp", "chunks").toAbsolutePath().normalize();
+		}
+		return Path.of(System.getProperty("java.io.tmpdir"), "xuri-file-chunks").toAbsolutePath().normalize();
 	}
 
 	private String sanitizeOrGenerateId(String fingerprint) {
@@ -155,13 +320,14 @@ public class FileChunkUploadService {
 		return "chk_" + NanoIdUtils.randomNanoId(20);
 	}
 
-	private Path resolveUploadDir(String uploadId) {
+	private Path resolveUploadDir(String userId, String uploadId) {
 		if (uploadId == null || !SAFE_UPLOAD_ID.matcher(uploadId).matches()) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "上传会话ID不合法");
 		}
-		Path root = CHUNK_ROOT.toAbsolutePath().normalize();
-		Path dir = root.resolve(uploadId).normalize();
-		if (!dir.startsWith(root)) {
+		Path root = resolveChunkRoot();
+		Path userDir = root.resolve(userId).normalize();
+		Path dir = userDir.resolve(uploadId).normalize();
+		if (!userDir.startsWith(root) || !dir.startsWith(userDir)) {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "非法上传目录");
 		}
 		return dir;
@@ -221,6 +387,9 @@ public class FileChunkUploadService {
 
 		@Override
 		public byte[] getBytes() throws IOException {
+			if (getSize() > MAX_IN_MEMORY_BYTES) {
+				throw new UnsupportedOperationException("文件过大，禁止一次性读入内存，请使用 getInputStream()");
+			}
 			return Files.readAllBytes(path);
 		}
 

@@ -361,6 +361,7 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
         onOk={async (ids) => {
           setPickerOpen(false);
           if (!ids.length) return;
+          let added = 0;
           try {
             for (const fileId of ids) {
               await post('/api/teaching/classes/resources', {
@@ -368,11 +369,15 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
                 resourceType: 'file',
                 resourceId: fileId,
               });
+              added += 1;
             }
-            message.success(`已添加 ${ids.length} 份资料到本班`);
-            await load();
+            message.success(`已添加 ${added} 份资料到本班`);
           } catch (e) {
-            message.error((e as Error).message || '添加资料失败');
+            message.error((e as Error).message || (added > 0 ? `已添加 ${added} 份，部分资料添加失败` : '添加资料失败'));
+          } finally {
+            if (added > 0) {
+              await load();
+            }
           }
         }}
       />

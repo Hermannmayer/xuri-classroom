@@ -1011,11 +1011,13 @@ export default function FileManager() {
                   markUploading();
                 }
               }
-              uploadRef.current = { total: 0, done: 0 };
-              setUploading(undefined);
-              setUploadPercent(undefined);
-              setUploadDetail(undefined);
-              await loadFiles();
+              if (uploadRef.current.done >= uploadRef.current.total) {
+                uploadRef.current = { total: 0, done: 0 };
+                setUploading(undefined);
+                setUploadPercent(undefined);
+                setUploadDetail(undefined);
+                await loadFiles();
+              }
             })();
           }}
         >

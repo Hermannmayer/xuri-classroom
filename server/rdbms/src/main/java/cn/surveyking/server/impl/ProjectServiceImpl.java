@@ -238,39 +238,25 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 			nodes.get(parent.getId()).getChildren().add(node);
 		}
 
-		roots.forEach(node -> fillTreeNodeCount(node, filterMode));
-		if (filterMode != null) {
-			roots.removeIf(node -> {
+		if (filterMode == null) {
+			roots.forEach(node -> fillTreeNodeCount(node, null));
+		}
+		else {
+			List<ProjectTreeNode> kept = new ArrayList<>();
+			for (ProjectTreeNode node : roots) {
+				int[] stats = fillTreeNodeCount(node, filterMode);
 				if (!ProjectModeEnum.folder.equals(node.getMode())) {
-					return node.getCount() == null || node.getCount() == 0;
+					if (stats[0] > 0) {
+						kept.add(node);
+					}
 				}
-				return folderBelongsOnlyToOtherMode(node, filterMode);
-			});
+				else if (stats[0] > 0 || stats[1] == 0) {
+					kept.add(node);
+				}
+			}
+			roots = kept;
 		}
 		return roots;
-	}
-
-	private boolean folderBelongsOnlyToOtherMode(ProjectTreeNode folderNode, ProjectModeEnum targetMode) {
-		if (folderNode.getCount() != null && folderNode.getCount() > 0) {
-			return false;
-		}
-		return hasAnyProjectOfOtherMode(folderNode, targetMode);
-	}
-
-	private boolean hasAnyProjectOfOtherMode(ProjectTreeNode node, ProjectModeEnum targetMode) {
-		if (node.getChildren() == null) {
-			return false;
-		}
-		for (ProjectTreeNode child : node.getChildren()) {
-			if (!ProjectModeEnum.folder.equals(child.getMode()) && child.getMode() != null
-					&& !targetMode.equals(child.getMode())) {
-				return true;
-			}
-			if (ProjectModeEnum.folder.equals(child.getMode()) && hasAnyProjectOfOtherMode(child, targetMode)) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	@Override
@@ -331,27 +317,41 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		return trimmed.isEmpty() ? null : trimmed;
 	}
 
-	/** 递归回填 count，返回该子树里的非 folder 项目数；mode 非空时只数该类型，保留空文件夹以便用户继续归类 */
-	private int fillTreeNodeCount(ProjectTreeNode node, ProjectModeEnum mode) {
-		int total = 0;
+	/** 递归回填 count，返回 [匹配当前 mode 的项目数, 其他 mode 的项目数]；在裁剪前先判定归属，保留纯空文件夹 */
+	private int[] fillTreeNodeCount(ProjectTreeNode node, ProjectModeEnum mode) {
+		int matched = 0;
+		int other = 0;
 		if (!ProjectModeEnum.folder.equals(node.getMode())) {
-			total = mode == null || mode.equals(node.getMode()) ? 1 : 0;
+			if (mode == null || mode.equals(node.getMode())) {
+				matched = 1;
+			}
+			else if (node.getMode() != null) {
+				other = 1;
+			}
 		}
 		if (node.getChildren() != null) {
+			List<ProjectTreeNode> keptChildren = mode == null ? null : new ArrayList<>();
 			for (ProjectTreeNode child : node.getChildren()) {
-				total += fillTreeNodeCount(child, mode);
-			}
-			if (mode != null) {
-				node.getChildren().removeIf(child -> {
+				int[] childStats = fillTreeNodeCount(child, mode);
+				matched += childStats[0];
+				other += childStats[1];
+				if (keptChildren != null) {
 					if (!ProjectModeEnum.folder.equals(child.getMode())) {
-						return Integer.valueOf(0).equals(child.getCount());
+						if (childStats[0] > 0) {
+							keptChildren.add(child);
+						}
 					}
-					return folderBelongsOnlyToOtherMode(child, mode);
-				});
+					else if (childStats[0] > 0 || childStats[1] == 0) {
+						keptChildren.add(child);
+					}
+				}
+			}
+			if (keptChildren != null) {
+				node.setChildren(keptChildren);
 			}
 		}
-		node.setCount(total);
-		return total;
+		node.setCount(matched);
+		return new int[] { matched, other };
 	}
 
 	/** 解析分类树/分类列表的 mode 过滤参数；空值或非法值都按「不过滤」处理 */

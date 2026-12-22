@@ -51,6 +51,10 @@ public class FileIngestServiceImpl implements FileIngestService {
 
 	@Override
 	public FileIngestResult ingest(String platform, String prefix) {
+		return ingestInternal(platform, prefix, SecurityContextUtils.getUserId());
+	}
+
+	private FileIngestResult ingestInternal(String platform, String prefix, String operatorUserId) {
 		String targetPlatform = StringUtils.isBlank(platform) ? storageService.defaultPlatform() : platform.trim();
 		if (!storageService.supportsListing(targetPlatform)) {
 			throw new IllegalArgumentException("存储平台不支持列举，无法纳管：" + targetPlatform);
@@ -77,7 +81,7 @@ public class FileIngestServiceImpl implements FileIngestService {
 				}
 			}
 			result.setScanned(result.getScanned() + batch.size());
-			register(targetPlatform, candidates, result);
+			register(targetPlatform, candidates, result, operatorUserId);
 			String next = batch.get(batch.size() - 1).getKey();
 			if (StringUtils.isBlank(next) || next.equals(marker)) {
 				result.setTruncated(true);
@@ -92,7 +96,8 @@ public class FileIngestServiceImpl implements FileIngestService {
 		return finish(result, targetPlatform, targetPrefix);
 	}
 
-	private void register(String platform, List<StorageObject> candidates, FileIngestResult result) {
+	private void register(String platform, List<StorageObject> candidates, FileIngestResult result,
+			String operatorUserId) {
 		if (candidates.isEmpty()) {
 			return;
 		}
@@ -106,13 +111,16 @@ public class FileIngestServiceImpl implements FileIngestService {
 				result.setSkipped(result.getSkipped() + 1);
 				continue;
 			}
-			fileMapper.insert(buildFile(platform, object));
+			fileMapper.insert(buildFile(platform, object, operatorUserId));
 			result.setCreated(result.getCreated() + 1);
 		}
 	}
 
 	@Override
 	public void syncRemoteIfNeeded(boolean force) {
+		if (!SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE)) {
+			return;
+		}
 		String platform = storageService.defaultPlatform();
 		if (StringUtils.isBlank(platform) || !storageService.supportsListing(platform)
 				|| platform.toLowerCase(Locale.ROOT).startsWith("local")) {
@@ -127,9 +135,10 @@ public class FileIngestServiceImpl implements FileIngestService {
 			return;
 		}
 		lastSyncAt.set(now);
+		final String operatorUserId = SecurityContextUtils.getUserId();
 		CompletableFuture.runAsync(() -> {
 			try {
-				ingest(platform, null);
+				ingestInternal(platform, null, operatorUserId);
 			}
 			catch (RuntimeException ex) {
 				log.warn("[file-ingest] 后台无感挂载 OSS 文件失败 platform={}", platform, ex);
@@ -140,7 +149,7 @@ public class FileIngestServiceImpl implements FileIngestService {
 		});
 	}
 
-	private File buildFile(String platform, StorageObject object) {
+	private File buildFile(String platform, StorageObject object, String operatorUserId) {
 		String key = object.getKey();
 		String fileName = key.substring(key.lastIndexOf('/') + 1);
 		File file = new File();
@@ -153,10 +162,10 @@ public class FileIngestServiceImpl implements FileIngestService {
 		file.setMimeType(guessMimeType(fileName));
 		file.setStorageType(StorageTypeEnum.FILE_CABINET.getType());
 		file.setOrigin("imported");
-		file.setVisibility(1);
-		file.setShared(1);
+		file.setVisibility(0);
+		file.setShared(0);
 		file.setCreateAt(new Date());
-		file.setCreateBy(SecurityContextUtils.getUserId());
+		file.setCreateBy(operatorUserId);
 		return file;
 	}
 

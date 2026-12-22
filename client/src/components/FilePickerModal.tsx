@@ -130,12 +130,17 @@ export default function FilePickerModal({
 
   const [uploadingName, setUploadingName] = useState('');
   const [progressInfo, setProgressInfo] = useState<UploadProgressInfo | null>(null);
+  const openRef = useRef(open);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    openRef.current = open;
     if (open) {
       setFolderId(initialFolderId);
       return;
     }
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
     setFolderId(undefined);
     setKeywordInput('');
     setKeyword('');
@@ -173,6 +178,19 @@ export default function FilePickerModal({
     return () => window.clearTimeout(timer);
   }, [keywordInput, open]);
 
+  const backendKind = useMemo(() => {
+    if (accept) {
+      const lower = accept.toLowerCase();
+      if (lower.includes('image/')) return 'image';
+      if (lower.includes('video/')) return 'video';
+      return undefined;
+    }
+    if (quickCat === 'image') return 'image';
+    if (quickCat === 'video') return 'video';
+    if (quickCat === 'doc') return 'doc,sheet,slide,text';
+    return undefined;
+  }, [accept, quickCat]);
+
   const loadLibrary = useCallback(async () => {
     seqRef.current += 1;
     const seq = seqRef.current;
@@ -181,6 +199,8 @@ export default function FilePickerModal({
       const res = await listPickerFiles({
         keyword: keyword || undefined,
         folderId,
+        kind: backendKind,
+        publicOnly: publicRead ? true : undefined,
         current: page,
         pageSize,
       });
@@ -195,7 +215,7 @@ export default function FilePickerModal({
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [keyword, folderId, page, pageSize]);
+  }, [keyword, folderId, backendKind, publicRead, page, pageSize]);
 
   useEffect(() => {
     if (!open) return;
@@ -252,13 +272,19 @@ export default function FilePickerModal({
         etaSec: 0,
         phase: 'uploading',
       });
+      const controller = new AbortController();
+      uploadAbortRef.current = controller;
       try {
         const uploaded = await uploadFileSmart(file, {
           folderId,
           publicRead,
           options: uploadOptions,
-          onProgressDetail: (info) => setProgressInfo(info),
+          signal: controller.signal,
+          onProgressDetail: (info) => {
+            if (openRef.current) setProgressInfo(info);
+          },
         });
+        if (!openRef.current) return;
         if (!multiple) {
           setUploadingName('');
           setProgressInfo(null);
@@ -272,9 +298,15 @@ export default function FilePickerModal({
         });
         message.success(`已上传：${uploaded.originalName || file.name}`);
       } catch (error) {
+        if (controller.signal.aborted || !openRef.current) return;
         message.error((error as Error).message || `上传失败：${file.name}`);
+      } finally {
+        if (uploadAbortRef.current === controller) {
+          uploadAbortRef.current = null;
+        }
       }
     }
+    if (!openRef.current) return;
     setUploadingName('');
     setProgressInfo(null);
     await loadLibrary();
@@ -386,6 +418,7 @@ export default function FilePickerModal({
             <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }} wrap>
               <Space wrap>
                 <Upload
+                  accept={accept}
                   multiple={multiple}
                   showUploadList={false}
                   disabled={Boolean(uploadingName)}
@@ -404,7 +437,10 @@ export default function FilePickerModal({
                   <Segmented
                     size="small"
                     value={quickCat}
-                    onChange={(v) => setQuickCat(v as QuickCategory)}
+                    onChange={(v) => {
+                      setQuickCat(v as QuickCategory);
+                      setPage(1);
+                    }}
                     options={[
                       { label: '全部', value: 'all' },
                       { label: '视频', value: 'video' },
@@ -490,10 +526,12 @@ export default function FilePickerModal({
                     title: '',
                     width: 44,
                     render: (_: unknown, row: FileItem) => (
-                      <Checkbox
-                        checked={selected.has(row.id)}
-                        onChange={(event) => select(row, event.target.checked)}
-                      />
+                      <span onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selected.has(row.id)}
+                          onChange={(event) => select(row, event.target.checked)}
+                        />
+                      </span>
                     ),
                   },
                   {

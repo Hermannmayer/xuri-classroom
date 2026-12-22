@@ -48,7 +48,7 @@ public class FullSiteBackupService {
 
 	private static final char TICK = 96;
 
-	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "updates", "export", "logs", "backup", "backups");
+	private static final Set<String> EXCLUDED_TOP_DIRECTORIES = Set.of("update", "updates", "export", "logs", "backup", "backups", "temp");
 
 	private static final String LOCAL_STORAGE_PLATFORM = "local-1";
 
