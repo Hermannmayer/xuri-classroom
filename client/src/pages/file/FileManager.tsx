@@ -112,6 +112,12 @@ export default function FileManager() {
   const [uploading, setUploading] = useState<{ done: number; total: number }>();
   const [uploadPercent, setUploadPercent] = useState<number>();
   const [uploadDetail, setUploadDetail] = useState<UploadProgressInfo>();
+  const [uploadErrors, setUploadErrors] = useState<Array<{ id: string; file: File; targetFolderId?: string; relPath: string; error: string }>>([]);
+  const [uploadActiveName, setUploadActiveName] = useState<string>();
+  const queueRunningRef = useRef(false);
+  const uploadQueueRef = useRef<Array<{ id: string; file: File; targetFolderId?: string; relPath: string }>>([]);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const reloadAfterUploadRef = useRef<() => Promise<void>>(async () => {});
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
   const [viewMode, setViewMode] = useViewMode('file-list');
@@ -251,6 +257,100 @@ export default function FileManager() {
     setPage(1);
   }, []);
 
+  const runUploadQueue = useCallback(async () => {
+    if (queueRunningRef.current) return;
+    queueRunningRef.current = true;
+    const workerCount = 2;
+    const runWorker = async () => {
+      while (uploadQueueRef.current.length > 0) {
+        const task = uploadQueueRef.current.shift();
+        if (!task) break;
+        setUploadActiveName(task.relPath || task.file.name);
+        try {
+          const uploaded = await uploadFileSmart(task.file, {
+            folderId: task.targetFolderId,
+            onProgress: (pct) => setUploadPercent(pct),
+            onProgressDetail: (info) => setUploadDetail(info),
+          });
+          if ((uploaded as { duplicate?: boolean } | undefined)?.duplicate) {
+            message.success('已复用相同内容：' + task.file.name);
+          }
+        } catch (err) {
+          const errMsg = (err as Error)?.message || '上传失败';
+          setUploadErrors((prev) => [...prev, { ...task, error: errMsg }]);
+        } finally {
+          uploadRef.current.done += 1;
+          markUploading();
+        }
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    } finally {
+      queueRunningRef.current = false;
+      setUploadActiveName(undefined);
+      if (uploadQueueRef.current.length === 0) {
+        uploadRef.current = { total: 0, done: 0 };
+        setUploading(undefined);
+        setUploadPercent(undefined);
+        setUploadDetail(undefined);
+        await reloadAfterUploadRef.current();
+      }
+    }
+  }, []);
+
+  const enqueueUploadEntries = useCallback(
+    async (entries: Array<{ file: File; relDir?: string }>) => {
+      if (!entries.length) return;
+      const folderCache = new Map<string, string>();
+      for (const f of folders) {
+        const key = `${f.parentId || ''}::${f.name}`;
+        folderCache.set(key, f.id);
+      }
+      const ensureRelFolder = async (relDir?: string): Promise<string | undefined> => {
+        if (!relDir) return folderId;
+        const segments = relDir.split('/').map((s) => s.trim()).filter(Boolean);
+        let parent = folderId;
+        for (const seg of segments) {
+          const cacheKey = `${parent || ''}::${seg}`;
+          const existing = folderCache.get(cacheKey);
+          if (existing) {
+            parent = existing;
+            continue;
+          }
+          try {
+            const created = await createFolder({ name: seg, parentId: parent });
+            const nextId = (created as { id?: string } | undefined)?.id;
+            if (nextId) {
+              folderCache.set(cacheKey, nextId);
+              parent = nextId;
+            }
+          } catch {
+            // 同名并发或创建受限时回退到父目录
+            break;
+          }
+        }
+        return parent;
+      };
+
+      const tasks: Array<{ id: string; file: File; targetFolderId?: string; relPath: string }> = [];
+      for (const entry of entries) {
+        const targetFolderId = await ensureRelFolder(entry.relDir);
+        tasks.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file: entry.file,
+          targetFolderId,
+          relPath: entry.relDir ? `${entry.relDir}/${entry.file.name}` : entry.file.name,
+        });
+      }
+      uploadQueueRef.current.push(...tasks);
+      uploadRef.current.total += tasks.length;
+      markUploading();
+      void runUploadQueue();
+    },
+    [folders, folderId, runUploadQueue],
+  );
+
   const toggleFileSelected = (id: string, checked: boolean) =>
     setSelectedIds((prev) => (checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)));
 
@@ -301,6 +401,11 @@ export default function FileManager() {
       setLoading(false);
     }
   }, [page, pageSize, folderId, keyword, filterKinds, effectiveScope]);
+
+  reloadAfterUploadRef.current = async () => {
+    await loadFolderList();
+    await loadFiles();
+  };
 
   useEffect(() => {
     void loadAuthorities().then((next) => {
@@ -1034,32 +1139,7 @@ export default function FileManager() {
               message.warning('未获取到文件内容；如从网盘拖拽，请先同步到本地或点击「上传」');
               return;
             }
-            void (async () => {
-              uploadRef.current.total += dropped.length;
-              markUploading();
-              for (const raw of dropped) {
-                try {
-                  await uploadFileSmart(raw, {
-                    folderId,
-                    onProgress: (pct) => setUploadPercent(pct),
-                    onProgressDetail: (info) => setUploadDetail(info),
-                  });
-                  message.success('已上传：' + raw.name);
-                } catch (err) {
-                  message.error((err as Error).message || '上传失败：' + raw.name);
-                } finally {
-                  uploadRef.current.done += 1;
-                  markUploading();
-                }
-              }
-              if (uploadRef.current.done >= uploadRef.current.total) {
-                uploadRef.current = { total: 0, done: 0 };
-                setUploading(undefined);
-                setUploadPercent(undefined);
-                setUploadDetail(undefined);
-                await loadFiles();
-              }
-            })();
+            void enqueueUploadEntries(dropped.map((f) => ({ file: f })));
           }}
         >
           <Card
@@ -1096,62 +1176,62 @@ export default function FileManager() {
                 }}
               />
               {canUpload && folders.find((f) => f.id === folderId)?.bizType !== 'oss_mount' && (
-                <Upload
-                  multiple
-                  showUploadList={false}
-                  beforeUpload={() => {
-                    uploadRef.current.total += 1;
-                    markUploading();
-                    return true;
-                  }}
-                  customRequest={async ({ file, onSuccess, onError }) => {
-                    const raw = file as File;
-                    setUploadPercent(0);
-                    try {
-                      const uploaded = await uploadFileSmart(raw, {
-                        folderId,
-                        onProgress: (pct) => setUploadPercent(pct),
-                        onProgressDetail: (info) => setUploadDetail(info),
-                      });
-                      message.success(
-                        (uploaded as { duplicate?: boolean } | undefined)?.duplicate
-                          ? '已存在相同内容的文件，已复用：' + raw.name
-                          : '已上传：' + raw.name,
-                      );
-                      onSuccess?.({});
-                    } catch (e) {
-                      message.error((e as Error).message);
-                      onError?.(e as Error);
-                    } finally {
-                      uploadRef.current.done += 1;
-                      if (uploadRef.current.done >= uploadRef.current.total) {
-                        uploadRef.current = { total: 0, done: 0 };
-                        setUploading(undefined);
-                        setUploadPercent(undefined);
-                        setUploadDetail(undefined);
-                        await loadFiles();
-                      } else {
-                        markUploading();
+                <>
+                  <Upload
+                    multiple
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      void enqueueUploadEntries([{ file: file as unknown as File }]);
+                      return false;
+                    }}
+                  >
+                    <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploading)}>
+                      {uploading
+                        ? `上传中 ${uploading.done}/${uploading.total}${
+                            uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''
+                          }${
+                            uploadDetail && uploadDetail.speedBytesPerSec > 0
+                              ? ` · ${(uploadDetail.speedBytesPerSec / 1024 / 1024).toFixed(1)} MB/s`
+                              : ''
+                          }${
+                            uploadDetail && uploadDetail.etaSec > 0
+                              ? ` · 约剩 ${Math.ceil(uploadDetail.etaSec)}s`
+                              : ''
+                          }`
+                        : '上传'}
+                    </Button>
+                  </Upload>
+                  <input
+                    ref={(el) => {
+                      folderInputRef.current = el;
+                      if (el) {
+                        el.setAttribute('webkitdirectory', '');
+                        el.setAttribute('directory', '');
                       }
-                    }
-                  }}
-                >
-                  <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploading)}>
-                    {uploading
-                      ? `上传中 ${uploading.done}/${uploading.total}${
-                          uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''
-                        }${
-                          uploadDetail && uploadDetail.speedBytesPerSec > 0
-                            ? ` · ${(uploadDetail.speedBytesPerSec / 1024 / 1024).toFixed(1)} MB/s`
-                            : ''
-                        }${
-                          uploadDetail && uploadDetail.etaSec > 0
-                            ? ` · 约剩 ${Math.ceil(uploadDetail.etaSec)}s`
-                            : ''
-                        }`
-                      : '上传'}
+                    }}
+                    type="file"
+                    multiple
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      e.target.value = '';
+                      if (!files.length) return;
+                      const entries = files.map((file) => {
+                        const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
+                        const slash = rel.lastIndexOf('/');
+                        const relDir = slash > 0 ? rel.slice(0, slash) : undefined;
+                        return { file, relDir };
+                      });
+                      void enqueueUploadEntries(entries);
+                    }}
+                  />
+                  <Button
+                    icon={<FolderAddOutlined />}
+                    onClick={() => folderInputRef.current?.click()}
+                  >
+                    上传文件夹
                   </Button>
-                </Upload>
+                </>
               )}
               {canFolder && (
                 <Button icon={<FolderAddOutlined />} onClick={() => openCreateFolder(folderId)}>
@@ -1257,13 +1337,69 @@ export default function FileManager() {
             {uploading && (
               <div style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                  上传中 {uploading.done}/{uploading.total}
+                  上传队列 {uploading.done}/{uploading.total}
+                  {uploadActiveName ? ` · 正在上传：${uploadActiveName}` : ''}
                 </div>
                 <Progress
                   size="small"
-                  percent={Math.round((uploading.done / uploading.total) * 100)}
+                  percent={Math.round((uploading.done / Math.max(1, uploading.total)) * 100)}
                   status="active"
                 />
+              </div>
+            )}
+
+            {uploadErrors.length > 0 && (
+              <div
+                style={{
+                  marginBottom: 12,
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid #fca5a5',
+                  background: 'rgba(239, 68, 68, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+                  <strong>{uploadErrors.length} 个文件上传失败</strong>
+                  <span style={{ marginLeft: 8, color: 'var(--bp-text-soft)' }}>
+                    {uploadErrors
+                      .slice(0, 2)
+                      .map((item) => `${item.relPath}（${item.error}）`)
+                      .join('；')}
+                    {uploadErrors.length > 2 ? ` 等 ${uploadErrors.length} 项` : ''}
+                  </span>
+                </div>
+                <Space size={8}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => {
+                      const failed = uploadErrors;
+                      setUploadErrors([]);
+                      uploadQueueRef.current.push(
+                        ...failed.map((item) => ({
+                          id: item.id,
+                          file: item.file,
+                          targetFolderId: item.targetFolderId,
+                          relPath: item.relPath,
+                        })),
+                      );
+                      uploadRef.current.total += failed.length;
+                      markUploading();
+                      void runUploadQueue();
+                    }}
+                  >
+                    重试全部失败项
+                  </Button>
+                  <Button size="small" onClick={() => setUploadErrors([])}>
+                    清除
+                  </Button>
+                </Space>
               </div>
             )}
 

@@ -59,7 +59,7 @@ public class FileChunkUploadService {
 
 	private static final long MAX_IN_MEMORY_BYTES = 50L * 1024 * 1024;
 
-	private static final int MAX_ACTIVE_SESSIONS_PER_USER = 5;
+	private static final int MAX_ACTIVE_SESSIONS_PER_USER = 20;
 
 	private static final int LOCK_STRIPES = 64;
 
@@ -365,8 +365,16 @@ public class FileChunkUploadService {
 		if (!Files.isDirectory(userDir)) {
 			return 0L;
 		}
+		Instant activeCutoff = Instant.now().minus(2, ChronoUnit.HOURS);
 		try (Stream<Path> s = Files.list(userDir)) {
-			return s.filter(Files::isDirectory).count();
+			return s.filter(Files::isDirectory).filter(p -> {
+				try {
+					return Files.getLastModifiedTime(p).toInstant().isAfter(activeCutoff);
+				}
+				catch (IOException ignored) {
+					return false;
+				}
+			}).count();
 		}
 	}
 
