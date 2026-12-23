@@ -26,6 +26,14 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xslf.usermodel.XSLFNotes;
+import org.apache.poi.xslf.usermodel.XSLFShape;
+import org.apache.poi.xslf.usermodel.XSLFSlide;
+import org.apache.poi.xslf.usermodel.XSLFTable;
+import org.apache.poi.xslf.usermodel.XSLFTableCell;
+import org.apache.poi.xslf.usermodel.XSLFTableRow;
+import org.apache.poi.xslf.usermodel.XSLFTextShape;
 import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -69,6 +77,8 @@ public final class DocumentTextExtractor {
 	private static final int MAX_ROWS_PER_SHEET = 2_000;
 
 	private static final int MAX_PDF_PAGES = 200;
+
+	private static final int MAX_PPTX_SLIDES = 200;
 
 	private static final int MAX_PDF_IMAGE_PAGES = 20;
 
@@ -114,6 +124,7 @@ public final class DocumentTextExtractor {
 		}
 		Extracted extracted = switch (extension) {
 			case "docx" -> docx(bytes);
+			case "pptx" -> pptx(bytes);
 			case "pdf" -> pdf(bytes);
 			case "xlsx" -> xlsx(bytes, false);
 			case "xls" -> xlsx(bytes, true);
@@ -121,12 +132,14 @@ public final class DocumentTextExtractor {
 			case "png", "jpg", "jpeg" -> image(bytes);
 			case "doc" -> throw new ErrorCodeException(ErrorCode.FileParseError,
 					"暂不支持 .doc 旧格式，请在 Word 里另存为 .docx 后重试");
+			case "ppt" -> throw new ErrorCodeException(ErrorCode.FileParseError,
+					"暂不支持 .ppt 旧格式，请在 PowerPoint 里另存为 .pptx 后重试");
 			case "docm" -> throw new ErrorCodeException(ErrorCode.FileParseError,
 					"暂不支持 .docm 宏文档，请在 Word 里另存为 .docx 后重试");
 			case "xlsm" -> throw new ErrorCodeException(ErrorCode.FileParseError,
 					"暂不支持 .xlsm 宏工作簿，请在 Excel 里另存为 .xlsx 后重试");
 			default -> throw new ErrorCodeException(ErrorCode.FileParseError,
-					"只支持 .docx / .pdf / .xlsx / .xls / .txt / .md / .csv 与 png / jpg / jpeg 图片");
+					"只支持 .docx / .pptx / .pdf / .xlsx / .xls / .txt / .md / .csv 与 png / jpg / jpeg 图片");
 		};
 		extracted.setText(normalize(extracted.getText()));
 		applyTextLimit(extracted);
@@ -156,6 +169,68 @@ public final class DocumentTextExtractor {
 		String name = fileName.trim();
 		int dot = name.lastIndexOf('.');
 		return dot <= 0 ? name : name.substring(0, dot);
+	}
+
+	private static Extracted pptx(byte[] bytes) {
+		requireHeader(bytes, ZIP_HEADER,
+				"文件内容不是有效的 PowerPoint 演示文稿（.pptx 文件头应以 PK 开头），请确认文件没有损坏");
+		List<ImportPreview.Warning> warnings = new ArrayList<>();
+		List<String> lines = new ArrayList<>();
+		try (XMLSlideShow show = new XMLSlideShow(new ByteArrayInputStream(bytes))) {
+			List<XSLFSlide> slides = show.getSlides();
+			int slideCount = slides.size();
+			int limit = Math.min(slideCount, MAX_PPTX_SLIDES);
+			for (int i = 0; i < limit; i++) {
+				XSLFSlide slide = slides.get(i);
+				lines.add("【第 " + (i + 1) + " 页】");
+				for (XSLFShape shape : slide.getShapes()) {
+					if (shape instanceof XSLFTextShape textShape) {
+						String txt = textShape.getText();
+						if (StringUtils.hasText(txt)) {
+							lines.add(txt.trim());
+						}
+					}
+					else if (shape instanceof XSLFTable table) {
+						for (XSLFTableRow row : table.getRows()) {
+							StringBuilder rowBuf = new StringBuilder();
+							for (XSLFTableCell cell : row.getCells()) {
+								if (rowBuf.length() > 0) {
+									rowBuf.append(" | ");
+								}
+								String cellText = cell.getText() == null ? "" : cell.getText().trim();
+								rowBuf.append(cellText);
+							}
+							if (rowBuf.length() > 0) {
+								lines.add(rowBuf.toString());
+							}
+						}
+					}
+				}
+				XSLFNotes notes = slide.getNotes();
+				if (notes != null) {
+					for (XSLFShape shape : notes.getShapes()) {
+						if (shape instanceof XSLFTextShape textShape) {
+							String noteTxt = textShape.getText();
+							if (StringUtils.hasText(noteTxt) && !noteTxt.trim().equals(String.valueOf(i + 1))) {
+								lines.add("备注：" + noteTxt.trim());
+							}
+						}
+					}
+				}
+				lines.add("");
+			}
+			if (slideCount > MAX_PPTX_SLIDES) {
+				warnings.add(warning("PPTX_SLIDE_LIMIT",
+						"PPTX 共 " + slideCount + " 页，只读取了前 " + MAX_PPTX_SLIDES + " 页"));
+			}
+			return build(String.join("\n", lines), warnings, slideCount, List.of());
+		}
+		catch (ErrorCodeException e) {
+			throw e;
+		}
+		catch (Exception e) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "PPTX 解析失败：" + describe(e));
+		}
 	}
 
 	private static Extracted docx(byte[] bytes) {

@@ -119,9 +119,9 @@ export const BUILTIN_SETTING_SEARCH_ENTRIES: SettingSearchEntry[] = [
     tabKey: 'ai',
     groupTitle: '存储与教学',
     pageTitle: 'AI 模型与配额',
-    itemLabel: 'AI 开关、供应商、API Key、模型与 Token 配额',
+    itemLabel: 'AI 开关、供应商、API Key、模型、Token 配额与学员端伴学',
     anchorId: 'ai-config',
-    keywords: ['ai', '大模型', 'api key', 'token', '配额', 'deepseek', 'qwen', 'openai', '提示词'],
+    keywords: ['ai', '大模型', 'api key', 'token', '配额', 'deepseek', 'qwen', 'openai', '提示词', '学员ai', '错题讲解', '伴学'],
   },
   {
     tabKey: 'system',

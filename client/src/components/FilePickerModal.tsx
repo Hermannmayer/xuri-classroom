@@ -406,7 +406,7 @@ export default function FilePickerModal({
         <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 12 }}>
           <div
             style={{
-              width: isMobile ? '100%' : 220,
+              width: isMobile ? '100%' : 256,
               flexShrink: 0,
               paddingRight: isMobile ? 0 : 8,
               borderRight: isMobile ? 'none' : '1px solid var(--bp-line)',

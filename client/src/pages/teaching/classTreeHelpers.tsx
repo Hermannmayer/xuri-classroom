@@ -82,41 +82,61 @@ export function toTreeData(nodes: ClassNode[]): TreeDataNode[] {
     key: node.id,
     selectable: node.accessible !== false,
     title: (
-      <span
+      <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          gap: 4,
+          flexDirection: 'column',
+          gap: 2,
           width: '100%',
           minWidth: 0,
-          overflow: 'hidden',
+          padding: '2px 0',
           color: node.accessible === false ? 'var(--bp-text-soft)' : undefined,
         }}
       >
         <span
-          style={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          style={{
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+            whiteSpace: 'normal',
+            wordBreak: 'break-word',
+            lineHeight: 1.4,
+            fontSize: 13,
+            fontWeight: node.classKind === 'group' ? 600 : 500,
+          }}
           title={node.name || '(未命名班级)'}
         >
           {node.name || '(未命名班级)'}
         </span>
-        <span style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap' }}>
-          {node.accessible === false ? '（上级）' : `${node.memberCount ?? 0} 人`}
-        </span>
-        {node.classKind === 'group' ? (
-          <Tag color="default" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            容器
-          </Tag>
-        ) : (
-          <Tag color="blue" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            教学班
-          </Tag>
-        )}
-        {node.allowRegister && node.classKind !== 'group' && (
-          <Tag color="green" style={{ flex: '0 0 auto', marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-            开放注册
-          </Tag>
-        )}
-      </span>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 4,
+            minWidth: 0,
+          }}
+        >
+          <span style={{ fontSize: 11, color: 'var(--bp-text-soft)', whiteSpace: 'nowrap' }}>
+            {node.accessible === false ? '上级' : `${node.memberCount ?? 0} 人`}
+          </span>
+          {node.classKind === 'group' ? (
+            <Tag color="default" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '15px', paddingInline: 5 }}>
+              容器
+            </Tag>
+          ) : (
+            <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '15px', paddingInline: 5 }}>
+              教学班
+            </Tag>
+          )}
+          {node.allowRegister && node.classKind !== 'group' && (
+            <Tag color="green" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '15px', paddingInline: 5 }}>
+              开放注册
+            </Tag>
+          )}
+        </div>
+      </div>
     ),
     children: node.children && node.children.length > 0 ? toTreeData(node.children) : undefined,
   }));

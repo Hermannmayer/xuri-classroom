@@ -1052,7 +1052,7 @@ export default function FileManager() {
             )}
           </div>
         ) : (
-          <LeftRail mobile={false}>
+          <LeftRail mobile={false} storageKey="file-manager">
             <RailSection title="目录">
               <FolderTree
                 folders={folders}

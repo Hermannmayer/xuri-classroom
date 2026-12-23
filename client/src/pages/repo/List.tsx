@@ -706,7 +706,7 @@ export default function RepoList() {
         }}
       >
         {(!isMobile || treeOpen) && (
-          <LeftRail mobile={isMobile} style={isMobile ? { maxHeight: 260, overflowY: 'auto' } : undefined}>
+          <LeftRail mobile={isMobile} storageKey="repo-list" style={isMobile ? { maxHeight: 260, overflowY: 'auto' } : undefined}>
             <RepoCategoryTree
               categories={categories}
               loading={categoriesLoading}

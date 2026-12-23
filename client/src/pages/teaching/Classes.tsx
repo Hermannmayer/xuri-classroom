@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfigProvider,
   Empty,
   Form,
   Input,
@@ -30,6 +31,7 @@ import StaffSelect from '../../components/StaffSelect';
 import UserPickerModal from '../../components/UserPickerModal';
 import { can, loadAuthorities } from '../../auth/permissions';
 import LinkAction from '../../components/LinkAction';
+import LeftRail, { RAIL_TREE_INDENT, RailSection } from '../../components/LeftRail';
 import MobileBatchBar from '../../components/MobileBatchBar';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import ClassResourcesPanel from './ClassResourcesPanel';
@@ -1214,37 +1216,17 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
           gap: 12,
         }}
       >
-        <Card
-          className="bp-card bp-corners"
-          size="small"
-          title={
-            <span className="bp-title" style={{ fontSize: 13 }}>
-              我的班级
-            </span>
-          }
-
+        <LeftRail
+          mobile={isMobile}
+          storageKey="teaching-classes"
+          width="clamp(288px, 23vw, 360px)"
+          minWidth={250}
+          maxWidth={480}
           style={{
-
-            width: isMobile ? '100%' : 320,
-            flex: isMobile ? '1 1 100%' : '0 0 320px',
-
-            minHeight: undefined,
-
-
             display: isMobile && selectedId ? 'none' : 'flex',
-            flexDirection: 'column',
-          }}
-          styles={{
-            body: {
-              padding: '10px 8px',
-
-              display: 'flex',
-              flexDirection: 'column',
-              minHeight: 0,
-              flex: 1,
-            },
           }}
         >
+          <RailSection title="我的班级">
           <Input
             allowClear
             size="small"
@@ -1257,7 +1239,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
           />
 
 
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+          <div style={{ minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
             {treeLoading && tree.length === 0 ? (
               <div style={{ padding: '24px 0', textAlign: 'center' }}>
                 <Spin />
@@ -1343,6 +1325,7 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                 )}
               </div>
             ) : (
+              <ConfigProvider theme={{ components: { Tree: { indentSize: RAIL_TREE_INDENT } } }}>
               <Tree
                 blockNode
                 style={{ background: 'transparent', fontSize: 13 }}
@@ -1355,9 +1338,11 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
                   if (keys.length > 0) setSelectedId(String(keys[0]));
                 }}
               />
+              </ConfigProvider>
             )}
           </div>
-        </Card>
+          </RailSection>
+        </LeftRail>
 
         <Card
           className="bp-card bp-corners"

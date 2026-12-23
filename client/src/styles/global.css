@@ -308,6 +308,39 @@ body {
   border-bottom: 1px solid var(--bp-line-soft);
 }
 
+.ant-tree .ant-tree-treenode {
+  width: 100%;
+  max-width: 100%;
+}
+.ant-tree .ant-tree-node-content-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.ant-tree .ant-tree-title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.sk-left-rail-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 5;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+.sk-left-rail-resizer:hover,
+.sk-left-rail-resizer.is-dragging {
+  background: var(--xuri-color-accent, var(--bp-blue));
+  opacity: 0.45;
+}
+
 
 .sk-settings-chips {
 

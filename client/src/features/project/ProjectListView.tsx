@@ -972,7 +972,7 @@ function ManagerProjectList({
           gap: 12,
         }}
       >
-        <LeftRail mobile={isMobile}>
+        <LeftRail mobile={isMobile} storageKey="project-list">
           {isMobile && (
             <button
               type="button"

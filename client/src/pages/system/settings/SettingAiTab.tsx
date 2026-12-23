@@ -105,6 +105,8 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           maxChatTurns: ai?.maxChatTurns ?? 20,
           maxTurnChars: ai?.maxTurnChars ?? 4000,
           rateLimitPerMinute: ai?.rateLimitPerMinute ?? 10,
+          studentAiEnabled: Boolean((ai as { studentAiEnabled?: boolean } | undefined)?.studentAiEnabled),
+          studentDailyLimit: (ai as { studentDailyLimit?: number } | undefined)?.studentDailyLimit ?? 20,
         });
         const loadedModels = [...(ai?.models ?? [])];
         if (ai?.defaultModel && !loadedModels.includes(ai.defaultModel)) loadedModels.push(ai.defaultModel);
@@ -176,6 +178,8 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           maxChatTurns: Number(v.maxChatTurns ?? 20),
           maxTurnChars: Number(v.maxTurnChars ?? 4000),
           rateLimitPerMinute: Number(v.rateLimitPerMinute ?? 10),
+          studentAiEnabled: Boolean(v.studentAiEnabled),
+          studentDailyLimit: Number(v.studentDailyLimit ?? 20),
         },
       });
       form.setFieldValue('apiKey', '');
@@ -407,6 +411,22 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           extra="默认 10，范围 1~600。"
         >
           <InputNumber min={1} max={600} suffix="次/分钟" style={{ width: 200 }} />
+        </Form.Item>
+        <hr className="bp-dim" style={{ margin: '12px 0 14px' }} />
+        <Form.Item
+          name="studentAiEnabled"
+          label="开放学员端 AI 伴学（错题讲解 / 本节问答）"
+          valuePropName="checked"
+          extra="关闭时学员端不显示任何 AI 入口；开启后同题错解与本节要点自动缓存复用，大幅降低 Token 消耗"
+        >
+          <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+        </Form.Item>
+        <Form.Item
+          name="studentDailyLimit"
+          label="单学员每日提问次数上限"
+          extra="默认 20，范围 1~200 次/天"
+        >
+          <InputNumber min={1} max={200} suffix="次/天" style={{ width: 200 }} />
         </Form.Item>
         {canUpdate && (
           <ActionGuard action="system.setting" tip="演示环境已锁定 AI 配置修改，正式部署可自由接入大模型">

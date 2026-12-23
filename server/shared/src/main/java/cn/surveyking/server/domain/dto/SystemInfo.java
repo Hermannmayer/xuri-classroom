@@ -399,6 +399,12 @@ public class SystemInfo {
 
 		private Integer rateLimitPerMinute;
 
+		/** 是否开放学员端 AI 错题讲解与本节伴学问答（默认关闭） */
+		private Boolean studentAiEnabled;
+
+		/** 单个学员每日 AI 调用次数上限（默认 20，范围 1..200） */
+		private Integer studentDailyLimit;
+
 		@Data
 		public static class ModelMeta {
 
