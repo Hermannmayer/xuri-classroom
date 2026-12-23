@@ -550,7 +550,19 @@ function uploadDirectWithProgress(
 }
 
 /** 智能上传：视频或大于 15MB 的文件自动走 5MB×3 并发分片断点续传并带重试，小文件带真实进度直传 /api/file/create */
-export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {}): Promise<FileItem> {
+export interface EffectiveFilePolicy {
+  scene: string;
+  isAdmin: boolean;
+  maxFileSizeMb: number;
+  globalMaxFileSizeMb: number;
+  publicMaxFileSizeMb: number;
+  allowedTypes?: string[] | null;
+}
+
+export const getEffectiveFilePolicy = (scene?: string) =>
+  get<EffectiveFilePolicy>('/api/file/policy/effective', scene ? { scene } : undefined);
+
+export const uploadFileSmart = async (file: File, opts: SmartUploadOptions = {}): Promise<FileItem> => {
   const startedAtMs = Date.now();
   let initialLoadedBytes = 0;
   const report = (loaded: number, phase: 'uploading' | 'merging' | 'done') => {
@@ -631,4 +643,4 @@ export async function uploadFileSmart(file: File, opts: SmartUploadOptions = {})
   });
   report(file.size, 'done');
   return completed;
-}
+};

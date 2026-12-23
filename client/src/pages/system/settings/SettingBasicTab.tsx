@@ -1,37 +1,18 @@
 import { appMessage as message } from '../../../utils/antdFeedback';
 /**
- * 系统设置「基本」页签：站点基础信息、Logo 与全站水印/防复制策略。
+ * 系统设置「基础与页脚」页签：站点基础信息、Logo/Favicon 与底栏配置。
  */
 import { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Form, Input, Segmented, Spin, Switch, Upload } from 'antd';
+import { Button, Checkbox, Form, Input, Spin, Switch, Upload } from 'antd';
 import { DeleteOutlined, FolderOpenOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import FilePickerModal from '../../../components/FilePickerModal';
 import { getSystem, post } from '../../../api';
 import { notifyApiError } from '../../../api/request';
 import { can, loadAuthorities } from '../../../auth/permissions';
 import { PERMISSION_CODES } from '../../../auth/permission-codes';
-import { COPY_PROTECT_EVENT } from '../../../components/CopyGuard';
-import { WATERMARK_EVENT, type WatermarkMode } from '../../../components/Watermark';
-import { ProtectionRow, SaveBar, type SettingTabProps } from './settingShared';
+import { SaveBar, type SettingTabProps } from './settingShared';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import ActionGuard from '../../../extensions/ActionGuard';
-
-interface ProtectionSetting {
-  watermarkEnabled: boolean;
-  watermarkMode: WatermarkMode;
-  copyProtected: boolean;
-}
-
-const DEFAULT_PROTECTION: ProtectionSetting = {
-  watermarkEnabled: true,
-  watermarkMode: 'name_phone',
-  copyProtected: true,
-};
-
-function normalizeMode(value?: string | null): WatermarkMode {
-  if (value === 'name' || value === 'phone' || value === 'name_phone') return value;
-  return 'name_phone';
-}
 
 export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTabProps) {
   const [form] = Form.useForm();
@@ -40,11 +21,8 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
   const [uploading, setUploading] = useState(false);
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
   const [authorities, setAuthorities] = useState<string[]>([]);
-  const [protection, setProtection] = useState<ProtectionSetting>(DEFAULT_PROTECTION);
-  const [savingProtection, setSavingProtection] = useState(false);
 
   const logo = Form.useWatch<string | undefined>('avatar', form);
-  const canProtect = can(authorities, PERMISSION_CODES.contentProtect);
   const canUploadLogo = can(authorities, PERMISSION_CODES.fileUpload) || can(authorities, PERMISSION_CODES.fileImport);
 
   useEffect(() => {
@@ -71,11 +49,6 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           footerNote: sys?.setting?.footerNote,
           footerLinks: sys?.setting?.footerLinks ?? [],
           favicon: sys?.setting?.favicon,
-        });
-        setProtection({
-          watermarkEnabled: sys?.setting?.watermarkEnabled !== false,
-          watermarkMode: normalizeMode(sys?.setting?.watermarkMode),
-          copyProtected: sys?.setting?.copyProtected !== false,
         });
         onDirtyChange(false);
       })
@@ -105,28 +78,6 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       notifyApiError(e);
     } finally {
       setUploading(false);
-    }
-  };
-
-  const saveProtection = async (patch: Partial<ProtectionSetting>) => {
-    const prev = protection;
-    const next = { ...prev, ...patch };
-    setProtection(next);
-    setSavingProtection(true);
-    try {
-      await post('/api/system/protection', { setting: patch });
-      message.success('已保存');
-      window.dispatchEvent(new CustomEvent(COPY_PROTECT_EVENT, { detail: { copyProtected: next.copyProtected } }));
-      window.dispatchEvent(
-        new CustomEvent(WATERMARK_EVENT, {
-          detail: { watermarkEnabled: next.watermarkEnabled, watermarkMode: next.watermarkMode },
-        }),
-      );
-    } catch (e) {
-      setProtection(prev);
-      notifyApiError(e);
-    } finally {
-      setSavingProtection(false);
     }
   };
 
@@ -175,7 +126,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+      <div data-setting-key="basic-info" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
         <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>基础信息</span>
         <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'basic' }} />
       </div>
@@ -236,7 +187,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           <Input placeholder="https://…/favicon.ico" allowClear />
         </Form.Item>
         <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <div data-setting-key="basic-footer" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>
             底栏（页脚）
           </span>
@@ -327,64 +278,6 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
           }
         }}
       />
-
-      <hr className="bp-dim" style={{ margin: '18px 0 14px' }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>内容防护</span>
-        <ExtensionSlot name="setting.section.badge" slotProps={{ section: 'protection' }} />
-      </div>
-      <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 14, lineHeight: 1.7 }}>
-        以下三项改完即时保存，不需要点「保存」：水印与防复制作用于全站，走独立接口（权限 content:protect）。
-      </div>
-      {!canProtect && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title="你没有修改水印 / 防复制策略的权限"
-          description="需要 content:protect 权限（管理员默认拥有）。"
-        />
-      )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <ProtectionRow label="全站水印" hint="登录后每页平铺淡色水印；登录、注册、公开答题等匿名页面不显示">
-          <ActionGuard action="system.protection" tip="演示环境已锁定全站水印策略，正式部署可自由开关">
-            <Switch
-              checked={protection.watermarkEnabled}
-              loading={savingProtection}
-              disabled={!canProtect}
-              checkedChildren="开启"
-              unCheckedChildren="关闭"
-              onChange={(checked) => void saveProtection({ watermarkEnabled: checked })}
-            />
-          </ActionGuard>
-        </ProtectionRow>
-        <ProtectionRow label="水印内容" hint="手机号默认中间四位打码，避免完整号码随截图流出">
-          <ActionGuard action="system.protection" tip="演示环境已锁定水印内容策略，正式部署可自由配置">
-            <Segmented
-              value={protection.watermarkMode}
-              disabled={!canProtect}
-              onChange={(value) => void saveProtection({ watermarkMode: value as WatermarkMode })}
-              options={[
-                { label: '姓名+手机号', value: 'name_phone' },
-                { label: '仅姓名', value: 'name' },
-                { label: '仅手机号', value: 'phone' },
-              ]}
-            />
-          </ActionGuard>
-        </ProtectionRow>
-        <ProtectionRow label="防复制" hint="拦截右键、复制、剪切与开发者工具快捷键；粘贴和输入框编辑不受影响">
-          <ActionGuard action="system.protection" tip="演示环境已锁定防复制策略，正式部署可自由开关">
-            <Switch
-              checked={protection.copyProtected}
-              loading={savingProtection}
-              disabled={!canProtect}
-              checkedChildren="开启"
-              unCheckedChildren="关闭"
-              onChange={(checked) => void saveProtection({ copyProtected: checked })}
-            />
-          </ActionGuard>
-        </ProtectionRow>
-      </div>
     </>
   );
 }

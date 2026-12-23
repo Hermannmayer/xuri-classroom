@@ -207,7 +207,7 @@ export default function SettingAccessTab({ canUpdate, onDirtyChange }: SettingTa
       )}
 
       <hr className="bp-dim" style={{ margin: '4px 0 14px' }} />
-      <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12, lineHeight: 1.7 }}>
+      <div data-setting-key="access-anonymous" style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12, lineHeight: 1.7 }}>
         匿名答卷只处理未登录访客提交的答卷：自动清理与「谁能注册」是同一类设置——都决定陌生人能往系统里留下什么。
       </div>
       <Form.Item

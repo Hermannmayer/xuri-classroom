@@ -5,13 +5,17 @@ import cn.surveyking.server.domain.dto.SystemInfo;
 import cn.surveyking.server.domain.dto.SystemInfoRequest;
 import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.SystemService;
+import cn.surveyking.server.storage.StorageProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** 文件策略读写：规则存在 t_sys_info 的 setting JSON 里，不单独建表 */
 @Slf4j
@@ -21,7 +25,22 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 
 	private static final String ROLE_TEACHER = "ROLE_teacher";
 
+	private static final long DEFAULT_GLOBAL_MAX_MB = 2048L;
+
+	private static final long MIN_GLOBAL_MAX_MB = 10L;
+
+	private static final long MAX_GLOBAL_MAX_MB = 5120L;
+
+	private static final long DEFAULT_PUBLIC_MAX_MB = 20L;
+
+	private static final long MIN_PUBLIC_MAX_MB = 1L;
+
+	private static final long MAX_PUBLIC_MAX_MB = 500L;
+
 	private final SystemService systemService;
+
+	@Autowired(required = false)
+	private StorageProperties storageProperties;
 
 	@Override
 	public SystemInfo.FilePolicy getPolicy() {
@@ -55,6 +74,10 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 	@Override
 	public void savePolicy(SystemInfo.FilePolicy policy) {
 		SystemInfo.FilePolicy normalized = emptyPolicy();
+		normalized.setGlobalMaxFileSizeMb(clampOrNull(policy == null ? null : policy.getGlobalMaxFileSizeMb(),
+				MIN_GLOBAL_MAX_MB, MAX_GLOBAL_MAX_MB));
+		normalized.setPublicMaxFileSizeMb(clampOrNull(policy == null ? null : policy.getPublicMaxFileSizeMb(),
+				MIN_PUBLIC_MAX_MB, MAX_PUBLIC_MAX_MB));
 		normalized.setPersonal(normalizeRule(policy == null ? null : policy.getPersonal()));
 		normalized.setTeacher(normalizeRule(policy == null ? null : policy.getTeacher()));
 		normalized.setCourse(normalizeRule(policy == null ? null : policy.getCourse()));
@@ -89,6 +112,78 @@ public class FilePolicyServiceImpl implements FilePolicyService {
 			return SCENE_TEACHER;
 		}
 		return SCENE_PERSONAL;
+	}
+
+	@Override
+	public long effectiveGlobalMaxFileSizeMb() {
+		Long configured = getPolicy().getGlobalMaxFileSizeMb();
+		if (configured != null && configured > 0) {
+			return clamp(configured, MIN_GLOBAL_MAX_MB, MAX_GLOBAL_MAX_MB);
+		}
+		if (storageProperties != null && storageProperties.getMaxFileSizeMb() > 0) {
+			return clamp(storageProperties.getMaxFileSizeMb(), MIN_GLOBAL_MAX_MB, MAX_GLOBAL_MAX_MB);
+		}
+		return DEFAULT_GLOBAL_MAX_MB;
+	}
+
+	@Override
+	public long effectivePublicMaxFileSizeMb() {
+		Long configured = getPolicy().getPublicMaxFileSizeMb();
+		if (configured != null && configured > 0) {
+			return clamp(configured, MIN_PUBLIC_MAX_MB, MAX_PUBLIC_MAX_MB);
+		}
+		if (storageProperties != null && storageProperties.getMaxPublicFileSizeMb() > 0) {
+			return clamp(storageProperties.getMaxPublicFileSizeMb(), MIN_PUBLIC_MAX_MB, MAX_PUBLIC_MAX_MB);
+		}
+		return DEFAULT_PUBLIC_MAX_MB;
+	}
+
+	@Override
+	public Map<String, Object> effectivePolicyForCurrentUser(String sceneOverride) {
+		boolean isAdmin = SecurityContextUtils.isAdmin();
+		String scene = normalizeScene(sceneOverride, currentScene());
+		long globalMaxMb = effectiveGlobalMaxFileSizeMb();
+		long publicMaxMb = effectivePublicMaxFileSizeMb();
+		long effectiveMaxMb = globalMaxMb;
+		List<String> allowedTypes = null;
+		if (!isAdmin) {
+			SystemInfo.FilePolicy.FilePolicyRule rule = effectiveRule(scene);
+			if (rule.getMaxFileSizeMb() != null && rule.getMaxFileSizeMb() > 0) {
+				effectiveMaxMb = Math.min(rule.getMaxFileSizeMb(), MAX_GLOBAL_MAX_MB);
+			}
+			allowedTypes = rule.getAllowedTypes();
+		}
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("scene", scene);
+		out.put("isAdmin", isAdmin);
+		out.put("maxFileSizeMb", effectiveMaxMb);
+		out.put("globalMaxFileSizeMb", globalMaxMb);
+		out.put("publicMaxFileSizeMb", publicMaxMb);
+		out.put("allowedTypes", allowedTypes);
+		return out;
+	}
+
+	private static String normalizeScene(String raw, String fallback) {
+		if (raw == null) {
+			return fallback;
+		}
+		return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+			case SCENE_PERSONAL -> SCENE_PERSONAL;
+			case SCENE_TEACHER -> SCENE_TEACHER;
+			case SCENE_COURSE -> SCENE_COURSE;
+			default -> fallback;
+		};
+	}
+
+	private static Long clampOrNull(Long value, long min, long max) {
+		if (value == null || value <= 0) {
+			return null;
+		}
+		return clamp(value, min, max);
+	}
+
+	private static long clamp(long value, long min, long max) {
+		return Math.max(min, Math.min(max, value));
 	}
 
 	private static SystemInfo.FilePolicy emptyPolicy() {

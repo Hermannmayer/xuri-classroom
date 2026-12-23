@@ -1,7 +1,8 @@
 import { appMessage as message, appModal } from '../../utils/antdFeedback';
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Progress, Space, Spin, Table, Tag, Upload } from 'antd';
+import { useNavigate } from 'react-router-dom';
+import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Space, Spin, Table, Tag, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
@@ -42,9 +43,8 @@ import {
   moveFiles,
   thumbUrl,
   updateFolder,
-  uploadFileSmart,
-  type UploadProgressInfo,
 } from '../../api/file';
+import { useUploadQueue } from '../../contexts/UploadQueueContext';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
 import FolderTree from '../../components/FolderTree';
@@ -75,6 +75,7 @@ import {
 } from './fileManagerHelpers';
 
 export default function FileManager() {
+  const navigate = useNavigate();
   const [authorities, setAuthorities] = useState<string[]>([]);
   const [authReady, setAuthReady] = useState(false);
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
@@ -108,14 +109,7 @@ export default function FileManager() {
   const [folderForm, setFolderForm] = useState<{ mode: 'create' | 'rename'; parentId?: string; id?: string }>();
   const [folderName, setFolderName] = useState('');
   const [savingFolder, setSavingFolder] = useState(false);
-  const uploadRef = useRef({ total: 0, done: 0 });
-  const [uploading, setUploading] = useState<{ done: number; total: number }>();
-  const [uploadPercent, setUploadPercent] = useState<number>();
-  const [uploadDetail, setUploadDetail] = useState<UploadProgressInfo>();
-  const [uploadErrors, setUploadErrors] = useState<Array<{ id: string; file: File; targetFolderId?: string; relPath: string; error: string }>>([]);
-  const [uploadActiveName, setUploadActiveName] = useState<string>();
-  const queueRunningRef = useRef(false);
-  const uploadQueueRef = useRef<Array<{ id: string; file: File; targetFolderId?: string; relPath: string }>>([]);
+  const { enqueueFiles, activeCount, processingCount, failedCount, setDrawerOpen } = useUploadQueue();
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const reloadAfterUploadRef = useRef<() => Promise<void>>(async () => {});
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -257,48 +251,6 @@ export default function FileManager() {
     setPage(1);
   }, []);
 
-  const runUploadQueue = useCallback(async () => {
-    if (queueRunningRef.current) return;
-    queueRunningRef.current = true;
-    const workerCount = 2;
-    const runWorker = async () => {
-      while (uploadQueueRef.current.length > 0) {
-        const task = uploadQueueRef.current.shift();
-        if (!task) break;
-        setUploadActiveName(task.relPath || task.file.name);
-        try {
-          const uploaded = await uploadFileSmart(task.file, {
-            folderId: task.targetFolderId,
-            onProgress: (pct) => setUploadPercent(pct),
-            onProgressDetail: (info) => setUploadDetail(info),
-          });
-          if ((uploaded as { duplicate?: boolean } | undefined)?.duplicate) {
-            message.success('已复用相同内容：' + task.file.name);
-          }
-        } catch (err) {
-          const errMsg = (err as Error)?.message || '上传失败';
-          setUploadErrors((prev) => [...prev, { ...task, error: errMsg }]);
-        } finally {
-          uploadRef.current.done += 1;
-          markUploading();
-        }
-      }
-    };
-    try {
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-    } finally {
-      queueRunningRef.current = false;
-      setUploadActiveName(undefined);
-      if (uploadQueueRef.current.length === 0) {
-        uploadRef.current = { total: 0, done: 0 };
-        setUploading(undefined);
-        setUploadPercent(undefined);
-        setUploadDetail(undefined);
-        await reloadAfterUploadRef.current();
-      }
-    }
-  }, []);
-
   const enqueueUploadEntries = useCallback(
     async (entries: Array<{ file: File; relDir?: string }>) => {
       if (!entries.length) return;
@@ -326,29 +278,27 @@ export default function FileManager() {
               parent = nextId;
             }
           } catch {
-            // 同名并发或创建受限时回退到父目录
             break;
           }
         }
         return parent;
       };
 
-      const tasks: Array<{ id: string; file: File; targetFolderId?: string; relPath: string }> = [];
+      const inputs = [];
       for (const entry of entries) {
         const targetFolderId = await ensureRelFolder(entry.relDir);
-        tasks.push({
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        inputs.push({
           file: entry.file,
-          targetFolderId,
+          folderId: targetFolderId,
           relPath: entry.relDir ? `${entry.relDir}/${entry.file.name}` : entry.file.name,
+          source: 'file-manager' as const,
+          sourceLabel: '文件管理',
+          returnUrl: '/file',
         });
       }
-      uploadQueueRef.current.push(...tasks);
-      uploadRef.current.total += tasks.length;
-      markUploading();
-      void runUploadQueue();
+      await enqueueFiles(inputs);
     },
-    [folders, folderId, runUploadQueue],
+    [folders, folderId, enqueueFiles],
   );
 
   const toggleFileSelected = (id: string, checked: boolean) =>
@@ -423,10 +373,20 @@ export default function FileManager() {
     void loadFiles();
   }, [loadFiles, authReady]);
 
-  const markUploading = () => {
-    const { total: uploadTotal, done } = uploadRef.current;
-    setUploading(uploadTotal > 0 ? { done, total: uploadTotal } : undefined);
-  };
+  useEffect(() => {
+    let timer: number | undefined;
+    const onUploaded = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void reloadAfterUploadRef.current();
+      }, 300);
+    };
+    window.addEventListener('xuri:upload-completed', onUploaded);
+    return () => {
+      window.removeEventListener('xuri:upload-completed', onUploaded);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, []);
 
   const openCreateFolder = (parentId?: string) => {
     setFolderName('');
@@ -1059,6 +1019,7 @@ export default function FileManager() {
                     selectedId={folderId}
                     loading={folderLoading}
                     canManage={canManageFolder}
+                    showManagedFolders={canManageStorage}
                     onSelect={(id) => {
                       selectFolder(id);
                       setMobileTreeOpen(false);
@@ -1098,6 +1059,7 @@ export default function FileManager() {
                 selectedId={folderId}
                 loading={folderLoading}
                 canManage={canManageFolder}
+                showManagedFolders={canManageStorage}
                 onSelect={selectFolder}
                 onCreateChild={openCreateFolder}
                 onRename={openRenameFolder}
@@ -1185,22 +1147,15 @@ export default function FileManager() {
                       return false;
                     }}
                   >
-                    <Button type="primary" icon={<UploadOutlined />} loading={Boolean(uploading)}>
-                      {uploading
-                        ? `上传中 ${uploading.done}/${uploading.total}${
-                            uploadPercent !== undefined ? ` (${uploadPercent}%)` : ''
-                          }${
-                            uploadDetail && uploadDetail.speedBytesPerSec > 0
-                              ? ` · ${(uploadDetail.speedBytesPerSec / 1024 / 1024).toFixed(1)} MB/s`
-                              : ''
-                          }${
-                            uploadDetail && uploadDetail.etaSec > 0
-                              ? ` · 约剩 ${Math.ceil(uploadDetail.etaSec)}s`
-                              : ''
-                          }`
-                        : '上传'}
+                    <Button type="primary" icon={<UploadOutlined />}>
+                      上传
                     </Button>
                   </Upload>
+                  {(activeCount > 0 || processingCount > 0 || failedCount > 0) && (
+                    <Button size="small" onClick={() => setDrawerOpen(true)}>
+                      传输中心 ({activeCount + processingCount}{failedCount > 0 ? ` · ${failedCount} 失败` : ''})
+                    </Button>
+                  )}
                   <input
                     ref={(el) => {
                       folderInputRef.current = el;
@@ -1331,75 +1286,6 @@ export default function FileManager() {
                   筛选结果：本页 {filteredRows.length} / {rows.length} 个文件（仅筛当前页）
                 </span>
                 <LinkAction onClick={resetFilter}>清除筛选</LinkAction>
-              </div>
-            )}
-
-            {uploading && (
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                  上传队列 {uploading.done}/{uploading.total}
-                  {uploadActiveName ? ` · 正在上传：${uploadActiveName}` : ''}
-                </div>
-                <Progress
-                  size="small"
-                  percent={Math.round((uploading.done / Math.max(1, uploading.total)) * 100)}
-                  status="active"
-                />
-              </div>
-            )}
-
-            {uploadErrors.length > 0 && (
-              <div
-                style={{
-                  marginBottom: 12,
-                  padding: '8px 12px',
-                  borderRadius: 6,
-                  border: '1px solid #fca5a5',
-                  background: 'rgba(239, 68, 68, 0.08)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  fontSize: 12,
-                }}
-              >
-                <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-                  <strong>{uploadErrors.length} 个文件上传失败</strong>
-                  <span style={{ marginLeft: 8, color: 'var(--bp-text-soft)' }}>
-                    {uploadErrors
-                      .slice(0, 2)
-                      .map((item) => `${item.relPath}（${item.error}）`)
-                      .join('；')}
-                    {uploadErrors.length > 2 ? ` 等 ${uploadErrors.length} 项` : ''}
-                  </span>
-                </div>
-                <Space size={8}>
-                  <Button
-                    size="small"
-                    type="primary"
-                    onClick={() => {
-                      const failed = uploadErrors;
-                      setUploadErrors([]);
-                      uploadQueueRef.current.push(
-                        ...failed.map((item) => ({
-                          id: item.id,
-                          file: item.file,
-                          targetFolderId: item.targetFolderId,
-                          relPath: item.relPath,
-                        })),
-                      );
-                      uploadRef.current.total += failed.length;
-                      markUploading();
-                      void runUploadQueue();
-                    }}
-                  >
-                    重试全部失败项
-                  </Button>
-                  <Button size="small" onClick={() => setUploadErrors([])}>
-                    清除
-                  </Button>
-                </Space>
               </div>
             )}
 
@@ -1562,11 +1448,23 @@ export default function FileManager() {
       <Drawer
         open={storageOpen}
         onClose={() => setStorageOpen(false)}
-        width={isMobile ? '100%' : 720}
+        size={isMobile ? '100%' : 720}
         title="存储与上传限制"
+        extra={
+          <Button
+            size="small"
+            type="link"
+            onClick={() => {
+              setStorageOpen(false);
+              navigate('/system/setting?tab=storage');
+            }}
+          >
+            去系统设置统一配置
+          </Button>
+        }
         destroyOnHidden
       >
-        <StoragePolicyPanel />
+        <StoragePolicyPanel defaultTab="usage" />
       </Drawer>
     </div>
   );

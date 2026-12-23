@@ -1431,20 +1431,26 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		if (size <= 0) {
 			throw new ErrorCodeException(FileUploadError);
 		}
-		long limit = uploadSchema != null
-				? toBytes(getUploadAttribute(uploadSchema).getMaxFileSize(), storageProperties.getMaxPublicFileSizeMb())
-				: megabytesToBytes(storageProperties.getMaxFileSizeMb());
-		if (!SecurityContextUtils.isAdmin()) {
-			Long policyMb = filePolicyService.effectiveRule(policyScene(request, uploadSchema)).getMaxFileSizeMb();
-			if (policyMb != null && policyMb > 0) {
-				long policyLimit = megabytesToBytes(policyMb);
-				if (policyLimit > 0) {
-					limit = limit > 0 ? Math.min(limit, policyLimit) : policyLimit;
-				}
-			}
+		long limitMb;
+		long limit;
+		if (uploadSchema != null) {
+			long publicFallbackMb = filePolicyService.effectivePublicMaxFileSizeMb();
+			limit = toBytes(getUploadAttribute(uploadSchema).getMaxFileSize(), publicFallbackMb);
+			limitMb = Math.max(1L, limit / (1024L * 1024L));
+		}
+		else if (SecurityContextUtils.isAdmin()) {
+			limitMb = filePolicyService.effectiveGlobalMaxFileSizeMb();
+			limit = megabytesToBytes(limitMb);
+		}
+		else {
+			Long policyMb = filePolicyService.effectiveRule(policyScene(request, null)).getMaxFileSizeMb();
+			limitMb = policyMb != null && policyMb > 0 ? Math.min(policyMb, 5120L)
+					: filePolicyService.effectiveGlobalMaxFileSizeMb();
+			limit = megabytesToBytes(limitMb);
 		}
 		if (limit > 0 && size > limit) {
-			throw new ErrorCodeException(ErrorCode.FileSizeExceeded);
+			throw new ErrorCodeException(ErrorCode.FileSizeExceeded,
+					"文件超过单文件大小上限（当前上限 " + limitMb + " MB），可在「系统设置 → 存储与上传限制」中调整");
 		}
 	}
 

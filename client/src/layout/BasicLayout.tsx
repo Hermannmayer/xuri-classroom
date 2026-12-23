@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Result, Spin } from 'antd';
+import { Avatar, Badge, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Result, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, GithubOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { CloudUploadOutlined, DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, GithubOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
 import { ApiError } from '../api/request';
@@ -28,6 +28,8 @@ import { useEnabledFeatures } from '../extensions/FeatureFlagContext';
 import AdminOssModal from '../components/AdminOssModal';
 import { printAdminConsoleSignature, shouldShowOssAttribution } from '../config/ossMeta';
 import RecentExportsDrawer from '../components/RecentExportsDrawer';
+import UploadQueueDock from '../components/UploadQueueDock';
+import { UploadQueueProvider, useUploadQueue } from '../contexts/UploadQueueContext';
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
 import { ExtensionRegistry } from '../extensions/registry';
@@ -117,6 +119,23 @@ function resolveSelectedKey(pathname: string, _search: string): string {
 interface QuickNavItem {
   key: string;
   label: string;
+}
+
+function TransferCenterButton() {
+  const { activeCount, processingCount, failedCount, setDrawerOpen } = useUploadQueue();
+  const badgeCount = activeCount + processingCount;
+  return (
+    <Badge count={badgeCount || (failedCount > 0 ? '!' : 0)} size="small" color={badgeCount > 0 ? undefined : '#dc2626'}>
+      <Button
+        type="text"
+        size="small"
+        aria-label="传输中心"
+        title="传输中心"
+        icon={<CloudUploadOutlined />}
+        onClick={() => setDrawerOpen(true)}
+      />
+    </Badge>
+  );
 }
 
 export default function BasicLayout() {
@@ -371,8 +390,14 @@ export default function BasicLayout() {
     };
     walk(items);
     out.push({ key: '/account/settings', label: t('layout.profileAndPassword', '个人资料与密码') });
+    if (can(authorities, PERMISSION_CODES.systemSettingUpdate)) {
+      out.push({ key: '/system/setting?tab=storage', label: '系统设置 / 存储与上传限制' });
+      out.push({ key: '/system/setting?tab=protection', label: '系统设置 / 内容防护与导出' });
+      out.push({ key: '/system/setting?tab=ai', label: '系统设置 / AI 模型与配额' });
+      out.push({ key: '/system/setting?tab=backup', label: '系统设置 / 数据备份与恢复' });
+    }
     return out;
-  }, [items]);
+  }, [items, authorities, t]);
 
   const filteredQuickItems = useMemo(() => {
     const q = quickKeyword.trim().toLowerCase();
@@ -433,6 +458,7 @@ export default function BasicLayout() {
   const canUseAi = can(authorities, PERMISSION_CODES.aiUse) && system?.aiEnabled !== false;
 
   return (
+    <UploadQueueProvider>
     <Layout style={{ minHeight: '100vh', background: 'transparent' }}>
       {!isMobile && (
         <Sider
@@ -647,6 +673,7 @@ export default function BasicLayout() {
                 onSwitched: () => void getCurrentUser().then(setUser).catch(() => undefined),
               }}
             />
+            <TransferCenterButton />
             {!isMobile && can(authorities, PERMISSION_CODES.answerExport) && (
               <Button
                 type="text"
@@ -806,6 +833,8 @@ export default function BasicLayout() {
       </Layout>
       {isMobile && <MobileTabBar authorities={authorities} />}
       <RecentExportsDrawer open={recentExportsOpen} onClose={() => setRecentExportsOpen(false)} />
+      <UploadQueueDock />
     </Layout>
+    </UploadQueueProvider>
   );
 }

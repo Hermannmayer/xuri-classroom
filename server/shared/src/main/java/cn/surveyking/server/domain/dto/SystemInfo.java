@@ -264,9 +264,15 @@ public class SystemInfo {
 
 	}
 
-	/** 文件策略：三档规则，字段留空表示沿用全局 file-storage.* 默认值 */
+	/** 文件策略：全局上限与三档规则，字段留空表示沿用全局 file-storage.* 默认值 */
 	@Data
 	public static class FilePolicy {
+
+		/** 整站登录上传单文件上限（MB），空或 <=0 表示默认 2048 MB */
+		private Long globalMaxFileSizeMb;
+
+		/** 公开/匿名答题附件单文件上限（MB），空或 <=0 表示默认 20 MB */
+		private Long publicMaxFileSizeMb;
 
 		private FilePolicyRule personal;
 

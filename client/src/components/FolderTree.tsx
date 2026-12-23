@@ -1,21 +1,29 @@
-// 文件目录树：把扁平的目录列表转成 antd Tree，只渲染目录节点，支持选中与右键新建子目录 / 重命名 / 删除
-import { useMemo } from 'react';
-import type { CSSProperties } from 'react';
+// 文件目录树：按「我的文件 / 教学资料库 / 系统托管资源」三区展示目录节点，支持选中与右键管理
+import { useEffect, useMemo, useState } from 'react';
+import type { CSSProperties, Key } from 'react';
 import { ConfigProvider, Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
 import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined } from '@ant-design/icons';
 import type { FileFolderItem } from '../api/file';
 import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT } from './LeftRail';
 
-const ROOT_KEY = '__folder_root__';
+const GROUP_PERSONAL_KEY = '__group_personal__';
+const GROUP_BUSINESS_KEY = '__group_business__';
+const GROUP_MANAGED_KEY = '__group_managed__';
 
-/** 考试目录末尾的短码：「考试名（V1rVWT）」，与后端 FileCatalogService 的命名格式一致；只认字母数字，别把正常的中文括号当短码 */
+const BUSINESS_DRAWER_ORDER = ['课程资料', '班级资料', '试卷与题库'];
+const BUSINESS_DRAWER_SET = new Set(BUSINESS_DRAWER_ORDER);
+
+const MANAGED_LABEL_MAP: Record<string, string> = {
+  考试附件: '考卷作答附件',
+  题目图片: '题目配图',
+  系统资源: '站点与封面资源',
+  其它: '未归类文件',
+};
+
 const SHORT_CODE_SUFFIX = /（([A-Za-z0-9_-]{2,32})）\s*$/;
-
-/** 层级上限：第 1 层（系统分类）与第 2 层（考试附件等抽屉）加粗，更深的考试目录与自建目录降一档 */
 const DRAWER_MAX_DEPTH = 2;
 
-/** 节点标题容器：行内 flex，跟文件夹图标同一行，同时给折行的名称留出可用宽度 */
 const TITLE_STYLE: CSSProperties = {
   display: 'inline-flex',
   maxWidth: '100%',
@@ -37,13 +45,11 @@ const FOLDER_ICON_STYLE: CSSProperties = {
   flex: '0 0 auto',
 };
 
-/** 名称块：栏窄时先压缩名称，名称最多两行 */
 const LABEL_NAME_STYLE: CSSProperties = {
   flex: '0 1 auto',
   minWidth: 0,
 };
 
-/** 短码：跟在名称后同一行，自身不参与压缩，只有超过半行宽才自己省略 */
 const LABEL_CODE_STYLE: CSSProperties = {
   flex: '0 0 auto',
   maxWidth: '55%',
@@ -54,14 +60,8 @@ const LABEL_CODE_STYLE: CSSProperties = {
 };
 
 const UNNAMED_FOLDER = '(未命名目录)';
-
-/** 每层缩进走主题 token：antd 6 的 Tree 不再接受 indentSize prop，默认 24px 在 232px 栏里四层就没有名字空间 */
 const TREE_THEME: ThemeConfig = { components: { Tree: { indentSize: RAIL_TREE_INDENT } } };
 
-/**
- * 拆开目录名里的短码：主名照常显示，末尾「（短码）」降级成小号灰字。
- * 参数 folderName 是接口返回的完整目录名；返回 主名与短码（没有后缀时短码为空串）。
- */
 function splitFolderName(folderName?: string): { name: string; code: string } {
   const full = (folderName ?? '').trim();
   const matched = SHORT_CODE_SUFFIX.exec(full);
@@ -72,29 +72,33 @@ function splitFolderName(folderName?: string): { name: string; code: string } {
   return name ? { name, code: matched[1].trim() } : { name: full, code: '' };
 }
 
-/** 树只收目录节点：缺 id 或带文件字段的条目直接丢掉，目录层级里不会出现文件行 */
 function isFolderNode(folder: FileFolderItem | null | undefined): folder is FileFolderItem {
   if (!folder || typeof folder.id !== 'string' || folder.id.length === 0) return false;
   return !('originalName' in folder);
 }
 
-/**
- * 目录节点名称：主名最多两行，末尾短码跟在同一行的小号灰字，完整名放悬停提示。
- * 参数 folderName 是完整目录名，depth 是树里的层级（抽屉层略重、考试目录略轻），menu 为空时不挂右键菜单。
- */
+function resolveDisplayName(folder: FileFolderItem): string {
+  const raw = (folder.name || UNNAMED_FOLDER).trim();
+  if (folder.ownerType === 'system' && MANAGED_LABEL_MAP[raw]) {
+    return MANAGED_LABEL_MAP[raw];
+  }
+  return raw;
+}
+
 function FolderLabel({
   folderName,
+  displayName,
   depth,
   archived = false,
   menu,
 }: {
   folderName: string;
+  displayName?: string;
   depth: number;
-  /** 业务对象已归档：整行降灰，提示只读 */
   archived?: boolean;
   menu?: MenuProps;
 }) {
-  const { name, code } = splitFolderName(folderName);
+  const { name, code } = splitFolderName(displayName ?? folderName);
   const drawerLevel = depth <= DRAWER_MAX_DEPTH;
   const content = (
     <span style={TITLE_STYLE}>
@@ -107,7 +111,11 @@ function FolderLabel({
               ...LABEL_NAME_STYLE,
               fontSize: 13,
               fontWeight: drawerLevel ? 600 : 400,
-              color: archived ? 'var(--bp-text-faint, var(--bp-text-soft))' : drawerLevel ? 'var(--bp-text)' : 'var(--bp-text-soft)',
+              color: archived
+                ? 'var(--bp-text-faint, var(--bp-text-soft))'
+                : drawerLevel
+                  ? 'var(--bp-text)'
+                  : 'var(--bp-text-soft)',
               opacity: archived ? 0.6 : 1,
             }}
           >
@@ -132,8 +140,8 @@ export default function FolderTree({
   selectedId,
   onSelect,
   canManage = false,
+  showManagedFolders = false,
   loading = false,
-  rootTitle = '根目录',
   maxHeight,
   onCreateChild,
   onRename,
@@ -144,36 +152,114 @@ export default function FolderTree({
   selectedId?: string;
   onSelect: (folderId?: string) => void;
   canManage?: boolean;
+  showManagedFolders?: boolean;
   loading?: boolean;
   rootTitle?: string;
   maxHeight?: number;
   onCreateChild?: (parentId?: string) => void;
   onRename?: (folder: FileFolderItem) => void;
   onDelete?: (folder: FileFolderItem) => void;
-  /** 点分组标题（我的文件 / 系统分类）时触发，用来切到该组的总览视图 */
   onGroupSelect?: (groupKey: string) => void;
 }) {
   const folderNodes = useMemo(() => folders.filter(isFolderNode), [folders]);
 
-  const treeKey = folderNodes.map((folder) => folder.id).join('|');
+  const partition = useMemo(() => {
+    const byId = new Map(folderNodes.map((f) => [f.id, f]));
+    const isCatalogRoot = (f: FileFolderItem) =>
+      f.ownerType === 'system' && f.name === '系统分类' && (!f.parentId || f.parentId === '0');
 
-  const treeData = useMemo<TreeDataNode[]>(() => {
-    const ids = new Set(folderNodes.map((folder) => folder.id));
-    const children = new Map<string, FileFolderItem[]>();
-    const sorted = [...folderNodes].sort(
-      (a, b) =>
+    const rootCatalogIds = new Set(folderNodes.filter(isCatalogRoot).map((f) => f.id));
+    const resolveTopDrawer = (folder: FileFolderItem): FileFolderItem => {
+      let cur = folder;
+      const seen = new Set<string>();
+      while (cur.parentId && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        if (rootCatalogIds.has(cur.parentId)) return cur;
+        const parent = byId.get(cur.parentId);
+        if (!parent || isCatalogRoot(parent)) return cur;
+        cur = parent;
+      }
+      return cur;
+    };
+
+    const personal: FileFolderItem[] = [];
+    const business: FileFolderItem[] = [];
+    const managed: FileFolderItem[] = [];
+
+    for (const folder of folderNodes) {
+      if (isCatalogRoot(folder)) continue;
+      if (folder.ownerType === 'user') {
+        personal.push(folder);
+        continue;
+      }
+      const top = resolveTopDrawer(folder);
+      const topName = (top.name || '').trim();
+      if (BUSINESS_DRAWER_SET.has(topName)) {
+        business.push(folder);
+      } else {
+        managed.push(folder);
+      }
+    }
+
+    const sortBusiness = (a: FileFolderItem, b: FileFolderItem) => {
+      const ia = BUSINESS_DRAWER_ORDER.indexOf((a.name || '').trim());
+      const ib = BUSINESS_DRAWER_ORDER.indexOf((b.name || '').trim());
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return (
         (a.depth || 0) - (b.depth || 0) ||
         (a.sortCode || 0) - (b.sortCode || 0) ||
-        (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN'),
-    );
-    sorted.forEach((folder) => {
-      const parentKey = folder.parentId && ids.has(folder.parentId) ? folder.parentId : ROOT_KEY;
-      const siblings = children.get(parentKey);
-      if (siblings) siblings.push(folder);
-      else children.set(parentKey, [folder]);
-    });
+        (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN')
+      );
+    };
 
-    /** 业务归档/系统目录默认不给手动增删改；孤儿目录（业务对象已删）对管理员放行，后端二次校验 */
+    business.sort(sortBusiness);
+    return { personal, business, managed, byId, rootCatalogIds };
+  }, [folderNodes]);
+
+  const [expandedKeys, setExpandedKeys] = useState<Key[]>([GROUP_PERSONAL_KEY, GROUP_BUSINESS_KEY]);
+  const [initializedExpansion, setInitializedExpansion] = useState(false);
+
+  useEffect(() => {
+    if (initializedExpansion || folderNodes.length === 0) return;
+    const defaults: Key[] = [GROUP_PERSONAL_KEY, GROUP_BUSINESS_KEY];
+    for (const f of partition.business) {
+      if (!f.parentId || f.parentId === '0' || partition.rootCatalogIds.has(f.parentId)) {
+        defaults.push(f.id);
+      }
+    }
+    setExpandedKeys(defaults);
+    setInitializedExpansion(true);
+  }, [folderNodes.length, initializedExpansion, partition]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const node = partition.byId.get(selectedId);
+    if (!node) return;
+    const ancestors: Key[] = [];
+    let cur: FileFolderItem | undefined = node;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (cur.parentId && partition.byId.has(cur.parentId)) {
+        ancestors.push(cur.parentId);
+      }
+      cur = cur.parentId ? partition.byId.get(cur.parentId) : undefined;
+    }
+    if (partition.managed.some((f) => f.id === selectedId)) {
+      ancestors.push(GROUP_MANAGED_KEY);
+    } else if (partition.business.some((f) => f.id === selectedId)) {
+      ancestors.push(GROUP_BUSINESS_KEY);
+    } else if (partition.personal.some((f) => f.id === selectedId)) {
+      ancestors.push(GROUP_PERSONAL_KEY);
+    }
+    if (ancestors.length > 0) {
+      setExpandedKeys((prev) => Array.from(new Set([...prev, ...ancestors])));
+    }
+  }, [selectedId, partition]);
+
+  const treeData = useMemo<TreeDataNode[]>(() => {
     const editable = (folder: FileFolderItem) => {
       if (canManage && folder.ownerType !== 'biz' && folder.ownerType !== 'system') return true;
       if (!canManage) return false;
@@ -194,13 +280,6 @@ export default function FolderTree({
       },
     });
 
-    // 两组并列，不再套「根目录 / 系统分类」两层空容器。
-    // 关键：父目录在返回集里时要真的挂成子节点，否则子目录会被压平到组根上。
-    const all = folderNodes;
-    const personal = all.filter((folder) => folder.ownerType === 'user');
-    const catalog = all.filter((folder) => folder.ownerType !== 'user');
-
-    /** 在给定集合内递归成树：父不在集合里的当作本组顶层节点 */
     const buildNodes = (items: FileFolderItem[], parentKey: string, depth: number): TreeDataNode[] => {
       const inGroup = new Set(items.map((folder) => folder.id));
       const childrenOf = new Map<string, FileFolderItem[]>();
@@ -213,11 +292,13 @@ export default function FolderTree({
       const walk = (key: string, level: number): TreeDataNode[] =>
         (childrenOf.get(key) ?? []).map((folder) => {
           const childNodes = walk(folder.id, level + 1);
+          const rawName = folder.name || UNNAMED_FOLDER;
           return {
             key: folder.id,
             title: (
               <FolderLabel
-                folderName={folder.name || UNNAMED_FOLDER}
+                folderName={rawName}
+                displayName={resolveDisplayName(folder)}
                 depth={level}
                 archived={Boolean(folder.archivedAt)}
                 menu={editable(folder) ? menuOf(folder) : undefined}
@@ -229,7 +310,6 @@ export default function FolderTree({
       return walk(parentKey, depth);
     };
 
-    /** 分组标题：可点击（进入该组的总览视图），右键可新建 */
     const groupNode = (
       key: string,
       label: string,
@@ -267,10 +347,13 @@ export default function FolderTree({
     };
 
     return [
-      groupNode('__group_personal__', '我的文件', personal, canManage),
-      groupNode('__group_catalog__', '系统分类', catalog, false),
+      groupNode(GROUP_PERSONAL_KEY, '我的文件', partition.personal, canManage),
+      groupNode(GROUP_BUSINESS_KEY, '教学资料库', partition.business, false),
+      showManagedFolders
+        ? groupNode(GROUP_MANAGED_KEY, '系统托管资源', partition.managed, false)
+        : null,
     ].filter((node): node is TreeDataNode => node !== null);
-  }, [folderNodes, canManage, rootTitle, onCreateChild, onRename, onDelete]);
+  }, [partition, canManage, showManagedFolders, onCreateChild, onRename, onDelete]);
 
   if (loading) {
     return (
@@ -285,15 +368,14 @@ export default function FolderTree({
       <div style={{ maxHeight, overflowY: maxHeight ? 'auto' : undefined, minWidth: 0 }}>
         <ConfigProvider theme={TREE_THEME}>
           <Tree
-            key={treeKey}
             blockNode
-            defaultExpandAll
+            expandedKeys={expandedKeys}
+            onExpand={(keys) => setExpandedKeys(keys)}
             treeData={treeData}
             selectedKeys={selectedId ? [selectedId] : []}
             onSelect={(keys) => {
               if (keys.length === 0) return;
               const key = String(keys[0]);
-              // 点分组标题 = 看该组的「总览」：清空目录筛选，回到根级
               if (key.startsWith('__group_')) {
                 onGroupSelect?.(key);
                 return;

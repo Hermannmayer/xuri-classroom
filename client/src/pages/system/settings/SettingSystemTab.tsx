@@ -628,7 +628,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
       )}
 
       <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
-      <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div data-setting-key="system-schema" className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>数据库结构</div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.75 }}>
           程序版本 {schemaInfo?.version || currentVersion || '—'} · 库结构版本 {schemaInfo?.schemaVersion || '—'} ·{' '}
@@ -671,7 +671,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
       </div>
 
       <hr className="bp-dim" style={{ margin: '18px 0 12px' }} />
-      <div className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div data-setting-key="system-diagnostics" className="bp-card" style={{ padding: 12, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 11, letterSpacing: '0.16em', color: 'var(--bp-text-soft)' }}>诊断日志</div>
         <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.75 }}>
           遇到问题（报错、白屏、批改结果不对）时，先在这里下载诊断日志，连同截图一起发给管理员

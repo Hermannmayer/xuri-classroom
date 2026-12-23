@@ -75,7 +75,7 @@ public class StorageProperties {
 
 
 	/** 非公开上传的单文件上限（MB），公开答题另有 maxPublicFileSizeMb */
-	private long maxFileSizeMb = 200;
+	private long maxFileSizeMb = 2048;
 
 
 	/** 上传并发上限，超过直接 429，避免大图同时解码把堆打满 */

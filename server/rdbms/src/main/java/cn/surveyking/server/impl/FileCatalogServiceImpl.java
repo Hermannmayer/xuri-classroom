@@ -51,8 +51,8 @@ public class FileCatalogServiceImpl implements FileCatalogService {
 
 	private static final int ROOT_SORT_CODE = -1;
 
-	private static final List<String> CATEGORY_NAMES = List.of("考试附件", "题目图片", "试卷与题库", "课程资料", "系统资源", "导入产物",
-			"导出产物", "班级资料", "其它");
+	private static final List<String> CATEGORY_NAMES = List.of("课程资料", "班级资料", "试卷与题库", "考试附件", "题目图片",
+			"导入产物", "导出产物", "系统资源", "其它");
 
 	private static final String DRAWER_ANSWER = "考试附件";
 

@@ -27,6 +27,7 @@ import {
   type UploadProgressInfo,
 } from '../api/file';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useUploadQueue } from '../contexts/UploadQueueContext';
 
 export interface FilePickerModalProps {
   open: boolean;
@@ -128,6 +129,7 @@ export default function FilePickerModal({
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
 
+  const { enqueueFiles } = useUploadQueue();
   const [uploadingName, setUploadingName] = useState('');
   const [progressInfo, setProgressInfo] = useState<UploadProgressInfo | null>(null);
   const openRef = useRef(open);
@@ -273,6 +275,32 @@ export default function FilePickerModal({
     const candidates = accept ? fileList.filter((f) => matchesAccept(f.name, f.type, accept)) : fileList;
     if (!candidates.length) {
       message.warning(`所选文件格式不符合要求（${accept}）`);
+      return;
+    }
+    if (candidates.length > 0 && window.__XURI_UPLOAD_QUEUE__) {
+      await enqueueFiles(
+        candidates.map((file) => ({
+          file,
+          folderId,
+          source: 'file-picker' as const,
+          sourceLabel: '文件选择器',
+          uploadOptions: { publicRead, options: uploadOptions },
+          onSuccess: (uploaded) => {
+            if (!openRef.current) return;
+            if (!multiple) {
+              onOk([uploaded.id], [uploaded]);
+              return;
+            }
+            setSelected((prev) => {
+              const next = new Map(prev);
+              next.set(uploaded.id, uploaded);
+              return next;
+            });
+            void loadLibrary();
+          },
+        })),
+      );
+      message.info(`已加入全局传输中心（${candidates.length} 个文件），关闭窗口仍继续上传`);
       return;
     }
     for (const file of candidates) {

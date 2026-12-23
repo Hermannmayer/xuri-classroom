@@ -46,10 +46,18 @@ interface ImagePolicy {
 }
 
 interface FilePolicy {
+  globalMaxFileSizeMb?: number | null;
+  publicMaxFileSizeMb?: number | null;
   personal?: PolicyRule;
   teacher?: PolicyRule;
   course?: PolicyRule;
   imagePolicy?: ImagePolicy;
+}
+
+export interface StoragePolicyPanelProps {
+  defaultTab?: 'policy' | 'usage';
+  canUpdate?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function formatBytes(bytes?: number) {
@@ -173,8 +181,8 @@ function StorageUsage() {
   );
 }
 
-/** 上传策略面板：三档规则，留空表示沿用全局默认 */
-function UploadPolicy() {
+/** 上传策略面板：全局上限 + 三档规则 + 图片处理策略 */
+function UploadPolicy({ canUpdate = true, onDirtyChange }: { canUpdate?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -182,10 +190,13 @@ function UploadPolicy() {
   const load = useCallback(() => {
     setLoading(true);
     get<FilePolicy>('/api/file/policy')
-      .then((data) => form.setFieldsValue(data || {}))
+      .then((data) => {
+        form.setFieldsValue(data || {});
+        onDirtyChange?.(false);
+      })
       .catch((e: Error) => message.error(e.message))
       .finally(() => setLoading(false));
-  }, [form]);
+  }, [form, onDirtyChange]);
 
   useEffect(() => {
     load();
@@ -196,6 +207,7 @@ function UploadPolicy() {
     setSaving(true);
     try {
       await post('/api/file/policy', values);
+      onDirtyChange?.(false);
       message.success('已保存，新规则对下一次上传生效');
       load();
     } catch (e) {
@@ -207,7 +219,44 @@ function UploadPolicy() {
 
   return (
     <Spin spinning={loading}>
-      <Form form={form} layout="vertical" size="small">
+      <Form
+        form={form}
+        layout="vertical"
+        size="small"
+        disabled={!canUpdate}
+        onValuesChange={() => onDirtyChange?.(true)}
+      >
+        <div
+          data-setting-key="storage-global-limit"
+          style={{
+            border: '1px solid var(--bp-line-soft)',
+            borderRadius: 6,
+            padding: 12,
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600 }}>全站通用上传上限</div>
+          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
+            管理员受整站上限约束；各档位留空时沿用此处默认值（默认 2048 MB，不再被写死在 200 MB）。
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <Form.Item
+              name="globalMaxFileSizeMb"
+              label="整站单文件上限 (MB)"
+              style={{ marginBottom: 0, minWidth: 180 }}
+            >
+              <InputNumber min={10} max={5120} placeholder="默认 2048" style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item
+              name="publicMaxFileSizeMb"
+              label="公开 / 匿名答题附件上限 (MB)"
+              style={{ marginBottom: 0, minWidth: 200 }}
+            >
+              <InputNumber min={1} max={500} placeholder="默认 20" style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+        </div>
+        <div data-setting-key="storage-scene-policy">
         {SCENE_META.map((scene) => (
           <div
             key={scene.key}
@@ -226,7 +275,7 @@ function UploadPolicy() {
                 label="单文件上限 (MB)"
                 style={{ marginBottom: 0, minWidth: 150 }}
               >
-                <InputNumber min={1} max={2048} placeholder="沿用默认" style={{ width: '100%' }} />
+                <InputNumber min={1} max={5120} placeholder="沿用整站默认" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name={[scene.key, 'quotaMb']} label="总配额 (MB)" style={{ marginBottom: 0, minWidth: 150 }}>
                 <InputNumber min={1} max={1048576} placeholder="不限制" style={{ width: '100%' }} />
@@ -241,7 +290,9 @@ function UploadPolicy() {
             </Form.Item>
           </div>
         ))}
+        </div>
         <div
+          data-setting-key="storage-image-policy"
           style={{
             border: '1px solid var(--bp-line-soft)',
             borderRadius: 6,
@@ -274,21 +325,36 @@ function UploadPolicy() {
           </div>
         </div>
       </Form>
-      <Button type="primary" onClick={() => void save()} loading={saving}>
-        保存策略
-      </Button>
+      {canUpdate && (
+        <Button type="primary" onClick={() => void save()} loading={saving}>
+          保存策略
+        </Button>
+      )}
     </Spin>
   );
 }
 
-/** 文件页抽屉：存储占用 + 上传策略 */
-export default function StoragePolicyPanel() {
+/** 存储占用与上传策略面板：系统设置与文件管理抽屉共用 */
+export default function StoragePolicyPanel({
+  defaultTab = 'usage',
+  canUpdate = true,
+  onDirtyChange,
+}: StoragePolicyPanelProps = {}) {
   return (
     <Tabs
       size="small"
+      defaultActiveKey={defaultTab}
       items={[
-        { key: 'usage', label: '空间占用', children: <StorageUsage /> },
-        { key: 'policy', label: '上传限制', children: <UploadPolicy /> },
+        { key: 'policy', label: '上传限制', children: <UploadPolicy canUpdate={canUpdate} onDirtyChange={onDirtyChange} /> },
+        {
+          key: 'usage',
+          label: '空间占用',
+          children: (
+            <div data-setting-key="storage-usage">
+              <StorageUsage />
+            </div>
+          ),
+        },
       ]}
     />
   );

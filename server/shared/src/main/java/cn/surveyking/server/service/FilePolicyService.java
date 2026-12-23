@@ -2,7 +2,9 @@ package cn.surveyking.server.service;
 
 import cn.surveyking.server.domain.dto.SystemInfo;
 
-/** 文件上传策略：读取系统设置里的三档规则（个人 / 老师 / 课程），解析出实际生效值 */
+import java.util.Map;
+
+/** 文件上传策略：读取系统设置里的全局上限与三档规则（个人 / 老师 / 课程），解析出实际生效值 */
 public interface FilePolicyService {
 
 	String SCENE_PERSONAL = "personal";
@@ -22,4 +24,13 @@ public interface FilePolicyService {
 
 	/** 当前登录用户所属档位：老师/管理员是 teacher，其余（含匿名答题）是 personal */
 	String currentScene();
+
+	/** 整站登录上传生效单文件上限（MB）。 */
+	long effectiveGlobalMaxFileSizeMb();
+
+	/** 公开/匿名答题附件生效单文件上限（MB）。 */
+	long effectivePublicMaxFileSizeMb();
+
+	/** 计算当前登录用户在指定档位下的生效上传策略。 */
+	Map<String, Object> effectivePolicyForCurrentUser(String sceneOverride);
 }

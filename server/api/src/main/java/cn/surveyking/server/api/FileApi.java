@@ -240,6 +240,13 @@ public class FileApi {
 		filePolicyService.savePolicy(policy);
 	}
 
+	/** 返回当前登录用户在指定档位下实际生效的上传大小与类型限制 */
+	@GetMapping("/policy/effective")
+	@PreAuthorize("isAuthenticated()")
+	public Map<String, Object> effectiveFilePolicy(@RequestParam(value = "scene", required = false) String scene) {
+		return filePolicyService.effectivePolicyForCurrentUser(scene);
+	}
+
 	@GetMapping("/downloadTemplate")
 	// 下载导入模板：凡是「能导入」的角色都应该能拿到模板（附件导入 / 题目导入 / 题库导入）
 	@PreAuthorize("hasAnyAuthority('file:import','template:import') or hasRole('admin')")

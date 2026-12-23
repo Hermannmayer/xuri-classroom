@@ -30,7 +30,13 @@ export interface ExtensionMenu {
   feature?: string;
 }
 
-export type ExtensionSettingGroup = 'brand' | 'security' | 'business' | 'ops';
+export type ExtensionSettingGroup = 'brand' | 'security' | 'storage' | 'business' | 'ops';
+
+export interface ExtensionSettingSectionItem {
+  id: string;
+  label: string;
+  keywords?: string[];
+}
 
 export interface ExtensionSettingTab {
   key: string;
@@ -38,6 +44,9 @@ export interface ExtensionSettingTab {
   group: ExtensionSettingGroup;
   order?: number;
   perm?: string | string[];
+  description?: string;
+  keywords?: string[];
+  sectionItems?: ExtensionSettingSectionItem[];
   /** 可选：仅当指定特性在当前授权中启用时显示该设置项 */
   feature?: string;
   element: ComponentType<{ canUpdate?: boolean; onDirtyChange?: (dirty: boolean) => void }>;

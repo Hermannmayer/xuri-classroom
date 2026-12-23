@@ -8,12 +8,14 @@ import cn.surveyking.server.core.uitls.NanoIdUtils;
 import cn.surveyking.server.core.uitls.SecurityContextUtils;
 import cn.surveyking.server.domain.dto.FileView;
 import cn.surveyking.server.domain.dto.UploadFileRequest;
+import cn.surveyking.server.service.FilePolicyService;
 import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.storage.StorageProperties;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -83,6 +85,9 @@ public class FileChunkUploadService {
 
 	private final StorageProperties storageProperties;
 
+	@Autowired(required = false)
+	private FilePolicyService filePolicyService;
+
 	public ChunkInitResponse init(ChunkInitRequest request) {
 		String userId = requireCurrentUserId();
 		if (request == null || StringUtils.isBlank(request.getFileName())) {
@@ -92,7 +97,18 @@ public class FileChunkUploadService {
 			throw new ErrorCodeException(ErrorCode.ValidationError, "分片数量不合法");
 		}
 		if (request.getFileSize() == null || request.getFileSize() <= 0 || request.getFileSize() > MAX_TOTAL_BYTES) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "文件大小超出允许范围");
+			throw new ErrorCodeException(ErrorCode.ValidationError, "文件大小超出允许范围（最大 5120 MB）");
+		}
+		if (filePolicyService != null) {
+			Object maxMbObj = filePolicyService.effectivePolicyForCurrentUser(request.getScene()).get("maxFileSizeMb");
+			if (maxMbObj instanceof Number maxMbNum && maxMbNum.longValue() > 0) {
+				long maxMb = maxMbNum.longValue();
+				long maxBytes = maxMb * 1024L * 1024L;
+				if (request.getFileSize() > maxBytes) {
+					throw new ErrorCodeException(ErrorCode.FileSizeExceeded,
+							"文件超过单文件大小上限（当前上限 " + maxMb + " MB），可在「系统设置 → 存储与上传限制」中调整");
+				}
+			}
 		}
 		String ext = extractExtension(request.getFileName());
 		if (StringUtils.isNotBlank(ext) && FORBIDDEN_EXTENSIONS.contains(ext)) {
@@ -556,6 +572,7 @@ public class FileChunkUploadService {
 		private Long fileSize;
 		private Integer totalChunks;
 		private String fingerprint;
+		private String scene;
 	}
 
 	@Data
