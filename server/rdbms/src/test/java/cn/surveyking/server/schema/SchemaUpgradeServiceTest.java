@@ -45,16 +45,27 @@ class SchemaUpgradeServiceTest {
 		assertEquals("2.0.0", newService().detectVersion(spec, withoutColumn));
 	}
 
-	/** 只改数据的版本（requires 为空）不能拿来做结构探测：它永远「匹配」，会把排在它前面的 数据迁移（如 V2.3.1 给角色补权限）当成已执行而静默跳过 */
+	/** 只改数据的版本（requires 为空）不能拿来做结构探测：它永远「匹配」，会把排在它前面的 数据迁移（如 V2.3.1 给角色补权限）当成已执行而静默跳过；
+	 * 且当任何带 requires 的版本均未命中时，应回落到最低的空-requires 基线版本（如 2.0.0），绝不能回落到最新的发版版本（如 2.12.9）。 */
 	@Test
 	void dataOnlyVersionsDoNotMaskStructuralVersion() {
 		SchemaSpec spec = new SchemaSpec();
-		spec.setVersions(Arrays.asList(version("2.1.0", "column:t_template.chapter"), version("2.3.0"),
-				version("2.3.1")));
+		spec.setVersions(Arrays.asList(version("2.0.0"), version("2.1.0", "column:t_template.chapter"),
+				version("2.3.0"), version("2.3.1"), version("2.12.9")));
 		Set<String> withColumn = new HashSet<>(Arrays.asList("table:t_user", "column:t_template.chapter"));
 		assertEquals("2.1.0", newService().detectVersion(spec, withColumn));
 
-		assertEquals("2.3.1", newService().detectVersion(spec, new HashSet<>(Collections.singletonList("table:t_user"))));
+		assertEquals("2.0.0", newService().detectVersion(spec, new HashSet<>(Collections.singletonList("table:t_user"))));
+	}
+
+	/** 真实 schema.json 回归：纯老版卷王库（只有基础表）不应被探测为 2.12.9，而必须落回 2.0.0 基线 */
+	@Test
+	void legacyBaselineDatabaseFallsBackToLowestBaselineVersion() {
+		SchemaUpgradeService service = newService();
+		SchemaSpec realSpec = service.loadSpec();
+		Set<String> baselineOnly = new HashSet<>(
+				Arrays.asList("table:t_user", "table:t_role", "table:t_project", "table:t_sys_info"));
+		assertEquals("2.0.0", service.detectVersion(realSpec, baselineOnly));
 	}
 
 	@Test

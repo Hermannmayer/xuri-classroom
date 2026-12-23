@@ -4,8 +4,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 
 
-DROP TABLE IF EXISTS `t_account`;
-CREATE TABLE `t_account` (
+CREATE TABLE IF NOT EXISTS `t_account` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `user_type` varchar(100) NOT NULL DEFAULT 'SysUser' COMMENT '用户类型',
   `user_id` varchar(64) NOT NULL COMMENT '用户ID',
@@ -36,8 +35,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_answer`;
-CREATE TABLE `t_answer` (
+CREATE TABLE IF NOT EXISTS `t_answer` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `temp_answer` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '暂存答案',
@@ -81,8 +79,7 @@ CREATE TABLE `t_answer` (
 
 
 
-DROP TABLE IF EXISTS `t_project_session`;
-CREATE TABLE `t_project_session` (
+CREATE TABLE IF NOT EXISTS `t_project_session` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属考试/问卷',
   `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '场次名',
@@ -103,8 +100,7 @@ CREATE TABLE `t_project_session` (
   KEY `idx_session_project` (`project_id`,`create_at`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='考试场次：一次实际发放，答卷归属到它';
 
-DROP TABLE IF EXISTS `t_anonymous_subject`;
-CREATE TABLE `t_anonymous_subject` (
+CREATE TABLE IF NOT EXISTS `t_anonymous_subject` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `token_hash` varchar(128) NOT NULL COMMENT '匿名 cookie token 的 SHA-256 十六进制',
   `create_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -118,8 +114,7 @@ CREATE TABLE `t_anonymous_subject` (
 
 
 
-DROP TABLE IF EXISTS `t_answer_item`;
-CREATE TABLE `t_answer_item` (
+CREATE TABLE IF NOT EXISTS `t_answer_item` (
   `id` varchar(64) NOT NULL,
   `answer_id` varchar(64) NOT NULL,
   `project_id` varchar(64) NOT NULL,
@@ -138,8 +133,7 @@ CREATE TABLE `t_answer_item` (
 
 
 
-DROP TABLE IF EXISTS `t_answer_grade`;
-CREATE TABLE `t_answer_grade` (
+CREATE TABLE IF NOT EXISTS `t_answer_grade` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `answer_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 't_answer.id',
   `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '冗余项目 id，便于按项目统计批改进度',
@@ -164,8 +158,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_comm_dict`;
-CREATE TABLE `t_comm_dict` (
+CREATE TABLE IF NOT EXISTS `t_comm_dict` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `code` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '字典编码',
   `name` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '字典中文名称',
@@ -187,8 +180,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_comm_dict_item`;
-CREATE TABLE `t_comm_dict_item` (
+CREATE TABLE IF NOT EXISTS `t_comm_dict_item` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `dict_code` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '字典编码',
   `item_name` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '字典项中文名称',
@@ -212,8 +204,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_dashboard`;
-CREATE TABLE `t_dashboard` (
+CREATE TABLE IF NOT EXISTS `t_dashboard` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `key` varchar(256) NOT NULL COMMENT '仪表盘组件key',
   `type` int DEFAULT NULL COMMENT '仪表盘分类',
@@ -235,8 +226,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_dept`;
-CREATE TABLE `t_dept` (
+CREATE TABLE IF NOT EXISTS `t_dept` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `parent_id` varchar(64) NOT NULL,
   `dept_type` varchar(16) NOT NULL DEFAULT 'org' COMMENT 'org=用户组(教职工) class=班级(学员)',
@@ -317,8 +307,7 @@ CREATE TABLE IF NOT EXISTS `t_class_resource` (
 
 
 
-DROP TABLE IF EXISTS `t_file`;
-CREATE TABLE `t_file` (
+CREATE TABLE IF NOT EXISTS `t_file` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `original_name` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `file_name` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
@@ -359,7 +348,7 @@ CREATE TABLE `t_file` (
 
 
 
-CREATE TABLE `t_file_ref` (
+CREATE TABLE IF NOT EXISTS `t_file_ref` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `file_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `owner_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'project 或 repo',
@@ -371,8 +360,7 @@ CREATE TABLE `t_file_ref` (
   KEY `idx_file_ref_owner` (`owner_type`,`owner_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='文件与项目/题库的引用关系';
 
-DROP TABLE IF EXISTS `t_file_folder`;
-CREATE TABLE `t_file_folder` (
+CREATE TABLE IF NOT EXISTS `t_file_folder` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `parent_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '0',
   `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
@@ -399,8 +387,7 @@ CREATE TABLE `t_file_folder` (
   KEY `idx_folder_path` (`path`(255))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='文件柜目录';
 
-DROP TABLE IF EXISTS `t_file_acl`;
-CREATE TABLE `t_file_acl` (
+CREATE TABLE IF NOT EXISTS `t_file_acl` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `file_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `folder_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
@@ -415,8 +402,7 @@ CREATE TABLE `t_file_acl` (
   KEY `idx_acl_folder` (`folder_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='文件与目录的访问控制';
 
-DROP TABLE IF EXISTS `t_file_share`;
-CREATE TABLE `t_file_share` (
+CREATE TABLE IF NOT EXISTS `t_file_share` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `file_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `token` char(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '独立于文件 id，撤销即失效',
@@ -441,8 +427,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_position`;
-CREATE TABLE `t_position` (
+CREATE TABLE IF NOT EXISTS `t_position` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `name` varchar(50) NOT NULL,
   `code` varchar(20) DEFAULT NULL,
@@ -466,8 +451,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_project`;
-CREATE TABLE `t_project` (
+CREATE TABLE IF NOT EXISTS `t_project` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `parent_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT '0' COMMENT '父ID',
   `name` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin COMMENT '项目名称',
@@ -497,8 +481,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_project_partner`;
-CREATE TABLE `t_project_partner` (
+CREATE TABLE IF NOT EXISTS `t_project_partner` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `uid` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '项目内唯一ID',
   `project_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '项目id',
@@ -529,8 +512,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_repo`;
-CREATE TABLE `t_repo` (
+CREATE TABLE IF NOT EXISTS `t_repo` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '标题',
   `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '备注',
@@ -561,8 +543,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_repo_category`;
-CREATE TABLE `t_repo_category` (
+CREATE TABLE IF NOT EXISTS `t_repo_category` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '分类名（单段，不含 /）',
   `parent_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '上级分类 id；为空表示根',
@@ -583,8 +564,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_repo_partner`;
-CREATE TABLE `t_repo_partner` (
+CREATE TABLE IF NOT EXISTS `t_repo_partner` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '题库id',
   `user_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '成员id',
@@ -609,8 +589,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_repo_template`;
-CREATE TABLE `t_repo_template` (
+CREATE TABLE IF NOT EXISTS `t_repo_template` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `template_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '模板id',
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '模板库id',
@@ -630,8 +609,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_role`;
-CREATE TABLE `t_role` (
+CREATE TABLE IF NOT EXISTS `t_role` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `name` varchar(50) NOT NULL COMMENT '名称',
   `code` varchar(50) NOT NULL COMMENT '编码',
@@ -667,8 +645,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_sys_info`;
-CREATE TABLE `t_sys_info` (
+CREATE TABLE IF NOT EXISTS `t_sys_info` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '主键',
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '系统名称',
   `description` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '系统描述信息',
@@ -697,8 +674,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_repo_tag`;
-CREATE TABLE `t_repo_tag` (
+CREATE TABLE IF NOT EXISTS `t_repo_tag` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属题库；NULL 表示全站通用',
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '标签名（展示用）',
@@ -717,8 +693,7 @@ CREATE TABLE `t_repo_tag` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='题库标签字典';
 
 
-DROP TABLE IF EXISTS `t_tag`;
-CREATE TABLE `t_tag` (
+CREATE TABLE IF NOT EXISTS `t_tag` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `entity_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '实体ID',
   `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '名称',
@@ -737,8 +712,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_template`;
-CREATE TABLE `t_template` (
+CREATE TABLE IF NOT EXISTS `t_template` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `repo_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `serial_no` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '序号',
@@ -773,8 +747,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_user`;
-CREATE TABLE `t_user` (
+CREATE TABLE IF NOT EXISTS `t_user` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `name` varchar(50) NOT NULL COMMENT '真实姓名',
   `dept_id` varchar(64) DEFAULT NULL,
@@ -809,8 +782,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_user_book`;
-CREATE TABLE `t_user_book` (
+CREATE TABLE IF NOT EXISTS `t_user_book` (
   `id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `name` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '问题名称',
   `template_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '模板ID',
@@ -841,8 +813,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_user_dept`;
-CREATE TABLE `t_user_dept` (
+CREATE TABLE IF NOT EXISTS `t_user_dept` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `user_id` varchar(64) NOT NULL COMMENT '用户ID',
   `dept_id` varchar(64) NOT NULL COMMENT '用户组ID（附加组）',
@@ -866,8 +837,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_user_position`;
-CREATE TABLE `t_user_position` (
+CREATE TABLE IF NOT EXISTS `t_user_position` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `user_id` varchar(64) NOT NULL,
   `dept_id` varchar(64) DEFAULT NULL,
@@ -890,8 +860,7 @@ COMMIT;
 
 
 
-DROP TABLE IF EXISTS `t_user_role`;
-CREATE TABLE `t_user_role` (
+CREATE TABLE IF NOT EXISTS `t_user_role` (
   `id` varchar(64) NOT NULL COMMENT 'ID',
   `user_type` varchar(100) NOT NULL DEFAULT 'SysUser' COMMENT '用户类型',
   `user_id` varchar(64) NOT NULL COMMENT '用户ID',

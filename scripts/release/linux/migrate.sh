@@ -38,9 +38,7 @@ DB_NAME="$(env_get "$INSTALL_DIR/app.env" DB_NAME)"; DB_NAME="${DB_NAME:-surveyk
 DB_USER="$(env_get "$INSTALL_DIR/app.env" DB_USER)"; DB_USER="${DB_USER:-root}"
 DB_PASS="$(env_get "$INSTALL_DIR/app.env" DB_PASSWORD)"
 
-shopt -s nullglob
-files=("$MIGRATION_DIR"/*.sql)
-shopt -u nullglob
+mapfile -t files < <(find "$MIGRATION_DIR" -maxdepth 1 -type f -name '*.sql' | sort -V)
 [[ ${#files[@]} -gt 0 ]] || die "migrations/ 里没有 SQL 文件"
 
 say "目标库：$DB_USER@$DB_HOST:$DB_PORT/$DB_NAME"

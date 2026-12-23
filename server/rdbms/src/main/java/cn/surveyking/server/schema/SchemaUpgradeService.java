@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
-import java.sql.Statement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -67,7 +66,7 @@ public class SchemaUpgradeService {
 	private static final String CREATE_VERSION_TABLE = "CREATE TABLE IF NOT EXISTS t_schema_version ("
 			+ "version varchar(32) NOT NULL COMMENT '库结构版本',"
 			+ "applied_at datetime NOT NULL COMMENT '记录时间',"
-			+ "source varchar(256) DEFAULT NULL COMMENT '执行来源（迁移文件名）',"
+			+ "source text DEFAULT NULL COMMENT '执行来源（迁移文件名）',"
 			+ "PRIMARY KEY (version)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
 
 	private final DataSource dataSource;
@@ -137,9 +136,10 @@ public class SchemaUpgradeService {
 
 		List<MigrationScript> pending = pendingScripts(dbVersion, appVersion);
 		if (pending.isEmpty()) {
-
-
 			assertStructureComplete(spec, appVersion);
+			if (dataSource != null && readRecordedVersion() == null && isSemanticVersion(appVersion)) {
+				recordVersion(appVersion, "baseline-verified");
+			}
 			SchemaUpgradeResult result = SchemaUpgradeResult.of(appVersion, dbVersion, Status.OK,
 					"数据库结构已是最新，无需迁移");
 			lastResult = result;
@@ -261,43 +261,66 @@ public class SchemaUpgradeService {
 
 	String detectVersion(SchemaSpec spec, Set<String> snapshot) {
 		snapshot = normalizeAll(snapshot);
-
-
-
 		String recorded = dataSource == null ? null : readRecordedVersion();
+		String structural = detectStructuralVersion(spec, snapshot);
 		if (recorded != null) {
-			return recorded;
+			String ceiling = isSemanticVersion(appVersion) && compare(appVersion, recorded) < 0 ? appVersion : recorded;
+			if (!hasMissingRequiresUpTo(spec, snapshot, ceiling)) {
+				return recorded;
+			}
+			return compare(structural, recorded) < 0 ? structural : recorded;
 		}
+		return structural;
+	}
+
+	private String detectStructuralVersion(SchemaSpec spec, Set<String> snapshot) {
 		List<SchemaSpec.VersionSpec> versions = new ArrayList<>(spec.getVersions());
 		versions.sort(Comparator.comparing(SchemaSpec.VersionSpec::getVersion, SchemaUpgradeService::compare));
-
-
-
-		String fallback = null;
-		for (int i = versions.size() - 1; i >= 0; i--) {
-			SchemaSpec.VersionSpec candidate = versions.get(i);
-			if (candidate.getRequires().isEmpty()) {
-				if (fallback == null) {
-					fallback = candidate.getVersion();
+		String matchedVersion = null;
+		for (SchemaSpec.VersionSpec candidate : versions) {
+			List<String> requires = candidate.getRequires();
+			if (requires == null || requires.isEmpty()) {
+				if (matchedVersion == null) {
+					matchedVersion = candidate.getVersion();
 				}
 				continue;
 			}
-			boolean matched = true;
-			for (String require : candidate.getRequires()) {
-				if (!snapshot.contains(require.toLowerCase(Locale.ROOT))) {
-					matched = false;
-					break;
-				}
+			if (!allPresent(requires, snapshot)) {
+				break;
 			}
-			if (matched) {
-				return candidate.getVersion();
-			}
+			matchedVersion = candidate.getVersion();
 		}
-		if (fallback != null) {
-			return fallback;
+		if (matchedVersion != null) {
+			return matchedVersion;
 		}
 		throw new SchemaUpgradeException("无法识别数据库结构版本：db/schema.json 里没有任何版本能匹配当前库。"
 				+ "可能是库被手工改过，或程序与数据库不是同一套发布。请先备份数据库，再联系维护人员。");
+	}
+
+	private boolean hasMissingRequiresUpTo(SchemaSpec spec, Set<String> snapshot, String ceilingVersion) {
+		for (SchemaSpec.VersionSpec candidate : spec.getVersions()) {
+			if (candidate.getRequires() == null || candidate.getRequires().isEmpty()
+					|| compare(candidate.getVersion(), ceilingVersion) > 0) {
+				continue;
+			}
+			if (!allPresent(candidate.getRequires(), snapshot)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean allPresent(List<String> requires, Set<String> snapshot) {
+		for (String require : requires) {
+			if (!snapshot.contains(require.toLowerCase(Locale.ROOT))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isSemanticVersion(String version) {
+		return version != null && version.trim().matches("^[vV]?\\d+\\.\\d+\\.\\d+$");
 	}
 
 	/** 加载 classpath 下所有命名合规的迁移脚本（不按版本过滤） */
@@ -427,10 +450,18 @@ public class SchemaUpgradeService {
 								}
 							}
 							names.add(source.trim());
-							String joined = String.join(",", names);
-							mergedSource = joined.length() <= 256 ? joined : source;
+							mergedSource = String.join(",", names);
 						}
 					}
+				}
+			}
+			if (mergedSource != null && mergedSource.length() > 256) {
+				try (Statement alterStmt = connection.createStatement()) {
+					alterStmt.execute(
+							"ALTER TABLE t_schema_version MODIFY COLUMN source text DEFAULT NULL COMMENT '执行来源（迁移文件名）'");
+				}
+				catch (SQLException widenEx) {
+					log.warn("[schema] 扩展 t_schema_version.source 列宽失败：{}", widenEx.getMessage());
 				}
 			}
 			try (PreparedStatement ps = connection.prepareStatement(
@@ -442,8 +473,7 @@ public class SchemaUpgradeService {
 			}
 		}
 		catch (SQLException e) {
-
-			log.warn("[schema] 写入 t_schema_version 失败（不影响升级）：{}", e.getMessage());
+			throw new SchemaUpgradeException("写入 t_schema_version 失败（版本 " + version + "）：" + e.getMessage(), e);
 		}
 	}
 

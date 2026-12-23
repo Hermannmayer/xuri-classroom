@@ -226,7 +226,7 @@ wait_healthy_any() {
   deadline=$((SECONDS + HEALTH_TIMEOUT))
   while (( SECONDS < deadline )); do
     body="$(curl -fsS --max-time 5 "http://127.0.0.1:$port/api/system/version" 2>/dev/null || true)"
-    [[ -n "$body" && "$body" == *'"schemaStatus"'* ]] && return 0
+    [[ -n "$body" && "$body" == *'"version":'* ]] && return 0
     sleep 3
   done
   return 1
@@ -269,10 +269,12 @@ main() {
   switch_and_start
   if wait_healthy; then
     local keep="${XURI_BACKUP_KEEP:-5}"
-    local bbase
-    bbase="$(dirname "$BACKUP_PATH")"
-    if [[ -d "$bbase" ]]; then
-      ls -1dt "$bbase"/upgrade-* 2>/dev/null | tail -n +"$((keep + 1))" | xargs -r rm -rf || true
+    if [[ -n "$BACKUP_PATH" ]]; then
+      local bbase
+      bbase="$(dirname "$BACKUP_PATH")"
+      if [[ -d "$bbase" ]]; then
+        ls -1dt "$bbase"/upgrade-* 2>/dev/null | tail -n +"$((keep + 1))" | xargs -r rm -rf || true
+      fi
     fi
     echo
     ok "====== 升级成功 ======"

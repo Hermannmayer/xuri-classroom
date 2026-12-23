@@ -128,13 +128,15 @@ public class SystemUpdateApi {
 		view.put("version", currentVersion);
 		view.put("webBuild", webBuild());
 
-		SchemaUpgradeResult schema = SecurityContextUtils.isAdmin() ? schemaUpgradeService.getLastResult() : null;
+		SchemaUpgradeResult schema = schemaUpgradeService.getLastResult();
 		if (schema != null) {
-			view.put("schemaVersion", schema.getDbVersion());
 			view.put("schemaStatus", schema.getStatus() == null ? null : schema.getStatus().name());
-			view.put("schemaAppVersion", schema.getAppVersion());
-			view.put("schemaMessage", schema.getMessage());
-			view.put("schemaAppliedScripts", schema.getAppliedScripts());
+			if (SecurityContextUtils.isAdmin()) {
+				view.put("schemaVersion", schema.getDbVersion());
+				view.put("schemaAppVersion", schema.getAppVersion());
+				view.put("schemaMessage", schema.getMessage());
+				view.put("schemaAppliedScripts", schema.getAppliedScripts());
+			}
 		}
 		return view;
 	}
@@ -166,7 +168,8 @@ public class SystemUpdateApi {
 		if (!force && cachedUpdate == null) {
 			SystemInfo.UpdateStatus stored = systemService.getUpdateStatus();
 			if (stored != null && stored.getCheckedAt() != null && now - stored.getCheckedAt() < effectiveMs
-					&& !Boolean.TRUE.equals(stored.getHasUpdate())) {
+					&& !Boolean.TRUE.equals(stored.getHasUpdate())
+					&& java.util.Objects.equals(currentVersion, stored.getCurrentVersion())) {
 				UpdateCheckView view = new UpdateCheckView();
 				view.setCheckedAt(stored.getCheckedAt());
 				view.setCurrentVersion(stored.getCurrentVersion());

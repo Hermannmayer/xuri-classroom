@@ -6,17 +6,17 @@ SET NAMES utf8mb4;
 ALTER TABLE `t_project_session`
   MODIFY COLUMN `is_default` tinyint(1) DEFAULT NULL COMMENT '1=默认场次；NULL=普通场次';
 
-UPDATE `t_project_session` SET `is_default` = NULL WHERE `is_default` = 0;
+UPDATE `t_project_session` SET `is_default` = NULL WHERE `is_default` = 0 OR `is_deleted` = 1;
 
 UPDATE `t_project_session` s
 JOIN (
-  SELECT project_id, MIN(create_at) AS keep_at
+  SELECT project_id, MIN(id) AS keep_id
   FROM `t_project_session`
-  WHERE is_default = 1 AND is_deleted = 0
+  WHERE is_default = 1
   GROUP BY project_id HAVING COUNT(*) > 1
 ) d ON d.project_id = s.project_id
 SET s.is_default = NULL
-WHERE s.is_default = 1 AND s.is_deleted = 0 AND s.create_at > d.keep_at;
+WHERE s.is_default = 1 AND s.id <> d.keep_id;
 
 SET @has := (SELECT COUNT(*) FROM information_schema.STATISTICS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_project_session' AND INDEX_NAME = 'uk_session_default');

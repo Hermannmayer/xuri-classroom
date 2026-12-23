@@ -192,10 +192,16 @@ public class UpdateDownloadService {
 		String safeStart = escapeCmdPath(root.resolve("start.cmd"));
 		String script = "@echo off\r\n"
 				+ "chcp 65001 >nul\r\n"
-				+ "timeout /t 3 /nobreak >nul\r\n"
+				+ "set /a tries=0\r\n"
+				+ ":wait_copy\r\n"
+				+ "timeout /t 2 /nobreak >nul\r\n"
 				+ "if exist \"" + safeTarget + "\" copy /Y \"" + safeTarget + "\" \"" + safeTarget + ".bak-" + timestamp + "\" >>\"" + safeLog + "\" 2>&1\r\n"
 				+ "copy /Y \"" + safeSource + "\" \"" + safeTarget + "\" >>\"" + safeLog + "\" 2>&1\r\n"
-				+ "if errorlevel 1 exit /b 1\r\n"
+				+ "if errorlevel 1 (\r\n"
+				+ "  set /a tries+=1\r\n"
+				+ "  if %tries% LSS 15 goto :wait_copy\r\n"
+				+ "  exit /b 1\r\n"
+				+ ")\r\n"
 				+ "del /Q \"" + safeSource + "\" >nul 2>&1\r\n"
 				+ "del /Q \"" + safeFlag + "\" >nul 2>&1\r\n"
 				+ "start \"\" \"" + safeStart + "\" --no-browser\r\n";
@@ -278,17 +284,29 @@ public class UpdateDownloadService {
 		if (version == null || !version.matches("[0-9A-Za-z._-]+")) {
 			throw new IllegalArgumentException("版本号不合法");
 		}
-		try {
-			Files.deleteIfExists(downloadsDir().resolve(version + ".jar"));
-			Path flag = updateDir().resolve("apply.flag");
-			if (Files.isRegularFile(flag) && Files.readString(flag, StandardCharsets.UTF_8).contains("version=" + version)) {
-				Files.deleteIfExists(updateDir().resolve("app.jar"));
-				Files.deleteIfExists(flag);
+		synchronized (fileOpLock) {
+			try {
+				Files.deleteIfExists(downloadsDir().resolve(version + ".jar"));
+				Path flag = updateDir().resolve("apply.flag");
+				if (Files.isRegularFile(flag) && flagMatchesVersion(flag, version)) {
+					Files.deleteIfExists(updateDir().resolve("app.jar"));
+					Files.deleteIfExists(flag);
+				}
+			}
+			catch (Exception e) {
+				throw new IllegalStateException("删除下载记录失败：" + e.getMessage(), e);
 			}
 		}
-		catch (Exception e) {
-			throw new IllegalStateException("删除下载记录失败：" + e.getMessage(), e);
+	}
+
+	private static boolean flagMatchesVersion(Path flag, String version) throws Exception {
+		String expected = "version=" + version;
+		for (String line : Files.readString(flag, StandardCharsets.UTF_8).split("\\R")) {
+			if (expected.equals(line.trim())) {
+				return true;
+			}
 		}
+		return false;
 	}
 
 	private static String escapeCmdPath(Path path) {

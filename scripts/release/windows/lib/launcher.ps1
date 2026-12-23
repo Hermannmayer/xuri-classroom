@@ -2545,12 +2545,14 @@ function Invoke-VersionProbe([int]$Port) {
   }
 }
 
-function Wait-SchemaReady([int]$Port, [string]$ExpectVersion, [int]$TimeoutSec) {
+function Wait-SchemaReady([int]$Port, [string]$ExpectVersion, [int]$TimeoutSec, [switch]$AllowLegacyVersionOnly) {
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   while ((Get-Date) -lt $deadline) {
     $body = Invoke-VersionProbe $Port
     if (-not [string]::IsNullOrWhiteSpace($body)) {
-      if (($body -like ('*"version":"' + $ExpectVersion + '"*')) -and ($body -like '*"schemaStatus"*')) {
+      $verOk = ($body -like ('*"version":"' + $ExpectVersion + '"*'))
+      $schemaOk = $AllowLegacyVersionOnly -or ($body -like '*"schemaStatus"*')
+      if ($verOk -and $schemaOk) {
         return $body
       }
     }
@@ -2637,7 +2639,7 @@ function Invoke-UpgradeCommand {
   $oldJars = @($jars | Where-Object { $_.Version -ne $newVersion })
   $currentVersion = ''
   if ($oldJars.Count -gt 0) {
-    $sorted = @($oldJars | Sort-Object -Property Version)
+    $sorted = @($oldJars | Sort-Object -Property { [version]$_.Version })
     $currentVersion = [string]$sorted[$sorted.Count - 1].Version
   }
 
@@ -2771,13 +2773,17 @@ function Invoke-UpgradeCommand {
   Stop-AppOnly
   $oldDir = Join-Path $backup 'old-jars'
   if (Test-Path -LiteralPath $oldDir) {
+    if ($null -ne $newJar -and (Test-Path -LiteralPath $newJar.Path)) {
+      Remove-Item -LiteralPath $newJar.Path -Force -ErrorAction SilentlyContinue
+      Out-Info ('移除失败的新 jar：' + $newJar.Name)
+    }
     foreach ($f in @(Get-ChildItem -LiteralPath $oldDir -Filter '*.jar' -File)) {
       Copy-Item -LiteralPath $f.FullName -Destination $script:P.App -Force
       Out-Info ('恢复旧 jar：' + $f.Name)
     }
     try {
       Ensure-AppStarted
-      $back = Wait-SchemaReady ([int]$config.Port) $currentVersion 120
+      $back = Wait-SchemaReady ([int]$config.Port) $currentVersion 120 -AllowLegacyVersionOnly
       if ($null -ne $back) {
         Out-Warn '已回滚到升级前版本；数据库结构未被破坏（迁移只做增量）。'
         Out-Info ('备份：' + $backup)

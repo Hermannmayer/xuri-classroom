@@ -26,4 +26,5 @@ SELECT REPLACE(UUID(),'-',''), t.repo_id, jt.tag,
 FROM `t_template` t,
 JSON_TABLE(CAST(t.tag AS JSON), '$[*]' COLUMNS (tag VARCHAR(64) PATH '$')) jt
 WHERE t.tag IS NOT NULL AND t.tag <> ''
+  AND JSON_VALID(t.tag)
   AND jt.tag IS NOT NULL AND TRIM(jt.tag) <> '';

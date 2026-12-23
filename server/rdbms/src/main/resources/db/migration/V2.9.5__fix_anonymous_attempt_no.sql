@@ -1,3 +1,32 @@
+SET NAMES utf8mb4;
+
+SET @add_col := IF(
+    (SELECT COUNT(1) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_answer' AND COLUMN_NAME = 'attempt_no') = 0,
+    'ALTER TABLE t_answer ADD COLUMN attempt_no int NOT NULL DEFAULT 0 COMMENT ''同项目同答题人的第几次作答（从 0 开始）''',
+    'SELECT 1'
+);
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @add_col := IF(
+    (SELECT COUNT(1) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_answer' AND COLUMN_NAME = 'anonymous_subject_id') = 0,
+    'ALTER TABLE t_answer ADD COLUMN anonymous_subject_id varchar(64) DEFAULT NULL COMMENT ''匿名答题主体（t_anonymous_subject.id）；登录用户为 NULL''',
+    'SELECT 1'
+);
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @add_col := IF(
+    (SELECT COUNT(1) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_answer' AND COLUMN_NAME = 'is_anonymous') = 0,
+    'ALTER TABLE t_answer ADD COLUMN is_anonymous tinyint(1) NOT NULL DEFAULT 0 COMMENT ''是否匿名答卷：1 是 0 否''',
+    'SELECT 1'
+);
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 SET @idx_exists := (
     SELECT COUNT(1)
     FROM information_schema.statistics

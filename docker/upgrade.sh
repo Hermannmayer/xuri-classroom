@@ -268,7 +268,7 @@ wait_healthy_any() {
   deadline=$((SECONDS + HEALTH_TIMEOUT))
   while (( SECONDS < deadline )); do
     body="$(curl -fsS --max-time 5 "http://127.0.0.1:$port/api/system/version" 2>/dev/null || true)"
-    [[ -n "$body" && "$body" == *'"schemaStatus"'* ]] && return 0
+    [[ -n "$body" && "$body" == *'"version":'* ]] && return 0
     sleep 3
   done
   return 1

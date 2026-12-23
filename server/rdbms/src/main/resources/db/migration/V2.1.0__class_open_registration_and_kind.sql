@@ -4,6 +4,18 @@ SET NAMES utf8mb4;
 
 SET @col_exists := (
   SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_dept' AND COLUMN_NAME = 'dept_type'
+);
+SET @ddl := IF(@col_exists = 0,
+  'ALTER TABLE t_dept ADD COLUMN dept_type varchar(16) NOT NULL DEFAULT ''org'' COMMENT ''org=用户组(教职工) class=班级(学员)''',
+  'SELECT ''dept_type already exists'' AS skipped_dept_type');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+
+SET @col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_dept' AND COLUMN_NAME = 'class_kind'
 );
 SET @ddl := IF(@col_exists = 0,

@@ -26,9 +26,7 @@ docker info >/dev/null 2>&1 || die "docker 守护进程不可用（用 sudo）"
 MIGRATION_DIR="$SCRIPT_DIR/migrations"
 [[ -d "$MIGRATION_DIR" ]] || die "当前目录不是发布包（缺 migrations/）：$SCRIPT_DIR"
 
-shopt -s nullglob
-files=("$MIGRATION_DIR"/*.sql)
-shopt -u nullglob
+mapfile -t files < <(find "$MIGRATION_DIR" -maxdepth 1 -type f -name '*.sql' | sort -V)
 [[ ${#files[@]} -gt 0 ]] || die "migrations/ 里没有 SQL 文件"
 
 dc() { ( cd "$INSTALL_DIR" && docker compose --env-file .env -f docker-compose.release.yml "$@" ); }
