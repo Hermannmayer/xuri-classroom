@@ -428,6 +428,14 @@
       "_comment": "2.12.9 发版结构契约登记（无结构变更时 requires 为空）",
       "version": "2.12.9",
       "requires": []
+    },
+    {
+      "_comment": "2.12.10 兜底确保班级授权表与用户组角色绑定表在历史库升级后完整存在",
+      "version": "2.12.10",
+      "requires": [
+        "table:t_class_partner",
+        "table:t_dept_role"
+      ]
     }
   ]
 }

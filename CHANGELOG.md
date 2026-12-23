@@ -14,6 +14,20 @@
 
 <!-- version list -->
 
+## v2.12.10 (2026-12-23)
+
+### 数据库与升级链路加固
+
+- **结构版本探测与历史库升级加固**：
+  - `SchemaUpgradeService` 改为正向累积结构契约探测，修复老库（无 `t_schema_version`）或中间缺表/缺列时跳过历史迁移导致启动失败的问题；新增 `t_schema_version.source` 自动扩宽至 `TEXT` 与写入失败显式报错，首次空库校验后自动落盘基线版本；
+  - 新增 `V2.12.10__ensure_baseline_tables.sql` 与多项历史迁移幂等补齐（`t_class_partner`、`t_dept_role`、`t_class_resource`、`t_audit_log`、`t_user_book`、`t_user.ui_theme`、`t_dept.dept_type`、`t_answer` 匿名与班级字段、`V2.5.3` 去重逻辑、`V2.7.0` `JSON_VALID` 防护）；
+  - `init-mysql.sql` 去除 `DROP TABLE IF EXISTS`，统一改为 `CREATE TABLE IF NOT EXISTS`，避免误执行清库。
+- **三端升级与迁移脚本修复**：
+  - `GET /api/system/version` 在迁移完成后对未登录探活返回粗粒度 `schemaStatus` 枚举（敏感明细继续仅限管理员），修复 Docker / Linux / Windows 官方升级脚本健康校验 100% 超时回滚的问题，并兼容旧版本回滚探活；
+  - 修复 `docker/migrate.sh` 与 `scripts/release/linux/migrate.sh` 按字典序执行 SQL 导致 `V2.11.2` 早于 `V2.7.0` 报错的问题（改用 `sort -V`）；
+  - 修复 Windows `upgrade.cmd` 回滚时未移除失败新 jar、旧 jar 版本按字符串排序的问题，以及应用内 Windows 更新器复制重试与下载记录精确匹配。
+- **文件管理与扩展能力**：
+  - 包含 v2.12.9 之后的文件夹上传、有界并发上传队列与重试、外部存储 SPI、文件管理器扩展槽位与 `APP_VERSION` 覆盖支持。
 ## v2.12.9 (2026-12-21)
 
 ### 新功能与体验
