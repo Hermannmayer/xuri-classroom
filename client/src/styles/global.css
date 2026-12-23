@@ -800,6 +800,24 @@ body {
 :root .ant-modal .ant-modal-close {
   color: var(--xuri-text-secondary);
 }
+
+:root .ant-modal-confirm .ant-modal-content,
+:root .ant-modal-confirm .ant-modal-container {
+  border: 1px solid var(--xuri-border-color);
+  border-radius: var(--xuri-radius-lg);
+  background: var(--xuri-bg-elevated);
+  color: var(--xuri-text-primary);
+  box-shadow: var(--xuri-shadow-modal);
+}
+:root .ant-modal-confirm .ant-modal-confirm-btns .ant-btn {
+  border-radius: var(--xuri-radius-sm);
+}
+:root .ant-modal-confirm .ant-modal-confirm-body > .anticon {
+  color: var(--xuri-color-warning, #d97706);
+}
+:root .ant-modal-confirm-error .ant-modal-confirm-body > .anticon {
+  color: var(--xuri-color-danger, #dc2626);
+}
 :root .ant-modal-mask {
   background: var(--xuri-bg-mask);
 }

@@ -581,7 +581,17 @@ export default function GradeDrawer({ open, answerId, queueIds, onSelectAnswer, 
           </div>
         ) : null}
         {ai.data?.reason ? <div style={{ marginTop: 6 }}>理由：{ai.data.reason}</div> : null}
-        <ExtensionSlot name="ai.result.footer" slotProps={{ mocked: ai.data?.mocked, scene: 'grade' }} />
+        <ExtensionSlot
+          name="ai.result.footer"
+          slotProps={{
+            mocked: ai.data?.mocked,
+            scene: 'grade',
+            questionId: item.questionId,
+            questionStem: item.title || '',
+            maxScore: item.maxScore,
+            referenceAnswer: item.correctAnswer || '',
+          }}
+        />
         {outOfRange ? (
           <div style={{ marginTop: 4, color: 'var(--bp-orange)' }}>
             建议分超过本题满分，采纳时会按满分截断。

@@ -281,7 +281,7 @@ export default function UploadQueueDock() {
       <Drawer
         title="传输中心"
         placement="right"
-        size="min(440px, 100vw)"
+        size={isMobile ? '100vw' : 480}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         extra={
@@ -318,10 +318,10 @@ export default function UploadQueueDock() {
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'all', label: `全部 (${tasks.length})` },
-            { key: 'active', label: `上传中 (${activeCount})` },
-            { key: 'processing', label: `后台处理 (${processingCount})` },
+            { key: 'active', label: `上传 (${activeCount})` },
+            { key: 'processing', label: `处理 (${processingCount})` },
             { key: 'failed', label: `异常 (${failedCount})` },
-            { key: 'done', label: `已完成 (${tasks.filter((t) => t.status === 'done').length})` },
+            { key: 'done', label: `完成 (${tasks.filter((t) => t.status === 'done').length})` },
           ]}
         />
         {filteredTasks.length === 0 ? (

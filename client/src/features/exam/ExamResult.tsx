@@ -991,7 +991,21 @@ export default function ExamResult() {
             {fileViews.length > 0 ? ` · 另有 ${fileViews.length} 题资料作答不计分` : ''} · 判定以发布方设置为准
           </div>
         )}
-        <ExtensionSlot name="exam.result.footer" />
+        <ExtensionSlot
+          name="exam.result.footer"
+          slotProps={{
+            projectId: id,
+            wrongQuestions: views
+              .filter((v) => v.judgeable && (v.status === 'wrong' || v.status === 'partial'))
+              .map((v) => ({
+                questionId: v.q.id,
+                title: v.q.title,
+                userAnswer: v.answerLines.join('、'),
+                correctAnswer: v.correctText || '',
+                analysis: v.analysis || '',
+              })),
+          }}
+        />
         <BrandFooter variant="result" />
       </div>
     </div>

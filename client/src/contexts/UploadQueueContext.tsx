@@ -47,6 +47,7 @@ export interface UploadQueueTask {
   fileItem?: FileItem;
   uploadOptions?: Omit<SmartUploadOptions, 'onProgress' | 'onProgressDetail' | 'signal'>;
   external?: boolean;
+  meta?: Record<string, string | number | boolean | undefined>;
   createdAt: number;
 }
 
@@ -64,6 +65,7 @@ export interface EnqueueUploadInput {
 
 export interface ExternalTaskPatch {
   id: string;
+  replaceId?: string;
   fileName: string;
   fileSize?: number;
   source?: UploadTaskSource;
@@ -74,6 +76,7 @@ export interface ExternalTaskPatch {
   speedBytesPerSec?: number;
   etaSec?: number;
   error?: string;
+  meta?: Record<string, string | number | boolean | undefined>;
 }
 
 interface UploadQueueContextValue {
@@ -102,6 +105,7 @@ declare global {
     __XURI_UPLOAD_QUEUE__?: {
       enqueueFiles: (inputs: EnqueueUploadInput[]) => Promise<void>;
       upsertExternalTask: (patch: ExternalTaskPatch) => void;
+      getTasks: () => UploadQueueTask[];
       openDrawer: () => void;
     };
   }
@@ -297,27 +301,29 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
   const upsertExternalTask = useCallback((patch: ExternalTaskPatch) => {
     setTasks((prev) => {
-      const idx = prev.findIndex((item) => item.id === patch.id);
+      let idx = prev.findIndex((item) => item.id === patch.id);
+      if (idx < 0 && patch.replaceId) {
+        idx = prev.findIndex((item) => item.id === patch.replaceId);
+      }
       const next = [...prev];
+      const { replaceId: _ignoredReplace, meta, ...rest } = patch;
       if (idx >= 0) {
+        const cur = next[idx];
         next[idx] = {
-          ...next[idx],
-          ...patch,
+          ...cur,
+          ...rest,
+          id: patch.id,
+          meta: meta ? { ...(cur.meta || {}), ...meta } : cur.meta,
           external: true,
         };
       } else {
         next.unshift({
-          id: patch.id,
-          fileName: patch.fileName,
+          ...rest,
           fileSize: patch.fileSize ?? 0,
           source: patch.source ?? 'vod',
           sourceLabel: patch.sourceLabel ?? '视频课程',
-          returnUrl: patch.returnUrl,
-          status: patch.status,
           percent: patch.percent ?? 0,
-          speedBytesPerSec: patch.speedBytesPerSec,
-          etaSec: patch.etaSec,
-          error: patch.error,
+          meta,
           external: true,
           createdAt: Date.now(),
         });
@@ -407,6 +413,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
     window.__XURI_UPLOAD_QUEUE__ = {
       enqueueFiles,
       upsertExternalTask,
+      getTasks: () => tasksRef.current,
       openDrawer: () => setDrawerOpen(true),
     };
     return () => {
