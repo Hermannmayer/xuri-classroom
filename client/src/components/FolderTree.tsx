@@ -5,11 +5,12 @@ import { ConfigProvider, Dropdown, Empty, Spin, Tooltip, Tree } from 'antd';
 import type { MenuProps, ThemeConfig, TreeDataNode } from 'antd';
 import { FolderOutlined } from '@ant-design/icons';
 import type { FileFolderItem } from '../api/file';
+import { naturalCompareZh } from '../utils/naturalSort';
 import { RAIL_COUNT, RAIL_LABEL_TWO_LINES, RAIL_ROW, RAIL_TREE_INDENT } from './LeftRail';
 
-const GROUP_PERSONAL_KEY = '__group_personal__';
-const GROUP_BUSINESS_KEY = '__group_business__';
-const GROUP_MANAGED_KEY = '__group_managed__';
+export const GROUP_PERSONAL_KEY = '__group_personal__';
+export const GROUP_BUSINESS_KEY = '__group_business__';
+export const GROUP_MANAGED_KEY = '__group_managed__';
 
 const BUSINESS_DRAWER_ORDER = ['课程资料', '班级资料', '试卷与题库'];
 const BUSINESS_DRAWER_SET = new Set(BUSINESS_DRAWER_ORDER);
@@ -138,6 +139,7 @@ function FolderLabel({
 export default function FolderTree({
   folders,
   selectedId,
+  selectedGroupKey,
   onSelect,
   canManage = false,
   showManagedFolders = false,
@@ -150,6 +152,7 @@ export default function FolderTree({
 }: {
   folders: FileFolderItem[];
   selectedId?: string;
+  selectedGroupKey?: string;
   onSelect: (folderId?: string) => void;
   canManage?: boolean;
   showManagedFolders?: boolean;
@@ -210,7 +213,7 @@ export default function FolderTree({
       return (
         (a.depth || 0) - (b.depth || 0) ||
         (a.sortCode || 0) - (b.sortCode || 0) ||
-        (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN')
+        naturalCompareZh(a.name || '', b.name || '')
       );
     };
 
@@ -290,7 +293,10 @@ export default function FolderTree({
         else childrenOf.set(key, [folder]);
       });
       const walk = (key: string, level: number): TreeDataNode[] =>
-        (childrenOf.get(key) ?? []).map((folder) => {
+        (childrenOf.get(key) ?? [])
+          .slice()
+          .sort((a, b) => naturalCompareZh(a.name || '', b.name || ''))
+          .map((folder) => {
           const childNodes = walk(folder.id, level + 1);
           const rawName = folder.name || UNNAMED_FOLDER;
           return {
@@ -372,10 +378,17 @@ export default function FolderTree({
             expandedKeys={expandedKeys}
             onExpand={(keys) => setExpandedKeys(keys)}
             treeData={treeData}
-            selectedKeys={selectedId ? [selectedId] : []}
+            selectedKeys={selectedId ? [selectedId] : selectedGroupKey ? [selectedGroupKey] : []}
             onSelect={(keys) => {
               if (keys.length === 0) return;
               const key = String(keys[0]);
+              if (key === GROUP_PERSONAL_KEY) {
+                const personalRoot = partition.personal.find((f) => !f.parentId || f.parentId === '0');
+                if (personalRoot) {
+                  onSelect(personalRoot.id);
+                  return;
+                }
+              }
               if (key.startsWith('__group_')) {
                 onGroupSelect?.(key);
                 return;

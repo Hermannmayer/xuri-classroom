@@ -205,6 +205,7 @@ export default function EditorThemeDrawer({
       <FilePickerModal
         open={Boolean(pickerField)}
         title="选择主题图片"
+        contextKey="survey:theme"
         multiple={false}
         accept="image/*"
         publicRead

@@ -40,4 +40,9 @@ public interface FileFolderService {
 	/** 物理清理回收站里超过保留天数的目录，返回删除的目录行数 */
 	int purgeExpiredTrash(int retentionDays);
 
+	/** 判断当前登录用户是否可浏览指定目录。 */
+	default boolean canReadFolder(String folderId) {
+		return true;
+	}
+
 }

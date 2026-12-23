@@ -55,4 +55,16 @@ public class FileQuery extends PageQuery {
 
 	String deletedTo;
 
+	/** true 且未传 folderId 与 keyword 时不平铺子目录文件 */
+	Boolean directOnly;
+
+	/** 全局关键词搜索时是否排除系统托管资源（默认 true） */
+	Boolean excludeManaged;
+
+	/** 排序字段：name / size / createAt */
+	String sortField;
+
+	/** 排序方向：asc / desc */
+	String sortOrder;
+
 }

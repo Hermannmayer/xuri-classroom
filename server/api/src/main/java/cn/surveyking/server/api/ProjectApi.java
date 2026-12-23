@@ -77,6 +77,14 @@ public class ProjectApi {
 		return projectService.getProject(id);
 	}
 
+	/** 考前一键预热试卷定义至本地缓存。 */
+	@PostMapping("/{id}/warmup")
+	@PreAuthorize("hasAuthority('project:update') or hasRole('admin')")
+	@EnableDataPerm(key = "#id", minAccessLevel = 2)
+	public Map<String, Object> warmupProject(@PathVariable("id") String id) {
+		return projectService.warmupProject(id);
+	}
+
 	/** 场次列表；返回 该试卷的全部场次（默认场次排最前），缺默认场次会自动补一个 */
 	@GetMapping("/{id}/sessions")
 	@PreAuthorize("hasAuthority('project:detail')")

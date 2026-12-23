@@ -42,6 +42,7 @@ public class CacheConfig {
 		DEFAULT_SIZES.put(CacheConsts.reportCacheName, 200L);
 
 		DEFAULT_TTLS.put(CacheConsts.reportCacheName, Duration.ofSeconds(30));
+		DEFAULT_TTLS.put(CacheConsts.projectCache, Duration.ofSeconds(60));
 	}
 
 	private Map<String, Long> sizes;

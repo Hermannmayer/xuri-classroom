@@ -398,6 +398,7 @@ export default function RichTextEditor({
       {mode !== 'answer' && (
         <FilePickerModal
           open={pickerOpen}
+          contextKey="richtext:image"
           multiple={false}
           accept="image/*,png,jpg,jpeg,gif,webp,bmp,svg,ico"
           onCancel={() => setPickerOpen(false)}

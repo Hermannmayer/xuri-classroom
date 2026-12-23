@@ -262,6 +262,7 @@ export default function FileQuestionEditor({
       </div>
       <FilePickerModal
         open={pickerOpen}
+        contextKey="survey:file-question"
         onCancel={() => setPickerOpen(false)}
         onOk={(ids, files) => {
           onFileIdsChange((current) => {

@@ -11,9 +11,9 @@ import cn.surveyking.server.domain.dto.ProjectStatusRequest;
 import cn.surveyking.server.domain.dto.ProjectTreeNode;
 import cn.surveyking.server.domain.dto.ProjectView;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 
 import java.util.List;
+import java.util.Map;
 
 
 
@@ -29,8 +29,10 @@ public interface ProjectService {
 	/** 分类列表（分类名 + 该项目数），只统计当前用户可见的项目；mode 为空时统计全部类型 */
 	List<ProjectCategoryView> listCategories(String mode);
 
-	@Cacheable(value = CacheConsts.projectCache, key = "#id", condition = "#p0!=null", unless = "#result == null")
 	ProjectView getProject(String id);
+
+	/** 考前预热热试卷缓存并返回耗时信息。 */
+	Map<String, Object> warmupProject(String id);
 
 	ProjectView addProject(ProjectRequest request);
 

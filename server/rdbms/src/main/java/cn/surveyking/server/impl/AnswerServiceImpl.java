@@ -92,6 +92,17 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 	@org.springframework.beans.factory.annotation.Autowired
 	private ProjectSessionService projectSessionService;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.springframework.cache.CacheManager cacheManager;
+
+	@org.springframework.beans.factory.annotation.Value("${sk.exam.async-post-submit:true}")
+	private boolean asyncPostSubmit = true;
+
+	private static final java.util.concurrent.ExecutorService POST_SUBMIT_EXECUTOR = java.util.concurrent.Executors
+		.newVirtualThreadPerTaskExecutor();
+
+	private static final java.util.concurrent.Semaphore POST_SUBMIT_PERMITS = new java.util.concurrent.Semaphore(32);
+
 	private static final int ANSWERER_NAME_MAX = 64;
 
 	@Override
@@ -520,19 +531,35 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			}
 			throw duplicate;
 		}
-		rebuildAnswerItems(scored);
+		runPostSubmit(() -> rebuildAnswerItems(scored));
 		log.info("交卷落库: projectId={}, answerId={}, attemptNo={}, anonymous={}, examScore={}",
 				scored.getProjectId(), scored.getId(), scored.getAttemptNo(), scored.getIsAnonymous(),
 				scored.getExamScore());
 		return answerViewMapper.toView(scored);
 	}
 
+	private Project loadProjectCached(String projectId) {
+		if (!StringUtils.hasText(projectId)) {
+			return null;
+		}
+		org.springframework.cache.Cache cache = cacheManager == null ? null
+				: cacheManager.getCache(cn.surveyking.server.core.constant.CacheConsts.projectCache);
+		if (cache != null) {
+			Project cached = cache.get(projectId, Project.class);
+			if (cached != null) {
+				return cached;
+			}
+		}
+		Project loaded = projectMapper.selectById(projectId);
+		if (loaded != null && cache != null) {
+			cache.put(projectId, loaded);
+		}
+		return loaded;
+	}
+
 	/** 项目是否要求登录才能作答；项目/设置缺失按「不要求」处理，避免匿名入口被误判 */
 	private boolean isLoginRequired(String projectId) {
-		if (!StringUtils.hasText(projectId)) {
-			return false;
-		}
-		Project project = projectMapper.selectById(projectId);
+		Project project = loadProjectCached(projectId);
 		return project != null && project.getSetting() != null && project.getSetting().getAnswerSetting() != null
 				&& Boolean.TRUE.equals(project.getSetting().getAnswerSetting().getLoginRequired());
 	}
@@ -562,10 +589,7 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 
 	/** 项目是否要求答题人姓名必填；项目/设置缺失按「不必填」处理，避免匿名入口被误拦 */
 	private boolean isAnswererNameRequired(String projectId) {
-		if (!StringUtils.hasText(projectId)) {
-			return false;
-		}
-		Project project = projectMapper.selectById(projectId);
+		Project project = loadProjectCached(projectId);
 		return project != null && project.getSetting() != null && project.getSetting().getAnswerSetting() != null
 				&& Boolean.TRUE.equals(project.getSetting().getAnswerSetting().getAnswererNameRequired());
 	}
@@ -660,7 +684,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 					previous == null ? null : previous.getCreateBy()));
 		answer = answerScoringService.beforeSaveAnswer(answer, previous);
 		updateById(answer);
-		rebuildAnswerItems(answer);
+		final Answer projectedAnswer = answer;
+		runPostSubmit(() -> rebuildAnswerItems(projectedAnswer));
 		return answerViewMapper.toView(answer);
 	}
 
@@ -918,6 +943,28 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		else {
 			action.run();
 		}
+	}
+
+	private void runPostSubmit(Runnable action) {
+		if (!asyncPostSubmit
+				|| !org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+			action.run();
+			return;
+		}
+		runAfterCommit(() -> {
+			if (!POST_SUBMIT_PERMITS.tryAcquire()) {
+				action.run();
+				return;
+			}
+			POST_SUBMIT_EXECUTOR.submit(() -> {
+				try {
+					action.run();
+				}
+				finally {
+					POST_SUBMIT_PERMITS.release();
+				}
+			});
+		});
 	}
 
 	@Override

@@ -9,13 +9,14 @@ import {
   Modal,
   Progress,
   Segmented,
+  Select,
   Space,
   Table,
   Tag,
   Upload,
 } from 'antd';
 import { FolderAddOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
-import FolderTree from './FolderTree';
+import FolderTree, { GROUP_BUSINESS_KEY, GROUP_MANAGED_KEY } from './FolderTree';
 import TableScrollRegion from './TableScrollRegion';
 import {
   createFolder,
@@ -35,11 +36,35 @@ export interface FilePickerModalProps {
   multiple?: boolean;
   accept?: string;
   folderId?: string;
+  contextKey?: string;
+  defaultSort?: 'name_asc' | 'name_desc' | 'time_desc' | 'time_asc' | 'size_desc' | 'size_asc';
   publicRead?: boolean;
   uploadOptions?: Record<string, unknown>;
   uploadExtraSlot?: ReactNode;
   onCancel: () => void;
   onOk: (ids: string[], files: FileItem[]) => void;
+}
+
+type SortPreset = 'name_asc' | 'name_desc' | 'time_desc' | 'time_asc' | 'size_desc' | 'size_asc';
+
+const SORT_OPTIONS: Array<{ label: string; value: SortPreset }> = [
+  { label: '名称自然序 ↑', value: 'name_asc' },
+  { label: '名称自然序 ↓', value: 'name_desc' },
+  { label: '最新上传', value: 'time_desc' },
+  { label: '最早上传', value: 'time_asc' },
+  { label: '大小 ↓', value: 'size_desc' },
+  { label: '大小 ↑', value: 'size_asc' },
+];
+
+function splitSort(preset: SortPreset): { sortField: 'name' | 'size' | 'createAt'; sortOrder: 'asc' | 'desc' } {
+  switch (preset) {
+    case 'name_asc': return { sortField: 'name', sortOrder: 'asc' };
+    case 'name_desc': return { sortField: 'name', sortOrder: 'desc' };
+    case 'time_asc': return { sortField: 'createAt', sortOrder: 'asc' };
+    case 'size_desc': return { sortField: 'size', sortOrder: 'desc' };
+    case 'size_asc': return { sortField: 'size', sortOrder: 'asc' };
+    default: return { sortField: 'createAt', sortOrder: 'desc' };
+  }
 }
 
 type QuickCategory = 'all' | 'video' | 'image' | 'doc' | 'other';
@@ -103,6 +128,8 @@ export default function FilePickerModal({
   multiple = true,
   accept,
   folderId: initialFolderId,
+  contextKey = 'global',
+  defaultSort,
   publicRead,
   uploadOptions,
   uploadExtraSlot,
@@ -111,9 +138,24 @@ export default function FilePickerModal({
 }: FilePickerModalProps) {
   const isMobile = useIsMobile();
   const seqRef = useRef(0);
+  const storageDirKey = `xuri_file_picker_dir_${contextKey}`;
+  const storageSortKey = `xuri_file_picker_sort_${contextKey}`;
+  const resolvedDefaultSort: SortPreset =
+    defaultSort || (accept?.toLowerCase().includes('video/') ? 'name_asc' : 'time_desc');
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
   const [foldersLoading, setFoldersLoading] = useState(false);
+  const [folderReady, setFolderReady] = useState(false);
   const [folderId, setFolderId] = useState<string | undefined>(initialFolderId);
+  const [activeGroup, setActiveGroup] = useState<string | undefined>();
+  const [sortPreset, setSortPreset] = useState<SortPreset>(() => {
+    try {
+      const saved = window.localStorage.getItem(storageSortKey) as SortPreset | null;
+      if (saved && SORT_OPTIONS.some((o) => o.value === saved)) return saved;
+    } catch {
+      // 忽略存储异常
+    }
+    return resolvedDefaultSort;
+  });
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState('');
   const [quickCat, setQuickCat] = useState<QuickCategory>('all');
@@ -138,12 +180,21 @@ export default function FilePickerModal({
   useEffect(() => {
     openRef.current = open;
     if (open) {
-      setFolderId(initialFolderId);
+      setFolderReady(false);
+      setActiveGroup(undefined);
+      try {
+        const saved = window.localStorage.getItem(storageSortKey) as SortPreset | null;
+        setSortPreset(saved && SORT_OPTIONS.some((o) => o.value === saved) ? saved : resolvedDefaultSort);
+      } catch {
+        setSortPreset(resolvedDefaultSort);
+      }
       return;
     }
     uploadAbortRef.current?.abort();
     uploadAbortRef.current = null;
     setFolderId(undefined);
+    setActiveGroup(undefined);
+    setFolderReady(false);
     setKeywordInput('');
     setKeyword('');
     setQuickCat('all');
@@ -152,19 +203,44 @@ export default function FilePickerModal({
     setUploadingName('');
     setProgressInfo(null);
     setDraggingOver(false);
-  }, [open, initialFolderId]);
+  }, [open, storageSortKey, resolvedDefaultSort]);
+
+  const personalRootId = useMemo(
+    () => folders.find((f) => f.ownerType === 'user' && (!f.parentId || f.parentId === '0'))?.id,
+    [folders],
+  );
 
   const loadFolders = useCallback(async () => {
     setFoldersLoading(true);
     try {
       const list = await listFolders();
-      setFolders(Array.isArray(list) ? list : []);
+      const normalized = Array.isArray(list) ? list : [];
+      setFolders(normalized);
+      let nextId: string | undefined;
+      if (initialFolderId && normalized.some((f) => f.id === initialFolderId)) {
+        nextId = initialFolderId;
+      } else {
+        try {
+          const remembered = window.localStorage.getItem(storageDirKey);
+          if (remembered && normalized.some((f) => f.id === remembered)) {
+            nextId = remembered;
+          }
+        } catch {
+          // 忽略存储异常
+        }
+      }
+      if (!nextId) {
+        nextId = normalized.find((f) => f.ownerType === 'user' && (!f.parentId || f.parentId === '0'))?.id;
+      }
+      setFolderId(nextId);
+      setActiveGroup(undefined);
     } catch (error) {
       message.error((error as Error).message);
     } finally {
       setFoldersLoading(false);
+      setFolderReady(true);
     }
-  }, []);
+  }, [initialFolderId, storageDirKey]);
 
   useEffect(() => {
     return () => {
@@ -203,13 +279,24 @@ export default function FilePickerModal({
   const loadLibrary = useCallback(async () => {
     seqRef.current += 1;
     const seq = seqRef.current;
+    if (activeGroup && !keyword) {
+      setRows([]);
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const { sortField, sortOrder } = splitSort(sortPreset);
       const res = await listPickerFiles({
         keyword: keyword || undefined,
-        folderId,
+        folderId: keyword ? undefined : folderId,
         kind: backendKind,
         publicOnly: publicRead ? true : undefined,
+        directOnly: !folderId && !keyword,
+        excludeManaged: true,
+        sortField,
+        sortOrder,
         current: page,
         pageSize,
       });
@@ -224,7 +311,7 @@ export default function FilePickerModal({
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [keyword, folderId, backendKind, publicRead, page, pageSize]);
+  }, [keyword, folderId, activeGroup, backendKind, publicRead, sortPreset, page, pageSize]);
 
   useEffect(() => {
     return () => {
@@ -234,14 +321,16 @@ export default function FilePickerModal({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !folderReady) return;
     void loadLibrary();
-  }, [open, loadLibrary]);
+  }, [open, folderReady, loadLibrary]);
+
+  const uploadTargetFolderId = folderId || personalRootId;
 
   const currentFolderName = useMemo(() => {
-    if (!folderId) return '全部文件';
-    return folders.find((f) => f.id === folderId)?.name || '当前目录';
-  }, [folderId, folders]);
+    if (!uploadTargetFolderId) return '我的文件';
+    return folders.find((f) => f.id === uploadTargetFolderId)?.name || '当前目录';
+  }, [uploadTargetFolderId, folders]);
 
   const visibleRows = useMemo(
     () =>
@@ -281,7 +370,7 @@ export default function FilePickerModal({
       await enqueueFiles(
         candidates.map((file) => ({
           file,
-          folderId,
+          folderId: uploadTargetFolderId,
           source: 'file-picker' as const,
           sourceLabel: '文件选择器',
           uploadOptions: { publicRead, options: uploadOptions },
@@ -318,7 +407,7 @@ export default function FilePickerModal({
       uploadAbortRef.current = controller;
       try {
         const uploaded = await uploadFileSmart(file, {
-          folderId,
+          folderId: uploadTargetFolderId,
           publicRead,
           options: uploadOptions,
           signal: controller.signal,
@@ -430,11 +519,27 @@ export default function FilePickerModal({
               folders={folders}
               loading={foldersLoading}
               selectedId={folderId}
-              rootTitle="全部文件"
+              selectedGroupKey={activeGroup}
+              rootTitle="我的文件"
               maxHeight={isMobile ? 160 : 410}
               onSelect={(next) => {
                 setFolderId(next);
+                setActiveGroup(undefined);
                 setPage(1);
+                if (next) {
+                  try {
+                    window.localStorage.setItem(storageDirKey, next);
+                  } catch {
+                    // 忽略存储异常
+                  }
+                }
+              }}
+              onGroupSelect={(groupKey) => {
+                if (groupKey === GROUP_BUSINESS_KEY || groupKey === GROUP_MANAGED_KEY) {
+                  setFolderId(undefined);
+                  setActiveGroup(groupKey);
+                  setPage(1);
+                }
               }}
             />
           </div>
@@ -493,14 +598,31 @@ export default function FilePickerModal({
                   />
                 ) : null}
               </Space>
-              <Input
-                allowClear
-                prefix={<SearchOutlined />}
-                placeholder="搜索文件名"
-                value={keywordInput}
-                onChange={(event) => setKeywordInput(event.target.value)}
-                style={{ width: isMobile ? '100%' : 200 }}
-              />
+              <Space wrap size={6}>
+                <Select<SortPreset>
+                  size="small"
+                  value={sortPreset}
+                  options={SORT_OPTIONS}
+                  style={{ width: 126 }}
+                  onChange={(next) => {
+                    setSortPreset(next);
+                    setPage(1);
+                    try {
+                      window.localStorage.setItem(storageSortKey, next);
+                    } catch {
+                      // 忽略存储异常
+                    }
+                  }}
+                />
+                <Input
+                  allowClear
+                  prefix={<SearchOutlined />}
+                  placeholder="搜索文件名"
+                  value={keywordInput}
+                  onChange={(event) => setKeywordInput(event.target.value)}
+                  style={{ width: isMobile ? '100%' : 175 }}
+                />
+              </Space>
             </Space>
 
             {uploadExtraSlot ? <div style={{ marginBottom: 8 }}>{uploadExtraSlot}</div> : null}
@@ -547,7 +669,11 @@ export default function FilePickerModal({
                   emptyText: (
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description="当前目录暂无文件，可拖入文件或点击上方上传"
+                      description={
+                        activeGroup && !keyword
+                          ? '请先在左侧选择具体子目录或输入关键词搜索'
+                          : '当前目录暂无文件，可拖入文件或点击上方上传'
+                      }
                     />
                   ),
                 }}

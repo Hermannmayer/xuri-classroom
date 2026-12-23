@@ -6,7 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { FolderOpenOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import FilePickerModal from '../../components/FilePickerModal';
 import { download, get, post } from '../../api';
-import { fileUrl, uploadFile } from '../../api/file';
+import { fileUrl, listFolders, uploadFile } from '../../api/file';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -54,6 +54,7 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
   const [previewRow, setPreviewRow] = useState<ClassFileResource>();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [classFolderId, setClassFolderId] = useState<string>();
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
@@ -87,6 +88,21 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
       setLoading(false);
     }
   }, [classId, message]);
+
+  useEffect(() => {
+    if (!classId || !manageable) {
+      setClassFolderId(undefined);
+      return;
+    }
+    void listFolders()
+      .then((list) => {
+        const matched = (Array.isArray(list) ? list : []).find(
+          (f) => f.ownerType === 'dept' && f.ownerId === classId,
+        );
+        setClassFolderId(matched?.id);
+      })
+      .catch(() => setClassFolderId(undefined));
+  }, [classId, manageable]);
 
   useEffect(() => {
     void load();
@@ -356,6 +372,8 @@ export default function ClassFilesPanel({ classId, manageable }: { classId: stri
       <FilePickerModal
         open={pickerOpen}
         title="选择文件库资料"
+        folderId={classFolderId}
+        contextKey={`class:${classId}`}
         multiple
         onCancel={() => setPickerOpen(false)}
         onOk={async (ids) => {

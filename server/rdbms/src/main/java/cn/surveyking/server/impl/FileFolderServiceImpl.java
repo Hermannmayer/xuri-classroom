@@ -102,7 +102,12 @@ public class FileFolderServiceImpl implements FileFolderService {
 
 	private final UserDeptMapper userDeptMapper;
 
+	private static final Set<String> BUSINESS_DRAWER_NAMES = Set.of("课程资料", "班级资料", "试卷与题库");
+
 	private final RepoPartnerMapper repoPartnerMapper;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private List<cn.surveyking.server.core.extension.FileAccessExtension> fileAccessExtensions;
 
 	/** 目录结构一变，业务目录缓存就不可信；这里统一清空，宁可多重建一次也不要写进死目录 */
 	private void evictFolders() {
@@ -115,26 +120,37 @@ public class FileFolderServiceImpl implements FileFolderService {
 	 */
 	@Override
 	public List<FileFolderView> tree() {
-		Set<String> catalogIds = new LinkedHashSet<>(fileCatalogService.catalog().keySet());
-		List<FileFolder> folders = new ArrayList<>(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
-				.in(FileFolder::getId, catalogIds)
-				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
-		Set<String> expandableDrawers = fileCatalogService.catalog().entrySet().stream()
-				.filter(entry -> "试卷与题库".equals(entry.getValue()) || "考试附件".equals(entry.getValue())
-						|| "班级资料".equals(entry.getValue()) || "课程资料".equals(entry.getValue()))
+		String userId = SecurityContextUtils.getUserId();
+		boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
+		if (StringUtils.hasText(userId)) {
+			fileCatalogService.personalFolderId(userId);
+		}
+		Map<String, String> catalog = fileCatalogService.catalog();
+		Set<String> catalogIds = new LinkedHashSet<>();
+		for (Map.Entry<String, String> entry : catalog.entrySet()) {
+			if (canManage || BUSINESS_DRAWER_NAMES.contains(entry.getValue())) {
+				catalogIds.add(entry.getKey());
+			}
+		}
+		List<FileFolder> folders = catalogIds.isEmpty() ? new ArrayList<>()
+				: new ArrayList<>(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+						.in(FileFolder::getId, catalogIds)
+						.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+		Set<String> expandableDrawers = catalog.entrySet().stream()
+				.filter(entry -> canManage
+						? ("试卷与题库".equals(entry.getValue()) || "考试附件".equals(entry.getValue())
+								|| "班级资料".equals(entry.getValue()) || "课程资料".equals(entry.getValue()))
+						: BUSINESS_DRAWER_NAMES.contains(entry.getValue()))
 				.map(java.util.Map.Entry::getKey).collect(Collectors.toSet());
 		if (!expandableDrawers.isEmpty()) {
 			List<FileFolder> drawerChildren = fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 					.in(FileFolder::getParentId, expandableDrawers)
 					.notLikeRight(FileFolder::getOwnerId, ARCHIVED_OWNER_PREFIX)
 					.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName));
-			boolean canManage = SecurityContextUtils.hasAuthority(FILE_MANAGE);
 			if (!canManage) {
-				String userId = SecurityContextUtils.getUserId();
 				drawerChildren = filterVisibleChildren(drawerChildren, userId);
 			}
 			folders.addAll(drawerChildren);
-			// 第三层：场次目录（答卷/<试卷>/<场次>）与课程下的二级目录
 			Set<String> bizParents = drawerChildren.stream()
 					.filter(child -> OWNER_TYPE_BIZ.equals(child.getOwnerType()))
 					.map(FileFolder::getId).collect(Collectors.toSet());
@@ -147,12 +163,39 @@ public class FileFolderServiceImpl implements FileFolderService {
 		}
 		folders.addAll(fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
-				.eq(FileFolder::getOwnerId, SecurityContextUtils.getUserId())
+				.eq(FileFolder::getOwnerId, userId)
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
 		List<FileFolderView> views = folders.stream().map(FileFolderServiceImpl::toView)
 				.collect(Collectors.toList());
 		attachCovers(views);
 		return views;
+	}
+
+	/** 判断当前登录用户是否可浏览指定目录。 */
+	@Override
+	public boolean canReadFolder(String folderId) {
+		if (!StringUtils.hasText(folderId)) {
+			return true;
+		}
+		if (SecurityContextUtils.hasAuthority(FILE_MANAGE)) {
+			return true;
+		}
+		String userId = SecurityContextUtils.getUserId();
+		if (!StringUtils.hasText(userId)) {
+			return false;
+		}
+		FileFolder folder = fileFolderMapper.selectById(folderId.trim());
+		if (folder == null) {
+			return false;
+		}
+		String ownerType = folder.getOwnerType();
+		if (OWNER_TYPE_USER.equals(ownerType)) {
+			return Objects.equals(folder.getOwnerId(), userId);
+		}
+		if (OWNER_TYPE_SYSTEM.equals(ownerType)) {
+			return BUSINESS_DRAWER_NAMES.contains(folder.getName());
+		}
+		return !filterVisibleChildren(List.of(folder), userId).isEmpty();
 	}
 
 	private List<FileFolder> filterVisibleChildren(List<FileFolder> children, String userId) {
@@ -193,6 +236,14 @@ public class FileFolderServiceImpl implements FileFolderService {
 				else if ("repo".equals(bizType)) {
 					if (visibleRepos.contains(bizId)) {
 						filtered.add(folder);
+					}
+				}
+				else if (fileAccessExtensions != null && !fileAccessExtensions.isEmpty()) {
+					for (cn.surveyking.server.core.extension.FileAccessExtension ext : fileAccessExtensions) {
+						if (ext.canAccessBizFolder(userId, bizType, bizId)) {
+							filtered.add(folder);
+							break;
+						}
 					}
 				}
 				continue;

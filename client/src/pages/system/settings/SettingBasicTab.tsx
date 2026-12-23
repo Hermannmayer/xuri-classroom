@@ -265,6 +265,7 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
       <FilePickerModal
         open={logoPickerOpen}
         title="选择系统 Logo"
+        contextKey="setting:basic:logo"
         multiple={false}
         accept="image/*"
         publicRead

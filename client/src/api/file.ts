@@ -58,6 +58,10 @@ export type FilePageParams = {
   trash?: boolean;
   deletedFrom?: string;
   deletedTo?: string;
+  directOnly?: boolean;
+  excludeManaged?: boolean;
+  sortField?: 'name' | 'size' | 'createAt';
+  sortOrder?: 'asc' | 'desc';
 };
 
 export const listFilePage = (params: FilePageParams) => get<FilePage>('/api/file/page', params);
@@ -355,6 +359,10 @@ export type FilePickerParams = {
   publicOnly?: boolean;
   current?: number;
   pageSize?: number;
+  directOnly?: boolean;
+  excludeManaged?: boolean;
+  sortField?: 'name' | 'size' | 'createAt';
+  sortOrder?: 'asc' | 'desc';
 };
 
 /** 文件库选择器数据源：只返回全局可读（visibility=1）的文件 */

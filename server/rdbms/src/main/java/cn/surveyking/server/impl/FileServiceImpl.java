@@ -141,6 +141,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	/** 个人空间上传：不属于任何业务对象，落到「我的文件」 */
 	private static final String ORIGIN_PERSONAL = "personal";
 
+	private static final Set<String> MANAGED_ORIGINS = Set.of("logo", "theme", "question", "answer", "export", "imported");
+
+	private static final int MAX_NATURAL_SORT_SIZE = 1000;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	@org.springframework.context.annotation.Lazy
+	private cn.surveyking.server.service.FileFolderService fileFolderService;
+
 	private static final String ANONYMOUS_ANSWERER = "匿名";
 
 	private static final java.util.regex.Pattern PREVIEW_PATTERN = java.util.regex.Pattern
@@ -2222,10 +2230,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			throw new AccessDeniedException("无权限查看回收站");
 		}
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
-		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
-				size);
-		var wrapper = pageWrapper(query, !adminScope, false);
+		int current = Math.max(query.getCurrent(), 1);
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(current, size);
 		String keyword = StringUtils.trimToNull(query.getKeyword());
+		String reqFolderId = StringUtils.trimToNull(query.getFolderId());
+		if (!trash && reqFolderId != null && !adminScope && fileFolderService != null
+				&& !fileFolderService.canReadFolder(reqFolderId)) {
+			throw new AccessDeniedException("无权限访问该目录");
+		}
+		if (!trash && reqFolderId == null && keyword == null && Boolean.TRUE.equals(query.getDirectOnly())) {
+			PaginationResponse<FileView> empty = new PaginationResponse<>(0L, Collections.emptyList());
+			empty.setCurrent(current);
+			empty.setPageSize(size);
+			return empty;
+		}
+		var wrapper = pageWrapper(query, !adminScope, false);
 		if (trash) {
 			if (!adminScope) {
 				wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());
@@ -2241,14 +2260,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			trashedResponse.setPageSize((int) trashed.getSize());
 			return trashedResponse;
 		}
-		wrapper.orderByDesc(File::getCreateAt);
-		var result = getBaseMapper().selectPage(page, wrapper);
-		List<FileView> views = fileViewMapper.toView(result.getRecords());
-		fillRefCount(views);
-		fillAnswerOwner(views);
-		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(), views);
-		response.setCurrent((int) result.getCurrent());
-		response.setPageSize((int) result.getSize());
+		if (reqFolderId == null && keyword == null) {
+			wrapper.isNull(File::getFolderId);
+		}
+		if (keyword != null && !Boolean.FALSE.equals(query.getExcludeManaged())) {
+			wrapper.and(w -> w.isNull(File::getOrigin).or().notIn(File::getOrigin, MANAGED_ORIGINS));
+		}
+		PaginationResponse<FileView> response = querySortedPage(wrapper, query, page, current, size);
+		fillRefCount(response.getList());
+		fillAnswerOwner(response.getList());
 		return response;
 	}
 
@@ -2278,14 +2298,28 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 	 */
 	public PaginationResponse<FileView> pickerPage(FileQuery query) {
 		int size = Math.min(Math.max(query.getPageSize(), 1), storageProperties.getMaxPageSize());
-		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(Math.max(query.getCurrent(), 1),
-				size);
-		var wrapper = pageWrapper(query, false, true);
+		int current = Math.max(query.getCurrent(), 1);
+		var page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<File>(current, size);
 		String userId = SecurityContextUtils.getUserId();
 		boolean canManage = SecurityContextUtils.hasAuthority(FilePermissionEvaluator.FILE_MANAGE);
 		String currentFolderId = StringUtils.trimToNull(query.getFolderId());
-		if (currentFolderId != null) {
-			wrapper.eq(File::getFolderId, currentFolderId);
+		String keyword = StringUtils.trimToNull(query.getKeyword());
+		if (currentFolderId != null && !canManage && fileFolderService != null
+				&& !fileFolderService.canReadFolder(currentFolderId)) {
+			throw new AccessDeniedException("无权限访问该目录");
+		}
+		if (currentFolderId == null && keyword == null && Boolean.TRUE.equals(query.getDirectOnly())) {
+			PaginationResponse<FileView> empty = new PaginationResponse<>(0L, Collections.emptyList());
+			empty.setCurrent(current);
+			empty.setPageSize(size);
+			return empty;
+		}
+		var wrapper = pageWrapper(query, false, true);
+		if (currentFolderId == null && keyword == null) {
+			wrapper.isNull(File::getFolderId);
+		}
+		if (keyword != null && !Boolean.FALSE.equals(query.getExcludeManaged())) {
+			wrapper.and(w -> w.isNull(File::getOrigin).or().notIn(File::getOrigin, MANAGED_ORIGINS));
 		}
 		wrapper.eq(File::getDeleted, false);
 		if (Boolean.TRUE.equals(query.getPublicOnly())) {
@@ -2295,14 +2329,75 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 			wrapper.and(w -> w.eq(File::getVisibility, 1)
 				.or(StringUtils.isNotBlank(userId), mine -> mine.eq(File::getCreateBy, userId)));
 		}
-		wrapper.orderByDesc(File::getCreateAt);
+		PaginationResponse<FileView> response = querySortedPage(wrapper, query, page, current, size);
+		fillRefCount(response.getList());
+		return response;
+	}
+
+	private PaginationResponse<FileView> querySortedPage(
+			com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> wrapper,
+			FileQuery query,
+			com.baomidou.mybatisplus.extension.plugins.pagination.Page<File> page,
+			int current,
+			int size) {
+		String sortField = StringUtils.defaultIfBlank(query.getSortField(), "createAt").trim();
+		boolean asc = "asc".equalsIgnoreCase(query.getSortOrder());
+		if ("name".equalsIgnoreCase(sortField)) {
+			long total = getBaseMapper().selectCount(wrapper);
+			if (total > 0 && total <= MAX_NATURAL_SORT_SIZE) {
+				List<File> all = getBaseMapper().selectList(wrapper);
+				java.util.Comparator<String> cmp = cn.surveyking.server.core.uitls.ChineseNaturalComparator.INSTANCE;
+				all.sort((a, b) -> {
+					int r = cmp.compare(a.getOriginalName(), b.getOriginalName());
+					return asc ? r : -r;
+				});
+				int from = Math.min((current - 1) * size, all.size());
+				int to = Math.min(from + size, all.size());
+				List<FileView> views = fileViewMapper.toView(all.subList(from, to));
+				PaginationResponse<FileView> response = new PaginationResponse<>(total, views);
+				response.setCurrent(current);
+				response.setPageSize(size);
+				return response;
+			}
+			if (asc) {
+				wrapper.orderByAsc(File::getOriginalName);
+			}
+			else {
+				wrapper.orderByDesc(File::getOriginalName);
+			}
+		}
+		else if ("size".equalsIgnoreCase(sortField)) {
+			if (asc) {
+				wrapper.orderByAsc(File::getFileSize);
+			}
+			else {
+				wrapper.orderByDesc(File::getFileSize);
+			}
+			wrapper.orderByDesc(File::getCreateAt);
+		}
+		else {
+			if (asc) {
+				wrapper.orderByAsc(File::getCreateAt);
+			}
+			else {
+				wrapper.orderByDesc(File::getCreateAt);
+			}
+		}
 		var result = getBaseMapper().selectPage(page, wrapper);
 		List<FileView> views = fileViewMapper.toView(result.getRecords());
-		fillRefCount(views);
 		PaginationResponse<FileView> response = new PaginationResponse<>(result.getTotal(), views);
 		response.setCurrent((int) result.getCurrent());
 		response.setPageSize((int) result.getSize());
 		return response;
+	}
+
+	private String resolvePersonalFolderIdQuietly(String userId) {
+		try {
+			return fileCatalogService.personalFolderId(userId);
+		}
+		catch (Exception ignored) {
+			return null;
+		}
 	}
 
 	private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<File> pageWrapper(FileQuery query,
@@ -2310,7 +2405,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 		var wrapper = Wrappers.<File>lambdaQuery().eq(query.getType() != null, File::getStorageType, query.getType());
 		String folderId = StringUtils.trimToNull(query.getFolderId());
 		if (folderId != null) {
-			wrapper.eq(File::getFolderId, folderId);
+			String userId = SecurityContextUtils.getUserId();
+			String personalId = StringUtils.isNotBlank(userId) && fileCatalogService != null
+					&& !Boolean.TRUE.equals(query.getTrash()) ? resolvePersonalFolderIdQuietly(userId) : null;
+			if (personalId != null && personalId.equals(folderId)) {
+				wrapper.and(w -> w.eq(File::getFolderId, folderId)
+						.or(legacy -> legacy.isNull(File::getFolderId)
+								.eq(File::getCreateBy, userId)
+								.and(o -> o.isNull(File::getOrigin).or().eq(File::getOrigin, ORIGIN_PERSONAL))));
+			}
+			else {
+				wrapper.eq(File::getFolderId, folderId);
+			}
 		}
 		if (mineOnly) {
 			wrapper.eq(File::getCreateBy, SecurityContextUtils.getUserId());

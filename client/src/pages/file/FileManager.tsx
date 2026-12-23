@@ -2,7 +2,7 @@ import { appMessage as message, appModal } from '../../utils/antdFeedback';
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Space, Spin, Table, Tag, Upload } from 'antd';
+import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Select, Space, Spin, Switch, Table, Tag, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
@@ -47,7 +47,8 @@ import {
 import { useUploadQueue } from '../../contexts/UploadQueueContext';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
-import FolderTree from '../../components/FolderTree';
+import FolderTree, { GROUP_BUSINESS_KEY, GROUP_MANAGED_KEY } from '../../components/FolderTree';
+import { naturalCompareZh } from '../../utils/naturalSort';
 import StoragePolicyPanel from './StoragePolicyPanel';
 import FilePreview from '../../features/file/FilePreview';
 import RefDrawer from './RefDrawer';
@@ -81,6 +82,20 @@ export default function FileManager() {
   const [folders, setFolders] = useState<FileFolderItem[]>([]);
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderId, setFolderId] = useState<string>();
+  const [activeGroup, setActiveGroup] = useState<'business' | 'managed' | null>(null);
+  const [showManagedFolders, setShowManagedFolders] = useState(false);
+  const [initializedRoot, setInitializedRoot] = useState(false);
+  const [sortPreset, setSortPreset] = useState<'name_asc' | 'name_desc' | 'time_desc' | 'time_asc' | 'size_desc' | 'size_asc'>(() => {
+    try {
+      const saved = window.localStorage.getItem('xuri_file_manager_sort');
+      if (saved === 'name_asc' || saved === 'name_desc' || saved === 'time_desc' || saved === 'time_asc' || saved === 'size_desc' || saved === 'size_asc') {
+        return saved;
+      }
+    } catch {
+      // 忽略存储异常
+    }
+    return 'time_desc';
+  });
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -170,18 +185,37 @@ export default function FileManager() {
   const canBatch = canDelete || canFolder;
   const showGrid = viewMode === 'grid';
 
-  /** 当前目录的直接下级文件夹：目录树整棵已加载，按 parentId 归属即可，不再单独请求 */
+  /** 当前目录的直接下级文件夹：分组态下展示该分组直属一级目录，其余按 parentId 归属 */
   const childFolders = useMemo(() => {
+    const isCatalogRoot = (f: FileFolderItem) =>
+      f.ownerType === 'system' && f.name === '系统分类' && (!f.parentId || f.parentId === '0');
+    const catalogRootIds = new Set(folders.filter(isCatalogRoot).map((f) => f.id));
+    const businessSet = new Set(['课程资料', '班级资料', '试卷与题库']);
+    if (!folderId && activeGroup) {
+      return folders
+        .filter((f) => {
+          if (isCatalogRoot(f) || f.ownerType === 'user') return false;
+          const isTop = !f.parentId || f.parentId === '0' || catalogRootIds.has(f.parentId);
+          if (!isTop) return false;
+          const isBusiness = businessSet.has((f.name || '').trim());
+          return activeGroup === 'business' ? isBusiness : !isBusiness;
+        })
+        .sort(
+          (a, b) =>
+            (a.sortCode || 0) - (b.sortCode || 0) ||
+            naturalCompareZh(a.name || '', b.name || ''),
+        );
+    }
     const parentId = folderId ?? ROOT_PARENT_ID;
     return folders
-      .filter((folder) => (folder.parentId || ROOT_PARENT_ID) === parentId && folder.id !== folderId)
+      .filter((folder) => (folder.parentId || ROOT_PARENT_ID) === parentId && folder.id !== folderId && !isCatalogRoot(folder))
       .sort(
         (a, b) =>
           (a.depth || 0) - (b.depth || 0) ||
           (a.sortCode || 0) - (b.sortCode || 0) ||
-          (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN'),
+          naturalCompareZh(a.name || '', b.name || ''),
       );
-  }, [folders, folderId]);
+  }, [folders, folderId, activeGroup]);
 
   /** 面包屑：沿 parentId 从当前目录回溯到根，目录已被删或查不到时只显示还能找到的层级 */
   const breadcrumbs = useMemo(() => {
@@ -246,9 +280,26 @@ export default function FileManager() {
   /** 切换目录：目录树、面包屑、文件夹行、文件夹卡片共用，切换后清空选择并回到第一页 */
   const selectFolder = useCallback((next?: string) => {
     setFolderId(next);
+    setActiveGroup(null);
     setSelectedIds([]);
     setSelectedFolderIds([]);
     setPage(1);
+  }, []);
+
+  const selectGroup = useCallback((groupKey: string) => {
+    if (groupKey === GROUP_BUSINESS_KEY) {
+      setFolderId(undefined);
+      setActiveGroup('business');
+      setSelectedIds([]);
+      setSelectedFolderIds([]);
+      setPage(1);
+    } else if (groupKey === GROUP_MANAGED_KEY) {
+      setFolderId(undefined);
+      setActiveGroup('managed');
+      setSelectedIds([]);
+      setSelectedFolderIds([]);
+      setPage(1);
+    }
   }, []);
 
   const enqueueUploadEntries = useCallback(
@@ -317,24 +368,46 @@ export default function FileManager() {
     setFolderLoading(true);
     try {
       const list = await listFolders();
-      setFolders(Array.isArray(list) ? list : []);
+      const normalized = Array.isArray(list) ? list : [];
+      setFolders(normalized);
+      if (!initializedRoot && normalized.length > 0) {
+        const personalRoot = normalized.find((f) => f.ownerType === 'user' && (!f.parentId || f.parentId === '0'));
+        if (personalRoot) {
+          setFolderId(personalRoot.id);
+          setActiveGroup(null);
+        }
+        setInitializedRoot(true);
+      }
     } catch (e) {
       message.error((e as Error).message);
     } finally {
       setFolderLoading(false);
     }
-  }, []);
+  }, [initializedRoot]);
 
   const loadFiles = useCallback(async () => {
+    if (activeGroup && !keyword) {
+      setRows([]);
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const sortField: 'name' | 'size' | 'createAt' =
+        sortPreset.startsWith('name_') ? 'name' : sortPreset.startsWith('size_') ? 'size' : 'createAt';
+      const sortOrder: 'asc' | 'desc' = sortPreset.endsWith('_asc') ? 'asc' : 'desc';
       const params: FilePageParams = {
         current: page,
         pageSize,
-        folderId,
+        folderId: keyword ? undefined : folderId,
         keyword: keyword || undefined,
         kind: filterKinds.length > 0 ? filterKinds.join(',') : undefined,
         scope: effectiveScope,
+        directOnly: !folderId && !keyword,
+        excludeManaged: !showManagedFolders,
+        sortField,
+        sortOrder,
       };
       const res = await listFilePage(params);
       const list = res?.list;
@@ -350,7 +423,7 @@ export default function FileManager() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, folderId, keyword, filterKinds, effectiveScope]);
+  }, [page, pageSize, folderId, activeGroup, keyword, filterKinds, effectiveScope, showManagedFolders, sortPreset]);
 
   reloadAfterUploadRef.current = async () => {
     await loadFolderList();
@@ -541,6 +614,11 @@ export default function FileManager() {
     return folders.find((folder) => folder.id === id)?.name || '根目录';
   })();
 
+  const personalRootId = useMemo(
+    () => folders.find((f) => f.ownerType === 'user' && (!f.parentId || f.parentId === '0'))?.id,
+    [folders],
+  );
+
   /** 面包屑：每级可点击跳转，层级超过四层时省掉中间，只留首尾 */
   const crumbItems = useMemo(() => {
     const crumbOf = (folder: FileFolderItem, isLast: boolean) => ({
@@ -550,11 +628,22 @@ export default function FileManager() {
         <LinkAction onClick={() => selectFolder(folder.id)}>{folder.name || UNNAMED_FOLDER}</LinkAction>
       ),
     });
+    if (!breadcrumbs.length && activeGroup) {
+      return [
+        {
+          title: (
+            <span style={{ color: 'var(--bp-text)' }}>
+              {activeGroup === 'business' ? '教学资料库' : '系统托管资源'}
+            </span>
+          ),
+        },
+      ];
+    }
     const rootCrumb = {
       title: breadcrumbs.length ? (
-        <LinkAction onClick={() => selectFolder(undefined)}>根目录</LinkAction>
+        <LinkAction onClick={() => selectFolder(personalRootId)}>我的文件</LinkAction>
       ) : (
-        <span style={{ color: 'var(--bp-text)' }}>根目录</span>
+        <span style={{ color: 'var(--bp-text)' }}>我的文件</span>
       ),
     };
     if (breadcrumbs.length <= 4) {
@@ -566,7 +655,7 @@ export default function FileManager() {
       { title: <span style={{ color: 'var(--bp-text-soft)' }}>…</span> },
       ...breadcrumbs.slice(-2).map((folder, index) => crumbOf(folder, index === 1)),
     ];
-  }, [breadcrumbs, selectFolder]);
+  }, [breadcrumbs, selectFolder, activeGroup, personalRootId]);
 
   const childFolderCount = (id: string) => folders.filter((folder) => folder.parentId === id).length;
 
@@ -1017,9 +1106,10 @@ export default function FileManager() {
                   <FolderTree
                     folders={folders}
                     selectedId={folderId}
+                    selectedGroupKey={activeGroup === 'business' ? GROUP_BUSINESS_KEY : activeGroup === 'managed' ? GROUP_MANAGED_KEY : undefined}
                     loading={folderLoading}
                     canManage={canManageFolder}
-                    showManagedFolders={canManageStorage}
+                    showManagedFolders={canManageStorage && showManagedFolders}
                     onSelect={(id) => {
                       selectFolder(id);
                       setMobileTreeOpen(false);
@@ -1027,11 +1117,26 @@ export default function FileManager() {
                     onCreateChild={openCreateFolder}
                     onRename={openRenameFolder}
                     onDelete={confirmDeleteFolder}
-                    onGroupSelect={() => {
-                      selectFolder(undefined);
+                    onGroupSelect={(gk) => {
+                      selectGroup(gk);
                       setMobileTreeOpen(false);
                     }}
                   />
+                  {canManageStorage && (
+                    <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--bp-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                      <span>显示系统托管资源</span>
+                      <Switch
+                        size="small"
+                        checked={showManagedFolders}
+                        onChange={(checked) => {
+                          setShowManagedFolders(checked);
+                          if (!checked && activeGroup === 'managed') {
+                            selectFolder(personalRootId);
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
                 </RailSection>
                 <ExtensionSlot
                   name="file.rail.extra"
@@ -1057,15 +1162,31 @@ export default function FileManager() {
               <FolderTree
                 folders={folders}
                 selectedId={folderId}
+                selectedGroupKey={activeGroup === 'business' ? GROUP_BUSINESS_KEY : activeGroup === 'managed' ? GROUP_MANAGED_KEY : undefined}
                 loading={folderLoading}
                 canManage={canManageFolder}
-                showManagedFolders={canManageStorage}
+                showManagedFolders={canManageStorage && showManagedFolders}
                 onSelect={selectFolder}
                 onCreateChild={openCreateFolder}
                 onRename={openRenameFolder}
                 onDelete={confirmDeleteFolder}
-                onGroupSelect={() => selectFolder(undefined)}
+                onGroupSelect={selectGroup}
               />
+              {canManageStorage && (
+                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--bp-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                  <span>显示系统托管资源</span>
+                  <Switch
+                    size="small"
+                    checked={showManagedFolders}
+                    onChange={(checked) => {
+                      setShowManagedFolders(checked);
+                      if (!checked && activeGroup === 'managed') {
+                        selectFolder(personalRootId);
+                      }
+                    }}
+                  />
+                </div>
+              )}
             </RailSection>
             <ExtensionSlot
               name="file.rail.extra"
@@ -1258,9 +1379,30 @@ export default function FileManager() {
                   筛选
                 </Button>
               </Popover>
+              <Select
+                value={sortPreset}
+                style={{ width: 132 }}
+                options={[
+                  { label: '名称自然序 ↑', value: 'name_asc' },
+                  { label: '名称自然序 ↓', value: 'name_desc' },
+                  { label: '最新上传', value: 'time_desc' },
+                  { label: '最早上传', value: 'time_asc' },
+                  { label: '大小 ↓', value: 'size_desc' },
+                  { label: '大小 ↑', value: 'size_asc' },
+                ]}
+                onChange={(next) => {
+                  setSortPreset(next);
+                  setPage(1);
+                  try {
+                    window.localStorage.setItem('xuri_file_manager_sort', next);
+                  } catch {
+                    // 忽略存储异常
+                  }
+                }}
+              />
               <Input.Search
                 allowClear
-                placeholder="搜索文件名（前缀匹配）"
+                placeholder={showManagedFolders ? '搜索全站文件名' : '全局搜索（排除托管资源）'}
                 style={{ width: isMobile ? '100%' : 220 }}
                 onSearch={(value) => {
                   setKeyword(value.trim());

@@ -376,7 +376,57 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 		if (ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(id)) {
 			return ExerciseProjectTemplate.getExerciseTemplate();
 		}
-		return projectViewMapper.toView(getById(id));
+		if (isBlank(id)) {
+			return null;
+		}
+		Project entity = null;
+		org.springframework.cache.Cache cache = cacheManager == null ? null
+				: cacheManager.getCache(CacheConsts.projectCache);
+		if (cache != null) {
+			entity = cache.get(id, Project.class);
+		}
+		if (entity == null) {
+			entity = getById(id);
+			if (entity != null && cache != null) {
+				cache.put(id, entity);
+			}
+		}
+		if (entity == null) {
+			return null;
+		}
+		ProjectView view = projectViewMapper.toView(entity);
+		if (view != null && view.getSurvey() != null) {
+			view.setSurvey(view.getSurvey().deepCopy());
+		}
+		return view;
+	}
+
+	/** 考前预热热试卷缓存并返回耗时信息。 */
+	@Override
+	public Map<String, Object> warmupProject(String id) {
+		assertCanEditProject(id);
+		long startNs = System.nanoTime();
+		evictProjectCache(id);
+		ProjectView loaded = getProject(id);
+		if (loaded == null) {
+			throw new ErrorCodeException(ErrorCode.ProjectNotFound);
+		}
+		long elapsedMs = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
+		Map<String, Object> result = new java.util.LinkedHashMap<>();
+		result.put("projectId", id);
+		result.put("cached", true);
+		result.put("elapsedMs", elapsedMs);
+		return result;
+	}
+
+	private void evictProjectCache(String id) {
+		if (isBlank(id) || cacheManager == null) {
+			return;
+		}
+		org.springframework.cache.Cache cache = cacheManager.getCache(CacheConsts.projectCache);
+		if (cache != null) {
+			cache.evict(id);
+		}
 	}
 
 	@Override
@@ -602,6 +652,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 			project.setSetting(setting);
 			updateById(project);
+			evictProjectCache(request.getId());
 		}
 	}
 
@@ -778,6 +829,7 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 	public void batchDestroyProject(ProjectRequest request) {
 		List<String> ids = assertProjectIdsPermitted(request.getIds());
 		getBaseMapper().batchDestroy(ids);
+		ids.forEach(this::evictProjectCache);
 
 		projectPartnerService.deleteAllProjectPartners(ids);
 
@@ -805,7 +857,9 @@ public class ProjectServiceImpl extends BaseService<ProjectMapper, Project> impl
 
 	@Override
 	public void restoreProject(ProjectRequest request) {
-		getBaseMapper().restoreProject(assertProjectIdsPermitted(request.getIds()));
+		List<String> ids = assertProjectIdsPermitted(request.getIds());
+		getBaseMapper().restoreProject(ids);
+		ids.forEach(this::evictProjectCache);
 	}
 
 	private List<String> assertProjectIdsPermitted(List<String> ids) {

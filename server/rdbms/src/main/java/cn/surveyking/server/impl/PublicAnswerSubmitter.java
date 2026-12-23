@@ -71,6 +71,14 @@ public class PublicAnswerSubmitter {
 
 	private static final int IDEMPOTENCY_LOCK_STRIPES = 1024;
 
+	private static final java.util.concurrent.ExecutorService WRONG_BOOK_EXECUTOR = java.util.concurrent.Executors
+		.newVirtualThreadPerTaskExecutor();
+
+	private static final java.util.concurrent.Semaphore WRONG_BOOK_PERMITS = new java.util.concurrent.Semaphore(32);
+
+	@org.springframework.beans.factory.annotation.Value("${sk.exam.async-post-submit:true}")
+	private boolean asyncPostSubmit = true;
+
 	private final Object[] idempotencyLockStripes = initIdempotencyLockStripes();
 
 	private final com.github.benmanes.caffeine.cache.Cache<String, PublicAnswerView> idempotencyCache = com.github.benmanes.caffeine.cache.Caffeine
@@ -248,9 +256,35 @@ public class PublicAnswerSubmitter {
 			if (!isTempSave && SecurityContextUtils.isAuthenticated()) {
 				AnswerExamInfo answerExamInfo = answerView.getExamInfo();
 				LinkedHashMap<String, Double> questionScore = answerExamInfo.getQuestionScore();
-				userBookService.saveWrongQuestion(questionScore, answerView.getAnswer(),
-						answerView.getSurvey() != null ? answerView.getSurvey() : project.getSurvey(), project.getId(),
-						null, SecurityContextUtils.getUserId());
+				cn.surveyking.server.domain.dto.SurveySchema surveySnap = answerView.getSurvey() != null
+						? answerView.getSurvey() : project.getSurvey();
+				LinkedHashMap<String, Object> answerSnap = answerView.getAnswer();
+				String pid = project.getId();
+				String uid = SecurityContextUtils.getUserId();
+				Runnable saveWrong = () -> userBookService.saveWrongQuestion(questionScore, answerSnap, surveySnap, pid,
+						null, uid);
+				if (asyncPostSubmit && TransactionSynchronizationManager.isSynchronizationActive()) {
+					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+						@Override
+						public void afterCommit() {
+							if (!WRONG_BOOK_PERMITS.tryAcquire()) {
+								saveWrong.run();
+								return;
+							}
+							WRONG_BOOK_EXECUTOR.submit(() -> {
+								try {
+									saveWrong.run();
+								}
+								finally {
+									WRONG_BOOK_PERMITS.release();
+								}
+							});
+						}
+					});
+				}
+				else {
+					saveWrong.run();
+				}
 			}
 		}
 

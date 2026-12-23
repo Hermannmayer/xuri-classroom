@@ -13,6 +13,10 @@ update:
 xuri:
   update-check:
     enabled: ${XURI_UPDATE_CHECK_ENABLED:true}
+server:
+  tomcat:
+    accept-count: ${TOMCAT_ACCEPT_COUNT:500}
+    max-connections: ${TOMCAT_MAX_CONNECTIONS:4096}
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:surveyking}?permitMysqlScheme=true&rewriteBatchedStatements=true&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
@@ -20,6 +24,8 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: ${DB_CONN_TIMEOUT_MS:15000}
   application:
     name: survey
   threads:
@@ -72,6 +78,8 @@ file-storage:
   max-total-public-storage-mb: 5120
   max-image-pixels: 16000000
 sk:
+  exam:
+    async-post-submit: ${SK_EXAM_ASYNC_POST_SUBMIT:true}
   audit:
 
 
