@@ -158,7 +158,10 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 export function buildSettingSearchEntries(extTabs: ExtensionSettingTab[]): SettingSearchEntry[] {
-  const entries = [...BUILTIN_SETTING_SEARCH_ENTRIES];
+  const hasWhiteLabel = extTabs.some((ext) => ext.key === 'white-label');
+  const entries = hasWhiteLabel
+    ? BUILTIN_SETTING_SEARCH_ENTRIES.filter((entry) => entry.tabKey !== 'basic')
+    : [...BUILTIN_SETTING_SEARCH_ENTRIES];
   for (const ext of extTabs) {
     const groupTitle = GROUP_LABELS[ext.group] || '扩展设置';
     entries.push({

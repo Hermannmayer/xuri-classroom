@@ -268,7 +268,10 @@ export default function RepoQuestions() {
       if (ticket !== requestSeq.current) return;
 
       const err = e as Error & { code?: number };
-      const base = err.code === 403 ? '没有权限查看这个题库的题目' : err.message || '读取题目列表失败';
+      const base =
+        err.code === 403
+          ? '当前账号无法查看该题库题目（请确认题库已授权给您或所属班级）'
+          : err.message || '读取题目列表失败';
       setLoadError(err.code ? `${base}（错误码 ${err.code}）` : base);
       message.error(base);
     } finally {

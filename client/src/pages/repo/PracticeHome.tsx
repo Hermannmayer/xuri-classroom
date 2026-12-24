@@ -132,7 +132,7 @@ export default function RepoPracticeHome() {
   }
   if (!repo) {
     return (
-      <Empty description="没有找到这个题库，或没有练习权限">
+      <Empty description="未找到该题库，或当前账号暂未开通学员端练习视图（管理/教师账号请前往题库管理查看题目）">
         <Button type="primary" onClick={() => navigate('/repo/index')}>
           返回题库列表
         </Button>

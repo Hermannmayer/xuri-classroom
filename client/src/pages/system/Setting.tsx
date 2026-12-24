@@ -123,18 +123,23 @@ export default function SystemSetting() {
 
   const navItems = useMemo<FlatSettingItem[]>(() => {
     const hasOpsExtension = visibleExtTabs.some((e) => e.group === 'ops');
+    const hasWhiteLabelExt = visibleExtTabs.some((e) => e.key === 'white-label');
     const items: FlatSettingItem[] = [
-      {
-        key: 'basic',
-        label: '基础与页脚',
-        group: 'brand',
-        order: 10,
-        render: () => (
-          <Suspense fallback={tabFallback}>
-            <SettingBasicTab canUpdate={canUpdate} onDirtyChange={setDirty} />
-          </Suspense>
-        ),
-      },
+      ...(hasWhiteLabelExt
+        ? []
+        : [
+            {
+              key: 'basic',
+              label: '基础与页脚',
+              group: 'brand' as SettingGroupKey,
+              order: 10,
+              render: () => (
+                <Suspense fallback={tabFallback}>
+                  <SettingBasicTab canUpdate={canUpdate} onDirtyChange={setDirty} />
+                </Suspense>
+              ),
+            },
+          ]),
       {
         key: 'access',
         label: '登录与注册',
@@ -243,9 +248,11 @@ export default function SystemSetting() {
   }, [canUpdate, updateCheckEnabled, visibleExtTabs]);
 
   const rawTab = searchParams.get('tab') ?? '';
-  const mappedTab = LEGACY_TAB_ALIAS[rawTab] ?? rawTab;
+  const hasWhiteLabelExt = visibleExtTabs.some((e) => e.key === 'white-label');
+  const aliasTab = LEGACY_TAB_ALIAS[rawTab] ?? rawTab;
+  const mappedTab = hasWhiteLabelExt && aliasTab === 'basic' ? 'white-label' : aliasTab;
   const activeItem = navItems.find((n) => n.key === mappedTab) ?? navItems[0];
-  const activeKey = activeItem?.key ?? 'basic';
+  const activeKey = activeItem?.key ?? (hasWhiteLabelExt ? 'white-label' : 'basic');
   const focusAnchor = searchParams.get('focus') ?? '';
 
   useEffect(() => {
