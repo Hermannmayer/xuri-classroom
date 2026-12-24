@@ -2,7 +2,7 @@
 # 旭日云课堂 pre-commit 守卫：
 # 1. 开源仓防误提交检查（拦截私有模块路径、私密配置或私钥）；
 # 2. Windows PowerShell 发布脚本 UTF-8 BOM 校验；
-# 3. 把 VERSION 同步到 client/package.json 与 server/pom.xml。
+# 3. 把 VERSION 同步到 client/package.json。
 #
 # 启用：pwsh scripts/release/install-hooks.ps1
 # 临时绕过：git commit --no-verify
@@ -58,5 +58,5 @@ if ! "$PY" scripts/release/release.py sync >/dev/null 2>&1; then
   exit 0
 fi
 
-git add client/package.json server/pom.xml 2>/dev/null || true
+git add client/package.json 2>/dev/null || true
 exit 0

@@ -49,7 +49,7 @@ jobs:
           RAW="${{ github.event.inputs.version || github.ref_name }}"
           echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
 
-      - name: 版本一致性（VERSION / CHANGELOG / package.json / pom.xml / tag）
+      - name: 版本一致性（VERSION / CHANGELOG / package.json / tag）
         run: python scripts/release/release.py check --tag
 
 

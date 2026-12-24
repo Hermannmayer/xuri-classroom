@@ -100,7 +100,7 @@ sk:
 
 
 
-      secret: ${SK_JWT_SECRET:}
+      secret: ${SK_JWT_SECRET:${JWT_SECRET:}}
       expiration-seconds: 28800
     cors:
       allowed-origin-patterns: []

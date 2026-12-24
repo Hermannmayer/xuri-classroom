@@ -18,5 +18,5 @@ foreach ($name in $legacyHooks) {
 
 Write-Host "已启用 core.hooksPath = .githooks" -ForegroundColor Green
 Write-Host "  commit-msg : 校验 Conventional Commits 格式、去掉 AI 署名尾注"
-Write-Host "  pre-commit : 开源泄露拦截 + Windows .ps1 BOM 校验 + VERSION 三处同步"
+Write-Host "  pre-commit : 开源泄露拦截 + Windows .ps1 BOM 校验 + VERSION 与 client/package.json 同步"
 Write-Host "  pre-push   : 按变更路径智能运行前端门禁 / Schema 契约 / 文档检查 / 发版标签校验"

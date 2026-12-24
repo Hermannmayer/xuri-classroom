@@ -1,6 +1,6 @@
 # 旭日云课堂 · Linux 安装包
 
-> 一台 x86_64 Linux 服务器 + MySQL 5.7/8.0，用一个 jar 跑起整套系统（后端 API + 前端 SPA）。
+> 一台 x86_64 Linux 服务器 + MySQL 8.0，用一个 jar 跑起整套系统（后端 API + 前端 SPA）。
 > 本文件位于安装包根目录，由发布流水线从 **scripts/release/linux/README.md** 复制生成。
 
 ## 1. 包内容
@@ -9,7 +9,7 @@
 |---|---|
 | **VERSION** | 版本号，例如 2.0.0 |
 | **app/xuri-classroom-<版本>.jar** | 可执行 jar，发布版已内置前端静态资源 |
-| **app/init-mysql.sql** | 空库初始化脚本。**含 26 处 DROP TABLE，只能对空库执行** |
+| **app/init-mysql.sql** | 初始化建表脚本（全量 `CREATE TABLE IF NOT EXISTS`，建议在空库首次安装时执行） |
 | **install.sh** | 安装器（建用户/目录、生成配置、可选建库、注册 systemd） |
 | **uninstall.sh** | 卸载器（默认保留安装目录与数据） |
 | **app.env.example** | 运行配置模板；安装器会复制为 **app.env** |
@@ -21,7 +21,7 @@
 
 - x86_64 Linux（CentOS / Rocky / Ubuntu / Debian / 麒麟等均可），bash 4.x+
 - root 或 sudo 权限
-- MySQL 5.7 或 8.0（本机或远程都可）
+- MySQL 8.0（本机或远程都可）
 - 使用 **--init-db** 时，本机需要 **mysql** 客户端
 - 服务端口可被访问（默认 8080）；小于 1024 的端口会自动加 CAP_NET_BIND_SERVICE
 - Java：Java 25 运行时（**必需**）；低于 25 的版本启动会直接失败（class 文件 major 69）

@@ -268,4 +268,4 @@ docker compose -f docker-compose.release.yml exec db \
 
 **数据库连不上 / TLS 握手失败**
 
-编排里的 **useSSL=false** 是故意保留的：JDK8 的 MySQL connector 与 MySQL 8 的 TLS 握手会失败。不要去掉。
+编排里的 **useSSL=false** 是故意保留的：容器内网直连未配置自签证书的 MySQL 8 时可避免 TLS 握手失败。不要去掉。

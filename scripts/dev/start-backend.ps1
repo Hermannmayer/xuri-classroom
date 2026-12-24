@@ -11,7 +11,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 function Resolve-JavaHome {
   $candidates = @()
   if ($env:JAVA_HOME) { $candidates += $env:JAVA_HOME }
-  foreach ($name in @('jdk25', 'jdk21', 'jdk17')) {
+  foreach ($name in @('jdk25')) {
     $base = Join-Path $env:LOCALAPPDATA $name
     if (Test-Path $base) {
       $candidates += (Get-ChildItem $base -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)

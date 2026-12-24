@@ -3,6 +3,7 @@
 # ---------- 1. 前端产物 ----------
 FROM node:20-alpine AS web
 WORKDIR /web
+COPY VERSION /VERSION
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY client/ ./

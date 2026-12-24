@@ -47,7 +47,7 @@ if ($dirty.Count -gt 0 -and -not $AllowDirty) {
     throw "工作区有未提交改动，先提交或加 -AllowDirty：$([Environment]::NewLine)$dirtyText"
 }
 if ($dirty.Count -gt 0) {
-    Write-Warning '工作区有未提交改动；本脚本只提交 VERSION / CHANGELOG / package.json / pom.xml，其他改动保持原样。'
+    Write-Warning '工作区有未提交改动；本脚本只提交 VERSION / CHANGELOG / package.json，其他改动保持原样。'
 }
 
 $current = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()

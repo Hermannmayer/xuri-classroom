@@ -28,7 +28,7 @@ docker compose logs -f app
 
 **首次启动建表**：`docker-compose.yml` 把 `server/rdbms/src/main/resources/scripts/init-mysql.sql` 挂到 MySQL 的 `docker-entrypoint-initdb.d`，**只在数据卷为空时执行一次**。
 
-**想从源码编译**：改用 `docker-compose.build.yml`（需要 Node 20+ 与 JDK 25），`docker compose -f docker-compose.build.yml up -d --build`，首次约 5-10 分钟。
+**想从源码编译**：改用 `docker-compose.build.yml`（需要 Node 20.19+ 与 JDK 25），`docker compose -f docker-compose.build.yml up -d --build`，首次约 5-10 分钟。
 
 **升级**：
 

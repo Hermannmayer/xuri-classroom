@@ -9,8 +9,8 @@ description: "JDK/Node/MySQL、启动顺序、端口与构建命令"
 
 | 层 | 技术 |
 |---|---|
-| 前端 | React 18 + TypeScript + Ant Design 5 + Vite 5 |
-| 后端 | Spring Boot 2.7 + MyBatis-Plus + MySQL 8 |
+| 前端 | React 19 + TypeScript + Ant Design 6 + Vite 8（Node ≥ 20.19） |
+| 后端 | Spring Boot 4.1 + Java 25 + MyBatis-Plus 3.5 + MySQL 8 |
 | 认证 | RSA 登录 + sk-token HttpOnly Cookie |
 | 文档 | VitePress + Node 脚本 |
 
@@ -26,7 +26,7 @@ docs/      文档站与机器索引源
 ## 启动顺序
 
 1. 启动 MySQL 8（本地默认 3306）。
-2. 启动后端：server 下 gradlew :api:bootJar -x test，运行 api/build/libs 产物；默认 7007。
+2. 启动后端：在 `server/` 下执行 `./gradlew :api:bootRun`（或 `./gradlew :api:bootJar -x test` 后运行 `api/build/libs` 产物），默认端口 `7007`。若用 IntelliJ IDEA 打开，**请只导入 Gradle 项目（`server/build.gradle`）并在设置中保持「Build and run using: Gradle」**，确保 `application.yml` 中的 `@activeProfile@` / `@projectVersion@` 占位符正确替换。
 3. 启动前端：cd client && npm run dev；/api 代理到后端。
 
 > 登录密码必须 RSA 加密；前端从 GET /api/system 取 publicKey。JWT 在 HttpOnly Cookie 里，开发期必须同源代理，不能走 CORS。
@@ -39,7 +39,7 @@ npm run check        # tsc --noEmit
 npm run build        # tsc + vite build
 ~~~
 
-编译与打包需要 JDK 25；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。发布脚本会执行 :api:bootJar。
+编译与打包需要 **JDK 25**（Gradle Toolchain 强校验）；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。如需把前端打进单个可执行 jar，请先执行 `cd client && npm run build`，再执行 `cd server && ./gradlew :api:bootJar -PwithSpa -x test`，启动时附加 `--sk.web.spa.enabled=true`（或环境变量 `SK_WEB_SPA_ENABLED=true`）。
 
 ## 端口与代理
 

@@ -8,9 +8,9 @@
   - 常规 feat / fix / perf / 小功能优化在 `auto` 模式下均只顺延末位版本号（PATCH）
 
 版本唯一真源是仓库根目录的 VERSION 文件；本脚本负责：
-  - 校验 VERSION / CHANGELOG / client/package.json / server/pom.xml 一致
+  - 校验 VERSION / CHANGELOG / client/package.json 一致
   - 按 conventional commits 计算下一个版本
-  - 写入 VERSION、CHANGELOG、package.json、pom.xml
+  - 写入 VERSION、CHANGELOG、package.json
   - 提交版本文件并打 vX.Y.Z tag（不 push）
 
 真正的安装包由 GitHub Actions 在 tag 上构建，本脚本不本地打包。
@@ -38,7 +38,6 @@ ROOT = Path(__file__).resolve().parents[2]
 VERSION_FILE = ROOT / "VERSION"
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 PACKAGE_JSON = ROOT / "client" / "package.json"
-POM_FILE = ROOT / "server" / "pom.xml"
 APPLICATION_YML = ROOT / "server" / "api" / "src" / "main" / "resources" / "application.yml"
 MARKER = "<!-- version list -->"
 
@@ -214,16 +213,6 @@ def package_json_version() -> str:
     return str(data.get("version", ""))
 
 
-def pom_version() -> str:
-    if not POM_FILE.exists():
-        fail("缺少 server/pom.xml")
-    text = POM_FILE.read_text(encoding="utf-8")
-    match = re.search(r"<revision>\s*v?([^<]+?)\s*</revision>", text)
-    if not match:
-        fail("server/pom.xml 里找不到 <revision>")
-    return match.group(1).strip()
-
-
 def application_version_token() -> str:
     if not APPLICATION_YML.exists():
         fail("缺少 server/api/src/main/resources/application.yml")
@@ -233,10 +222,10 @@ def application_version_token() -> str:
 
 
 def cmd_sync(_args) -> int:
-    """把 VERSION 同步到 package.json / pom.xml。
+    """把 VERSION 同步到 client/package.json。
 
-    版本号有四个落点：VERSION（唯一真源）、CHANGELOG、client/package.json、server/pom.xml。
-    以前只靠发版脚本同步，手动改 VERSION 时另外两处会忘，CI 的版本一致性校验当场红。
+    版本号有三个落点：VERSION（唯一真源）、CHANGELOG、client/package.json（后端 Gradle 直接读取 VERSION）。
+    以前只靠发版脚本同步，手动改 VERSION 时 package.json 容易遗漏，CI 的版本一致性校验当场红。
     这个子命令 + pre-commit 钩子把它们钉在一起。
     """
     version = read_version()
@@ -244,9 +233,6 @@ def cmd_sync(_args) -> int:
     if package_json_version() != version:
         update_package_json(version)
         changed.append("client/package.json")
-    if pom_version() != version:
-        update_pom(version)
-        changed.append("server/pom.xml")
     if changed:
         print("已把 {} 同步到：{}".format(version, "、".join(changed)))
     else:
@@ -268,19 +254,6 @@ def update_package_json(version: str) -> None:
     if count != 1:
         fail("client/package.json 里找不到 version 字段")
     PACKAGE_JSON.write_text(new_text, encoding="utf-8", newline="\n")
-
-
-def update_pom(version: str) -> None:
-    text = POM_FILE.read_text(encoding="utf-8")
-    new_text, count = re.subn(
-        r"<revision>\s*v?[^<]+?\s*</revision>",
-        "<revision>" + version + "</revision>",
-        text,
-        count=1,
-    )
-    if count != 1:
-        fail("server/pom.xml 里找不到 <revision>")
-    POM_FILE.write_text(new_text, encoding="utf-8", newline="\n")
 
 
 def build_changelog_section(version: str, commits: List[Dict[str, Any]], notes: Optional[str]) -> str:
@@ -386,10 +359,6 @@ def cmd_check(args: argparse.Namespace) -> int:
     if package_version != version:
         errors.append("VERSION = {} 但 client/package.json = {}".format(version, package_version))
 
-    pom = pom_version()
-    if pom != version:
-        errors.append("VERSION = {} 但 server/pom.xml revision = {}".format(version, pom))
-
     token = application_version_token()
     if token != "@projectVersion@":
         errors.append("application.yml 的 version 必须是 @projectVersion@，当前是 " + repr(token))
@@ -461,14 +430,12 @@ def cmd_bump(args: argparse.Namespace) -> int:
     section = build_changelog_section(version, commits, notes)
     update_version_file(version)
     update_package_json(version)
-    update_pom(version)
     insert_changelog_section(version, section)
     update_schema_json(version)
     print("已写入版本：" + version)
     print("  - VERSION")
     print("  - CHANGELOG.md")
     print("  - client/package.json")
-    print("  - server/pom.xml")
     print("  - server/rdbms/src/main/resources/db/schema.json")
     return 0
 
@@ -481,7 +448,6 @@ def cmd_tag(args: argparse.Namespace) -> int:
         "VERSION",
         "CHANGELOG.md",
         "client/package.json",
-        "server/pom.xml",
         "server/rdbms/src/main/resources/db/schema.json",
     ]
     existing = [f for f in files if (ROOT / f).exists()]
@@ -535,7 +501,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="旭日云课堂版本与发版脚本")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sync = sub.add_parser("sync", help="把 VERSION 同步到 package.json / pom.xml")
+    sync = sub.add_parser("sync", help="把 VERSION 同步到 client/package.json")
     sync.set_defaults(func=cmd_sync)
 
     plan = sub.add_parser("plan", help="计算下一个版本（不改文件）")
