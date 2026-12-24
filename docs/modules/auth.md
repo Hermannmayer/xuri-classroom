@@ -56,7 +56,7 @@ tables:
   - t_account
 tests:
   - client:npm run check
-  - nas:python scripts/nas/smoke-test.py
+  - scripts/dev/smoke-api.py
 last_verified: 2026-12-10
 verified_against: b535541116aa14d430d00a031af1d4ba549a1df6
 ---
@@ -155,7 +155,7 @@ verified_against: b535541116aa14d430d00a031af1d4ba549a1df6
 
 ~~~bash
 cd client && npm run check
-python scripts/nas/smoke-test.py
+python scripts/dev/smoke-api.py --skip-write
 ~~~
 
 手工：错误密码、正确密码、退出、刷新、过期 Cookie、禁用账号各走一遍；注册再走一遍「没有班级开放注册 → 登录页无入口」「开放一个班 → 注册成功但审核前登录失败」。

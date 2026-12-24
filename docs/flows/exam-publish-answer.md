@@ -63,7 +63,7 @@ tables:
 tests:
   - 'client:npm run check'
   - 'docs:npm run docs:check'
-  - 'nas:python scripts/nas/smoke-test.py'
+  - 'scripts/dev/smoke-api.py'
 last_verified: '2026-11-09'
 verified_against: '765fc89'
 ---
@@ -154,7 +154,7 @@ verified_against: '765fc89'
 
 ```bash
 cd client && npm run check
-python scripts/nas/smoke-test.py
+python scripts/dev/smoke-api.py --skip-write
 npm run docs:check
 ```
 

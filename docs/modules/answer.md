@@ -133,7 +133,7 @@ tables:
 tests:
   - client:npm run check
   - docs:npm run docs:check
-  - nas:python scripts/nas/smoke-test.py
+  - scripts/dev/smoke-api.py
 last_verified: 2026-12-15
 verified_against: 8a1ae620eec667f751b67d89f64dba1623c55908
 ---
@@ -444,7 +444,7 @@ verified_against: 8a1ae620eec667f751b67d89f64dba1623c55908
 ```bash
 cd server && ./gradlew :shared:test   # 9 个单元测试：统计两路径一致、权限目录、扁平化
 cd client && npm run check
-python scripts/nas/smoke-test.py
+python scripts/dev/smoke-api.py --skip-write
 npm run docs:check
 ```
 

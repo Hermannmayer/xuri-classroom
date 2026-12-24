@@ -1,14 +1,14 @@
 #!/bin/sh
 # 旭日云课堂 pre-commit 守卫：
 # 1. 开源仓防误提交检查（拦截私有模块路径、私密配置或私钥）；
-# 2. 把 VERSION 同步到 client/package.json 与 server/pom.xml。
+# 2. Windows PowerShell 发布脚本 UTF-8 BOM 校验；
+# 3. 把 VERSION 同步到 client/package.json 与 server/pom.xml。
 #
-# 安装：pwsh scripts/release/install-hooks.ps1
+# 启用：pwsh scripts/release/install-hooks.ps1
 # 临时绕过：git commit --no-verify
 
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
-# --- 1. 开源仓防误提交守卫 ---
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
 if [ -n "$STAGED_FILES" ]; then
   if printf '%s\n' "$STAGED_FILES" | grep -Eq '(demo-branding\.json|partner_a|(^|/)pro-server/|extensions/pro/)'; then
@@ -33,9 +33,21 @@ if [ -n "$STAGED_FILES" ]; then
     echo "[pre-commit] BLOCKED: 非构建钩子文件中引用了私有模块路径（pro-server / extensions/pro/），禁止提交。" >&2
     exit 1
   fi
+
+  # 校验暂存区里的 Windows 发布 PowerShell 脚本必须带 UTF-8 BOM（防止 PS 5.1 中文乱码）
+  PS1_FILES=$(printf '%s\n' "$STAGED_FILES" | grep -E '^scripts/release/windows/.*\.ps1$' || true)
+  if [ -n "$PS1_FILES" ]; then
+    for f in $PS1_FILES; do
+      [ -f "$f" ] || continue
+      BOM=$(od -An -tx1 -N3 "$f" 2>/dev/null | tr -d ' \n')
+      if [ "$BOM" != "efbbbf" ]; then
+        echo "[pre-commit] BLOCKED: $f 缺少 UTF-8 BOM，PowerShell 5.1 会解析失败。" >&2
+        exit 1
+      fi
+    done
+  fi
 fi
 
-# --- 2. 版本号三处同步 ---
 PY=''
 for c in python python3 py; do
   if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi

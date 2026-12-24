@@ -1,0 +1,58 @@
+#!/bin/sh
+# 旭日云课堂 pre-push 智能门禁：按待推送范围变更路径自动运行对应本地检查，提前拦截 CI 红灯。
+# 临时绕过：git push --no-verify
+
+set -e
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT" || exit 0
+
+PY=''
+for c in python python3 py; do
+  if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+done
+
+ZERO='0000000000000000000000000000000000000000'
+CHANGED=""
+PUSHING_TAG=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/tags/v*)
+      PUSHING_TAG=1
+      ;;
+  esac
+  [ "$local_sha" = "$ZERO" ] && continue
+  if [ "$remote_sha" = "$ZERO" ]; then
+    diff_out=$(git diff-tree --no-commit-id --name-only -r "$local_sha" 2>/dev/null || true)
+  else
+    diff_out=$(git diff --name-only "$remote_sha..$local_sha" 2>/dev/null || true)
+  fi
+  CHANGED="$CHANGED
+$diff_out"
+done
+
+if [ "$PUSHING_TAG" -eq 1 ] && [ -n "$PY" ]; then
+  echo "[pre-push] 检测到版本标签推送，校验版本一致性与数据库结构契约..."
+  "$PY" scripts/release/release.py check --tag
+  "$PY" scripts/release/check_schema.py
+fi
+
+if printf '%s\n' "$CHANGED" | grep -q '^client/'; then
+  echo "[pre-push] 检测到前端变更，运行 client npm run check..."
+  (cd client && npm run check)
+fi
+
+if printf '%s\n' "$CHANGED" | grep -q '^server/'; then
+  if [ -n "$PY" ]; then
+    echo "[pre-push] 检测到后端变更，运行数据库结构契约检查..."
+    "$PY" scripts/release/check_schema.py
+  fi
+  echo "[pre-push] 提示：若未在本机跑过后端单测，建议先执行 pwsh scripts/verify.ps1 -Mode full"
+fi
+
+if printf '%s\n' "$CHANGED" | grep -Eq '^(docs/|scripts/docs/|client/src/router\.tsx|server/api/.*Api\.java|server/shared/.*PermissionEnum\.java|server/rdbms/.*init-mysql\.sql)'; then
+  echo "[pre-push] 检测到文档或生成物来源变更，运行 npm run docs:check..."
+  npm run docs:check
+fi
+
+exit 0

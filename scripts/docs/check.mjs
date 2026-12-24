@@ -78,7 +78,9 @@ const generated = ['docs/reference/routes.md', 'docs/reference/api.md', 'docs/re
 for (const file of generated) if (!fs.existsSync(path.join(root, file))) errors.push('缺少生成文件: ' + file + '（运行 npm run docs:gen）')
 
 try {
-  execFileSync(process.execPath, [path.join(root, 'scripts/docs/gen.mjs'), '--check'], { stdio: 'inherit' })
+  const genArgs = [path.join(root, 'scripts/docs/gen.mjs'), '--check']
+  if (process.argv.includes('--docs-only')) genArgs.push('--docs-only')
+  execFileSync(process.execPath, genArgs, { stdio: 'inherit' })
 } catch {
   errors.push('生成文件已漂移（见上方 STALE 列表）')
 }

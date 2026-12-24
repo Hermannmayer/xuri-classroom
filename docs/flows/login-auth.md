@@ -56,7 +56,7 @@ tables:
 tests:
   - 'client:npm run check'
   - 'client:npm run test:login'
-  - 'nas:python scripts/nas/smoke-test.py'
+  - 'scripts/dev/smoke-api.py'
 last_verified: '2026-11-09'
 verified_against: '765fc89'
 ---
@@ -148,7 +148,7 @@ verified_against: '765fc89'
 ```bash
 cd client && npm run check
 npm run test:login -- http://127.0.0.1:80 admin 123456
-python scripts/nas/smoke-test.py
+python scripts/dev/smoke-api.py --skip-write
 ```
 
 手工回归：

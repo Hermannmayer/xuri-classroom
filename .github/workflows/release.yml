@@ -59,6 +59,10 @@ jobs:
       - name: 数据库结构契约（init-mysql / schema.json / 迁移脚本）
         run: python scripts/release/check_schema.py
 
+      - name: 开源仓库洁净度检查
+        shell: bash
+        run: bash scripts/check-open-source-cleanliness.sh
+
   build:
     name: 构建 SPA jar
     runs-on: ubuntu-latest
@@ -85,7 +89,7 @@ jobs:
         working-directory: client
         run: npm ci --no-audit --no-fund
 
-      - name: 前端类型检查
+      - name: 前端统一门禁（tsc + check:arch + check:i18n + test）
         working-directory: client
         run: npm run check
 
@@ -93,9 +97,9 @@ jobs:
         working-directory: client
         run: npm run build
 
-      - name: 关键不变量测试
+      - name: 全部后端模块单元测试（含 ArchUnit）
         working-directory: server
-        run: ./gradlew :shared:test :rdbms:test :api:test --no-daemon
+        run: ./gradlew :shared:test :rdbms:test :api:test :ai:test --no-daemon
 
       - name: 构建内嵌前端的 bootJar
         working-directory: server

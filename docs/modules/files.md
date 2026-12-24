@@ -55,7 +55,7 @@ source_globs:
   - client/src/api/file.ts
   - client/src/pages/file/**
   - client/src/pages/file/**
-  - client/src/pages/file/StoragePolicyPanel.tsx
+  - client/src/features/storage/StoragePolicyPanel.tsx
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FilePolicyServiceImpl.java
   - server/shared/src/main/java/cn/surveyking/server/service/FilePolicyService.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java
@@ -393,7 +393,7 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
 ### 3.9 存储占用并入文件页
 
 原先独立的「系统管理 → 存储占用」页签已移除（`/system/storage` 路由与菜单项一起删掉），
-改为文件页工具栏的「存储与限制」抽屉（`client/src/pages/file/StoragePolicyPanel.tsx`），两个页签：
+改为文件页工具栏的「存储与限制」抽屉（`client/src/features/storage/StoragePolicyPanel.tsx`），两个页签：
 
 - **空间占用**：总量、文件数、回收站占用与保留天数、三档配额进度、按来源、按目录前 20；
 - **上传限制**：三档规则的编辑表单（单文件上限 / 总配额 / 允许扩展名）。

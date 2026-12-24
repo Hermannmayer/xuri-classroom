@@ -49,7 +49,7 @@ import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
 import FolderTree, { GROUP_BUSINESS_KEY, GROUP_MANAGED_KEY } from '../../components/FolderTree';
 import { naturalCompareZh } from '../../utils/naturalSort';
-import StoragePolicyPanel from './StoragePolicyPanel';
+import StoragePolicyPanel from '../../features/storage/StoragePolicyPanel';
 import FilePreview from '../../features/file/FilePreview';
 import RefDrawer from './RefDrawer';
 import ShareModal from './ShareModal';

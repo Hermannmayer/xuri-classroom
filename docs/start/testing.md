@@ -1,24 +1,40 @@
 ---
 title: "检查与测试"
-description: "前端类型检查、构建、关键不变量测试、后端编译与线上冒烟"
+description: "统一本地/CI/发版门禁、前端纯逻辑单测、后端单测与 ArchUnit、MySQL 迁移幂等校验及 API 冒烟"
 ---
 
 # 检查与测试
 
-> 只保留权限、Schema 迁移、数据范围、审计等关键不变量测试；不要新增测试。
+> 聚焦权限、安全边界、核心判分/交卷不变量、Schema 迁移与架构守卫；所有默认单测必须零 Spring 上下文、零外网、秒级完成。
 
-## 改动前
+## 一键统一验证（推荐）
 
-~~~bash
-npm run docs:where -- "关键词"
-npm run docs:impact
+本地、CI 与 Release 使用同一套口径：
+
+~~~powershell
+pwsh scripts/verify.ps1 -Mode fast     # 快速：Schema 契约 + .ps1 BOM + 前端门禁
+pwsh scripts/verify.ps1 -Mode full     # 全量：再加后端 4 模块单测（含 ArchUnit）与 docs:check
+pwsh scripts/verify.ps1 -Mode release  # 发版：再加 release.py check --tag 与前端生产构建
 ~~~
+
+Linux / macOS 使用 `bash scripts/verify.sh [fast|full|release]`。
+
+## 启用持久化 Git Hooks
+
+~~~powershell
+pwsh scripts/release/install-hooks.ps1
+~~~
+
+启用后 `core.hooksPath` 指向 `.githooks/`：
+- `pre-commit`：开源防泄露扫描 + Windows `.ps1` UTF-8 BOM 校验 + `VERSION` 三处同步；
+- `pre-push`：按变更路径自动执行前端门禁 / Schema 契约 / 文档检查 / 发版标签校验。
 
 ## 前端
 
 ~~~bash
 cd client
-npm run check        # 类型检查，提交前必须过
+npm run check        # tsc --noEmit + check:arch（含静态 Modal 检查）+ check:i18n + npm test
+npm test             # esbuild + node:test（Node 20+ 兼容，零额外测试依赖）
 npm run build        # 生产构建
 ~~~
 
@@ -27,37 +43,41 @@ npm run build        # 生产构建
 ~~~bash
 cd server
 ./gradlew :api:compileJava
-./gradlew :shared:test :rdbms:test :api:test
+./gradlew :shared:test :rdbms:test :api:test :ai:test --no-daemon
 ./gradlew :api:bootJar -x test
 ~~~
 
-运行测试与构建需要 JDK 25；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。不要跳过编译直接发布。
+运行测试与构建需要 JDK 25；如果 `java` 不在 PATH，请显式设置 `JAVA_HOME` 并把 `$JAVA_HOME/bin` 加入 PATH。
+
+真实 MySQL 全量建库与迁移双遍幂等校验（默认跳过，按需或由 CI 在迁移文件变更时触发）：
+
+~~~bash
+cd server
+TEST_DB_URL="jdbc:mysql://127.0.0.1:3306/xuri_test?useSSL=false&allowPublicKeyRetrieval=true" \
+  TEST_DB_USER=root TEST_DB_PASSWORD=root \
+  ./gradlew :rdbms:test -PwithDb --tests "cn.surveyking.server.schema.SchemaMigrationMysqlIT"
+~~~
 
 ## 文档
 
 ~~~bash
 npm run docs:gen -- --check
 npm run docs:check
+npm run docs:check -- --docs-only
 npm run docs:build
 ~~~
 
-## 本地/发版冒烟
+## 本地/发版 API 冒烟
 
 ~~~bash
-python scripts/nas/smoke-test.py --base http://localhost:5173
-python scripts/nas/smoke-test.py --base http://localhost:7007
+python scripts/dev/smoke-api.py --base http://127.0.0.1:7007 --skip-write
 ~~~
 
-冒烟覆盖：前端首页、静态资源、系统信息、admin 登录、试卷列表。NAS 仅运行正式发行版，日常改动不发 NAS。
-
-## 验收顺序
-
-1. 改动的模块页已更新（last_verified / verified_against）。
-2. docs:gen -- --check、docs:check、docs:build 通过。
-3. 前端 npm run check、后端编译与单测通过。
-4. 本地验证/冒烟通过（NAS 仅运行正式发行版，日常改动不发 NAS）；涉及权限/数据的改动，用对应角色实际点一遍。
+只读模式验证 `/api/system`、`/api/system/version` 与未登录访问 `/api/currentUser` 被拒绝；传入 `--username` 与 `--password` 可校验登录及核心列表接口。
 
 ## 架构边界自动化检查
 
-- **前端边界守卫**：在 `client/` 下运行 `npm run check:arch`，校验零反向依赖（`components/`/`layout/`/`features/` → `pages/`）、零跨页互引及零废弃扩展引用。
-- **后端边界守卫**：`server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java` 随 `./gradlew test` 自动校验 Controller 禁止直连 Mapper、`rdbms/impl` 禁止 `@Lazy`、开源包禁止出现商业/演示耦合。
+- **前端边界守卫**：`client/scripts/check-boundaries.mjs`（随 `npm run check` / `npm run check:arch` 自动执行），校验零反向依赖、零跨页互引、零废弃扩展引用与零静态 `Modal.*` / `message` / `notification` 调用。
+- **后端边界守卫**：
+  - `server/api/src/test/java/cn/surveyking/server/api/ArchitectureTest.java`（ArchUnit 字节码级，默认随 `:api:test` 运行，校验 `api`/`mcp` 禁止依赖 `mapper`、`impl` 禁止依赖 `api`、`service` 禁止依赖 `impl`）。
+  - `server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java`（源码级，校验 `rdbms/impl` 禁止 `@Lazy`、开源代码禁止引用私有/演示标记）。

@@ -21,10 +21,13 @@ permissions:
 
 jobs:
   oss-boundary-scan:
-    name: 开源边界与敏感内容扫描
+    name: 开源边界、结构契约与脚本检查
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: 校验零私有模块与演示业务残留
         shell: bash
         run: |
@@ -40,9 +43,61 @@ jobs:
       - name: 开源仓库洁净度检查
         shell: bash
         run: bash scripts/check-open-source-cleanliness.sh
+      - name: 数据库结构契约检查
+        shell: bash
+        run: python scripts/release/check_schema.py
+      - name: Windows PowerShell 脚本 UTF-8 BOM 校验
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d scripts/release/windows ]]; then
+            while IFS= read -r -d '' f; do
+              head_bytes="$(od -An -tx1 -N3 "$f" | tr -d ' \n')"
+              if [[ "$head_bytes" != "efbbbf" ]]; then
+                echo "缺少 UTF-8 BOM: $f" >&2
+                exit 1
+              fi
+            done < <(find scripts/release/windows -type f -name '*.ps1' -print0)
+          fi
+
+  changes:
+    name: 变更范围检测
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      db: ${{ steps.filter.outputs.db }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: filter
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "db=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [[ -z "$BASE" || "$BASE" == "0000000000000000000000000000000000000000" ]]; then
+            CHANGED="$(git diff-tree --no-commit-id --name-only -r HEAD)"
+          else
+            CHANGED="$(git diff --name-only "$BASE..HEAD" 2>/dev/null || git diff-tree --no-commit-id --name-only -r HEAD)"
+          fi
+          fe=false; be=false; db=false
+          echo "$CHANGED" | grep -qE '^(client/|\.github/workflows/ci\.yml$)' && fe=true || true
+          echo "$CHANGED" | grep -qE '^(server/|VERSION$|\.github/workflows/ci\.yml$)' && be=true || true
+          echo "$CHANGED" | grep -qE '^(server/rdbms/src/main/resources/(db/|scripts/init-mysql\.sql)|server/rdbms/src/test/java/.*/SchemaMigrationMysqlIT\.java)' && db=true || true
+          echo "frontend=$fe" >> "$GITHUB_OUTPUT"
+          echo "backend=$be" >> "$GITHUB_OUTPUT"
+          echo "db=$db" >> "$GITHUB_OUTPUT"
 
   frontend:
-    name: 前端类型与架构边界检查
+    name: 前端类型、边界、国际化与单元测试
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,15 +109,14 @@ jobs:
       - name: 安装前端依赖
         working-directory: client
         run: npm ci --no-audit --no-fund
-      - name: TypeScript 类型检查
+      - name: 前端统一门禁（tsc + check:arch + check:i18n + test）
         working-directory: client
-        run: npx tsc --noEmit
-      - name: 前端架构边界守卫
-        working-directory: client
-        run: npm run check:arch
+        run: npm run check
 
   backend:
-    name: 后端编译与架构守卫测试
+    name: 后端编译与单元测试（含 ArchUnit）
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +125,39 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: gradle
-      - name: 运行 Gradle 测试（含 ArchitectureGuardTest）
+      - name: 运行全部模块单元测试（不含 db-integration）
         working-directory: server
-        run: ./gradlew test --no-daemon
+        run: ./gradlew :shared:test :rdbms:test :api:test :ai:test --no-daemon
+
+  db-migration:
+    name: MySQL 全量迁移幂等性验证
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: xuri_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: 执行真实 MySQL 建库与迁移双遍幂等校验
+        working-directory: server
+        env:
+          TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/xuri_test?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8
+          TEST_DB_USER: root
+          TEST_DB_PASSWORD: root
+        run: ./gradlew :rdbms:test -PwithDb --tests "cn.surveyking.server.schema.SchemaMigrationMysqlIT" --no-daemon
