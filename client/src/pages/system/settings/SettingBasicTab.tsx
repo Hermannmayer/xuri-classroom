@@ -13,8 +13,10 @@ import { PERMISSION_CODES } from '../../../auth/permission-codes';
 import { SaveBar, type SettingTabProps } from './settingShared';
 import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import ActionGuard from '../../../extensions/ActionGuard';
+import { ExtensionRegistry } from '../../../extensions/registry';
 
 export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTabProps) {
+  const hasWhiteLabel = ExtensionRegistry.getSettingTabs().some((t) => t.key === 'white-label');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -192,17 +194,16 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
             底栏（页脚）
           </span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 14, lineHeight: 1.7 }}>
-          显示在登录、答题、成绩单与登录后页面底部。底栏会使用上述系统名称与 Logo，并显示版权信息、备案号、标语与自定义链接。
-        </div>
+        {hasWhiteLabel ? (
+          <div style={{ fontSize: 13, color: 'var(--bp-text-soft)', marginBottom: 14 }}>
+            站点底栏、备案与链接已由「品牌与白标」统一管理，请前往该页签配置。
+          </div>
+        ) : (
+        <>
         <Form.Item name="footerEnabled" label="显示底栏" valuePropName="checked">
           <Switch checkedChildren="开启" unCheckedChildren="关闭" />
         </Form.Item>
-        <Form.Item
-          name="footerScopes"
-          label="展示场景"
-          extra="答题页自动以极简无外链模式展示，防止考试中误点跳出；后台采用紧凑单行模式。"
-        >
+        <Form.Item name="footerScopes" label="展示场景">
           <Checkbox.Group
             options={[
               { label: '登录页', value: 'app' },
@@ -212,14 +213,14 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
             ]}
           />
         </Form.Item>
-        <Form.Item name="footerTagline" label="底栏标语（可选）" extra="留空时使用系统简称（仅登录页与结果页展示）">
-          <Input maxLength={120} allowClear placeholder="例如：专注职业技能培训与人才评价" />
+        <Form.Item name="footerTagline" label="底栏标语">
+          <Input maxLength={120} allowClear placeholder="留空时使用系统简称" />
         </Form.Item>
-        <Form.Item name="policeRecordNum" label="公安备案号（可选）">
+        <Form.Item name="policeRecordNum" label="公安备案号">
           <Input maxLength={64} allowClear placeholder="例如：京公网安备 11010502000000号" />
         </Form.Item>
-        <Form.Item name="footerNote" label="底栏补充说明（可选）">
-          <Input maxLength={120} allowClear placeholder="例如：技术支持电话或内部使用说明" />
+        <Form.Item name="footerNote" label="底栏补充说明">
+          <Input maxLength={120} allowClear placeholder="技术支持或内部说明" />
         </Form.Item>
         <Form.Item label="底栏链接（最多 4 个）">
           <Form.List name="footerLinks">
@@ -256,6 +257,8 @@ export default function SettingBasicTab({ canUpdate, onDirtyChange }: SettingTab
             )}
           </Form.List>
         </Form.Item>
+        </>
+        )}
         {canUpdate && (
           <ActionGuard action="system.setting" tip="演示环境已锁定系统基础配置，正式部署可自由修改">
             <SaveBar loading={saving} onSave={() => void save()} />

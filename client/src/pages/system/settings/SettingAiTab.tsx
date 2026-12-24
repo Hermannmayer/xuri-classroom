@@ -52,7 +52,6 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
 
   const defaultModel = Form.useWatch<string | undefined>('defaultModel', form);
   const providerId = Form.useWatch<string | undefined>('provider', form);
-  const aiEnabled = Form.useWatch<boolean | undefined>('aiEnabled', form);
   const currentProvider = findAiProvider(providerId);
   const canAiUse = can(authorities, PERMISSION_CODES.aiUse);
 
@@ -238,14 +237,8 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
           <Alert
             type="warning"
             showIcon
-            title={`AI 还没配好${aiStatus.reason ? `：${aiStatus.reason}` : ''}`}
-            description="按顺序补齐：① API Base URL ② API Key ③ 模型列表里至少一个模型名并选出默认模型 ④ 打开「启用 AI」⑤ 点本页「保存」。保存后点「刷新」会变成「已就绪」。"
+            title={`AI 未就绪${aiStatus.reason ? `：${aiStatus.reason}` : ''}`}
           />
-        )}
-        {!aiEnabled && canAiUse && (
-          <div style={{ fontSize: 11, color: 'var(--bp-hint)' }}>
-            总开关当前是关闭的：右下角的 AI 助手按钮不会出现，各页面里的 AI 入口也不可用。
-          </div>
         )}
       </div>
 
@@ -257,7 +250,7 @@ export default function SettingAiTab({ canUpdate, onDirtyChange }: SettingTabPro
         disabled={!canUpdate}
         onValuesChange={() => onDirtyChange(true)}
       >
-        <Form.Item name="aiEnabled" label="启用 AI" valuePropName="checked" extra="关闭后所有 AI 能力不可用">
+        <Form.Item name="aiEnabled" label="启用 AI" valuePropName="checked">
           <Switch checkedChildren="启用" unCheckedChildren="停用" />
         </Form.Item>
         <Form.Item

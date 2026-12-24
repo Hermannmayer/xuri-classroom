@@ -324,6 +324,24 @@ body {
   min-width: 0;
 }
 
+.sk-left-rail .ant-tree,
+.sk-left-rail .ant-tree .ant-tree-list-holder-inner,
+.sk-left-rail .ant-tree .ant-tree-treenode,
+.sk-left-rail .ant-tree .ant-tree-switcher {
+  background: transparent !important;
+}
+.sk-left-rail .ant-tree .ant-tree-treenode {
+  padding: 2px 0;
+  border-radius: 6px;
+}
+.sk-left-rail .sk-flat-tree .ant-tree-switcher {
+  display: none;
+  width: 0;
+}
+.sk-left-rail .ant-tree .ant-tree-node-content-wrapper {
+  border-radius: 6px;
+}
+
 .sk-left-rail-resizer {
   position: absolute;
   top: 0;

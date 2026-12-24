@@ -54,6 +54,9 @@ public class FilePermissionEvaluator {
 	@Autowired(required = false)
 	private List<FileAccessExtension> fileAccessExtensions;
 
+	@Autowired(required = false)
+	private cn.surveyking.server.service.FileFolderAclService fileFolderAclService;
+
 	/** 读权限求值：匿名走匿名分支，登录用户走归属 / 权限 / 答卷附件 / 可见性 / 班级资料逐级判定 */
 	public boolean canRead(File file) {
 		if (file == null) {
@@ -114,7 +117,10 @@ public class FilePermissionEvaluator {
 		if (Objects.equals(visibility, 2) && matchesAcl(file, userId)) {
 			return true;
 		}
-		return isClassResourceFile(file, userId) || isExtensionAllowedFile(file, userId);
+		return isClassResourceFile(file, userId)
+				|| isExtensionAllowedFile(file, userId)
+				|| (fileFolderAclService != null && StringUtils.isNotBlank(file.getFolderId())
+						&& fileFolderAclService.canAccessFolder(userId, file.getFolderId(), "read"));
 	}
 
 	private boolean isAnswerAttachment(File file) {

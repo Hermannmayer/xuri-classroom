@@ -119,17 +119,9 @@ export default function SettingBackupTab({ canUpdate }: { canUpdate: boolean }) 
           ))}
         </div>
         <Alert
-          type="info"
-          showIcon
-          title="恢复方式"
-          description="推荐用上方「上传备份并恢复」：自动导入数据库与附件，完成后按提示重启服务。不要在运行中的库上直接覆盖；升级/回滚前先备份。"
-        />
-        <Alert
           type="warning"
           showIcon
-          style={{ marginTop: 10 }}
-          title="不包含"
-          description="浏览器缓存、前端构建产物、系统日志和临时文件不在备份内；这些可在升级后重新生成。"
+          title="不包含缓存、构建产物、日志与临时文件"
         />
       </Card>
 

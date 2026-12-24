@@ -137,6 +137,7 @@ export default function LeftRail({
   return (
     <div
       ref={railRef}
+      className="sk-left-rail"
       style={{
         display: 'flex',
         flexDirection: 'column',

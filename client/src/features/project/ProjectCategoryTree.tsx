@@ -133,6 +133,7 @@ export default function ProjectCategoryTree({
             <ConfigProvider theme={TREE_THEME}>
               <Tree
                 key={refreshToken}
+                className="sk-flat-tree"
                 blockNode
                 defaultExpandAll
                 treeData={treeData}

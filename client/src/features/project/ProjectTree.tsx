@@ -216,6 +216,7 @@ export default function ProjectTree({
             <ConfigProvider theme={TREE_THEME}>
               <Tree
                 key={refreshToken}
+                className={built.data.length <= 1 ? 'sk-flat-tree' : undefined}
                 blockNode
                 defaultExpandAll
                 treeData={built.data}

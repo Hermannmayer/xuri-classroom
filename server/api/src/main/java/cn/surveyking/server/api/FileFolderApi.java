@@ -4,20 +4,26 @@ import cn.surveyking.server.domain.dto.FileFolderRequest;
 import cn.surveyking.server.domain.dto.FileFolderTrashView;
 import cn.surveyking.server.domain.dto.FolderDeleteResult;
 import cn.surveyking.server.domain.dto.FileFolderView;
+import cn.surveyking.server.service.FileFolderAclService;
 import cn.surveyking.server.service.FileFolderService;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /** 文件柜目录接口：读树要 file:list，增删改移要 file:folder */
 @RestController
 @RequestMapping("${api.prefix}/file/folder")
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class FileFolderApi {
 
 	private final FileFolderService fileFolderService;
+
+	@Autowired(required = false)
+	private FileFolderAclService fileFolderAclService;
 
 	@GetMapping("/tree")
 	@PreAuthorize("hasAuthority('file:list')")
@@ -68,6 +74,34 @@ public class FileFolderApi {
 	@PreAuthorize("hasAuthority('file:folder')")
 	public FolderDeleteResult delete(@RequestParam("id") String id) {
 		return fileFolderService.delete(id);
+	}
+
+	@GetMapping("/{id}/acl")
+	@PreAuthorize("hasAnyAuthority('file:folder','file:manage') or hasRole('admin')")
+	public List<Map<String, Object>> listAcl(@PathVariable("id") String id) {
+		return fileFolderAclService != null ? fileFolderAclService.listGrants(id) : List.of();
+	}
+
+	@PostMapping("/{id}/acl")
+	@PreAuthorize("hasAnyAuthority('file:folder','file:manage') or hasRole('admin')")
+	public Map<String, Object> saveAcl(@PathVariable("id") String id, @RequestBody Map<String, Object> body) {
+		if (fileFolderAclService == null) {
+			throw new IllegalStateException("文件夹授权服务未就绪");
+		}
+		String subjectType = body.get("subjectType") == null ? "" : String.valueOf(body.get("subjectType"));
+		String subjectId = body.get("subjectId") == null ? "" : String.valueOf(body.get("subjectId"));
+		String permission = body.get("permission") == null ? "read" : String.valueOf(body.get("permission"));
+		boolean inherit = !(body.get("inheritChildren") instanceof Boolean b) || b;
+		return fileFolderAclService.saveGrant(id, subjectType, subjectId, permission, inherit, null);
+	}
+
+	@DeleteMapping("/{id}/acl/{aclId}")
+	@PreAuthorize("hasAnyAuthority('file:folder','file:manage') or hasRole('admin')")
+	public Map<String, Object> deleteAcl(@PathVariable("id") String id, @PathVariable("aclId") String aclId) {
+		if (fileFolderAclService != null) {
+			fileFolderAclService.deleteGrant(id, aclId);
+		}
+		return Map.of("ok", true);
 	}
 
 }
