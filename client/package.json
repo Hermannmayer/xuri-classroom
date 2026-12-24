@@ -8,8 +8,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit && node scripts/check-ui-hygiene.mjs",
-    "test:login": "node scripts/smoke-login.cjs http://127.0.0.1:80 admin 123456",
+    "test": "node scripts/run-tests.mjs",
+    "check": "tsc --noEmit && npm run check:arch && npm run check:i18n && npm test",
+    "test:login": "node scripts/smoke-login.cjs http://127.0.0.1:7007 admin 123456",
     "check:arch": "node scripts/check-boundaries.mjs",
     "check:i18n": "node scripts/check-i18n.mjs"
   },

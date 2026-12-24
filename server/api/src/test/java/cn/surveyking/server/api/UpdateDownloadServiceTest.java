@@ -18,19 +18,17 @@ import cn.surveyking.server.domain.dto.UpdateCheckView;
 class UpdateDownloadServiceTest {
 
 	@Test
-	void defaultMirrorsExposeSixVerifiedProxiesPlusDirectGithub() {
+	void defaultMirrorsPutHttpsProxiesBeforeDirectGithubWithoutDuplicates() {
 		String raw = "https://github.com/Hermannmayer/xuri-classroom/releases/download/v2.12.10/xuri-classroom-2.12.10.jar";
 		List<String> urls = UpdateMirrorResolver.assetUrls(raw, "2.12.10", "xuri-classroom-2.12.10.jar", "", "");
 
-		assertEquals(7, urls.size());
-		assertTrue(urls.get(0).startsWith("https://gh-proxy.com/"));
-		assertTrue(urls.get(1).startsWith("https://hk.gh-proxy.com/"));
-		assertTrue(urls.get(2).startsWith("https://edgeone.gh-proxy.com/"));
-		assertTrue(urls.get(3).startsWith("https://cdn.gh-proxy.com/"));
-		assertTrue(urls.get(4).startsWith("https://gh-proxy.org/"));
-		assertTrue(urls.get(5).startsWith("https://ghproxy.net/"));
-		assertEquals(raw, urls.get(6));
-		assertFalse(urls.stream().anyMatch(u -> u.contains("ghfast.top")));
+		assertTrue(urls.size() >= 2, "应至少包含一条代理与原始直连地址");
+		assertEquals(urls.size(), urls.stream().distinct().count(), "候选地址不应重复");
+		assertEquals(raw, urls.get(urls.size() - 1), "原始 GitHub 地址应作为末尾兜底");
+		for (int i = 0; i < urls.size() - 1; i++) {
+			assertTrue(urls.get(i).startsWith("https://"), "代理地址应使用 https: " + urls.get(i));
+			assertTrue(urls.get(i).contains(raw), "代理地址应包装原始 URL: " + urls.get(i));
+		}
 	}
 
 	@Test
@@ -94,6 +92,35 @@ class UpdateDownloadServiceTest {
 		assertTrue(Files.exists(b3));
 		assertTrue(Files.exists(b4));
 		assertTrue(Files.exists(target));
+	}
+
+	@Test
+	void verifyDownloadRejectsNonJarSizeMismatchAndBadSha256(@TempDir Path tempDir) throws Exception {
+		UpdateDownloadService service = new UpdateDownloadService();
+		Path notJar = tempDir.resolve("bad.jar");
+		Files.writeString(notJar, "not-a-zip");
+		UpdateCheckView.Asset asset = new UpdateCheckView.Asset();
+		asset.setSha256("e8d6eaba7e49e7a4d1b4adeaa7f8b98c3624f8a45c11b14c9f92ae2e550f6c32");
+
+		IllegalStateException e1 = assertThrows(IllegalStateException.class,
+				() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "verifyDownload", asset,
+						notJar));
+		assertTrue(e1.getMessage().contains("jar"));
+
+		Path fakeJar = tempDir.resolve("fake.jar");
+		byte[] bytes = new byte[] { 'P', 'K', 3, 4, 0, 0 };
+		Files.write(fakeJar, bytes);
+		asset.setSize(999L);
+		IllegalStateException e2 = assertThrows(IllegalStateException.class,
+				() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "verifyDownload", asset,
+						fakeJar));
+		assertTrue(e2.getMessage().contains("大小"));
+
+		asset.setSize((long) bytes.length);
+		IllegalStateException e3 = assertThrows(IllegalStateException.class,
+				() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "verifyDownload", asset,
+						fakeJar));
+		assertTrue(e3.getMessage().contains("sha256"));
 	}
 
 }

@@ -731,7 +731,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 
 	/** 导出取数条件：与数据页列表（AnswerServiceImpl#listAnswer）逐条同口径 */
-	private LambdaQueryWrapper<Answer> baseWrapper(ExportSpec spec) {
+	LambdaQueryWrapper<Answer> baseWrapper(ExportSpec spec) {
 		return Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, spec.getProjectId())
 
 

@@ -75,11 +75,16 @@ class AuditRecorderTest {
 	}
 
 	@Test
-	void marksMcpSourceFromUri() {
+	void marksMcpSourceFromBareAndApiPrefixedUri() {
+		request("POST", "/mcp");
+		auditRecorder.record("MCP_SK_PROJECT_CREATE", "p1", "tool=sk_project_create", true, null);
+		assertEquals("mcp", capture().getSource());
+
+		RequestContextHolder.resetRequestAttributes();
+		org.mockito.Mockito.clearInvocations(auditLogMapper);
+
 		request("POST", "/api/mcp/tools/call");
-
 		auditRecorder.record("ANSWER_GRADE", "answer-1", "批改", true, null);
-
 		assertEquals("mcp", capture().getSource());
 	}
 

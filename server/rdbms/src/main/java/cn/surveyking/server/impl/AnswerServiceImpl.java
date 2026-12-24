@@ -213,10 +213,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		});
 	}
 
-	/** 姓名模糊查询的 LIKE 模式串：转义 \ % _，让「张_」只按字面量匹配 （MySQL LIKE 的默认转义符就是 \） */
 	private static String answererNameLike(String keyword) {
-		String text = keyword.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-		return "%" + text + "%";
+		return AnswerQueryFilterSupport.answererNameLike(keyword);
 	}
 
 	@Override
@@ -285,30 +283,21 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 			.eq(StringUtils.hasText(query.getGradeStatus()), Answer::getGradeStatus, query.getGradeStatus())
 			.apply(Boolean.TRUE.equals(query.getAiReview()),
 					"EXISTS (SELECT 1 FROM t_answer_grade g WHERE g.answer_id = t_answer.id AND g.source = 'ai')")
-
-			.ge(query.getMinScore() != null, Answer::getExamScore, query.getMinScore())
-			.le(query.getMaxScore() != null, Answer::getExamScore, query.getMaxScore())
-
 			.in(scopedByClass, Answer::getClassId, classScope)
 			.eq(!canSeeAll && !scopedByClass, Answer::getCreateBy, currentUserId)
 			.orderByDesc(Answer::getCreateAt);
+		List<String> matchedUserIds = Collections.emptyList();
 		if (StringUtils.hasText(query.getCreateByName())) {
 			String keyword = query.getCreateByName().trim();
-			String like = answererNameLike(keyword);
-			List<String> matchedUserIds = userMapper
+			matchedUserIds = userMapper
 				.selectObjs(
 						Wrappers.<User>lambdaQuery().select(User::getId).like(User::getName, keyword).last("limit 500"))
 				.stream()
 				.filter(Objects::nonNull)
 				.map(Object::toString)
 				.collect(Collectors.toList());
-			wrapper.and(filter -> {
-				filter.apply("answerer_name like {0}", like);
-				if (!matchedUserIds.isEmpty()) {
-					filter.or().in(Answer::getCreateBy, matchedUserIds);
-				}
-			});
 		}
+		AnswerQueryFilterSupport.applyScoreAndNameFilters(wrapper, query, matchedUserIds);
 		if (!withSnapshot) {
 
 			wrapper.select(Answer::getId, Answer::getProjectId, Answer::getAnswer, Answer::getMetaInfo,

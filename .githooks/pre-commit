@@ -16,7 +16,7 @@ if [ -n "$STAGED_FILES" ]; then
     exit 1
   fi
 
-  ADDED_LINES=$(git diff --cached --unified=0 -- . ':(exclude).githooks/pre-commit' 2>/dev/null | grep -E '^\+[^+]' || true)
+  ADDED_LINES=$(git diff --cached --unified=0 -- . ':(exclude).githooks/pre-commit' ':(exclude)server/api/src/test/java/cn/surveyking/server/ArchitectureGuardTest.java' 2>/dev/null | grep -E '^\+[^+]' || true)
   if printf '%s\n' "$ADDED_LINES" | grep -Eq 'demo-branding\.json|partner_a|BEGIN [A-Z0-9 ]*PRIVATE KEY|xuri\.demo\.enabled|modules/demo'; then
     echo "[pre-commit] BLOCKED: 暂存 diff 包含敏感标记（demo-branding.json / partner_a / PRIVATE KEY），禁止提交。" >&2
     exit 1

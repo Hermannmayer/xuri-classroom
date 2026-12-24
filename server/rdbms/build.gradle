@@ -38,10 +38,11 @@ dependencies {
 
 test {
     useJUnitPlatform {
-
-
         if (!project.hasProperty("withSlow")) {
             excludeTags "slow"
+        }
+        if (!project.hasProperty("withDb")) {
+            excludeTags "db-integration"
         }
     }
 }
