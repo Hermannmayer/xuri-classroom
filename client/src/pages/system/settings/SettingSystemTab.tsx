@@ -160,6 +160,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           updateGithubRepo: sys?.setting?.updateGithubRepo,
           updateApiBase: sys?.setting?.updateApiBase,
           updateManifestUrl: sys?.setting?.updateManifestUrl,
+          updateDownloadMirrors: sys?.setting?.updateDownloadMirrors,
           updateCheckIntervalHours: sys?.setting?.updateCheckIntervalHours ?? 24,
         });
         onDirtyChange(false);
@@ -238,6 +239,8 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           if (autoApplyAfterDownload && pending.canApply) {
             void applyUpdateNow();
           }
+          setAutoApplyAfterDownload(false);
+        } else if (next.phase === 'failed') {
           setAutoApplyAfterDownload(false);
         }
       } catch {
@@ -322,6 +325,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           updateGithubRepo: String(v.updateGithubRepo ?? '').trim(),
           updateApiBase: String(v.updateApiBase ?? '').trim(),
           updateManifestUrl: String(v.updateManifestUrl ?? '').trim(),
+          updateDownloadMirrors: String(v.updateDownloadMirrors ?? '').trim(),
           updateCheckIntervalHours: Number(v.updateCheckIntervalHours ?? 24),
         },
       });
@@ -458,6 +462,11 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
                   ? `下载失败：${downloadStatus.error || '未知错误'}`
                   : `${formatBytes(downloadStatus.downloadedBytes)} / ${formatBytes(downloadStatus.totalBytes)} · ${formatBytes(downloadStatus.bytesPerSecond)}/s · 第 ${downloadStatus.attempt || 1}/${downloadStatus.maxAttempts || 3} 次${downloadStatus.source ? ` · 线路：${downloadStatus.source}` : ''}`}
             </div>
+            {runningDownload && downloadStatus.error && (
+              <div style={{ fontSize: 11, color: 'var(--bp-orange)', lineHeight: 1.6 }}>
+                上一线路失败（{downloadStatus.error}），正在切换线路重试…
+              </div>
+            )}
           </div>
         ) : null}
 
@@ -542,7 +551,7 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
         )}
           </>
         ) : (
-          <Alert type="info" showIcon message="当前部署版本已关闭在线更新检查" style={{ marginTop: 12 }} />
+          <Alert type="info" showIcon title="当前部署版本已关闭在线更新检查" style={{ marginTop: 12 }} />
         )}
       </Card>
 
@@ -575,6 +584,17 @@ export default function SettingSystemTab({ canUpdate, onDirtyChange }: SettingTa
           extra="填了优先于 GitHub；JSON 字段：version、notes、url、publishedAt"
         >
           <Input placeholder="https://.../update.json" allowClear />
+        </Form.Item>
+        <Form.Item
+          name="updateDownloadMirrors"
+          label="下载加速镜像（可选）"
+          extra="多个地址用逗号或换行分隔（如 https://gh-proxy.com/{url}）；留空使用内置 6 条镜像 + GitHub 直连，填 none 仅直连"
+        >
+          <Input.TextArea
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            placeholder="https://gh-proxy.com/{url}, https://hk.gh-proxy.com/{url}"
+            allowClear
+          />
         </Form.Item>
         <Form.Item name="updateCheckIntervalHours" label="检查间隔" extra="1–168 小时；默认 24 小时">
           <InputNumber min={1} max={168} suffix="小时" style={{ width: 200 }} />

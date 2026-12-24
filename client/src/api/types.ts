@@ -51,6 +51,7 @@ export interface SystemInfo {
     updateGithubRepo?: string;
     updateApiBase?: string;
     updateManifestUrl?: string;
+    updateDownloadMirrors?: string;
     updateCheckIntervalHours?: number;
   };
   oauthProviders?: Record<string, boolean>;

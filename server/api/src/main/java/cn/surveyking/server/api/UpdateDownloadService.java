@@ -33,8 +33,6 @@ import java.util.concurrent.Executors;
 @Service
 public class UpdateDownloadService {
 
-	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UpdateDownloadService.class);
-
 	@Value("${file-storage.local.root-path:./files}")
 	private String fileRootPath;
 
@@ -70,11 +68,18 @@ public class UpdateDownloadService {
 	}
 
 	public UpdateDownloadStatus start(String version, UpdateCheckView.Asset asset) {
+		return start(version, asset, null);
+	}
+
+	public UpdateDownloadStatus start(String version, UpdateCheckView.Asset asset, String customMirrors) {
 		if (version == null || !version.matches("[0-9A-Za-z._-]+")) {
 			throw new IllegalArgumentException("版本号不合法");
 		}
 		if (asset == null || asset.getUrl() == null || asset.getUrl().isBlank()) {
 			throw new IllegalArgumentException("没有可下载的 jar");
+		}
+		if (asset.getSha256() == null || asset.getSha256().isBlank()) {
+			throw new IllegalArgumentException("更新清单缺少 sha256 校验值，无法安全下载安装；请检查 GitHub 网络或配置自建更新清单");
 		}
 		synchronized (lock) {
 			if (running(status)) {
@@ -88,7 +93,7 @@ public class UpdateDownloadService {
 			next.setMaxAttempts(3);
 			next.setStartedAt(System.currentTimeMillis());
 			status = next;
-			executor.submit(() -> run(version, asset));
+			executor.submit(() -> run(version, asset, customMirrors));
 			return copy(status);
 		}
 	}
@@ -149,6 +154,7 @@ public class UpdateDownloadService {
 		if (Files.isRegularFile(target)) {
 			Files.copy(target, target.resolveSibling(target.getFileName() + ".bak-" + System.currentTimeMillis()),
 					StandardCopyOption.REPLACE_EXISTING);
+			pruneOldBackups(target, 2);
 		}
 		Path staged = target.resolveSibling(".app.jar.new");
 		Files.copy(source, staged, StandardCopyOption.REPLACE_EXISTING);
@@ -347,12 +353,50 @@ public class UpdateDownloadService {
 		}
 	}
 
-	private void run(String version, UpdateCheckView.Asset asset) {
+	private static final class NonRetryableDownloadException extends IllegalStateException {
+
+		NonRetryableDownloadException(String message) {
+			super(message);
+		}
+
+		NonRetryableDownloadException(String message, Throwable cause) {
+			super(message, cause);
+		}
+
+	}
+
+	static void pruneOldBackups(Path target, int keepLatest) {
+		Path parent = target == null ? null : target.getParent();
+		if (parent == null || !Files.isDirectory(parent) || keepLatest < 0) {
+			return;
+		}
+		String prefix = target.getFileName().toString() + ".bak-";
+		try (var stream = Files.list(parent)) {
+			List<Path> backups = stream
+					.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().startsWith(prefix))
+					.sorted(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed())
+					.toList();
+			for (int i = keepLatest; i < backups.size(); i++) {
+				try {
+					Files.deleteIfExists(backups.get(i));
+				}
+				catch (Exception ignored) {
+					// 单个旧备份删除失败不影响主流程
+				}
+			}
+		}
+		catch (Exception ignored) {
+			// 忽略旧备份扫描异常
+		}
+	}
+
+	private void run(String version, UpdateCheckView.Asset asset, String customMirrors) {
 		Path dir = updateDir();
 		Path temp = dir.resolve("app.jar.part");
 		Path history = downloadsDir().resolve(version + ".jar");
+		String effectiveMirrors = customMirrors != null && !customMirrors.isBlank() ? customMirrors : downloadMirrors;
 		List<String> candidates = UpdateMirrorResolver.assetUrls(asset.getUrl(), version, asset.getFile(),
-				downloadMirrors, downloadProxy);
+				effectiveMirrors, downloadProxy);
 		if (candidates.isEmpty()) {
 			synchronized (lock) {
 				status.setPhase("failed");
@@ -364,19 +408,21 @@ public class UpdateDownloadService {
 		try {
 			Files.createDirectories(downloadsDir());
 			String lastError = "下载失败";
-			for (int attempt = 1; attempt <= 3; attempt++) {
+			String verifiedSha256 = null;
+			String successSource = null;
+			for (int attempt = 1; attempt <= 3 && verifiedSha256 == null; attempt++) {
 				beginAttempt(attempt);
 				if (attempt > 1) {
 					Thread.sleep(2000L * (attempt - 1));
 				}
 				for (String candidate : candidates) {
+					String sourceLabel = UpdateMirrorResolver.label(candidate);
 					synchronized (lock) {
 						status.setPhase("downloading");
-						status.setSource(UpdateMirrorResolver.label(candidate));
+						status.setSource(sourceLabel);
 						status.setDownloadedBytes(0);
 						status.setPercent(0);
 						status.setBytesPerSecond(0);
-						status.setError(null);
 					}
 					try {
 						long started = System.currentTimeMillis();
@@ -385,46 +431,56 @@ public class UpdateDownloadService {
 							status.setPhase("verifying");
 							status.setPercent(100);
 						}
-						String actual = verifyDownload(asset, temp);
-						Files.move(temp, history, StandardCopyOption.REPLACE_EXISTING);
-						Path app = dir.resolve("app.jar");
-						Files.deleteIfExists(app);
-						try {
-							Files.createLink(app, history);
-						}
-						catch (Exception linkError) {
-							Files.copy(history, app, StandardCopyOption.REPLACE_EXISTING);
-						}
-						Files.writeString(dir.resolve("apply.flag"),
-								"version=" + version + "\nsha256=" + actual + "\n", StandardCharsets.UTF_8);
-						synchronized (lock) {
-							status.setPhase("done");
-							status.setPercent(100);
-							status.setVerified(asset.getSha256() != null && !asset.getSha256().isBlank());
-							status.setFile(history.toString());
-							status.setFinishedAt(System.currentTimeMillis());
-						}
-						log.info("更新包下载完成 version={} size={} sha256={} source={}", version,
-								Files.size(history), actual, UpdateMirrorResolver.label(candidate));
-						return;
+						verifiedSha256 = verifyDownload(asset, temp);
+						successSource = sourceLabel;
+						break;
+					}
+					catch (NonRetryableDownloadException fatal) {
+						Files.deleteIfExists(temp);
+						throw fatal;
 					}
 					catch (Exception e) {
-						lastError = shortError(e);
+						lastError = sourceLabel + "：" + shortError(e);
 						Files.deleteIfExists(temp);
 						synchronized (lock) {
 							status.setError(lastError);
 							status.setPhase("retrying");
 						}
 						log.warn("更新包线路失败 version={} attempt={} source={} error={}", version, attempt,
-								UpdateMirrorResolver.label(candidate), lastError);
+								sourceLabel, shortError(e));
 					}
 				}
 			}
+			if (verifiedSha256 == null) {
+				synchronized (lock) {
+					status.setPhase("failed");
+					status.setError(lastError);
+					status.setFinishedAt(System.currentTimeMillis());
+				}
+				return;
+			}
+			// 校验通过后单独落盘：本地权限或空间不足不再触发删除并重下全部镜像
+			Files.move(temp, history, StandardCopyOption.REPLACE_EXISTING);
+			Path app = dir.resolve("app.jar");
+			Files.deleteIfExists(app);
+			try {
+				Files.createLink(app, history);
+			}
+			catch (Exception linkError) {
+				Files.copy(history, app, StandardCopyOption.REPLACE_EXISTING);
+			}
+			Files.writeString(dir.resolve("apply.flag"),
+					"version=" + version + "\nsha256=" + verifiedSha256 + "\n", StandardCharsets.UTF_8);
 			synchronized (lock) {
-				status.setPhase("failed");
-				status.setError(lastError);
+				status.setPhase("done");
+				status.setPercent(100);
+				status.setError(null);
+				status.setVerified(true);
+				status.setFile(history.toString());
 				status.setFinishedAt(System.currentTimeMillis());
 			}
+			log.info("更新包下载完成 version={} size={} sha256={} source={}", version,
+					Files.size(history), verifiedSha256, successSource);
 		}
 		catch (Exception e) {
 			synchronized (lock) {
@@ -441,7 +497,9 @@ public class UpdateDownloadService {
 			status.setDownloadedBytes(0);
 			status.setPercent(0);
 			status.setBytesPerSecond(0);
-			status.setError(null);
+			if (attempt == 1) {
+				status.setError(null);
+			}
 			status.setPhase(attempt == 1 ? "downloading" : "retrying");
 		}
 	}
@@ -456,7 +514,7 @@ public class UpdateDownloadService {
 		}
 		String expected = asset.getSha256();
 		if (expected == null || expected.isBlank()) {
-			throw new IllegalStateException("更新清单缺少 sha256 校验值，已拒绝安装");
+			throw new NonRetryableDownloadException("更新清单缺少 sha256 校验值，已拒绝安装");
 		}
 		String actual = sha256Of(file);
 		if (!expected.trim().equalsIgnoreCase(actual)) {
@@ -477,50 +535,88 @@ public class UpdateDownloadService {
 	}
 
 	private void download(String url, Path target, long started) throws Exception {
-		HttpURLConnection connection = cn.surveyking.server.core.uitls.OutboundUrlGuard.openSafeConnection(url, 5,
-				conn -> {
-					conn.setConnectTimeout(10000);
-					conn.setReadTimeout(60000);
-					conn.setRequestProperty("User-Agent", "xuri-classroom/update");
-				});
-		try {
-			int code = connection.getResponseCode();
-			if (code != 200) {
-				throw new IllegalStateException("下载返回 HTTP " + code);
-			}
-			long total = connection.getContentLengthLong();
-			if (total > MAX_DOWNLOAD_BYTES) {
-				throw new IllegalStateException("更新包大小超过上限（512MB）");
-			}
-			synchronized (lock) {
-				status.setTotalBytes(total > 0 ? total : status.getTotalBytes());
-			}
-			try (InputStream input = connection.getInputStream();
-					OutputStream output = Files.newOutputStream(target, StandardOpenOption.CREATE,
-							StandardOpenOption.TRUNCATE_EXISTING)) {
-				byte[] buffer = new byte[64 * 1024];
-				int read;
-				long downloaded = 0;
-				while ((read = input.read(buffer)) > 0) {
-					downloaded += read;
-					if (downloaded > MAX_DOWNLOAD_BYTES) {
+		long downloaded = 0;
+		long expectedTotal = -1;
+		for (int segment = 0; segment <= 2; segment++) {
+			final long resumeOffset = downloaded;
+			HttpURLConnection connection = cn.surveyking.server.core.uitls.OutboundUrlGuard.openSafeConnection(url, 5,
+					conn -> {
+						conn.setConnectTimeout(10000);
+						conn.setReadTimeout(60000);
+						conn.setRequestProperty("User-Agent", "xuri-classroom/update");
+						if (resumeOffset > 0) {
+							conn.setRequestProperty("Range", "bytes=" + resumeOffset + "-");
+						}
+					});
+			try {
+				int code = connection.getResponseCode();
+				boolean appending = false;
+				if (resumeOffset > 0 && code == 206) {
+					String contentRange = connection.getHeaderField("Content-Range");
+					if (contentRange == null || !contentRange.startsWith("bytes " + resumeOffset + "-")) {
+						throw new IllegalStateException("断点续传 Content-Range 不匹配：" + contentRange);
+					}
+					appending = true;
+				}
+				else if (code == 200) {
+					downloaded = 0;
+					long total = connection.getContentLengthLong();
+					if (total > MAX_DOWNLOAD_BYTES) {
 						throw new IllegalStateException("更新包大小超过上限（512MB）");
 					}
-					output.write(buffer, 0, read);
-					long elapsed = Math.max(1, System.currentTimeMillis() - started);
-					synchronized (lock) {
-						status.setDownloadedBytes(downloaded);
-						status.setBytesPerSecond(downloaded * 1000 / elapsed);
-						Long knownTotal = status.getTotalBytes();
-						status.setPercent(knownTotal == null || knownTotal <= 0 ? -1
-								: (int) Math.min(100, downloaded * 100 / knownTotal));
+					if (total > 0) {
+						expectedTotal = total;
+						synchronized (lock) {
+							status.setTotalBytes(total);
+						}
 					}
 				}
-			}
+				else {
+					throw new IllegalStateException("下载返回 HTTP " + code);
+				}
+
+				StandardOpenOption[] openOptions = appending
+						? new StandardOpenOption[] { StandardOpenOption.CREATE, StandardOpenOption.APPEND }
+						: new StandardOpenOption[] { StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING };
+				try (InputStream input = connection.getInputStream();
+						OutputStream output = Files.newOutputStream(target, openOptions)) {
+					byte[] buffer = new byte[64 * 1024];
+					int read;
+					while ((read = input.read(buffer)) > 0) {
+						downloaded += read;
+						if (downloaded > MAX_DOWNLOAD_BYTES) {
+							throw new IllegalStateException("更新包大小超过上限（512MB）");
+						}
+						output.write(buffer, 0, read);
+						long elapsed = Math.max(1, System.currentTimeMillis() - started);
+						synchronized (lock) {
+							status.setDownloadedBytes(downloaded);
+							status.setBytesPerSecond(downloaded * 1000 / elapsed);
+							Long knownTotal = status.getTotalBytes();
+							status.setPercent(knownTotal == null || knownTotal <= 0 ? -1
+									: (int) Math.min(100, downloaded * 100 / knownTotal));
+						}
+					}
+				}
+				catch (java.io.IOException ioEx) {
+					if (downloaded > 0 && expectedTotal > 0 && downloaded < expectedTotal && segment < 2) {
+						log.warn("更新包下载中断，尝试同线路断点续传 downloaded={}/{} error={}", downloaded, expectedTotal,
+								shortError(ioEx));
+						continue;
+					}
+					throw ioEx;
+				}
 			}
 			finally {
 				connection.disconnect();
 			}
+			if (expectedTotal <= 0 || downloaded >= expectedTotal) {
+				break;
+			}
+			if (segment == 2) {
+				throw new IllegalStateException("下载不完整：" + downloaded + "/" + expectedTotal);
+			}
+		}
 	}
 
 	private boolean running(UpdateDownloadStatus value) {

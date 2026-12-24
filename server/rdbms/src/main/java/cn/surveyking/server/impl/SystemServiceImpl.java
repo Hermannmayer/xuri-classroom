@@ -1265,6 +1265,14 @@ public class SystemServiceImpl implements SystemService {
 				}
 				setting.setUpdateManifestUrl(nextManifestUrl);
 			}
+			if (source.getUpdateDownloadMirrors() != null) {
+				String nextMirrors = trimToNull(source.getUpdateDownloadMirrors());
+				if (!Objects.equals(nextMirrors, trimToNull(setting.getUpdateDownloadMirrors()))
+						&& !SecurityContextUtils.isAdmin()) {
+					throw new AccessDeniedException("只有超级管理员可以修改下载加速镜像");
+				}
+				setting.setUpdateDownloadMirrors(nextMirrors);
+			}
 			if (source.getUpdateCheckIntervalHours() != null) {
 				setting.setUpdateCheckIntervalHours(Math.max(1, Math.min(168, source.getUpdateCheckIntervalHours())));
 			}

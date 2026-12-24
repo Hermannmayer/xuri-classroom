@@ -40,8 +40,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SystemUpdateApi {
 
-	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SystemUpdateApi.class);
-
 	private final SystemService systemService;
 
 	private final ObjectMapper objectMapper;
@@ -286,7 +284,10 @@ public class SystemUpdateApi {
 		if (asset == null || !StringUtils.hasText(asset.getUrl())) {
 			throw new ValidationException("这个版本没有可下载的 jar：Release 里没带 update.json，或里面缺 jar 资产");
 		}
-		return updateDownloadService.start(view.getLatestVersion(), asset);
+		SystemInfo.SystemSetting setting = updateSetting();
+		String customMirrors = setting != null && StringUtils.hasText(setting.getUpdateDownloadMirrors())
+				? setting.getUpdateDownloadMirrors() : null;
+		return updateDownloadService.start(view.getLatestVersion(), asset, customMirrors);
 	}
 
 	@PreAuthorize("hasRole('admin')")
@@ -483,6 +484,7 @@ public class SystemUpdateApi {
 						UpdateCheckView.Asset resolved = new UpdateCheckView.Asset();
 						resolved.setFile(name);
 						resolved.setUrl(assetUrl);
+						resolved.setSha256(extractDigestSha256(asText(asset.get("digest"))));
 						Object size = asset.get("size");
 						resolved.setSize(size instanceof Number number ? number.longValue() : null);
 						releaseAssets.put(key, resolved);
@@ -567,18 +569,24 @@ public class SystemUpdateApi {
 				}
 				Object raw = manifest.get("assets");
 				if (raw instanceof Map<?, ?> map) {
+					Map<String, UpdateCheckView.Asset> previous = view.getAssets();
 					Map<String, UpdateCheckView.Asset> assets = new LinkedHashMap<>();
 					for (Map.Entry<?, ?> entry : map.entrySet()) {
 						if (!(entry.getValue() instanceof Map<?, ?> item)) {
 							continue;
 						}
+						String key = String.valueOf(entry.getKey());
 						UpdateCheckView.Asset asset = new UpdateCheckView.Asset();
 						asset.setFile(asText(item.get("file")));
 						asset.setUrl(asText(item.get("url")));
-						asset.setSha256(asText(item.get("sha256")));
+						String manifestSha = asText(item.get("sha256"));
+						if (!StringUtils.hasText(manifestSha) && previous != null && previous.get(key) != null) {
+							manifestSha = previous.get(key).getSha256();
+						}
+						asset.setSha256(manifestSha);
 						Object size = item.get("size");
 						asset.setSize(size instanceof Number number ? number.longValue() : null);
-						assets.put(String.valueOf(entry.getKey()), asset);
+						assets.put(key, asset);
 					}
 					view.setAssets(assets);
 				}
@@ -594,6 +602,18 @@ public class SystemUpdateApi {
 	private static String shortError(Exception e) {
 		String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
 		return truncate(message, 240);
+	}
+
+	static String extractDigestSha256(String digest) {
+		if (!StringUtils.hasText(digest)) {
+			return null;
+		}
+		String trimmed = digest.trim();
+		if (trimmed.regionMatches(true, 0, "sha256:", 0, 7)) {
+			String hex = trimmed.substring(7).trim();
+			return hex.matches("^[0-9a-fA-F]{64}$") ? hex.toLowerCase(java.util.Locale.ROOT) : null;
+		}
+		return trimmed.matches("^[0-9a-fA-F]{64}$") ? trimmed.toLowerCase(java.util.Locale.ROOT) : null;
 	}
 
 	private static String asText(Object value) {

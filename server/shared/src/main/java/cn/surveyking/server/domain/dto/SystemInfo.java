@@ -205,6 +205,8 @@ public class SystemInfo {
 
 		private String updateManifestUrl;
 
+		private String updateDownloadMirrors;
+
 
 		private Integer updateCheckIntervalHours;
 

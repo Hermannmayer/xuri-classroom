@@ -11,7 +11,7 @@ import java.util.Locale;
 /** 将下载镜像模板解析为按优先级排列的候选地址。 */
 final class UpdateMirrorResolver {
 
-	static final String DEFAULT_MIRRORS = "https://ghfast.top/{url},https://gh-proxy.com/{url},https://ghproxy.net/{url}";
+	static final String DEFAULT_MIRRORS = "https://gh-proxy.com/{url},https://hk.gh-proxy.com/{url},https://edgeone.gh-proxy.com/{url},https://cdn.gh-proxy.com/{url},https://gh-proxy.org/{url},https://ghproxy.net/{url}";
 
 	private UpdateMirrorResolver() {
 	}
