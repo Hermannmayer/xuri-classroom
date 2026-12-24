@@ -436,6 +436,11 @@
         "table:t_class_partner",
         "table:t_dept_role"
       ]
+    },
+    {
+      "_comment": "2.12.11 发版结构契约登记（无结构变更时 requires 为空）",
+      "version": "2.12.11",
+      "requires": []
     }
   ]
 }

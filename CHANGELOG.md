@@ -14,6 +14,18 @@
 
 <!-- version list -->
 
+## v2.12.11 (2026-12-24)
+
+### 新功能
+
+- **file,exam**: isolate managed folders, enforce folder RBAC, Chinese natural sort, picker context memory, project cache deep-copy and async post-submit [skip ci] (`67e3fd4`)
+- **ui,ai**: add upload queue task id replace, confirm modal hygiene gate, drawer sizing and AI slot context [skip ci] (`f644003`)
+- **ui,ai**: fix left-rail truncation with resizable width, add PPTX text extraction and student AI settings  [skip ci] (`c3e8f5e`)
+- **file,setting**: add global upload queue, unified upload limit, 3-zone folder tree and flat searchable settings (`3830cf9`)
+
+### 修复
+
+- **update**: harden update download mirrors, resume, digest sha256 and backup pruning (`58795f5`)
 ## v2.12.10 (2026-12-23)
 
 ### 数据库与升级链路加固
