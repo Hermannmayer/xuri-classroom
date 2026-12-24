@@ -26,7 +26,7 @@ pwsh scripts/release/install-hooks.ps1
 ~~~
 
 启用后 `core.hooksPath` 指向 `.githooks/`：
-- `pre-commit`：开源防泄露扫描 + Windows `.ps1` UTF-8 BOM 校验 + `VERSION` 三处同步；
+- `pre-commit`：开源防泄露扫描 + Windows `.ps1` UTF-8 BOM 校验 + `VERSION` 与 `client/package.json` 同步；
 - `pre-push`：按变更路径自动执行前端门禁 / Schema 契约 / 文档检查 / 发版标签校验。
 
 ## 前端
