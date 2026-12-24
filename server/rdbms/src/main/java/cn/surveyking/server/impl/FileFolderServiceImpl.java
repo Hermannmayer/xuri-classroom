@@ -109,6 +109,9 @@ public class FileFolderServiceImpl implements FileFolderService {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private List<cn.surveyking.server.core.extension.FileAccessExtension> fileAccessExtensions;
 
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private List<cn.surveyking.server.core.extension.FileExternalStorageExtension> externalStorageExtensions;
+
 	/** 目录结构一变，业务目录缓存就不可信；这里统一清空，宁可多重建一次也不要写进死目录 */
 	private void evictFolders() {
 		fileCatalogService.evictAllProjectFolders();
@@ -165,6 +168,17 @@ public class FileFolderServiceImpl implements FileFolderService {
 				.eq(FileFolder::getOwnerType, OWNER_TYPE_USER)
 				.eq(FileFolder::getOwnerId, userId)
 				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName)));
+		List<FileFolder> mountFolders = fileFolderMapper.selectList(Wrappers.<FileFolder>lambdaQuery()
+				.eq(FileFolder::getBizType, "oss_mount")
+				.orderByAsc(FileFolder::getDepth, FileFolder::getSortCode, FileFolder::getName));
+		Set<String> seenIds = folders.stream().map(FileFolder::getId).filter(Objects::nonNull)
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+		for (FileFolder mountFolder : mountFolders) {
+			if (canListMountFolder(userId, mountFolder) && seenIds.add(mountFolder.getId())) {
+				folders.add(mountFolder);
+			}
+		}
+		folders.removeIf(folder -> !canListMountFolder(userId, folder));
 		List<FileFolderView> views = folders.stream().map(FileFolderServiceImpl::toView)
 				.collect(Collectors.toList());
 		attachCovers(views);
@@ -177,25 +191,44 @@ public class FileFolderServiceImpl implements FileFolderService {
 		if (!StringUtils.hasText(folderId)) {
 			return true;
 		}
+		String userId = SecurityContextUtils.getUserId();
+		FileFolder target = fileFolderMapper.selectById(folderId.trim());
+		if (target != null && "oss_mount".equals(target.getBizType())) {
+			return canListMountFolder(userId, target);
+		}
 		if (SecurityContextUtils.hasAuthority(FILE_MANAGE)) {
 			return true;
 		}
-		String userId = SecurityContextUtils.getUserId();
 		if (!StringUtils.hasText(userId)) {
 			return false;
 		}
-		FileFolder folder = fileFolderMapper.selectById(folderId.trim());
-		if (folder == null) {
+		if (target == null) {
 			return false;
 		}
-		String ownerType = folder.getOwnerType();
+		String ownerType = target.getOwnerType();
 		if (OWNER_TYPE_USER.equals(ownerType)) {
-			return Objects.equals(folder.getOwnerId(), userId);
+			return Objects.equals(target.getOwnerId(), userId);
 		}
 		if (OWNER_TYPE_SYSTEM.equals(ownerType)) {
-			return BUSINESS_DRAWER_NAMES.contains(folder.getName());
+			return BUSINESS_DRAWER_NAMES.contains(target.getName());
 		}
-		return !filterVisibleChildren(List.of(folder), userId).isEmpty();
+		return !filterVisibleChildren(List.of(target), userId).isEmpty();
+	}
+
+	/** 通过外部存储扩展点判定当前用户是否可见指定的 oss_mount 目录。 */
+	private boolean canListMountFolder(String userId, FileFolder folder) {
+		if (folder == null || !"oss_mount".equals(folder.getBizType())) {
+			return true;
+		}
+		if (externalStorageExtensions == null || externalStorageExtensions.isEmpty()) {
+			return true;
+		}
+		for (cn.surveyking.server.core.extension.FileExternalStorageExtension ext : externalStorageExtensions) {
+			if (!ext.canListMountFolder(userId, folder.getId(), folder.getBizType(), folder.getBizId())) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private List<FileFolder> filterVisibleChildren(List<FileFolder> children, String userId) {
@@ -230,6 +263,11 @@ public class FileFolderServiceImpl implements FileFolderService {
 					boolean ok = projectAccess.computeIfAbsent(bizId,
 							id -> guard != null && guard.canReadProject(id));
 					if (ok) {
+						filtered.add(folder);
+					}
+				}
+				else if ("oss_mount".equals(bizType)) {
+					if (canListMountFolder(userId, folder)) {
 						filtered.add(folder);
 					}
 				}

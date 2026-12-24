@@ -7,6 +7,7 @@ import { getAiStatus, type AiStatus } from '../../api/ai';
 import { parseAiImport, parseImport, type ImportFormat, type ImportPreview } from '../../api/import';
 import { download } from '../../api';
 import { ImportHelp, ImportPreviewNotices, ImportTypeTags, importTypeLabel } from './ImportHelp';
+import ExtensionSlot from '../../extensions/ExtensionSlot';
 
 export type ImportDestination =
   | { type: 'new-paper' }
@@ -49,6 +50,7 @@ const FORMAT_LABEL: Record<ImportFormat, string> = {
   word: 'Word 试卷',
   excel: 'Excel 表格',
   text: '文本',
+  markdown: 'Markdown',
   json: 'JSON 备份',
 };
 
@@ -57,6 +59,7 @@ const FORMAT_HINT: Record<ImportFormat, string> = {
   word: '按模板用「一、二、三」写大题、用「1. 2.」写小题',
   excel: '按题型分表，表头按名字识别',
   text: '粘贴题目文本',
+  markdown: '粘贴或上传单文件 .md，保留代码块与公式',
   json: '系统导出的试卷 JSON',
 };
 
@@ -249,9 +252,9 @@ export default function ImportWizard({
         message.warning(AI_IMAGE_DISABLED);
         return;
       }
-    } else if (format === 'text') {
-      if (!text.trim()) {
-        message.warning('请先粘贴题目文本');
+    } else if (format === 'text' || format === 'markdown') {
+      if (!text.trim() && !file) {
+        message.warning(format === 'markdown' ? '请先粘贴或选择 Markdown 内容' : '请先粘贴题目文本');
         return;
       }
     } else if (!file) {
@@ -260,9 +263,10 @@ export default function ImportWizard({
     }
     setParsing(true);
     try {
+      const isTextLike = format === 'text' || format === 'markdown';
       const result = isAi
         ? await parseAiImport({ file, target })
-        : await parseImport({ kind: format, text: format === 'text' ? text : undefined, file, target });
+        : await parseImport({ kind: format, text: isTextLike ? text : undefined, file: isTextLike && text.trim() ? undefined : file, target });
       applyPreview(result, isAi ? 'AI 没有识别到题目，请检查文档内容后重试' : '没有识别到题目，请检查格式');
     } catch (e) {
       message.error((e as Error).message);
@@ -311,8 +315,8 @@ export default function ImportWizard({
         preview: finalPreview,
         destination,
         format,
-        sourceText: format === 'text' ? text : undefined,
-        sourceFile: format === 'text' ? undefined : file,
+        sourceText: format === 'text' || format === 'markdown' ? text : undefined,
+        sourceFile: format === 'text' || format === 'markdown' ? undefined : file,
       });
       onClose();
     } catch (e) {
@@ -412,7 +416,7 @@ export default function ImportWizard({
         </div>
       );
     }
-    if (item === 'text') {
+    if (item === 'text' || item === 'markdown') {
       return (
         <>
           <Input.TextArea
@@ -548,6 +552,18 @@ export default function ImportWizard({
             <Tag color="blue">共 {stats?.total ?? 0} 题</Tag>
             <Tag color="cyan">总分 {stats?.score ?? 0}</Tag>
             <ImportTypeTags byType={stats?.byType} />
+            <ExtensionSlot
+              name="import.preview.actions"
+              slotProps={{
+                preview,
+                target,
+                onPreviewChange: (next: ImportPreview) => {
+                  setPreview(next);
+                  setSelected(new Set(next.flat.map((item) => item.id)));
+                },
+                sourceFile: file,
+              }}
+            />
           </div>
 
           <ImportPreviewNotices warnings={warnings} attachments={preview.attachments} />
@@ -680,10 +696,28 @@ export default function ImportWizard({
     </>
   );
 
+  const slotBody = (
+    <ExtensionSlot
+      name="import.wizard.body"
+      fallback={body}
+      slotProps={{
+        target,
+        formats,
+        repoName,
+        paperName,
+        groups,
+        onPreviewReady: (result: ImportPreview) => applyPreview(result, '未识别到有效题目'),
+        onSubmit,
+        onClose,
+        fallback: body,
+      }}
+    />
+  );
+
   if (embedded) {
     return (
       <div>
-        {body}
+        {slotBody}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>{footer()}</div>
       </div>
     );
@@ -699,7 +733,7 @@ export default function ImportWizard({
       destroyOnHidden
       footer={footer()}
     >
-      {body}
+      {slotBody}
     </Modal>
   );
 }

@@ -146,8 +146,9 @@ function RichTextContent({
     return () => { alive = false; };
   }, [clean]);
 
+  const mergedClassName = className ? `rich-text-content ${className}` : 'rich-text-content';
   const content = {
-    className,
+    className: mergedClassName,
     style: { color: 'var(--bp-text)', ...style },
     dangerouslySetInnerHTML: { __html: clean },
   };

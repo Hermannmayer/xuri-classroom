@@ -57,9 +57,10 @@ tables:
 tests:
   - client:npx tsc --noEmit
   - server:gradlew :shared:compileJava :rdbms:compileJava :api:compileJava
-last_verified: 2026-11-22
-verified_against: e11108160370fc23553493c27513649eb320b4f9
+last_verified: 2026-12-24
+verified_against: 3e1322e6c815ecb55e4ec67572540a60d3c7fbdb
 ---
+
 
 # 试卷导入（解析 / 预览 / 落地）
 
@@ -97,6 +98,8 @@ AI 智能识别是**兜底来源**：上传 .docx / .pdf / .xlsx / .xls / .txt /
 | 层 | 位置 | 说明 |
 |---|---|---|
 | 解析契约 | server/shared/src/main/java/cn/surveyking/server/core/importer/ImportPreview.java | 前端预览的唯一数据源；attachments 存图片字节（@JsonIgnore） |
+| 格式扩展 SPI | server/shared/src/main/java/cn/surveyking/server/core/importer/ImportFormatParser.java | 通用导入格式解析扩展点，支持 Markdown 及商业插件扩展 |
+| Markdown 解析 | server/shared/src/main/java/cn/surveyking/server/core/importer/MarkdownQuestionParser.java | 单文件 Markdown 题目解析（标题/题型/选项/答案/公式/代码块） |
 | 文本解析 | server/shared/src/main/java/cn/surveyking/server/core/importer/TextQuestionParser.java | 标题/【题型】标记/选项/答案/解析/分值/多空/矩阵行与列 |
 | Excel 解析 | server/shared/src/main/java/cn/surveyking/server/core/importer/ExcelQuestionParser.java | 复用题库模板；用 POI 抽内嵌图片，按选项列/锚点行写 [[IMG:n]]；补 dataSource |
 | Excel 模板解析 | server/shared/src/main/java/cn/surveyking/server/core/uitls/RepoTemplateExcelParseHelper.java | 按 sheet 名分发到 13 种题型，按**表头名字**定位列 |

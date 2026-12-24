@@ -34,6 +34,7 @@ import DOMPurify from 'dompurify';
 import { post } from '../api';
 import { publicFileUrl } from '../api/file';
 import FilePickerModal from './FilePickerModal';
+import { looksLikeWholeMarkdown, markdownToRichHtml } from '../utils/markdown';
 import 'katex/dist/katex.min.css';
 
 export interface RichTextEditorProps {
@@ -104,7 +105,12 @@ const Formula = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return { latex: { default: '' } };
+    return {
+      latex: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-formula') || element.textContent || '',
+      },
+    };
   },
   parseHTML() {
     return [{ tag: 'span[data-formula]' }];
@@ -167,6 +173,30 @@ export default function RichTextEditor({
   const colorRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mdPasteEnabled, setMdPasteEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('xuri:rt-md-paste') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const mdPasteRef = useRef(mdPasteEnabled);
+  mdPasteRef.current = mdPasteEnabled;
+  const [mdPasteUndoText, setMdPasteUndoText] = useState<string | null>(null);
+  const mdUndoTimerRef = useRef<number | null>(null);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
+
+  const toggleMdPaste = () => {
+    setMdPasteEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('xuri:rt-md-paste', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const editor = useEditor({
 
 
@@ -196,11 +226,34 @@ export default function RichTextEditor({
     editorProps: {
       attributes: { class: 'rich-text-content' },
       transformPastedHTML: (html) => sanitizeHtml(html),
+      handlePaste: (_view, event) => {
+        if (disabled || !mdPasteRef.current) return false;
+        const dt = event.clipboardData;
+        if (!dt) return false;
+        const html = dt.getData('text/html');
+        if (html && html.trim()) return false;
+        const plain = dt.getData('text/plain');
+        if (!plain || !looksLikeWholeMarkdown(plain)) return false;
+        const converted = sanitizeHtml(markdownToRichHtml(plain));
+        if (!converted) return false;
+        event.preventDefault();
+        editorRef.current?.chain().focus().insertContent(converted).run();
+        setMdPasteUndoText(plain);
+        if (mdUndoTimerRef.current) window.clearTimeout(mdUndoTimerRef.current);
+        mdUndoTimerRef.current = window.setTimeout(() => setMdPasteUndoText(null), 3500);
+        return true;
+      },
     },
     onUpdate: ({ editor: current }) => {
       if (!disabled) onChange(current.getHTML());
     },
   });
+
+  editorRef.current = editor;
+
+  useEffect(() => () => {
+    if (mdUndoTimerRef.current) window.clearTimeout(mdUndoTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!editor) return;
@@ -367,13 +420,33 @@ export default function RichTextEditor({
         {tool('code', '代码块', <CodeOutlined />, () => editor.chain().focus().toggleCodeBlock().run(), editor.isActive('codeBlock'))}
         <button type="button" className="rt-btn rt-text-btn" title="插入公式" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={insertFormula}>fx</button>
         <button type="button" className="rt-btn rt-text-btn" title="题目引用" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={insertQuestionRef}>题</button>
+        <button type="button" className={'rt-btn rt-text-btn' + (mdPasteEnabled ? ' active' : '')} title={mdPasteEnabled ? '粘贴整段 Markdown 自动转换（已开启）' : '粘贴整段 Markdown 自动转换（已关闭）'} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={toggleMdPaste}>MD</button>
         <span className="rt-sep" />
         {tool('undo', '撤销', <UndoOutlined />, () => editor.chain().focus().undo().run(), false, !editor.can().undo())}
         {tool('redo', '重做', <RedoOutlined />, () => editor.chain().focus().redo().run(), false, !editor.can().redo())}
         {uploading && <Spin size="small" style={{ marginLeft: 6 }} />}
       </div>
       <EditorContent editor={editor} />
-      <div className="rt-hint">支持字号、颜色、对齐、列表、链接、代码块、公式和图片；图片会跟随所在题库/试卷清理。</div>
+      {mdPasteUndoText !== null && (
+        <div className="rt-hint" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--bp-blue)' }}>
+          <span>已自动转换粘贴的 Markdown 内容</span>
+          <button
+            type="button"
+            className="rt-btn rt-text-btn"
+            style={{ height: 20, fontSize: 11 }}
+            onClick={() => {
+              const raw = mdPasteUndoText;
+              setMdPasteUndoText(null);
+              if (raw && editor) {
+                editor.chain().focus().undo().insertContent(raw).run();
+              }
+            }}
+          >
+            撤销为纯文本
+          </button>
+        </div>
+      )}
+      <div className="rt-hint">支持字号、颜色、对齐、列表、链接、代码块、公式、图片与整段 Markdown 粘贴；图片会跟随所在题库/试卷清理。</div>
       <input
         ref={fileRef}
         type="file"

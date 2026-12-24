@@ -2,7 +2,7 @@ import { post } from './request';
 import type { SurveySchema } from '../schema/types';
 
 
-export type ImportFormat = 'word' | 'excel' | 'text' | 'json' | 'ai';
+export type ImportFormat = 'word' | 'excel' | 'text' | 'markdown' | 'json' | 'ai';
 
 export interface ImportWarning {
   level: 'info' | 'warn' | 'error' | string;

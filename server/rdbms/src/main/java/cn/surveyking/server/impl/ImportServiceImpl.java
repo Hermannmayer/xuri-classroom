@@ -4,7 +4,9 @@ import cn.surveyking.server.core.constant.AppConsts;
 import cn.surveyking.server.core.constant.ErrorCode;
 import cn.surveyking.server.core.uitls.InMemoryMultipartFile;
 import cn.surveyking.server.core.exception.ErrorCodeException;
+import cn.surveyking.server.core.importer.ImportFormatParser;
 import cn.surveyking.server.core.importer.ImportKind;
+import cn.surveyking.server.core.importer.MarkdownQuestionParser;
 import cn.surveyking.server.core.importer.ImportParseRequest;
 import cn.surveyking.server.core.importer.ExcelQuestionParser;
 import cn.surveyking.server.core.importer.ImportPreview;
@@ -21,11 +23,14 @@ import cn.surveyking.server.service.FileService;
 import cn.surveyking.server.service.ImportService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,31 +54,77 @@ public class ImportServiceImpl implements ImportService {
 
 	private final FileService fileService;
 
+	@Autowired(required = false)
+	private List<ImportFormatParser> customParsers;
+
 	@Override
 	public ImportPreview parse(ImportParseRequest request) {
 		ImportKind kind = resolveKind(request);
-		ImportPreview preview;
-		switch (kind) {
-			case text:
-				preview = parseText(request.getText());
-				break;
-			case word:
-				requireFile(request);
-				requireDocx(request);
-				preview = new WordQuestionParser(request.getFile()).parse();
-				break;
-			case excel:
-				requireFile(request);
-				preview = new ExcelQuestionParser(request.getFile()).parse();
-				break;
-			case json:
-				requireFile(request);
-				preview = new JsonQuestionParser(request.getFile()).parse();
-				break;
-			default:
-				throw new ErrorCodeException(ErrorCode.FileParseError, "无法识别的导入格式");
+		ImportPreview preview = tryCustomParsers(request, kind.name());
+		if (preview == null) {
+			switch (kind) {
+				case text:
+					preview = parseText(request.getText());
+					break;
+				case markdown:
+					preview = parseMarkdown(request);
+					break;
+				case word:
+					requireFile(request);
+					requireDocx(request);
+					preview = new WordQuestionParser(request.getFile()).parse();
+					break;
+				case excel:
+					requireFile(request);
+					preview = new ExcelQuestionParser(request.getFile()).parse();
+					break;
+				case json:
+					requireFile(request);
+					preview = new JsonQuestionParser(request.getFile()).parse();
+					break;
+				default:
+					throw new ErrorCodeException(ErrorCode.FileParseError, "无法识别的导入格式");
+			}
 		}
 		applyAttachments(preview);
+		return preview;
+	}
+
+	private ImportPreview tryCustomParsers(ImportParseRequest request, String resolvedKind) {
+		if (customParsers == null || customParsers.isEmpty()) {
+			return null;
+		}
+		List<ImportFormatParser> ordered = new ArrayList<>(customParsers);
+		ordered.sort(Comparator.comparingInt(ImportFormatParser::order));
+		for (ImportFormatParser parser : ordered) {
+			if (parser != null && parser.supports(request, resolvedKind)) {
+				return parser.parse(request);
+			}
+		}
+		return null;
+	}
+
+	private ImportPreview parseMarkdown(ImportParseRequest request) {
+		String md = request.getText();
+		if (!StringUtils.hasText(md) && request.getFile() != null && !request.getFile().isEmpty()) {
+			requireFile(request);
+			try {
+				md = new String(request.getFile().getBytes(), StandardCharsets.UTF_8);
+			}
+			catch (Exception e) {
+				throw new ErrorCodeException(ErrorCode.FileParseError, "读取 Markdown 文件失败");
+			}
+		}
+		if (!StringUtils.hasText(md)) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "请粘贴或上传 Markdown 题目内容");
+		}
+		if (md.length() > MAX_TEXT_LENGTH) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "文本内容过长（上限 20 万字）");
+		}
+		ImportPreview preview = new MarkdownQuestionParser(md).parse();
+		if (preview.getFlat() == null || preview.getFlat().isEmpty()) {
+			throw new ErrorCodeException(ErrorCode.FileParseError, "未识别到题目，请检查 Markdown 分隔符与选项格式");
+		}
 		return preview;
 	}
 
@@ -218,6 +269,9 @@ public class ImportServiceImpl implements ImportService {
 		}
 		if (name.endsWith(".json")) {
 			return ImportKind.json;
+		}
+		if (name.endsWith(".md") || name.endsWith(".markdown")) {
+			return ImportKind.markdown;
 		}
 		return ImportKind.text;
 	}

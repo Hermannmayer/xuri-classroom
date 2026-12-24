@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
 /**
  * AI 智能导入：抽取文档文字与图片后交给模型转成题目，并复用规则导入的预览结构。
  */
-@Service
+@Service("aiImportServiceImpl")
 @RequiredArgsConstructor
 @Slf4j
 public class AiImportServiceImpl implements AiImportService {

@@ -9,7 +9,7 @@ import java.util.Locale;
 
 public enum ImportKind {
 
-	word, excel, text, json, auto;
+	word, excel, text, json, markdown, custom, auto;
 
 	public static ImportKind from(String value) {
 		if (!StringUtils.hasText(value)) {

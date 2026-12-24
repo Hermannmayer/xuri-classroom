@@ -141,6 +141,10 @@ const FORMAT_RULES: Partial<Record<ImportFormat, { title: string; items: string[
     title: '文本',
     items: ['题目之间空一行，题型用【单选题】等标记', '也可直接读入 .txt / .md 文件（UTF-8）'],
   },
+  markdown: {
+    title: 'Markdown',
+    items: ['用 --- 或 ### 切分题目，保留围栏代码块与 $LaTeX$ 公式', '支持直接粘贴或读入单文件 .md'],
+  },
   json: { title: 'JSON', items: ['系统导出的试卷 JSON，原样导入'] },
 };
 

@@ -251,3 +251,92 @@ export function stripMarkdownToPlainText(raw?: string | null): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+
+const MD_FEATURE_PATTERNS = [
+  /```[\s\S]*?```/,
+  /^#{1,6}\s+\S/m,
+  /^\s*[-*+]\s+\S/m,
+  /^\s*\d+\.\s+\S/m,
+  /^\s*>\s+\S/m,
+  /^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}:?/m,
+  /\*\*[^*\n]+\*\*/,
+  /\$\$[\s\S]+?\$\$/,
+  /(?<!\\)\$[^$\n]+?(?<!\\)\$/,
+];
+
+/** 启发式判断纯文本是否包含整段 Markdown 语法（避免误转换普通单行文本） */
+export function looksLikeWholeMarkdown(raw?: string | null): boolean {
+  if (!raw) return false;
+  const text = raw.replace(/\r\n/g, '\n').trim();
+  if (!text) return false;
+  let hits = 0;
+  for (const pattern of MD_FEATURE_PATTERNS) {
+    if (pattern.test(text)) {
+      hits++;
+      if (pattern === MD_FEATURE_PATTERNS[0] || pattern === MD_FEATURE_PATTERNS[5] || pattern === MD_FEATURE_PATTERNS[7]) {
+        return true;
+      }
+    }
+  }
+  return hits >= 1 && (text.includes('\n') || /\*\*[^*\n]+\*\*|(?<!\\)\$[^$\n]+?(?<!\\)\$/.test(text));
+}
+
+/** 将整段 Markdown（含 $LaTeX$ 公式与围栏代码块）编译为富文本编辑器可识别的 HTML */
+export function markdownToRichHtml(raw?: string | null): string {
+  if (!raw) return '';
+  const normalized = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = normalized.split('\n');
+  const formulaTokens: string[] = [];
+  let inFence = false;
+
+  const processedLines = lines.map((line) => {
+    if (line.trim().startsWith('```')) {
+      inFence = !inFence;
+      return line;
+    }
+    if (inFence) return line;
+    const inlineCodes: string[] = [];
+    let masked = line.replace(/`([^`\n]+)`/g, (m) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(m);
+      return `\u0001IC${idx}\u0001`;
+    });
+    masked = masked.replace(/\$\$([^\n]+?)\$\$/g, (_, latex: string) => {
+      const idx = formulaTokens.length;
+      const esc = escapeHtml(latex.trim());
+      formulaTokens.push(`<span class="rt-formula" data-formula="${esc}">${esc}</span>`);
+      return `\u0001FM${idx}\u0001`;
+    });
+    masked = masked.replace(/(?<!\\)\$([^$\n]+?)(?<!\\)\$/g, (_, latex: string) => {
+      const idx = formulaTokens.length;
+      const esc = escapeHtml(latex.trim());
+      formulaTokens.push(`<span class="rt-formula" data-formula="${esc}">${esc}</span>`);
+      return `\u0001FM${idx}\u0001`;
+    });
+    for (let i = 0; i < inlineCodes.length; i++) {
+      masked = masked.replace(`\u0001IC${i}\u0001`, inlineCodes[i]);
+    }
+    return masked;
+  });
+
+  let joined = processedLines.join('\n');
+  const segments = joined.split(/(```[\s\S]*?```)/g);
+  joined = segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg;
+      return seg.replace(/\$\$([\s\S]+?)\$\$/g, (_, latex: string) => {
+        const fi = formulaTokens.length;
+        const esc = escapeHtml(latex.trim());
+        formulaTokens.push(`<span class="rt-formula" data-formula="${esc}">${esc}</span>`);
+        return `\u0001FM${fi}\u0001`;
+      });
+    })
+    .join('');
+
+  let html = markdownToHtml(joined);
+  for (let i = 0; i < formulaTokens.length; i++) {
+    html = html.replace(`\u0001FM${i}\u0001`, formulaTokens[i]);
+  }
+  return html;
+}

@@ -153,7 +153,7 @@ verified_against: 4d84f4d7a2e6ad49d499c8af4560fa69b00013b3
 | 业务实现 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileServiceImpl.java` | 校验、命名、路径、缩略图、图片净化、条码、配额、绑定、读取、回收站三段删除、分享 token |
 | 可见性求值 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FilePermissionEvaluator.java` | 唯一 `canRead` 入口：归属 → `file:manage` → 答卷作答人 → `visibility` → ACL；匿名分支保持 `shared=1` 与答卷附件可回看 |
 | 回收站清理 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileTrashCleanupService.java` | 每天 04:17 物理清理超期回收站行（`purgeExpiredTrash`，每批 200、最多 50 轮） |
-| 目录树 | `server/api/src/main/java/cn/surveyking/server/api/FileFolderApi.java`、`server/rdbms/src/main/java/cn/surveyking/server/impl/FileFolderServiceImpl.java` | `/api/file/folder/**`：建/改名/移动/删；`path` 存 id 链，移动子树一条 UPDATE |
+| 目录树 | `server/api/src/main/java/cn/surveyking/server/api/FileFolderApi.java`、`server/rdbms/src/main/java/cn/surveyking/server/impl/FileFolderServiceImpl.java` | `/api/file/folder/**`：建/改名/移动/删；`path` 存 id 链，移动子树一条 UPDATE；`tree()`/`canReadFolder()`/`filterVisibleChildren()` 统一通过 `FileExternalStorageExtension#canListMountFolder` 过滤 `oss_mount` 目录可见性 |
 | 存量纳管 | `server/rdbms/src/main/java/cn/surveyking/server/impl/FileIngestServiceImpl.java` | 按 marker 分页扫平台对象，按 `(platform, path)` 幂等登记；排除 `update/`/`export/`/`logs/`/`backup/`/`temp/` |
 | 存储抽象 | `server/shared/src/main/java/cn/surveyking/server/storage/` | `StorageService` 全方法带平台维度；`file-storage.provider=local\|xfile` 选择实现，默认 local |
 | 预览契约 | `server/api/src/main/java/cn/surveyking/server/api/PreviewApi.java`、`server/shared/src/main/java/cn/surveyking/server/preview/` | `GET /api/file/preview/{id}` 返回 `{enabled, url}`；sidecar 未部署时 `enabled=false`，前端回退下载 |
