@@ -305,6 +305,10 @@
   align-items: flex-start;
   gap: 12px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   text-align: left;
   padding: 12px 14px;
   border: 1px solid var(--bp-option-border);
@@ -351,12 +355,30 @@
 .sk-option-label {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .sk-option-rich {
   display: block;
+  min-width: 0;
+  max-width: 100%;
   white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.sk-option-rich .katex,
+.sk-question-rich .katex {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+.sk-option-rich pre,
+.sk-option-rich table {
+  max-width: 100%;
+  overflow-x: auto;
 }
 .sk-option-rich p {
   margin: 0 0 2px;
@@ -541,8 +563,9 @@
 
 @media (max-width: 767.98px) {
   .sk-answer {
-    --sk-stem-size: 18px;
+    --sk-stem-size: calc(17px * var(--sk-font-scale, 1));
     --sk-stem-gap: 14px;
+    font-size: calc(14px * var(--sk-font-scale, 1));
   }
   .sk-answer-top {
     padding: 8px 12px;
@@ -556,10 +579,11 @@
   }
   .sk-mark {
     min-height: 36px;
+    height: auto;
     padding: 6px 12px;
     gap: 6px;
     font-size: 13px;
-    line-height: 20px;
+    line-height: 1.4;
   }
   .sk-mark .anticon {
     font-size: 15px;
@@ -579,26 +603,65 @@
   .sk-question-head .sk-question-title {
     order: 3;
     flex: 1 1 100% !important;
-    font-size: var(--sk-stem-size, 18px) !important;
+    min-width: 0;
+    max-width: 100%;
+    font-size: var(--sk-stem-size, 17px) !important;
     font-weight: 600;
     line-height: 1.65;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .sk-question-body,
   .sk-question-desc {
     padding-left: 0 !important;
+    max-width: 100%;
+    min-width: 0;
   }
   .sk-option {
-    font-size: 15px;
+    font-size: calc(15px * var(--sk-font-scale, 1));
     font-weight: 400;
-    padding: 13px 14px;
+    padding: 12px 14px;
     line-height: 1.6;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
   }
   .sk-option-key {
-    flex: 0 0 26px;
-    height: 26px;
-    line-height: 24px;
-    font-size: 13px;
+    flex: 0 0 auto;
+    min-width: 1.75em;
+    min-height: 1.75em;
+    height: auto;
+    padding: 0.1em 0.35em;
+    line-height: 1.3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(13px * var(--sk-font-scale, 1));
     font-weight: 600;
+  }
+  .sk-option-rich [style*="font-size"],
+  .sk-question-rich [style*="font-size"] {
+    font-size: inherit !important;
+  }
+  .sk-sheet {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+  .sk-sheet button {
+    min-height: 40px;
+    height: auto;
+    padding: 4px 2px;
+    line-height: 1.2;
+  }
+  .sk-sheet-mode-btn {
+    min-height: 28px;
+    height: auto;
+    padding: 4px 2px;
+  }
+  .sk-nps-btn {
+    min-height: 42px;
+    height: auto;
+    padding: 6px 2px;
   }
   .sk-matrix-wrap {
     -webkit-overflow-scrolling: touch;
@@ -714,7 +777,7 @@
     margin-bottom: 8px;
   }
   .sk-onepage-compact .sk-question-head .sk-question-title {
-    font-size: 16px !important;
+    font-size: calc(16px * var(--sk-font-scale, 1)) !important;
     line-height: 1.5;
   }
 }

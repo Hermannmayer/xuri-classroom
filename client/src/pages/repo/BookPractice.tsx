@@ -1,8 +1,8 @@
 import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Drawer, Empty, Segmented, Spin, Tag } from 'antd';
+import { Button, Drawer, Empty, Popover, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, SunOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, SettingOutlined, SunOutlined } from '@ant-design/icons';
 import '../../styles/answer.css';
 import dayjs from 'dayjs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -721,8 +721,8 @@ export default function BookPractice() {
           flexWrap: 'wrap',
         }}
       >
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />
-        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+        {!isMobile && <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />}
+        <div style={{ minWidth: 0, flex: '1 1 160px' }}>
           <div className="bp-title" style={{ fontSize: 16 }}>
             错题练习
           </div>
@@ -758,33 +758,84 @@ export default function BookPractice() {
           </div>
         </div>
         {phase === 'answer' && (
-          <>
-            <Segmented
-              value={reviewMode}
-              onChange={(value) => setReviewMode(value as 'instant' | 'exam')}
-              options={[
-                { label: '刷题看解析', value: 'instant' },
-                { label: '整套自测', value: 'exam' },
-              ]}
-            />
-            <Segmented
-              value={layout}
-              onChange={(value) => setLayout(value as Layout)}
-              options={[
-                { label: '一页一题', value: 'single' },
-                { label: '瀑布流', value: 'scroll' },
-              ]}
-            />
-            <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
-            <Button
-              type="text"
-              size="small"
-              aria-label={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-              title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-              icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-              onClick={toggleTheme}
-            />
-          </>
+          isMobile ? (
+            <Popover
+              trigger="click"
+              placement="bottomRight"
+              content={
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 210, padding: '2px 0' }}>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>答题模式</div>
+                    <Segmented
+                      block
+                      value={reviewMode}
+                      onChange={(value) => setReviewMode(value as 'instant' | 'exam')}
+                      options={[
+                        { label: '刷题看解析', value: 'instant' },
+                        { label: '整套自测', value: 'exam' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>排版方式</div>
+                    <Segmented
+                      block
+                      value={layout}
+                      onChange={(value) => setLayout(value as Layout)}
+                      options={[
+                        { label: '一页一题', value: 'single' },
+                        { label: '瀑布流', value: 'scroll' },
+                      ]}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>字号</span>
+                    <ZoomControl value={zoom} onChange={setZoomTier} compact hideLabel />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>外观</span>
+                    <Button
+                      size="small"
+                      icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                      onClick={toggleTheme}
+                    >
+                      {mode === 'dark' ? '亮色模式' : '暗色模式'}
+                    </Button>
+                  </div>
+                </div>
+              }
+            >
+              <Button type="text" icon={<SettingOutlined />} aria-label="练习偏好设置" />
+            </Popover>
+          ) : (
+            <>
+              <Segmented
+                value={reviewMode}
+                onChange={(value) => setReviewMode(value as 'instant' | 'exam')}
+                options={[
+                  { label: '刷题看解析', value: 'instant' },
+                  { label: '整套自测', value: 'exam' },
+                ]}
+              />
+              <Segmented
+                value={layout}
+                onChange={(value) => setLayout(value as Layout)}
+                options={[
+                  { label: '一页一题', value: 'single' },
+                  { label: '瀑布流', value: 'scroll' },
+                ]}
+              />
+              <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
+              <Button
+                type="text"
+                size="small"
+                aria-label={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+                title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+                icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                onClick={toggleTheme}
+              />
+            </>
+          )
         )}
       </div>
 
@@ -795,7 +846,7 @@ export default function BookPractice() {
       )}
 
       {phase === 'answer' ? (
-        <div className={`sk-answer${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad--with-tabbar' : ''}`}>
+        <div className={`sk-answer${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad' : ''}`}>
           <div className="bp-card sk-practice-card">
             {(() => {
               const handleInstantChange = (qId: string, value: AnswerValue, qType?: SurveySchema['type'], qSchema?: SurveySchema) => {
@@ -903,7 +954,7 @@ export default function BookPractice() {
           </div>
 
           {layout === 'single' ? (
-            <div className="sk-onepage-bar sk-onepage-bar--with-tabbar">
+            <div className="sk-onepage-bar">
               <Button
                 icon={<LeftOutlined />}
                 disabled={qIndex <= 0}

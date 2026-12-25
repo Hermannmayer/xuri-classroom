@@ -33,10 +33,26 @@ export function readZoom(): number {
   }
 }
 
-/** 应用缩放（挂到  上，弹窗/抽屉/公开页都跟着缩放） */
+const MOBILE_MQ = '(max-width: 767.98px)';
+let mobileListenerBound = false;
+
+function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MQ).matches;
+}
+
+/** 应用缩放（桌面端挂到 html.style.zoom；移动端改用 --sk-font-scale 避免破坏视口与 fixed 坐标系） */
 export function applyZoom(value: number): number {
   const snapped = snapZoom(value);
-  document.documentElement.style.zoom = String(snapped);
+  const root = document.documentElement;
+  if (isMobileViewport()) {
+    root.style.zoom = '';
+    const rootPx = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+    const effective = rootPx > 18 ? Math.min(snapped, 1.15) : snapped;
+    root.style.setProperty('--sk-font-scale', String(effective));
+  } else {
+    root.style.zoom = String(snapped);
+    root.style.setProperty('--sk-font-scale', '1');
+  }
   try {
     localStorage.setItem(ZOOM_KEY, String(snapped));
   } catch {
@@ -45,7 +61,17 @@ export function applyZoom(value: number): number {
   return snapped;
 }
 
-/** 启动时调用一次 */
+/** 启动时调用一次，并监听视口断点切换重算缩放策略 */
 export function applyStoredZoom(): void {
   applyZoom(readZoom());
+  if (!mobileListenerBound && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    mobileListenerBound = true;
+    const mq = window.matchMedia(MOBILE_MQ);
+    const onChange = () => {
+      applyZoom(readZoom());
+    };
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+    }
+  }
 }

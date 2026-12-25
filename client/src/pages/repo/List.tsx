@@ -180,6 +180,7 @@ export default function RepoList() {
   const sortOrderOf = (key: string) => (sortKey === key ? (sortDesc ? 'descend' : 'ascend') : null);
 
   const canCreate = hasPermission(PERMISSION_CODES.repoCreate);
+  const canBook = hasPermission(PERMISSION_CODES.repoBook);
 
   const canGrant = hasPermission(PERMISSION_CODES.repoGrant);
   const canDetail = hasPermission(PERMISSION_CODES.repoDetail);
@@ -593,6 +594,22 @@ export default function RepoList() {
 
   return (
     <>
+      {isMobile && canBook && (
+        <div style={{ marginBottom: 12 }}>
+          <Segmented
+            block
+            value="list"
+            onChange={(val) => {
+              if (val === 'book') navigate('/repo/book');
+            }}
+            options={[
+              { label: '题库中心', value: 'list' },
+              { label: '练习册', value: 'book' },
+            ]}
+          />
+        </div>
+      )}
+
       <div
         style={{
           marginBottom: 18,

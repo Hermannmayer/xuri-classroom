@@ -123,6 +123,8 @@ export function QuestionFrame({
               lineHeight: 1.65,
               color: 'var(--bp-text)',
               letterSpacing: '0.02em',
+              overflowWrap: 'anywhere',
+              wordBreak: 'break-word',
             }}
           >
             {schema.attribute?.required && (

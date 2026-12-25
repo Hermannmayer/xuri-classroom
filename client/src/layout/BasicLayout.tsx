@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Modal, Result, Spin } from 'antd';
 import type { MenuProps } from 'antd';
-import { CloudUploadOutlined, DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, GithubOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CloudUploadOutlined, DatabaseOutlined, DownloadOutlined, FileTextOutlined, FolderOpenOutlined, GithubOutlined, HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, ProjectOutlined, QuestionCircleOutlined, ReadOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentUser, getSystem, logout } from '../api';
 import { ApiError } from '../api/request';
@@ -33,6 +33,15 @@ import { UploadQueueProvider, useUploadQueue } from '../contexts/UploadQueueCont
 import BrandFooter from '../components/BrandFooter';
 import ExtensionSlot from '../extensions/ExtensionSlot';
 import { ExtensionRegistry } from '../extensions/registry';
+import {
+  isMobileImmersivePath,
+  isMobileRootPath,
+  MobileHeaderProvider,
+  resolveMobilePageTitle,
+  useDeepLinkBackGuard,
+  useReadMobileHeaderTitle,
+  useSmartBack,
+} from '../navigation/mobileNav';
 
 const { Header, Sider, Content } = Layout;
 
@@ -138,7 +147,65 @@ function TransferCenterButton() {
   );
 }
 
-export default function BasicLayout() {
+function MobileHeaderLeft({
+  brandName,
+  tr,
+}: {
+  brandName: string;
+  tr: (key: string, fallback?: string) => string;
+}) {
+  const { pathname } = useLocation();
+  const smartBack = useSmartBack();
+  const customTitle = useReadMobileHeaderTitle();
+  const isRoot = isMobileRootPath(pathname);
+  if (isRoot) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <span
+          className="bp-title"
+          style={{
+            fontSize: 13,
+            letterSpacing: '0.08em',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {brandName}
+        </span>
+      </div>
+    );
+  }
+  const title = customTitle || resolveMobilePageTitle(pathname, tr);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0, flex: 1 }}>
+      <Button
+        type="text"
+        size="small"
+        className="sk-mobile-header-back"
+        aria-label={tr('common.back', '返回上一级')}
+        icon={<ArrowLeftOutlined style={{ fontSize: 16 }} />}
+        onClick={smartBack}
+        style={{ padding: 0, marginLeft: -6 }}
+      />
+      <span
+        className="bp-title"
+        style={{
+          fontSize: 14,
+          fontWeight: 600,
+          letterSpacing: '0.04em',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {title}
+      </span>
+    </div>
+  );
+}
+
+function BasicLayoutInner() {
   const [user, setUser] = useState<UserInfo>();
   const [system, setSystem] = useState<SystemInfo>();
   const [collapsed, setCollapsed] = useState(false);
@@ -153,6 +220,7 @@ export default function BasicLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+  useDeepLinkBackGuard(isMobile);
   const aiEnabled = useFeatureFlag('ai');
   const { flags, loaded: flagsLoaded } = useFeatureFlags();
   const brandName = getBrandName(system);
@@ -455,6 +523,11 @@ export default function BasicLayout() {
 
 
 
+  const isStudentOnly = isStudentRole(authorities);
+  const isImmersiveMobile = isMobile && isMobileImmersivePath(location.pathname);
+  const showMobileTabBar = isMobile && !isImmersiveMobile;
+  const showFooter = !isMobile || location.pathname.startsWith('/account');
+
   const canUseAi = can(authorities, PERMISSION_CODES.aiUse) && system?.aiEnabled !== false;
 
   return (
@@ -583,6 +656,7 @@ export default function BasicLayout() {
 
       <Layout style={{ background: 'transparent' }}>
         <Header
+          className={isMobile ? 'sk-mobile-header' : undefined}
           style={{
             background: 'var(--bp-nav)',
             height: 56,
@@ -597,20 +671,7 @@ export default function BasicLayout() {
           }}
         >
           {isMobile ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-              <span
-                className="bp-title"
-                style={{
-                  fontSize: 13,
-                  letterSpacing: '0.08em',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {brandName}
-              </span>
-            </div>
+            <MobileHeaderLeft brandName={brandName} tr={t} />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <Button
@@ -641,17 +702,19 @@ export default function BasicLayout() {
             </div>
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 2 : 8, flexShrink: 0 }}>
-            <Button
-              type="text"
-              size="small"
-              aria-label={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
-              title={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
-              icon={<SearchOutlined />}
-              onClick={() => {
-                setQuickKeyword('');
-                setQuickOpen(true);
-              }}
-            />
+            {!isMobile && (
+              <Button
+                type="text"
+                size="small"
+                aria-label={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
+                title={t('layout.quickJumpShortcut', '快速跳转 (Ctrl+K)')}
+                icon={<SearchOutlined />}
+                onClick={() => {
+                  setQuickKeyword('');
+                  setQuickOpen(true);
+                }}
+              />
+            )}
 
             {!isMobile && (
               <Button
@@ -673,7 +736,7 @@ export default function BasicLayout() {
                 onSwitched: () => void getCurrentUser().then(setUser).catch(() => undefined),
               }}
             />
-            <TransferCenterButton />
+            {!(isMobile && isStudentOnly) && <TransferCenterButton />}
             {!isMobile && can(authorities, PERMISSION_CODES.answerExport) && (
               <Button
                 type="text"
@@ -708,6 +771,7 @@ export default function BasicLayout() {
                   { key: 'account', icon: <UserOutlined />, label: t('menu.account', '账号设置') },
                   ...(isMobile
                     ? [
+                        { key: 'quick', icon: <SearchOutlined />, label: t('layout.quickJump', '快速跳转') },
                         { key: 'help', icon: <QuestionCircleOutlined />, label: t('layout.helpAndDocs', '帮助与文档') },
                         ...(can(authorities, PERMISSION_CODES.answerExport)
                           ? [{ key: 'exports', icon: <DownloadOutlined />, label: t('layout.recentExports', '最近导出任务') }]
@@ -725,6 +789,9 @@ export default function BasicLayout() {
 
                     notifyAuthChanged();
                     navigate('/user/login', { replace: true });
+                  } else if (key === 'quick') {
+                    setQuickKeyword('');
+                    setQuickOpen(true);
                   } else if (key === 'help') {
                     setHelpOpen(true);
                   } else if (key === 'exports') {
@@ -814,7 +881,7 @@ export default function BasicLayout() {
           style={
             isMobile
               ? {
-                  margin: '12px 12px 12px',
+                  margin: isImmersiveMobile ? 0 : '12px 12px 12px',
                   flex: '1 0 auto',
                 }
               : { margin: 16, flex: '1 0 auto' }
@@ -822,19 +889,29 @@ export default function BasicLayout() {
         >
           <Outlet context={{ user, system }} />
         </Content>
-        <div
-          style={{
-            marginTop: 'auto',
-            ...(isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))' } : {}),
-          }}
-        >
-          <BrandFooter variant="admin" />
-        </div>
+        {showFooter && (
+          <div
+            style={{
+              marginTop: 'auto',
+              ...(showMobileTabBar ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))' } : {}),
+            }}
+          >
+            <BrandFooter variant="admin" />
+          </div>
+        )}
       </Layout>
-      {isMobile && <MobileTabBar authorities={authorities} />}
+      {showMobileTabBar && <MobileTabBar authorities={authorities} />}
       <RecentExportsDrawer open={recentExportsOpen} onClose={() => setRecentExportsOpen(false)} />
       <UploadQueueDock />
     </Layout>
     </UploadQueueProvider>
+  );
+}
+
+export default function BasicLayout() {
+  return (
+    <MobileHeaderProvider>
+      <BasicLayoutInner />
+    </MobileHeaderProvider>
   );
 }

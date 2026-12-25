@@ -12,6 +12,7 @@ import ZoomControl from '../../components/ZoomControl';
 import AnswerSheetView from '../../components/AnswerSheetView';
 import { groupAnswerSheetItems, readSheetViewMode, writeSheetViewMode, type SheetViewMode } from '../../utils/answerSheet';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useDeepLinkBackGuard } from '../../navigation/mobileNav';
 import { useThemeMode } from '../../theme/ThemeProvider';
 import { useI18n } from '../../i18n/I18nProvider';
 import BrandFooter from '../../components/BrandFooter';
@@ -129,6 +130,7 @@ export default function PublicAnswer() {
 
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const isMobile = useIsMobile();
+  useDeepLinkBackGuard(isMobile, '/tasks');
   const { mode, toggle: toggleTheme } = useThemeMode();
   const [zoom, setZoom] = useState<number>(() => readZoom());
   const [isFullscreen, setIsFullscreen] = useState(false);

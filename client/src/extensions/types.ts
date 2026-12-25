@@ -18,6 +18,15 @@ export interface ExtensionRoute {
   feature?: string;
 }
 
+export interface ExtensionMobileTab {
+  enabled?: boolean;
+  label?: string;
+  labelKey?: string;
+  iconKey?: 'video' | 'calendar' | 'book' | 'app';
+  order?: number;
+  role?: 'student' | 'teacher' | 'all';
+}
+
 export interface ExtensionMenu {
   key: string;
   label: string;
@@ -28,6 +37,8 @@ export interface ExtensionMenu {
   perm?: string | string[];
   /** 可选：仅当指定特性在当前授权中启用时显示该菜单 */
   feature?: string;
+  /** 可选：声明移动端底栏 Tab 入口 */
+  mobileTab?: ExtensionMobileTab;
 }
 
 export type ExtensionSettingGroup = 'brand' | 'security' | 'storage' | 'business' | 'ops';

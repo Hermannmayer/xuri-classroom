@@ -1,34 +1,27 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { useSmartBack } from '../navigation/mobileNav';
 
-/** 统一的「返回上一级」按钮 */
+/** 统一的「返回上一级」按钮（移动端默认交由顶部吸顶 AppBar 接管） */
 export default function BackButton({
   to,
   label = '返回',
   style,
   fallback = '/',
+  forceShow = false,
 }: {
   to?: string;
   label?: string;
   style?: React.CSSProperties;
   fallback?: string;
+  forceShow?: boolean;
 }) {
-  const navigate = useNavigate();
-  const go = () => {
-    if (to) {
-      navigate(to);
-      return;
-    }
-    const idx = (window.history.state as { idx?: number } | null)?.idx;
-    if (typeof idx === 'number' && idx > 0) {
-      navigate(-1);
-    } else {
-      navigate(fallback, { replace: true });
-    }
-  };
+  const isMobile = useIsMobile();
+  const smartBack = useSmartBack(to || fallback);
+  if (isMobile && !forceShow) return null;
   return (
-    <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={go} style={{ paddingLeft: 0, ...style }}>
+    <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={smartBack} style={{ paddingLeft: 0, ...style }}>
       {label}
     </Button>
   );

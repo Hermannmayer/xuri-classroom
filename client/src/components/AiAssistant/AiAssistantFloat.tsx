@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Button } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
+import { useLocation } from 'react-router-dom';
 import AiAssistantPanel from './AiAssistantPanel';
 import { useAiAssistant } from './AiAssistantContext';
+import { isMobileImmersivePath, useMobileBackClose } from '../../navigation/mobileNav';
 
 /** 右下角悬浮入口：圆形按钮 + 浮层对话框（zIndex 900，低于 Modal/Drawer 1000+） */
 export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
   const { open, setOpen } = useAiAssistant();
+  const { pathname } = useLocation();
   const [overlayOpen, setOverlayOpen] = useState(false);
+
+  useMobileBackClose(open, () => setOpen(false), isMobile);
 
   useEffect(() => {
     const checkOverlay = () => {
@@ -25,7 +30,7 @@ export default function AiAssistantFloat({ isMobile }: { isMobile: boolean }) {
   }, []);
 
   if (!open) {
-    if (overlayOpen) return null;
+    if (overlayOpen || (isMobile && isMobileImmersivePath(pathname))) return null;
     return (
       <Button
         type="primary"

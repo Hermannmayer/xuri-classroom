@@ -1,8 +1,8 @@
 import { appMessage as message, appModal as modal } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, Drawer, Empty, Segmented, Spin, Tag } from 'antd';
+import { Button, Drawer, Empty, Popover, Segmented, Spin, Tag } from 'antd';
 import { notifyErrorOnce } from '../../utils/notify';
-import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, FlagFilled, FlagOutlined, LeftOutlined, MenuOutlined, MoonOutlined, RightOutlined, SettingOutlined, StarFilled, StarOutlined, SunOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { get, getWithPagination, post } from '../../api';
 import ZoomControl from '../../components/ZoomControl';
@@ -775,11 +775,11 @@ export default function Practice() {
 
   return (
     <div
-      className={`sk-answer sk-practice-wrap${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad--with-tabbar' : ''}`}
+      className={`sk-answer sk-practice-wrap${layout === 'single' ? ' sk-onepage-compact sk-onepage-pad' : ''}`}
     >
       <div className="bp-card sk-practice-topbar">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />
-        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+        {!isMobile && <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />}
+        <div style={{ minWidth: 0, flex: '1 1 160px' }}>
           <div className="bp-title" style={{ fontSize: 16, overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {repoName}
           </div>
@@ -797,31 +797,84 @@ export default function Practice() {
             )}
           </div>
         </div>
-        <Segmented
-          value={instantMode ? 'practice' : 'exam'}
-          onChange={(value) => setInstantMode(value === 'practice')}
-          options={[
-            { label: '练习模式', value: 'practice' },
-            { label: '测验模式', value: 'exam' },
-          ]}
-        />
-        <Segmented
-          value={layout}
-          onChange={(value) => setLayout(value as Layout)}
-          options={[
-            { label: '一页一题', value: 'single' },
-            { label: '瀑布流', value: 'scroll' },
-          ]}
-        />
-        <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
-        <Button
-          type="text"
-          size="small"
-          aria-label={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-          title={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-          icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-          onClick={toggleTheme}
-        />
+        {isMobile ? (
+          <Popover
+            trigger="click"
+            placement="bottomRight"
+            content={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 210, padding: '2px 0' }}>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>练习模式</div>
+                  <Segmented
+                    block
+                    value={instantMode ? 'practice' : 'exam'}
+                    onChange={(value) => setInstantMode(value === 'practice')}
+                    options={[
+                      { label: '练习模式', value: 'practice' },
+                      { label: '测验模式', value: 'exam' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginBottom: 4 }}>排版方式</div>
+                  <Segmented
+                    block
+                    value={layout}
+                    onChange={(value) => setLayout(value as Layout)}
+                    options={[
+                      { label: '一页一题', value: 'single' },
+                      { label: '瀑布流', value: 'scroll' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>字号</span>
+                  <ZoomControl value={zoom} onChange={setZoomTier} compact hideLabel />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>外观</span>
+                  <Button
+                    size="small"
+                    icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                    onClick={toggleTheme}
+                  >
+                    {themeMode === 'dark' ? '亮色模式' : '暗色模式'}
+                  </Button>
+                </div>
+              </div>
+            }
+          >
+            <Button type="text" icon={<SettingOutlined />} aria-label="练习偏好设置" />
+          </Popover>
+        ) : (
+          <>
+            <Segmented
+              value={instantMode ? 'practice' : 'exam'}
+              onChange={(value) => setInstantMode(value === 'practice')}
+              options={[
+                { label: '练习模式', value: 'practice' },
+                { label: '测验模式', value: 'exam' },
+              ]}
+            />
+            <Segmented
+              value={layout}
+              onChange={(value) => setLayout(value as Layout)}
+              options={[
+                { label: '一页一题', value: 'single' },
+                { label: '瀑布流', value: 'scroll' },
+              ]}
+            />
+            <ZoomControl value={zoom} onChange={setZoomTier} compact={isMobile} hideLabel />
+            <Button
+              type="text"
+              size="small"
+              aria-label={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+              title={themeMode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
+              icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+            />
+          </>
+        )}
       </div>
 
 
@@ -939,7 +992,7 @@ export default function Practice() {
       </div>
 
       {layout === 'single' ? (
-        <div className="sk-onepage-bar sk-onepage-bar--with-tabbar">
+        <div className="sk-onepage-bar">
           <Button
             icon={<LeftOutlined />}
             disabled={currentIndex <= 0 || jumpingTo !== undefined}
