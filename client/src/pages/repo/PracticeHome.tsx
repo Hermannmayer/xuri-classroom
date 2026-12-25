@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Col, Empty, InputNumber, Modal, Row, Select, Space, Spin, Tag } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../../components/BackButton';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { useMobileHeaderTitle } from '../../navigation/mobileNav';
 import { getWithPagination } from '../../api';
 
 interface RepoTypeTotal {
@@ -39,7 +41,9 @@ const CARD_STYLE = { border: '1px solid var(--bp-line)', height: '100%' };
 export default function RepoPracticeHome() {
   const { repoId = '' } = useParams();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [repo, setRepo] = useState<RepoPracticeView>();
+  useMobileHeaderTitle(isMobile ? repo?.name : undefined);
   const [loading, setLoading] = useState(true);
   const [wrongCount, setWrongCount] = useState(0);
   const [favoriteCount, setFavoriteCount] = useState(0);
@@ -146,7 +150,7 @@ export default function RepoPracticeHome() {
 
       <Card className="bp-corners" style={{ border: '1px solid var(--bp-line)', marginBottom: 14 }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="bp-title" style={{ fontSize: 20, margin: 0 }}>
               {repo.name || '题库练习'}
             </h2>
@@ -159,20 +163,46 @@ export default function RepoPracticeHome() {
               </div>
             )}
           </div>
-          <Space size={20}>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 600 }}>{total}</div>
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>题目</div>
+          {isMobile ? (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: 8,
+                width: '100%',
+                paddingTop: 8,
+                borderTop: '1px dashed var(--bp-line-soft)',
+              }}
+            >
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 600 }}>{total}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>题目</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 600 }}>{wrongCount}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>错题</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 600 }}>{favoriteCount}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>收藏</div>
+              </div>
             </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 600 }}>{wrongCount}</div>
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>错题</div>
-            </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 600 }}>{favoriteCount}</div>
-              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>收藏</div>
-            </div>
-          </Space>
+          ) : (
+            <Space size={20}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 22, fontWeight: 600 }}>{total}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>题目</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 22, fontWeight: 600 }}>{wrongCount}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>错题</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 22, fontWeight: 600 }}>{favoriteCount}</div>
+                <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>收藏</div>
+              </div>
+            </Space>
+          )}
         </div>
       </Card>
 

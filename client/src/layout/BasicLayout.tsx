@@ -884,6 +884,7 @@ function BasicLayoutInner() {
             isMobile
               ? {
                   margin: isImmersiveMobile ? 0 : '12px 12px 12px',
+                  paddingBottom: showMobileTabBar && !showFooter ? 'calc(64px + env(safe-area-inset-bottom, 0px))' : undefined,
                   flex: '1 0 auto',
                 }
               : { margin: 16, flex: '1 0 auto' }

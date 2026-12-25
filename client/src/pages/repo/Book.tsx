@@ -16,6 +16,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import LinkAction from '../../components/LinkAction';
 import TableScrollRegion from '../../components/TableScrollRegion';
 import { getWithPagination, post } from '../../api';
+import { can, loadAuthorities } from '../../auth/permissions';
+import { PERMISSION_CODES } from '../../auth/permission-codes';
 import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
 
 const { RangePicker } = DatePicker;
@@ -197,6 +199,13 @@ function presetRange(preset: RangePreset): { startDate?: string; endDate?: strin
 export default function RepoBook() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const [canRepoList, setCanRepoList] = useState(false);
+
+  useEffect(() => {
+    void loadAuthorities().then((list) => {
+      setCanRepoList(can(list ?? [], PERMISSION_CODES.repoList));
+    });
+  }, []);
   const [searchParams] = useSearchParams();
   const typeParam = searchParams.get('type');
   const initialType: TypeFilter = typeParam === '1' ? 'wrong' : typeParam === '2' ? 'favorite' : 'all';
@@ -503,6 +512,21 @@ export default function RepoBook() {
 
   return (
     <>
+      {isMobile && canRepoList && (
+        <div style={{ marginBottom: 12 }}>
+          <Segmented
+            block
+            value="book"
+            onChange={(val) => {
+              if (val === 'list') navigate('/repo/index');
+            }}
+            options={[
+              { label: '题库中心', value: 'list' },
+              { label: '练习册', value: 'book' },
+            ]}
+          />
+        </div>
+      )}
       <div
         style={{
           marginBottom: 18,

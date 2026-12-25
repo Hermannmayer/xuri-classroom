@@ -4,7 +4,11 @@ import WechatQrModal from '../../components/WechatQrModal';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Avatar, Button, Card, Form, Input, Popconfirm, Select, Space, Spin, Tag, Upload } from 'antd';
-import { LinkOutlined, LogoutOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons';
+import { LinkOutlined, LogoutOutlined, MoonOutlined, SaveOutlined, SunOutlined, UploadOutlined } from '@ant-design/icons';
+import ZoomControl from '../../components/ZoomControl';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
+import { useThemeMode } from '../../theme/ThemeProvider';
+import { applyZoom, readZoom, snapZoom } from '../../utils/uiZoom';
 import { get, getCurrentUser, logout, post } from '../../api';
 import { can, loadAuthorities, notifyAuthChanged } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
@@ -30,6 +34,8 @@ const PASSWORD_RULE = {
 export default function AccountSettings() {
   const { isProtectedAccount } = useRuntimeGuard();
   const navigate = useNavigate();
+  const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
+  const [zoom, setZoom] = useState<number>(() => readZoom());
   const [searchParams, setSearchParams] = useSearchParams();
   const [profileForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
@@ -434,6 +440,60 @@ export default function AccountSettings() {
         );
       })()}
       <WechatQrModal open={Boolean(wechatQr)} title="微信扫码绑定" qr={wechatQr} onClose={() => setWechatQr(undefined)} />
+      <Card
+        className="bp-corners"
+        title={<span className="bp-title">显示与偏好</span>}
+        style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)', marginTop: 14 }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>界面字号</div>
+              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>调节阅读与做题字体大小</div>
+            </div>
+            <ZoomControl
+              value={zoom}
+              hideLabel
+              compact
+              onChange={(val) => {
+                const next = snapZoom(val);
+                setZoom(next);
+                applyZoom(next);
+                void post('/api/user/ui-zoom', { uiZoom: next }).catch(() => undefined);
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>外观模式</div>
+              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>切换亮色或暗色主题</div>
+            </div>
+            <Button
+              size="small"
+              icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+              onClick={() => {
+                const next = themeMode === 'dark' ? 'light' : 'dark';
+                toggleTheme();
+                void post('/api/user/ui-theme', { uiTheme: next }).catch(() => undefined);
+              }}
+            >
+              {themeMode === 'dark' ? '切换到亮色' : '切换到暗色'}
+            </Button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>界面语言</div>
+              <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>切换系统显示语言</div>
+            </div>
+            <LanguageSwitcher
+              compact
+              onChange={(next) => {
+                void post('/api/user/ui-locale', { uiLocale: next }).catch(() => undefined);
+              }}
+            />
+          </div>
+        </div>
+      </Card>
       <Card
         className="bp-corners"
         style={{ border: '1px solid var(--bp-line)', background: 'var(--bp-panel)', marginTop: 14 }}
