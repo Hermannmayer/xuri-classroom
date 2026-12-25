@@ -185,6 +185,7 @@ export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
 
 
   const detailSeq = useRef(0);
+  const detailPanelRef = useRef<HTMLDivElement>(null);
 
   const loadUnread = useCallback(async () => {
     try {
@@ -287,6 +288,11 @@ export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
     setActiveId(row.id);
     setDetail(undefined);
     void loadDetail(row.id, true);
+    if (isMobile) {
+      window.requestAnimationFrame(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   };
 
   const changeCategory = (next: NoticeCategory) => {
@@ -658,6 +664,7 @@ export default function NoticeCenter({ mode = 'read' }: { mode?: NoticeMode }) {
 
 
         <div
+          ref={detailPanelRef}
           className="bp-card sk-notice-panel"
           style={{
             ...PANEL_STYLE,

@@ -2,7 +2,7 @@ import { appMessage as message } from '../../utils/antdFeedback';
 /** 交卷后的成绩单 / 逐题解析页 */
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Spin, Switch } from 'antd';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeftOutlined, DownloadOutlined } from '@ant-design/icons';
 import { post } from '../../api';
 import { downloadFileByUrl, publicFileUrl } from '../../api/file';
@@ -733,6 +733,10 @@ export function FileAnswerCard({ view }: { view: FileQuestionView }) {
 
 export default function ExamResult() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromCourse = searchParams.get('fromCourse');
+  const backTarget = fromCourse ? `/learning/vod-courses/${encodeURIComponent(fromCourse)}` : '/tasks';
+  const backLabel = fromCourse ? '返回课程继续学习' : '返回我的任务';
 
   const [loggedIn, setLoggedIn] = useState(false);
   useEffect(() => {
@@ -809,8 +813,8 @@ export default function ExamResult() {
         <div className="sk-result-loading">
           <Empty description="没有找到这份答卷，或发布方未开放成绩单" />
           {loggedIn && (
-            <Button style={{ marginTop: 16 }} onClick={() => navigate('/tasks')}>
-              返回我的任务
+            <Button style={{ marginTop: 16 }} onClick={() => navigate(backTarget)}>
+              {backLabel}
             </Button>
           )}
         </div>
@@ -824,8 +828,8 @@ export default function ExamResult() {
         <div className="sk-result-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           {loggedIn ? (
             <>
-              <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks')}>
-                我的任务
+              <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate(backTarget)}>
+                {fromCourse ? '返回课程' : '我的任务'}
               </Button>
               <Button type="text" size="small" onClick={() => navigate('/')}>
                 返回首页

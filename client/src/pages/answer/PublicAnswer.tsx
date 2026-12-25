@@ -570,9 +570,13 @@ export default function PublicAnswer() {
   /** 从「我的答卷」里选一条：考试走现有成绩单路由，问卷走答题页的 answerId 路由 */
   const openPickedAnswer = (pickedId: string) => {
     setAnswersOpen(false);
-    const sessionQuery = sessionToken ? '?s=' + encodeURIComponent(sessionToken) : '';
-    if (project?.mode === 'exam') navigate(`/s/${id}/exam-result/${pickedId}${sessionQuery}`);
-    else navigate(`/s/${id}/${pickedId}${sessionQuery}`);
+    const qs = new URLSearchParams();
+    if (sessionToken) qs.set('s', sessionToken);
+    const fromCourse = searchParams.get('fromCourse');
+    if (fromCourse) qs.set('fromCourse', fromCourse);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    if (project?.mode === 'exam') navigate(`/s/${id}/exam-result/${pickedId}${query}`);
+    else navigate(`/s/${id}/${pickedId}${query}`);
   };
   const flowNodes = useMemo<AnswerFlowNode[]>(() => {
     if (project?.survey?.children?.length) {
@@ -1429,8 +1433,10 @@ export default function PublicAnswer() {
 
   const goBack = () => {
     if (previewMode) return;
+    const fromCourse = searchParams.get('fromCourse');
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
+    else if (fromCourse) navigate(`/learning/vod-courses/${encodeURIComponent(fromCourse)}`, { replace: true });
     else navigate('/home');
   };
 
@@ -1955,7 +1961,13 @@ export default function PublicAnswer() {
           </Button>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>SURVEY / 答题</div>
+          <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>
+            {project?.setting?.mode === 'exam'
+              ? 'EXAM / 在线考试'
+              : exerciseMode
+                ? 'PRACTICE / 在线练习'
+                : 'SURVEY / 问卷填写'}
+          </div>
           <div
             className="bp-title"
             style={{ fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}

@@ -6,6 +6,7 @@ import type { Key } from 'react';
 import { Button, Checkbox, DatePicker, Empty, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import {
   DeleteOutlined,
+  FilterOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
   StarFilled,
@@ -200,6 +201,7 @@ export default function RepoBook() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [canRepoList, setCanRepoList] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
     void loadAuthorities().then((list) => {
@@ -539,12 +541,12 @@ export default function RepoBook() {
       >
         <BackButton to="/repo/index" label="返回题库" style={{ marginBottom: 4 }} />
         <div>
-          <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>BOOK / 错题本</div>
+          <div style={{ fontSize: 10, letterSpacing: '0.2em', color: 'var(--bp-text-soft)' }}>PRACTICE BOOK / 练习册</div>
           <h2 className="bp-title" style={{ fontSize: 18, margin: '6px 0 0', letterSpacing: '0.06em' }}>
-            错题本
+            练习册（错题与收藏）
           </h2>
           <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 4 }}>
-            练习时做错的题会收进这里；可以直接开练，也可以标重点、写笔记。
+            练习时做错或收藏的题会收进这里；可以直接开练，也可以标重点、写笔记。
             {projectId ? '当前只看某一场考试的错题。' : ''}
           </div>
         </div>
@@ -577,6 +579,31 @@ export default function RepoBook() {
 
       <hr className="bp-dim" style={{ margin: '0 0 16px' }} />
 
+      {isMobile && (() => {
+        const activeFilterCount =
+          (typeFilter !== 'all' ? 1 : 0) +
+          (projectId ? 1 : 0) +
+          (timesMin > 0 ? 1 : 0) +
+          (rangePreset !== 'all' ? 1 : 0) +
+          (masteryFilter !== 'unmastered' ? 1 : 0);
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 }}>
+            <Button
+              size="small"
+              icon={<FilterOutlined />}
+              type={filterOpen || activeFilterCount > 0 ? 'primary' : 'default'}
+              ghost={filterOpen || activeFilterCount > 0}
+              onClick={() => setFilterOpen((v) => !v)}
+            >
+              {activeFilterCount > 0 ? `筛选 (${activeFilterCount})` : '筛选'}
+              {filterOpen ? ' · 收起' : ''}
+            </Button>
+            <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>共 {total} 条</span>
+          </div>
+        );
+      })()}
+
+      {(!isMobile || filterOpen) && (
       <div
         className="bp-card"
         style={{
@@ -659,6 +686,7 @@ export default function RepoBook() {
           ]}
         />
       </div>
+      )}
 
       {selectedKeys.length > 0 && (
         <div
