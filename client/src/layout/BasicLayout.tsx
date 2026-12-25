@@ -39,6 +39,7 @@ import {
   MobileHeaderProvider,
   resolveMobilePageTitle,
   useDeepLinkBackGuard,
+  useReadMobileHeaderBack,
   useReadMobileHeaderTitle,
   useSmartBack,
 } from '../navigation/mobileNav';
@@ -157,8 +158,9 @@ function MobileHeaderLeft({
   const { pathname } = useLocation();
   const smartBack = useSmartBack();
   const customTitle = useReadMobileHeaderTitle();
+  const customBack = useReadMobileHeaderBack();
   const isRoot = isMobileRootPath(pathname);
-  if (isRoot) {
+  if (isRoot && !customBack) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
         <span
@@ -185,7 +187,7 @@ function MobileHeaderLeft({
         className="sk-mobile-header-back"
         aria-label={tr('common.back', '返回上一级')}
         icon={<ArrowLeftOutlined style={{ fontSize: 16 }} />}
-        onClick={smartBack}
+        onClick={customBack || smartBack}
         style={{ padding: 0, marginLeft: -6 }}
       />
       <span

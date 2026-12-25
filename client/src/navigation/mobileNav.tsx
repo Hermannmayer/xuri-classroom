@@ -124,14 +124,19 @@ export function resolveMobilePageTitle(
 interface MobileHeaderCtxValue {
   customTitle: string | undefined;
   setCustomTitle: (title: string | undefined) => void;
+  customBackHandler: (() => void) | null;
+  setCustomBackHandler: (handler: (() => void) | null) => void;
 }
 
 const MobileHeaderContext = createContext<MobileHeaderCtxValue | null>(null);
 
 export function MobileHeaderProvider({ children }: { children: ReactNode }) {
   const [customTitle, setCustomTitle] = useState<string | undefined>(undefined);
+  const [customBackHandler, setCustomBackHandler] = useState<(() => void) | null>(null);
   return (
-    <MobileHeaderContext.Provider value={{ customTitle, setCustomTitle }}>
+    <MobileHeaderContext.Provider
+      value={{ customTitle, setCustomTitle, customBackHandler, setCustomBackHandler }}
+    >
       {children}
     </MobileHeaderContext.Provider>
   );
@@ -150,6 +155,32 @@ export function useMobileHeaderTitle(title?: string): void {
 
 export function useReadMobileHeaderTitle(): string | undefined {
   return useContext(MobileHeaderContext)?.customTitle;
+}
+
+/** 页面向移动端吸顶 AppBar 注册自定义返回拦截逻辑（卸载或传入 null 时自动清理） */
+export function useMobileHeaderBack(handler?: (() => void) | null): void {
+  const ctx = useContext(MobileHeaderContext);
+  const setCustomBackHandler = ctx?.setCustomBackHandler;
+  const handlerRef = useRef<(() => void) | null>(handler ?? null);
+  handlerRef.current = handler ?? null;
+  const active = Boolean(handler);
+
+  useEffect(() => {
+    if (!setCustomBackHandler) return;
+    if (!active) {
+      setCustomBackHandler(null);
+      return;
+    }
+    const wrapped = () => {
+      handlerRef.current?.();
+    };
+    setCustomBackHandler(() => wrapped);
+    return () => setCustomBackHandler(null);
+  }, [setCustomBackHandler, active]);
+}
+
+export function useReadMobileHeaderBack(): (() => void) | null {
+  return useContext(MobileHeaderContext)?.customBackHandler ?? null;
 }
 
 /** 智能返回：站内正常进入则后退，外部直达则回到逻辑父级路由 */

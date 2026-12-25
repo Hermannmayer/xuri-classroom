@@ -25,6 +25,7 @@ import {
 } from '@ant-design/icons';
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useMobileHeaderBack, useMobileHeaderTitle } from '../../navigation/mobileNav';
 import { get, post, updateProject } from '../../api';
 import type { Project, ProjectSetting } from '../../schema/project';
 import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
@@ -58,6 +59,8 @@ export default function SurveyEditor() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const leaveToRef = useRef<() => void>(() => undefined);
+  useMobileHeaderBack(isMobile ? () => leaveToRef.current() : null);
   const [mobilePane, setMobilePane] = useState<'canvas' | 'palette' | 'props'>('canvas');
   const skipBlockRef = useRef(false);
 
@@ -796,6 +799,7 @@ export default function SurveyEditor() {
   };
 
   const blocker = useBlocker(() => dirty && !skipBlockRef.current);
+  leaveToRef.current = () => void leaveTo();
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
@@ -872,6 +876,8 @@ export default function SurveyEditor() {
     message.success('已导入 ' + questions.length + ' 题，共 ' + preview.stats.score + ' 分；记得保存');
   };
 
+  useMobileHeaderTitle(isMobile ? (name || '题目设计') : undefined);
+
   if (loading) {
     return (
       <div style={{ padding: 60, textAlign: 'center' }}>
@@ -905,7 +911,6 @@ export default function SurveyEditor() {
               padding: '6px 8px',
             }}
           >
-            <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => void leaveTo()} />
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}

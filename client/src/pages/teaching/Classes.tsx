@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useMobileHeaderBack, useMobileHeaderTitle } from '../../navigation/mobileNav';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -24,7 +25,7 @@ import {
 } from 'antd';
 import type { TreeDataNode } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { ArrowLeftOutlined, DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UploadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { get, post } from '../../api';
 import ClassTreeSelect from '../../components/ClassTreeSelect';
 import StaffSelect from '../../components/StaffSelect';
@@ -238,6 +239,8 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
   }, [tree]);
 
   const selected = useMemo(() => (selectedId ? findNode(tree, selectedId) : undefined), [tree, selectedId]);
+  useMobileHeaderTitle(isMobile && selectedId ? selected?.name || '班级详情' : undefined);
+  useMobileHeaderBack(isMobile && selectedId ? () => setSelectedId(undefined) : null);
 
 
 
@@ -1369,16 +1372,6 @@ export default function TeachingClasses({ embedded = false }: { embedded?: boole
             </div>
           ) : (
             <>
-              {isMobile && selectedId && (
-                <Button
-                  size="small"
-                  icon={<ArrowLeftOutlined />}
-                  onClick={() => setSelectedId(undefined)}
-                  style={{ marginBottom: 8 }}
-                >
-                  班级列表
-                </Button>
-              )}
               <div
                 style={{
                   display: 'flex',
