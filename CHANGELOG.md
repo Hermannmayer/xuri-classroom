@@ -14,6 +14,33 @@
 
 <!-- version list -->
 
+## v2.12.12 (2026-12-25)
+
+### 新功能
+
+- **ux**: unify practice book copy, fold mobile filters, dynamic exam header, fromCourse back link and notice scroll (`7a9a8ac`)
+- **mobile**: add sticky AppBar back nav, deep-link guard, font-scale zoom, overflow-safe exam options and dynamic student tab bar (`a47c267`)
+- **file,ui**: add folder-level ACL, fix left rail tree blank gap, and deduplicate settings UI [skip ci] (`35ec36b`)
+- **import,file**: apply v2.12.12 import/editor patch, fix DataSource builder and wire canListMountFolder [skip ci] (`8c4be36`)
+
+### 修复
+
+- **mobile**: add tabbar safe bottom padding, account display prefs, repo book switch and practice home grid (`bbe6643`)
+- **mobile**: unify duplicate back buttons into sticky AppBar via useMobileHeaderBack (`aa415be`)
+- **ui,auth**: clarify student-only and admin-only page access, dedupe brand settings tab (`6dcede0`)
+- **ci,docs**: unify verification gates, fix docs:check --docs-only and cross-page boundary (`f82003e`)
+
+### 文档
+
+- **start**: 更新 pre-commit 版本同步说明，与 Gradle 构建保持一致 (`3e1322e`)
+
+### 测试
+
+- **server,client**: clean test debt and add fast unit test suite across backend and frontend (`cdfd97a`)
+
+### 其他
+
+- **build,release**: 清理遗留 Maven 配置并统一 Gradle 构建与部署 (`9c69972`)
 ## v2.12.11 (2026-12-24)
 
 ### 新功能
