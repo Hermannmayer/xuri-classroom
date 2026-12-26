@@ -548,32 +548,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		return parsePatches(completion == null ? null : completion.getText(), byId, batch, repoId, userId);
 	}
 
-	/** 一批题目 → 提示词里的题目清单（题干去标签、选项与参考答案都带上，模型才判得出难度和解析） */
 	private String buildQuestions(List<Candidate> batch) {
-		StringBuilder text = new StringBuilder();
-		int index = 0;
-		for (Candidate candidate : batch) {
-			index++;
-			SurveySchema schema = candidate.schema();
-			text.append("[idx=").append(index).append("]\n");
-			text.append("题型：").append(typeLabel(schema.getType())).append('\n');
-			text.append("题干：").append(AiAssistSupport.plainTitle(candidate.title(), MAX_TITLE_CHARS)).append('\n');
-			String options = optionsText(schema);
-			if (StringUtils.hasText(options)) {
-				text.append("选项：").append(options).append('\n');
-			}
-			String answer = answerText(schema);
-			text.append("参考答案：").append(StringUtils.hasText(answer) ? answer : "（未提供）").append('\n');
-			text.append("当前难度：")
-					.append(StringUtils.hasText(candidate.difficulty()) ? candidate.difficulty() : "未标注")
-					.append('\n');
-			text.append("当前章节：").append(StringUtils.hasText(candidate.chapter()) ? candidate.chapter() : "未标注")
-					.append('\n');
-			text.append("当前标签：").append(isEmptyTag(candidate.tag()) ? "无" : String.join("、", tagList(candidate.tag())))
-					.append('\n');
-			text.append("当前解析：").append(hasAnalysis(schema) ? "已有（不需要补）" : "无（请补）").append('\n');
-		}
-		return text.toString();
+		return AiRepoAuditDupHelper.buildQuestions(batch, MAX_TITLE_CHARS);
 	}
 
 	private List<AiRepoAuditView.Patch> parsePatches(String json, Map<String, Candidate> byId,
@@ -666,59 +642,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		}
 	}
 
-	/** 字面预筛：先把「去标签、去空白与标点」之后的题干分组 */
 	private List<DupGroup> preScreen(List<Candidate> candidates) {
-		Map<String, List<Candidate>> byText = new LinkedHashMap<>();
-		List<String> keys = new ArrayList<>(candidates.size());
-		for (Candidate candidate : candidates) {
-
-			String key = normalize(candidate.title());
-			keys.add(key);
-			if (key.length() < MIN_DUP_TITLE) {
-				continue;
-			}
-			byText.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
-		}
-		List<DupGroup> groups = new ArrayList<>();
-		Set<String> seenPairs = new HashSet<>();
-		for (List<Candidate> same : byText.values()) {
-			if (same.size() < 2) {
-				continue;
-			}
-
-			for (int left = 0; left < same.size(); left++) {
-				for (int right = left + 1; right < same.size(); right++) {
-					seenPairs.add(pairKey(same.get(left).id(), same.get(right).id()));
-				}
-			}
-			groups.add(new DupGroup(new ArrayList<>(same), 1D, true));
-			if (groups.size() >= MAX_DUP_GROUPS) {
-				return groups;
-			}
-		}
-		for (int left = 0; left < candidates.size() && groups.size() < MAX_DUP_GROUPS; left++) {
-			String a = keys.get(left);
-			if (a.length() < MIN_DUP_TITLE) {
-				continue;
-			}
-			for (int right = left + 1; right < candidates.size() && groups.size() < MAX_DUP_GROUPS; right++) {
-				Candidate leftItem = candidates.get(left);
-				Candidate rightItem = candidates.get(right);
-				if (!seenPairs.add(pairKey(leftItem.id(), rightItem.id()))) {
-					continue;
-				}
-				String b = keys.get(right);
-				if (b.length() < MIN_DUP_TITLE) {
-					continue;
-				}
-				double similarity = literalSimilarity(a, b);
-				if (similarity < NEAR_DUP_THRESHOLD) {
-					continue;
-				}
-				groups.add(new DupGroup(List.of(leftItem, rightItem), similarity, false));
-			}
-		}
-		return groups;
+		return AiRepoAuditDupHelper.preScreen(candidates, MIN_DUP_TITLE, MAX_DUP_GROUPS, NEAR_DUP_THRESHOLD);
 	}
 
 	private List<AiRepoAuditView.Duplicate> askDuplicates(List<DupGroup> batch, Map<String, Candidate> byId,
@@ -733,178 +658,24 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 	}
 
 	private String buildPairs(List<DupGroup> batch) {
-		StringBuilder text = new StringBuilder();
-		int index = 0;
-		for (DupGroup group : batch) {
-			index++;
-			text.append('[').append(index).append("] ids=");
-			List<String> ids = new ArrayList<>(group.items().size());
-			for (Candidate candidate : group.items()) {
-				ids.add(candidate.id());
-			}
-			text.append(String.join(",", ids)).append('\n');
-			for (Candidate candidate : group.items()) {
-				text.append("- ").append(candidate.id()).append("：")
-						.append(AiAssistSupport.plainTitle(candidate.title(), MAX_TITLE_CHARS)).append('\n');
-			}
-			text.append("字面相似度：").append(round2(group.similarity()))
-					.append(group.literalEqual() ? "（题干文字完全相同）" : "（按文字比对，未看语义）").append('\n');
-		}
-		return text.toString();
+		return AiRepoAuditDupHelper.buildPairs(batch, MAX_TITLE_CHARS);
 	}
 
 	private List<AiRepoAuditView.Duplicate> parseDuplicates(String json, Map<String, Candidate> byId) {
-		JsonNode root = support.readJson(json, "AI 查重");
-		JsonNode array = root == null ? null : (root.isArray() ? root : root.path("duplicates"));
-		List<AiRepoAuditView.Duplicate> duplicates = new ArrayList<>();
-		if (array == null || !array.isArray()) {
-			return duplicates;
-		}
-		for (JsonNode node : array) {
-			JsonNode idNode = node.path("ids");
-			if (!idNode.isArray()) {
-				continue;
-			}
-			List<String> ids = new ArrayList<>();
-			List<String> titles = new ArrayList<>();
-			Set<String> added = new HashSet<>();
-			for (JsonNode item : idNode) {
-				String id = item.asText("");
-				Candidate candidate = byId.get(id);
-
-				if (candidate == null || !added.add(id)) {
-					continue;
-				}
-				ids.add(id);
-				titles.add(AiAssistSupport.plainTitle(candidate.title(), MAX_PATCH_TITLE_CHARS));
-			}
-			if (ids.size() < 2) {
-				continue;
-			}
-			double similarity = clamp(node.path("similarity").asDouble(0D), 0D, 1D);
-			String suggestion = normalizeSuggestion(text(node, "suggestion"));
-			if (similarity < MIN_DUPLICATE_SIMILARITY && !"merge".equals(suggestion)) {
-
-				continue;
-			}
-			AiRepoAuditView.Duplicate duplicate = new AiRepoAuditView.Duplicate();
-			duplicate.setIds(ids);
-			duplicate.setTitles(titles);
-			duplicate.setSimilarity(Double.valueOf(round2(similarity)));
-			duplicate.setReason(truncate(text(node, "reason"), MAX_REASON_CHARS));
-			duplicate.setSuggestion(suggestion);
-			duplicates.add(duplicate);
-		}
-		return duplicates;
+		return AiRepoAuditDupHelper.parseDuplicates(json, byId, support, MAX_PATCH_TITLE_CHARS,
+				MIN_DUPLICATE_SIMILARITY, MAX_REASON_CHARS);
 	}
 
-	/** 模型判定不可用时的兜底：只有「去标点后完全相同」的组才算疑似重复，且建议人工确认 */
 	private List<AiRepoAuditView.Duplicate> literalDuplicates(List<DupGroup> groups) {
-		List<AiRepoAuditView.Duplicate> duplicates = new ArrayList<>();
-		for (DupGroup group : groups) {
-			if (!group.literalEqual()) {
-				continue;
-			}
-			List<String> ids = new ArrayList<>();
-			List<String> titles = new ArrayList<>();
-			for (Candidate candidate : group.items()) {
-				ids.add(candidate.id());
-				titles.add(AiAssistSupport.plainTitle(candidate.title(), MAX_PATCH_TITLE_CHARS));
-			}
-			AiRepoAuditView.Duplicate duplicate = new AiRepoAuditView.Duplicate();
-			duplicate.setIds(ids);
-			duplicate.setTitles(titles);
-			duplicate.setSimilarity(Double.valueOf(1D));
-			duplicate.setReason("题干文字完全相同（AI 查重不可用，已退化为字面比对，请人工确认选项是否一致）");
-			duplicate.setSuggestion("review");
-			duplicates.add(duplicate);
-		}
-		return duplicates;
+		return AiRepoAuditDupHelper.literalDuplicates(groups, MAX_PATCH_TITLE_CHARS);
 	}
 
 	/** ====== ② 应用建议（同步） ====== */
 
 	@Override
 	public String applyAsync(AiRepoAuditApplyRequest request) {
-		if (request == null || !StringUtils.hasText(request.getRepoId())) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "请先选择要写回的题库");
-		}
-		String repoId = request.getRepoId().trim();
-		repoService.getRpo(repoId);
-		String userId = cn.surveyking.server.core.uitls.SecurityContextUtils.getUserId();
-		var existing = aiJobService.listMine("repo_audit_apply", repoId, userId, 5);
-		for (var job : existing) {
-			Object st = job.get("status");
-			if ("queued".equals(st) || "running".equals(st)) {
-				Object existingJobId = job.get("jobId");
-				if (existingJobId != null) {
-					return String.valueOf(existingJobId);
-				}
-			}
-		}
-		List<AiRepoAuditView.Patch> patches = request.getPatches() == null ? List.of() : request.getPatches();
-		org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder
-			.getContext()
-			.getAuthentication();
-		String paramsJson = "{\"total\":" + patches.size() + "}";
-		return aiJobService.submit("repo_audit_apply", repoId, userId, paramsJson, ctx -> {
-			org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
-			try {
-				int total = patches.size();
-				int succeeded = 0;
-				int skipped = 0;
-				int failed = 0;
-				int done = 0;
-				List<Map<String, String>> failures = new ArrayList<>();
-				Set<String> handled = new HashSet<>();
-				for (AiRepoAuditView.Patch patch : patches) {
-					if (ctx.isCanceled()) {
-						break;
-					}
-					done++;
-					if (patch == null || !StringUtils.hasText(patch.getId())) {
-						skipped++;
-						continue;
-					}
-					String templateId = patch.getId().trim();
-					if (!handled.add(templateId)) {
-						skipped++;
-						continue;
-					}
-					try {
-						if (applyOne(repoId, templateId, patch)) {
-							succeeded++;
-						}
-						else {
-							skipped++;
-						}
-					}
-					catch (RuntimeException e) {
-						failed++;
-						Map<String, String> f = new LinkedHashMap<>();
-						String errMsg = AiAssistSupport.messageOf(e);
-						f.put("id", templateId);
-						f.put("message", errMsg);
-						f.put("reason", errMsg);
-						failures.add(f);
-					}
-					if (done % 10 == 0 || done == total) {
-						int pct = total <= 0 ? 100 : (int) Math.min(100, done * 100L / total);
-						ctx.progress(pct);
-					}
-				}
-				Map<String, Object> summary = new LinkedHashMap<>();
-				summary.put("updated", succeeded);
-				summary.put("succeeded", succeeded);
-				summary.put("skipped", skipped);
-				summary.put("failed", failed);
-				summary.put("failures", failures);
-				ctx.result(summary);
-			}
-			finally {
-				org.springframework.security.core.context.SecurityContextHolder.clearContext();
-			}
-		});
+		return AiRepoAuditApplyHelper.applyAsync(request, repoService, aiJobService, this::readView, templateService,
+				MAX_CHAPTER_CHARS, MAX_ANALYSIS_CHARS);
 	}
 
 	@Override
@@ -915,136 +686,8 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	@Override
 	public Map<String, Object> applyWithResult(AiRepoAuditApplyRequest request) {
-		if (request == null || !StringUtils.hasText(request.getRepoId())) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "请先选择要写回的题库");
-		}
-		String repoId = request.getRepoId().trim();
-		repoService.getRpo(repoId);
-		Map<String, Object> summary = new LinkedHashMap<>();
-		if (CollectionUtils.isEmpty(request.getPatches())) {
-			summary.put("updated", 0);
-			summary.put("succeeded", 0);
-			summary.put("skipped", 0);
-			summary.put("failed", 0);
-			summary.put("failures", List.of());
-			return summary;
-		}
-		int succeeded = 0;
-		int skipped = 0;
-		int failed = 0;
-		List<Map<String, String>> failures = new ArrayList<>();
-		RuntimeException firstFailure = null;
-		Set<String> handled = new HashSet<>();
-		for (AiRepoAuditView.Patch patch : request.getPatches()) {
-			if (patch == null || !StringUtils.hasText(patch.getId())) {
-				skipped++;
-				continue;
-			}
-			String templateId = patch.getId().trim();
-			if (!handled.add(templateId)) {
-				skipped++;
-				continue;
-			}
-			try {
-				if (applyOne(repoId, templateId, patch)) {
-					succeeded++;
-				}
-				else {
-					skipped++;
-				}
-			}
-			catch (RuntimeException e) {
-				failed++;
-				if (firstFailure == null) {
-					firstFailure = e;
-				}
-				String msg = AiAssistSupport.messageOf(e);
-				failures.add(Map.of("id", templateId, "message", msg));
-				log.warn("题库体检：写回失败 templateId={}, {}", templateId, msg);
-			}
-		}
-		if (succeeded == 0 && firstFailure != null) {
-			if (firstFailure instanceof ErrorCodeException || firstFailure instanceof AccessDeniedException) {
-				throw firstFailure;
-			}
-			throw new ErrorCodeException(ErrorCode.ValidationError,
-					"没有更新任何题目：" + AiAssistSupport.messageOf(firstFailure));
-		}
-		log.info("题库体检写回完成: repoId={}, patches={}, succeeded={}, skipped={}, failed={}", repoId,
-				request.getPatches().size(), succeeded, skipped, failed);
-		summary.put("updated", succeeded);
-		summary.put("succeeded", succeeded);
-		summary.put("skipped", skipped);
-		summary.put("failed", failed);
-		summary.put("failures", failures);
-		return summary;
-	}
-
-	/** 写一道题：单次 updateTemplate 完成列字段与 schema 同步，避免双写非事务 */
-	private boolean applyOne(String repoId, String templateId, AiRepoAuditView.Patch patch) {
-		TemplateView current = readView(templateId);
-		if (current == null) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "题目不存在、已被删除，或题面为空");
-		}
-		if (!Objects.equals(repoId, current.getRepoId())) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "这道题不属于该题库，已跳过");
-		}
-		SurveySchema schema = current.getTemplate();
-		if (schema == null) {
-			throw new ErrorCodeException(ErrorCode.ValidationError, "题目题面为空，请先在题库里重新保存一次");
-		}
-		String difficulty = toColumnDifficulty(patch.getDifficulty());
-		String chapter = truncate(patch.getChapter(), MAX_CHAPTER_CHARS);
-		List<String> tags = cleanTags(patch.getTags());
-		String analysis = truncate(patch.getAnalysis(), MAX_ANALYSIS_CHARS);
-
-		boolean columnDifficultyChanged = StringUtils.hasText(difficulty)
-				&& !difficulty.equals(trimToNull(current.getDifficulty()));
-		boolean schemaDifficultyChanged = StringUtils.hasText(difficulty)
-				&& !difficulty.equals(trimToNull(schema.getDifficulty()));
-		boolean columnChapterChanged = StringUtils.hasText(chapter)
-				&& !chapter.equals(trimToNull(current.getChapter()));
-		boolean schemaChapterChanged = StringUtils.hasText(chapter)
-				&& !chapter.equals(trimToNull(schema.getChapter()));
-		boolean columnTagsChanged = tags != null && !sameTags(current.getTag(), tags);
-		boolean schemaTagsChanged = tags != null && !sameTags(schemaTags(schema), tags);
-		boolean analysisChanged = StringUtils.hasText(analysis)
-				&& !analysis.equals(currentAnalysis(schema));
-		if (!columnDifficultyChanged && !schemaDifficultyChanged && !columnChapterChanged && !schemaChapterChanged
-				&& !columnTagsChanged && !schemaTagsChanged && !analysisChanged) {
-			return false;
-		}
-
-		SurveySchema next = schema;
-		if (schemaDifficultyChanged) {
-			next.setDifficulty(difficulty);
-		}
-		if (schemaChapterChanged) {
-			next.setChapter(chapter);
-		}
-		if (schemaTagsChanged) {
-			next.setTags(new ArrayList<>(tags));
-		}
-		if (analysisChanged) {
-			SurveySchema.Attribute attribute = next.getAttribute() == null ? new SurveySchema.Attribute()
-					: next.getAttribute();
-			attribute.setExamAnalysis(analysis);
-			next.setAttribute(attribute);
-		}
-		TemplateRequest update = new TemplateRequest();
-		update.setId(templateId);
-		if (columnDifficultyChanged) {
-			update.setDifficulty(difficulty);
-		}
-		if (columnChapterChanged) {
-			update.setChapter(chapter);
-		}
-		if (columnTagsChanged) {
-			update.setTag(tags.toArray(new String[0]));
-		}
-		update.setTemplate(next);
-		templateService.updateTemplate(update);
-		return true;
+		return AiRepoAuditApplyHelper.applyWithResult(request, repoService, this::readView, templateService,
+				MAX_CHAPTER_CHARS, MAX_ANALYSIS_CHARS);
 	}
 
 	/** ====== 结果摘要 ====== */
@@ -1084,173 +727,59 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 	private static AiPaperCheckView.Issue issue(String kind, String severity, String templateId, String message,
 			String suggestion) {
-		AiPaperCheckView.Issue issue = new AiPaperCheckView.Issue();
-		issue.setKind(kind);
-		issue.setSeverity(severity);
-		List<String> ids = new ArrayList<>(1);
-		ids.add(templateId);
-		issue.setQuestionIds(ids);
-		issue.setMessage(message);
-		issue.setSuggestion(suggestion);
-		return issue;
+		return AiRepoAuditApplyHelper.issue(kind, severity, templateId, message, suggestion);
 	}
 
 	private static String typeLabel(SurveySchema.QuestionType type) {
-		if (type == null) {
-			return "未标注题型";
-		}
-		return switch (type) {
-			case Radio -> "单选题";
-			case Checkbox -> "多选题";
-			case Judge -> "判断题";
-			case Select -> "下拉选择题";
-			case FillBlank -> "填空题";
-			case MultipleBlank -> "多项填空题";
-			case Textarea -> "简答题";
-			case HorzBlank -> "横线题";
-			default -> type.name();
-		};
+		return AiRepoAuditSchemaSupport.typeLabel(type);
 	}
 
-	/** 选项文本：题库里的选项存在 children（type=Option）里，dataSource 只是给设计器渲染用的 */
 	private static String optionsText(SurveySchema schema) {
-		if (CollectionUtils.isEmpty(schema.getChildren())) {
-			return null;
-		}
-		List<String> items = new ArrayList<>();
-		for (SurveySchema child : schema.getChildren()) {
-			if (child == null) {
-				continue;
-			}
-			String title = SchemaHelper.trimHtmlTag(child.getTitle());
-			if (StringUtils.hasText(title)) {
-				items.add(title);
-			}
-		}
-		return items.isEmpty() ? null : truncate(String.join("、", items), MAX_OPTION_CHARS);
+		return AiRepoAuditSchemaSupport.optionsText(schema);
 	}
 
-	/** 参考答案：选择题的答案存的是「选项自己的 id」，要换成选项文字；填空/简答存的是答案文本 */
 	private static String answerText(SurveySchema schema) {
-		SurveySchema.Attribute attribute = schema.getAttribute();
-		if (attribute != null && StringUtils.hasText(attribute.getExamCorrectAnswer())) {
-			return truncate(attribute.getExamCorrectAnswer().trim(), MAX_OPTION_CHARS);
-		}
-		if (CollectionUtils.isEmpty(schema.getChildren())) {
-			return null;
-		}
-		List<String> answers = new ArrayList<>();
-		for (SurveySchema child : schema.getChildren()) {
-			if (child == null || child.getAttribute() == null
-					|| !StringUtils.hasText(child.getAttribute().getExamCorrectAnswer())) {
-				continue;
-			}
-			String value = child.getAttribute().getExamCorrectAnswer().trim();
-			String label = optionLabel(schema, value);
-			answers.add(StringUtils.hasText(label) ? label : value);
-		}
-		return answers.isEmpty() ? null : truncate(String.join(" / ", answers), MAX_OPTION_CHARS);
-	}
-
-	private static String optionLabel(SurveySchema schema, String optionId) {
-		if (CollectionUtils.isEmpty(schema.getChildren())) {
-			return null;
-		}
-		for (SurveySchema child : schema.getChildren()) {
-			if (child != null && optionId.equals(child.getId())) {
-				String title = SchemaHelper.trimHtmlTag(child.getTitle());
-				return StringUtils.hasText(title) ? title : null;
-			}
-		}
-		return null;
+		return AiRepoAuditSchemaSupport.answerText(schema);
 	}
 
 	private static boolean hasCorrectOption(SurveySchema schema) {
-		if (CollectionUtils.isEmpty(schema.getChildren())) {
-			return false;
-		}
-		for (SurveySchema child : schema.getChildren()) {
-			if (child != null && child.getAttribute() != null
-					&& StringUtils.hasText(child.getAttribute().getExamCorrectAnswer())) {
-				return true;
-			}
-		}
-		return false;
+		return AiRepoAuditSchemaSupport.hasCorrectOption(schema);
 	}
 
 	private static boolean hasAttributeAnswer(SurveySchema schema) {
-		return schema.getAttribute() != null && StringUtils.hasText(schema.getAttribute().getExamCorrectAnswer());
+		return AiRepoAuditSchemaSupport.hasAttributeAnswer(schema);
 	}
 
-	/** 有没有解析：解析允许是富文本，空的 {@code } 也算没有 */
 	private static boolean hasAnalysis(SurveySchema schema) {
-		if (schema == null || schema.getAttribute() == null) {
-			return false;
-		}
-		return StringUtils.hasText(SchemaHelper.trimHtmlTag(schema.getAttribute().getExamAnalysis()));
+		return AiRepoAuditSchemaSupport.hasAnalysis(schema);
 	}
 
 	private static String currentAnalysis(SurveySchema schema) {
-		if (schema == null || schema.getAttribute() == null) {
-			return null;
-		}
-		return trimToNull(schema.getAttribute().getExamAnalysis());
+		return AiRepoAuditSchemaSupport.currentAnalysis(schema);
 	}
 
 	private static String currentChapter(TemplateView view) {
-		String value = trimToNull(view.getChapter());
-		if (value != null) {
-			return value;
-		}
-		return view.getTemplate() == null ? null : trimToNull(view.getTemplate().getChapter());
+		return AiRepoAuditSchemaSupport.currentChapter(view);
 	}
 
 	private static String currentDifficulty(TemplateView view) {
-		String value = trimToNull(view.getDifficulty());
-		if (value != null) {
-			return value;
-		}
-		return view.getTemplate() == null ? null : trimToNull(view.getTemplate().getDifficulty());
+		return AiRepoAuditSchemaSupport.currentDifficulty(view);
 	}
 
 	private static String[] schemaTags(SurveySchema schema) {
-		if (schema == null || schema.getTags() == null) {
-			return null;
-		}
-		return schema.getTags().toArray(new String[0]);
+		return AiRepoAuditSchemaSupport.schemaTags(schema);
 	}
 
 	private static boolean isEmptyTag(String[] tag) {
-		if (tag == null || tag.length == 0) {
-			return true;
-		}
-		for (String item : tag) {
-			if (StringUtils.hasText(item)) {
-				return false;
-			}
-		}
-		return true;
+		return AiRepoAuditSchemaSupport.isEmptyTag(tag);
 	}
 
 	private static List<String> tagList(String[] tag) {
-		List<String> values = new ArrayList<>();
-		if (tag == null) {
-			return values;
-		}
-		for (String item : tag) {
-			if (StringUtils.hasText(item)) {
-				values.add(item.trim());
-			}
-		}
-		return values;
+		return AiRepoAuditSchemaSupport.tagList(tag);
 	}
 
 	private static boolean sameTags(String[] current, List<String> next) {
-		if (next == null) {
-			return true;
-		}
-		Set<String> left = new LinkedHashSet<>(tagList(current));
-		return left.equals(new LinkedHashSet<>(next));
+		return AiRepoAuditSchemaSupport.sameTags(current, next);
 	}
 
 	private static String joinChapters(List<Candidate> candidates) {
@@ -1311,197 +840,60 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 		return names.isEmpty() ? "（题库里还没有标签）" : String.join("、", names);
 	}
 
-	/** 难度：DTO 与提示词用 easy / medium / hard，t_template 的列里存的是 易 / 中 / 难 */
 	private static String toColumnDifficulty(String value) {
-		String difficulty = normalizeDifficulty(value);
-		if (difficulty == null) {
-			return null;
-		}
-		if (DIFFICULTY_EASY.equals(difficulty)) {
-			return "易";
-		}
-		if (DIFFICULTY_HARD.equals(difficulty)) {
-			return "难";
-		}
-		return "中";
+		return AiRepoAuditHelper.toColumnDifficulty(value);
 	}
 
-	/** 各种难度写法归一成 easy / medium / hard；认不出来返回 null（= 不改） */
 	private static String normalizeDifficulty(String value) {
-		if (!StringUtils.hasText(value)) {
-			return null;
-		}
-		String text = value.trim().toLowerCase(Locale.ROOT);
-		return switch (text) {
-			case "easy", "简单", "易", "低" -> DIFFICULTY_EASY;
-			case "medium", "中等", "中", "一般" -> DIFFICULTY_MEDIUM;
-			case "hard", "较难", "难", "高" -> DIFFICULTY_HARD;
-			default -> null;
-		};
+		return AiRepoAuditHelper.normalizeDifficulty(value);
 	}
 
 	private static String normalizeSuggestion(String value) {
-		return value != null && "merge".equals(value.trim().toLowerCase(Locale.ROOT)) ? "merge" : "review";
+		return AiRepoAuditHelper.normalizeSuggestion(value);
 	}
 
-	/** 标签：去空、去重、限长限量；空集合返回 null（= 不改），避免把题目原有标签清空 */
 	private static List<String> cleanTags(List<String> tags) {
-		if (CollectionUtils.isEmpty(tags)) {
-			return null;
-		}
-		List<String> cleaned = new ArrayList<>();
-		for (String tag : tags) {
-			if (!StringUtils.hasText(tag)) {
-				continue;
-			}
-			String value = tag.trim();
-			if (value.length() > MAX_TAG_CHARS) {
-				value = value.substring(0, MAX_TAG_CHARS);
-			}
-			if (!cleaned.contains(value)) {
-				cleaned.add(value);
-			}
-			if (cleaned.size() >= MAX_TAG_COUNT) {
-				break;
-			}
-		}
-		return cleaned.isEmpty() ? null : cleaned;
+		return AiRepoAuditHelper.cleanTags(tags);
 	}
 
 	private static List<String> readTags(JsonNode node) {
-		if (node == null || !node.isArray()) {
-			return null;
-		}
-		List<String> tags = new ArrayList<>();
-		for (JsonNode item : node) {
-			String value = item.isNull() ? "" : item.asText("");
-			if (!StringUtils.hasText(value)) {
-				continue;
-			}
-			String tag = value.trim();
-			if (tag.length() > MAX_TAG_CHARS) {
-				tag = tag.substring(0, MAX_TAG_CHARS);
-			}
-			if (!tags.contains(tag)) {
-				tags.add(tag);
-			}
-			if (tags.size() >= MAX_TAG_COUNT) {
-				break;
-			}
-		}
-		return tags.isEmpty() ? null : tags;
+		return AiRepoAuditHelper.readTags(node);
 	}
 
 	private static String text(JsonNode node, String field) {
-		if (node == null) {
-			return null;
-		}
-		JsonNode value = node.path(field);
-		if (value.isMissingNode() || value.isNull()) {
-			return null;
-		}
-		String text = value.asText(null);
-		return StringUtils.hasText(text) ? text.trim() : null;
+		return AiRepoAuditHelper.text(node, field);
 	}
 
 	private static String trimToNull(String value) {
-		return StringUtils.hasText(value) ? value.trim() : null;
+		return AiRepoAuditHelper.trimToNull(value);
 	}
 
-	/** 超长截断并加省略号：宁可显示「…」也不要存进去半句话（脏数据不能让整单 500） */
 	private static String truncate(String text, int max) {
-		if (!StringUtils.hasText(text)) {
-			return null;
-		}
-		String value = text.trim();
-		if (value.length() <= max) {
-			return value;
-		}
-		return value.substring(0, Math.max(0, max - 1)) + "…";
+		return AiRepoAuditHelper.truncate(text, max);
 	}
 
 	private static double clamp(double value, double min, double max) {
-		return Math.max(min, Math.min(max, value));
+		return AiRepoAuditHelper.clamp(value, min, max);
 	}
 
 	private static double round2(double value) {
-		return Math.round(value * 100D) / 100D;
+		return AiRepoAuditHelper.round2(value);
 	}
 
-	/** 题干归一：去 HTML、去空白与标点、转小写——只留「认得出是不是同一道题」的字 */
 	private static String normalize(String title) {
-		String plain = SchemaHelper.trimHtmlTag(title == null ? "" : title).toLowerCase(Locale.ROOT);
-		StringBuilder text = new StringBuilder(plain.length());
-		for (int index = 0; index < plain.length(); index++) {
-			char ch = plain.charAt(index);
-			if (Character.isLetterOrDigit(ch)) {
-				text.append(ch);
-			}
-		}
-		if (text.length() > MAX_DUP_COMPARE_CHARS) {
-			return text.substring(0, MAX_DUP_COMPARE_CHARS);
-		}
-		return text.toString();
+		return AiRepoAuditHelper.normalize(title);
 	}
 
-	/** 字面相似度：完全相同 1；包含关系按长度占比；其余用编辑距离换算 */
 	private static double literalSimilarity(String a, String b) {
-		if (a.equals(b)) {
-			return 1D;
-		}
-		String shorter = a.length() <= b.length() ? a : b;
-		String longer = a.length() <= b.length() ? b : a;
-		if (shorter.length() >= MIN_DUP_TITLE && longer.contains(shorter)
-				&& shorter.length() * 2 >= longer.length()) {
-			return (double) shorter.length() / longer.length();
-		}
-		int allowed = Math.max(2, Math.max(a.length(), b.length()) / 8);
-		if (Math.abs(a.length() - b.length()) > allowed) {
-			return 0D;
-		}
-		int distance = editDistance(a, b, allowed);
-		if (distance < 0) {
-			return 0D;
-		}
-		return 1D - (double) distance / Math.max(a.length(), b.length());
-	}
-
-	/** 带剪枝的编辑距离：距离超过 limit 直接返回 -1（这里只关心「够不够像」，不需要精确值） */
-	private static int editDistance(String a, String b, int limit) {
-		int rows = a.length();
-		int columns = b.length();
-		int[] previous = new int[columns + 1];
-		int[] current = new int[columns + 1];
-		for (int column = 0; column <= columns; column++) {
-			previous[column] = column;
-		}
-		for (int row = 1; row <= rows; row++) {
-			current[0] = row;
-			int rowMin = current[0];
-			for (int column = 1; column <= columns; column++) {
-				int cost = a.charAt(row - 1) == b.charAt(column - 1) ? 0 : 1;
-				current[column] = Math.min(Math.min(current[column - 1] + 1, previous[column] + 1),
-						previous[column - 1] + cost);
-				rowMin = Math.min(rowMin, current[column]);
-			}
-			if (rowMin > limit) {
-				return -1;
-			}
-			int[] swap = previous;
-			previous = current;
-			current = swap;
-		}
-		return previous[columns];
+		return AiRepoAuditHelper.literalSimilarity(a, b);
 	}
 
 	private static String pairKey(String left, String right) {
-		return left.compareTo(right) <= 0 ? left + "|" + right : right + "|" + left;
+		return AiRepoAuditHelper.pairKey(left, right);
 	}
 
-	/** 额度被拦：消息里带「上限」（见 AiUsageServiceImpl#assertQuota 的两条中文提示） */
 	private static boolean isQuotaExceeded(ErrorCodeException e) {
-		String message = e.getMessage();
-		return message != null && message.contains("上限");
+		return AiRepoAuditHelper.isQuotaExceeded(e);
 	}
 
 
@@ -1532,12 +924,12 @@ public class AiRepoAuditServiceImpl implements AiRepoAuditService {
 
 
 
-	private record Candidate(String id, String title, SurveySchema schema, String chapter, String difficulty,
+	record Candidate(String id, String title, SurveySchema schema, String chapter, String difficulty,
 			String[] tag, int priority) {
 	}
 
 
-	private record DupGroup(List<Candidate> items, double similarity, boolean literalEqual) {
+	record DupGroup(List<Candidate> items, double similarity, boolean literalEqual) {
 	}
 
 

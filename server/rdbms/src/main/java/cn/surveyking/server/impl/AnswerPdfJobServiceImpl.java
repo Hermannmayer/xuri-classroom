@@ -441,7 +441,6 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			job.setTotal(total);
 			if (total <= 0) {
 				job.setStatus(STATUS_FAILED);
-
 				job.setError(StringUtils.hasText(job.getSpec().getClassId())
 						? "这个班还没有可导出的答卷（暂存草稿不会生成导出文件）"
 						: "这个范围里还没有可导出的答卷（暂存草稿不会生成导出文件）");
@@ -452,11 +451,9 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			Files.createDirectories(dir);
 			temp = Files.createTempFile(dir, job.getId() + "-", ".part");
 			Set<String> usedNames = new HashSet<>();
-
 			boolean withRoster = hasOutput(job.getSpec(), DownloadQuery.DownloadType.confirmSheetPdf);
 			List<AnswerConfirmSheetExporter.Entry> rosterRows = new ArrayList<>();
 			AnswerConfirmSheetExporter.ConfirmOptions confirmOptions = new AnswerConfirmSheetExporter.ConfirmOptions();
-
 			Map<String, String> classLabels = new LinkedHashMap<>();
 			try (OutputStream fileOut = Files.newOutputStream(temp, StandardOpenOption.WRITE,
 					StandardOpenOption.TRUNCATE_EXISTING);
@@ -465,9 +462,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 				while (true) {
 					assertNotCanceled(job);
 					List<Answer> answers = queryAnswers(job.getSpec(), page);
-					if (answers.isEmpty()) {
-						break;
-					}
+					if (answers.isEmpty()) break;
 					List<AnswerView> views = toViews(answers);
 					for (int i = 0; i < views.size(); i++) {
 						assertNotCanceled(job);
@@ -475,26 +470,19 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 						AnswerView view = views.get(i);
 						renderOne(zip, projectView, className, answer, view, usedNames, job);
 						if (withRoster) {
-
 							rosterRows.add(AnswerConfirmSheetExporter.entryOf(projectView, view,
 									classLabelOf(answer, className, classLabels), confirmOptions));
 						}
 						sleepBetweenAnswers();
 					}
-					if (answers.size() < PAGE_SIZE) {
-						break;
-					}
+					if (answers.size() < PAGE_SIZE) break;
 					page = page + 1;
 				}
 				assertNotCanceled(job);
-				if (withRoster) {
-					writeRoster(zip, usedNames, projectView, className, rosterRows, job);
-				}
+				if (withRoster) writeRoster(zip, usedNames, projectView, className, rosterRows, job);
 			}
 			assertNotCanceled(job);
 			if (allFailed(job)) {
-
-
 				job.setStatus(STATUS_FAILED);
 				job.setError("全部 " + job.getTotal() + " 份答卷都生成失败：" + failedDetail(job));
 				job.touchFinished();
@@ -532,9 +520,7 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			log.error("答卷导出异常: jobId={}", job.getId(), e);
 		}
 		finally {
-			if (temp != null) {
-				deleteQuietly(temp);
-			}
+			if (temp != null) deleteQuietly(temp);
 			SecurityContextHolder.clearContext();
 		}
 	}
@@ -603,11 +589,8 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		}
 	}
 
-	/** 名册文件名主体：成绩确认单--（去重与扩展名交给 uniqueEntryName） */
 	private String rosterBaseName(ProjectView project, String className) {
-		String scope = StringUtils.hasText(className) ? className
-				: (project != null && StringUtils.hasText(project.getName()) ? project.getName() : "答卷");
-		return "成绩确认单-" + scope + "-" + new SimpleDateFormat("yyyyMMddHHmm").format(new Date());
+		return AnswerPdfJobStorageHelper.rosterBaseName(project, className);
 	}
 
 	/** 名册「班级」列：按班导出时全班同名（直接用任务上的班级名）； 整卷/勾选导出时每份答卷各自的班不同，去查一次班级名并缓存（一个班只查一次） */
@@ -631,48 +614,9 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 		return spec != null && spec.getOutputs() != null && spec.getOutputs().contains(type);
 	}
 
-	/** 渲染单个格式的字节：四种格式对应四个导出器，这里只负责把选项装好 */
 	private byte[] renderOutput(DownloadQuery.DownloadType output, ProjectView project, AnswerView view, Answer answer,
 			String className, ExportSpec spec) {
-		// 导出任务按需取字段；视图缺分/缺答案时用原始 Answer 兜底，避免 PDF 显示 0 分/全错
-		if (view != null && answer != null) {
-			if (view.getExamScore() == null) {
-				view.setExamScore(answer.getExamScore());
-			}
-			if (view.getExamInfo() == null || view.getExamInfo().getQuestionScore() == null
-					|| view.getExamInfo().getQuestionScore().isEmpty()) {
-				view.setExamInfo(answer.getExamInfo());
-			}
-			if (view.getGradeStatus() == null) {
-				view.setGradeStatus(answer.getGradeStatus());
-			}
-			if (view.getAnswer() == null) {
-				view.setAnswer(answer.getAnswer());
-			}
-			if (view.getSurvey() == null && answer.getSurvey() != null) {
-				view.setSurvey(answer.getSurvey());
-			}
-		}
-		AnswerPdfExporter.PdfOptions options = new AnswerPdfExporter.PdfOptions().attemptNo(answer.getAttemptNo())
-				.includeAnalysis(spec.isIncludeAnalysis())
-
-				.includeImages(true).classLabel(className).imageLoader(this::loadFileBytes);
-		switch (output) {
-			case answerSheetPdf:
-				return AnswerPdfExporter.renderAnswer(project, view,
-						options.style(AnswerPdfExporter.Style.ANSWER_SHEET));
-			case answerImage:
-
-				return AnswerImageExporter.renderAnswerImage(project, view, options);
-			case confirmSheetPdf:
-
-				return AnswerConfirmSheetExporter.renderConfirmSheet(project, view, className,
-						new AnswerConfirmSheetExporter.ConfirmOptions().attemptNo(answer.getAttemptNo()));
-			case answerPdf:
-			default:
-				return AnswerPdfExporter.renderAnswer(project, view,
-						options.style(AnswerPdfExporter.Style.GRADE_REPORT));
-		}
+		return AnswerPdfJobRenderHelper.renderOutput(output, project, view, answer, className, spec, fileService);
 	}
 
 
@@ -730,223 +674,69 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 
 
-	/** 导出取数条件：与数据页列表（AnswerServiceImpl#listAnswer）逐条同口径 */
 	LambdaQueryWrapper<Answer> baseWrapper(ExportSpec spec) {
-		return Wrappers.<Answer>lambdaQuery().eq(Answer::getProjectId, spec.getProjectId())
-
-
-
-				.eq(StringUtils.hasText(spec.getClassId()), Answer::getClassId, spec.getClassId())
-				.eq(StringUtils.hasText(spec.getSessionId()), Answer::getSessionId, spec.getSessionId())
-
-				.apply(spec.getClassScope() != null && spec.getClassScope().isEmpty(), "1 = 0")
-				.in(spec.getClassScope() != null && !spec.getClassScope().isEmpty(), Answer::getClassId,
-						spec.getClassScope())
-				.isNotNull(Answer::getAnswer)
-
-				.and(wrapper -> wrapper.eq(Answer::getTempSave, 1).or().isNull(Answer::getTempSave))
-				.in(spec.getIds() != null && !spec.getIds().isEmpty(), Answer::getId, spec.getIds())
-				.eq(spec.getAttemptNo() != null, Answer::getAttemptNo, spec.getAttemptNo())
-
-				.eq(StringUtils.hasText(spec.getGradeStatus()), Answer::getGradeStatus, spec.getGradeStatus())
-
-
-				.ge(spec.getMinScore() != null, Answer::getExamScore, spec.getMinScore())
-				.le(spec.getMaxScore() != null, Answer::getExamScore, spec.getMaxScore())
-
-
-				.and(StringUtils.hasText(spec.getCreateByName()), filter -> {
-					String like = answererNameLike(spec.getCreateByName());
-					filter.apply("answerer_name like {0}", like).or()
-							.apply("create_by in (select id from t_user where name like {0})", like);
-				})
-
-
-				.eq(Boolean.FALSE.equals(spec.getIncludeAnonymous()), Answer::getIsAnonymous, false)
-				.gt(spec.getStartTime() != null, Answer::getCreateAt, spec.getStartTime())
-				.lt(spec.getEndTime() != null, Answer::getCreateAt, spec.getEndTime());
+		return AnswerPdfJobRenderHelper.baseWrapper(spec);
 	}
 
-	/** 姓名模糊查询的 LIKE 模式串：转义 \ % _，让「张_」只按字面量匹配 （MySQL LIKE 的默认转义符就是 \） */
 	static String answererNameLike(String keyword) {
-		String text = keyword.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-		return "%" + text + "%";
+		return AnswerPdfJobRenderHelper.answererNameLike(keyword);
 	}
 
 	private int countAnswers(ExportSpec spec) {
-		long total = answerMapper.selectCount(baseWrapper(spec)).longValue();
-		if (total > Integer.MAX_VALUE) {
-			return Integer.MAX_VALUE;
-		}
-		return (int) total;
+		return AnswerPdfJobRenderHelper.countAnswers(answerMapper, spec);
 	}
 
-	/** 分页取答卷：大字段 temp_answer 不读；保留 survey 以便随机抽题卷按实际试卷结构导出 */
 	private List<Answer> queryAnswers(ExportSpec spec, int page) {
-		LambdaQueryWrapper<Answer> wrapper = baseWrapper(spec)
-				.select(Answer::getId, Answer::getProjectId, Answer::getClassId, Answer::getCreateBy,
-						Answer::getAnswererName, Answer::getAnswer, Answer::getSurvey, Answer::getMetaInfo,
-						Answer::getExamScore, Answer::getExamInfo, Answer::getTempSave, Answer::getAttemptNo,
-						Answer::getGradeStatus, Answer::getIsAnonymous, Answer::getCreateAt)
-				.orderByAsc(Answer::getCreateAt);
-		return answerMapper.selectPage(new Page<>(page, PAGE_SIZE), wrapper).getRecords();
+		return AnswerPdfJobRenderHelper.queryAnswers(answerMapper, spec, page, PAGE_SIZE);
 	}
 
-	/** 模型转视图 + 批量补答题人姓名（一页一次 in 查询，不做 N+1） */
 	private List<AnswerView> toViews(List<Answer> answers) {
-		List<AnswerView> views = answerViewMapper.toView(answers);
-		Set<String> userIds = new HashSet<>();
-		for (Answer answer : answers) {
-			if (StringUtils.hasText(answer.getCreateBy())) {
-				userIds.add(answer.getCreateBy());
-			}
-		}
-		if (userIds.isEmpty()) {
-			return views;
-		}
-		Map<String, String> names = new LinkedHashMap<>();
-		List<User> users = userMapper.selectBatchIds(userIds);
-		if (users != null) {
-			for (User user : users) {
-				if (user != null && StringUtils.hasText(user.getName())) {
-					names.put(user.getId(), user.getName());
-				}
-			}
-		}
-		for (AnswerView view : views) {
-			if (view != null && StringUtils.hasText(view.getCreateBy())) {
-				view.setCreateByName(names.get(view.getCreateBy()));
-			}
-		}
-		return views;
+		return AnswerPdfJobRenderHelper.toViews(answers, answerViewMapper, userMapper);
 	}
 
 	private ProjectView toProjectView(Project project) {
-		ProjectView view = new ProjectView();
-		BeanUtils.copyProperties(project, view);
-		return view;
+		return AnswerPdfJobRenderHelper.toProjectView(project);
 	}
 
 	private String className(String classId) {
-		if (!StringUtils.hasText(classId)) {
-			return null;
-		}
-		Dept dept = deptMapper.selectById(classId);
-		return dept == null ? null : dept.getName();
+		return AnswerPdfJobRenderHelper.className(deptMapper, classId);
 	}
 
-	/** ======================= 文件名 / 产物 ======================= */
-
 	private String displayName(Answer answer) {
-		if (StringUtils.hasText(answer.getAnswererName())) {
-			return answer.getAnswererName().trim();
-		}
-		if (Boolean.TRUE.equals(answer.getIsAnonymous())) {
-			return "匿名";
-		}
-		return StringUtils.hasText(answer.getCreateBy()) ? "账号" + answer.getCreateBy() : "答卷";
+		return AnswerPdfJobStorageHelper.displayName(answer);
 	}
 
 	private String entryBaseName(Answer answer) {
-		StringBuilder name = new StringBuilder(displayName(answer));
-		Integer attemptNo = answer.getAttemptNo();
-		if (attemptNo != null && attemptNo.intValue() > 0) {
-			name.append("_第").append(attemptNo.intValue() + 1).append("次");
-		}
-		return name.toString();
+		return AnswerPdfJobStorageHelper.entryBaseName(answer);
 	}
 
-	/** ZIP 条目名：子目录/姓名.扩展名，重名在同一个子目录里加 (2)、(3)… */
 	private String uniqueEntryName(Set<String> usedNames, String dir, DownloadQuery.DownloadType output,
 			String baseName) {
-		String ext = outputExt(output);
-		String safe = sanitizeEntryName(baseName);
-		String prefix = StringUtils.hasText(dir) ? dir + "/" : "";
-		String candidate = prefix + safe + "." + ext;
-		int index = 2;
-		while (!usedNames.add(candidate)) {
-			candidate = prefix + safe + "(" + index + ")." + ext;
-			index = index + 1;
-		}
-		return candidate;
+		return AnswerPdfJobStorageHelper.uniqueEntryName(usedNames, dir, output, baseName);
 	}
 
-	/** ZIP 子目录名 */
 	static String outputDir(DownloadQuery.DownloadType output) {
-		switch (output) {
-			case answerSheetPdf:
-				return "答题卷";
-			case answerImage:
-				return "长图";
-			case confirmSheetPdf:
-				return "确认单";
-			case answerPdf:
-			default:
-				return "成绩单";
-		}
+		return AnswerPdfJobStorageHelper.outputDir(output);
 	}
 
-	/** 长图是 PNG，其余都是 PDF：扩展名错了 Windows 会拿错程序打开（也发不进微信九宫格） */
 	static String outputExt(DownloadQuery.DownloadType output) {
-		return output == DownloadQuery.DownloadType.answerImage ? "png" : "pdf";
+		return AnswerPdfJobStorageHelper.outputExt(output);
 	}
 
-	/** ZIP 条目名：去掉路径分隔符与 Windows 非法字符，最长 120 字 */
 	private String sanitizeEntryName(String name) {
-		String text = StringUtils.hasText(name) ? name.replace('\\', '_').replace('/', '_') : "答卷";
-		StringBuilder safe = new StringBuilder();
-		for (int i = 0; i < text.length(); i++) {
-			char ch = text.charAt(i);
-			if (ch < 0x20 || ch == 0x7f || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>'
-					|| ch == '|') {
-				safe.append('_');
-			}
-			else {
-				safe.append(ch);
-			}
-		}
-		String result = safe.toString().replace("..", "_").trim();
-		if (!StringUtils.hasText(result)) {
-			result = "答卷";
-		}
-		return result.length() > 120 ? result.substring(0, 120) : result;
+		return AnswerPdfJobStorageHelper.sanitizeEntryName(name);
 	}
 
-	/** ZIP 文件名：项目名[-班级]-格式标签-时间.zip */
 	private String zipFileName(Project project, String className, List<DownloadQuery.DownloadType> outputs) {
-		StringBuilder name = new StringBuilder();
-		name.append(StringUtils.hasText(project.getName()) ? project.getName() : "答卷");
-		if (StringUtils.hasText(className)) {
-			name.append("-").append(className);
-		}
-		name.append("-").append(zipFormatTag(outputs)).append("-")
-				.append(new SimpleDateFormat("yyyyMMddHHmm").format(new Date())).append(".zip");
-		return name.toString();
+		return AnswerPdfJobStorageHelper.zipFileName(project, className, outputs);
 	}
 
-	/** ZIP 名里的格式标签（见 #zipFileName），单独抽出来是为了能被单测直接盯住 */
 	static String zipFormatTag(List<DownloadQuery.DownloadType> outputs) {
-		if (outputs == null || outputs.isEmpty()) {
-			return "答卷PDF";
-		}
-		if (outputs.size() == 1) {
-			DownloadQuery.DownloadType only = outputs.get(0);
-			return only == DownloadQuery.DownloadType.answerPdf ? "答卷PDF" : outputDir(only);
-		}
-		List<String> tags = new ArrayList<>();
-		for (DownloadQuery.DownloadType output : outputs) {
-			tags.add(outputDir(output));
-		}
-		return String.join("+", tags);
+		return AnswerPdfJobStorageHelper.zipFormatTag(outputs);
 	}
 
-	/** 产物目录：跟着 file-storage.local.root-path 走（不硬编码），没配就放系统临时目录 */
 	private Path exportDirectory() {
-		StorageProperties.LocalStorage local = storageProperties.getLocal();
-		String root = local == null ? null : local.getRootPath();
-		Path base = StringUtils.hasText(root) ? Paths.get(root)
-				: Paths.get(System.getProperty("java.io.tmpdir"), "surveyking");
-		return base.toAbsolutePath().normalize().resolve(EXPORT_DIR);
+		return AnswerPdfJobStorageHelper.exportDirectory(storageProperties);
 	}
 
 	private Path exportFile(String jobId) {
@@ -958,44 +748,11 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 	}
 
 	private void deleteQuietly(Path path) {
-		if (path == null) {
-			return;
-		}
-		try {
-			Files.deleteIfExists(path);
-		}
-		catch (IOException e) {
-			log.warn("删除 PDF 导出产物失败: {}, {}", path, e.getMessage());
-		}
+		AnswerPdfJobStorageHelper.deleteQuietly(path);
 	}
 
-
-
-	/** fileId -> 原图字节：签名题/上传题的图片要靠 FileService 从存储读 */
 	private byte[] loadFileBytes(String fileId) {
-		if (!StringUtils.hasText(fileId)) {
-			return null;
-		}
-		try {
-			ResponseEntity<Resource> response = fileService.loadFile(new FileQuery(fileId));
-			Resource resource = response == null ? null : response.getBody();
-			if (resource == null) {
-				return null;
-			}
-			try (InputStream in = resource.getInputStream();
-					ByteArrayOutputStream out = new ByteArrayOutputStream(64 * 1024)) {
-				byte[] buffer = new byte[8192];
-				int read;
-				while ((read = in.read(buffer)) > 0) {
-					out.write(buffer, 0, read);
-				}
-				return out.toByteArray();
-			}
-		}
-		catch (Exception e) {
-			log.warn("读取答卷附件失败（跳过该图片）: fileId={}, {}", fileId, e.getMessage());
-			return null;
-		}
+		return AnswerPdfJobStorageHelper.loadFileBytes(fileService, fileId);
 	}
 
 	/** ======================= 系统设置 / 并发 / 考试闸门 ======================= */
@@ -1059,101 +816,20 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 
 
-	/** 每小时清理一次：JOBS 里超过 24h 的记录连同产物一起删掉；目录里超过 24h 的孤儿文件（进程重启后 JOBS 是空的）也一并清掉 */
 	@Scheduled(cron = "0 17 * * * ?")
 	public void cleanupExpiredArtifacts() {
 		long deadline = System.currentTimeMillis() - ARTIFACT_TTL_MILLIS;
-		for (ExportJob job : new ArrayList<>(JOBS.values())) {
-			if (job.getFinishedAt() > 0L && job.getFinishedAt() < deadline) {
-				deleteArtifact(job.getId());
-				JOBS.remove(job.getId());
-			}
-		}
-		Path dir = exportDirectory();
-		if (!Files.isDirectory(dir)) {
-			return;
-		}
-		try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
-			for (Path path : stream) {
-				try {
-					if (Files.getLastModifiedTime(path).toMillis() < deadline) {
-						Files.deleteIfExists(path);
-					}
-				}
-				catch (IOException e) {
-					log.warn("清理 PDF 导出产物失败: {}, {}", path, e.getMessage());
-				}
-			}
-		}
-		catch (IOException e) {
-			log.warn("扫描 PDF 导出目录失败: {}", e.getMessage());
-		}
+		AnswerPdfJobStorageHelper.pruneExpired(JOBS, ARTIFACT_TTL_MILLIS, this::deleteArtifact);
+		AnswerPdfJobStorageHelper.cleanupExpiredFiles(exportDirectory(), deadline);
 	}
 
-	/** 创建任务时顺手清一遍过期记录，避免「定时任务没跑到」时内存无限涨 */
 	private void pruneExpired() {
-		long deadline = System.currentTimeMillis() - ARTIFACT_TTL_MILLIS;
-		for (ExportJob job : new ArrayList<>(JOBS.values())) {
-			if (job.getFinishedAt() > 0L && job.getFinishedAt() < deadline) {
-				deleteArtifact(job.getId());
-				JOBS.remove(job.getId());
-			}
-		}
+		AnswerPdfJobStorageHelper.pruneExpired(JOBS, ARTIFACT_TTL_MILLIS, this::deleteArtifact);
 	}
 
-	/** 按用户隔离任务上限，并优先淘汰最旧已完成任务，避免 24h 内 30 条全局上限锁死所有用户 */
 	private void pruneAndEnforceJobLimit(String operatorId) {
-		pruneExpired();
-		List<ExportJob> userJobs = new ArrayList<>();
-		for (ExportJob existing : JOBS.values()) {
-			if (Objects.equals(operatorId, existing.getOperatorId())) {
-				userJobs.add(existing);
-			}
-		}
-		if (userJobs.size() >= MAX_JOBS_PER_USER) {
-			List<ExportJob> userFinished = new ArrayList<>();
-			for (ExportJob existing : userJobs) {
-				if (existing.getFinishedAt() > 0L) {
-					userFinished.add(existing);
-				}
-			}
-			userFinished.sort((a, b) -> Long.compare(a.getFinishedAt(), b.getFinishedAt()));
-			int toEvict = userJobs.size() - MAX_JOBS_PER_USER + 1;
-			int evicted = 0;
-			for (ExportJob finished : userFinished) {
-				if (evicted >= toEvict) {
-					break;
-				}
-				deleteArtifact(finished.getId());
-				JOBS.remove(finished.getId());
-				evicted++;
-			}
-			if (userJobs.size() - evicted >= MAX_JOBS_PER_USER) {
-				throw new ErrorCodeException(ErrorCode.ValidationError, "当前 PDF 导出任务过多，请稍后再试");
-			}
-		}
-		if (JOBS.size() >= MAX_TOTAL_JOBS) {
-			List<ExportJob> allFinished = new ArrayList<>();
-			for (ExportJob existing : JOBS.values()) {
-				if (existing.getFinishedAt() > 0L) {
-					allFinished.add(existing);
-				}
-			}
-			allFinished.sort((a, b) -> Long.compare(a.getFinishedAt(), b.getFinishedAt()));
-			int toEvict = JOBS.size() - MAX_TOTAL_JOBS + 1;
-			int evicted = 0;
-			for (ExportJob finished : allFinished) {
-				if (evicted >= toEvict) {
-					break;
-				}
-				deleteArtifact(finished.getId());
-				JOBS.remove(finished.getId());
-				evicted++;
-			}
-			if (JOBS.size() >= MAX_TOTAL_JOBS) {
-				throw new ErrorCodeException(ErrorCode.ValidationError, "当前 PDF 导出任务过多，请稍后再试");
-			}
-		}
+		AnswerPdfJobStorageHelper.pruneAndEnforceJobLimit(JOBS, operatorId, ARTIFACT_TTL_MILLIS, MAX_JOBS_PER_USER,
+				MAX_TOTAL_JOBS, this::deleteArtifact);
 	}
 
 	/** ======================= 归属校验 ======================= */
@@ -1191,242 +867,74 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 
 
 	public static final class ExportSpec {
-
 		private String projectId;
-
-
 		private String classId;
-
 		private String sessionId;
-
-
 		private List<String> ids;
-
-
-
-
-
 		private List<String> classScope;
-
 		private Integer attemptNo;
-
 		private Date startTime;
-
 		private Date endTime;
-
-
-
-
-
 		private String gradeStatus;
-
-
 		private String createByName;
-
-
 		private Double minScore;
-
-
 		private Double maxScore;
-
-
-
-
-
 		private Boolean includeAnonymous;
-
 		private boolean includeAnalysis;
-
 		private boolean includeImages;
-
-
-
-
-
 		private List<DownloadQuery.DownloadType> outputs;
 
-		public ExportSpec projectId(String projectId) {
-			this.projectId = projectId;
-			return this;
-		}
-
-		public ExportSpec classId(String classId) {
-			this.classId = classId;
-			return this;
-		}
-
-		public ExportSpec sessionId(String sessionId) {
-			this.sessionId = sessionId;
-			return this;
-		}
-
-		public ExportSpec ids(List<String> ids) {
-			this.ids = ids;
-			return this;
-		}
-
-		public ExportSpec classScope(List<String> classScope) {
-			this.classScope = classScope;
-			return this;
-		}
-
-		public ExportSpec attemptNo(Integer attemptNo) {
-			this.attemptNo = attemptNo;
-			return this;
-		}
-
-		public ExportSpec startTime(Date startTime) {
-			this.startTime = startTime;
-			return this;
-		}
-
-		public ExportSpec endTime(Date endTime) {
-			this.endTime = endTime;
-			return this;
-		}
-
-		public ExportSpec gradeStatus(String gradeStatus) {
-			this.gradeStatus = gradeStatus;
-			return this;
-		}
-
-		public ExportSpec createByName(String createByName) {
-			this.createByName = createByName;
-			return this;
-		}
-
-		public ExportSpec minScore(Double minScore) {
-			this.minScore = minScore;
-			return this;
-		}
-
-		public ExportSpec maxScore(Double maxScore) {
-			this.maxScore = maxScore;
-			return this;
-		}
-
-		public ExportSpec includeAnonymous(Boolean includeAnonymous) {
-			this.includeAnonymous = includeAnonymous;
-			return this;
-		}
-
-		public ExportSpec includeAnalysis(boolean includeAnalysis) {
-			this.includeAnalysis = includeAnalysis;
-			return this;
-		}
-
-		public ExportSpec includeImages(boolean includeImages) {
-			this.includeImages = includeImages;
-			return this;
-		}
-
-		public ExportSpec outputs(List<DownloadQuery.DownloadType> outputs) {
-			this.outputs = outputs;
-			return this;
-		}
-
-		public String getProjectId() {
-			return projectId;
-		}
-
-		public String getClassId() {
-			return classId;
-		}
-
-		public String getSessionId() {
-			return sessionId;
-		}
-
-		public List<String> getIds() {
-			return ids;
-		}
-
-		public List<String> getClassScope() {
-			return classScope;
-		}
-
-		public Integer getAttemptNo() {
-			return attemptNo;
-		}
-
-		public Date getStartTime() {
-			return startTime;
-		}
-
-		public Date getEndTime() {
-			return endTime;
-		}
-
-		public String getGradeStatus() {
-			return gradeStatus;
-		}
-
-		public String getCreateByName() {
-			return createByName;
-		}
-
-		public Double getMinScore() {
-			return minScore;
-		}
-
-		public Double getMaxScore() {
-			return maxScore;
-		}
-
-		public Boolean getIncludeAnonymous() {
-			return includeAnonymous;
-		}
-
-		public boolean isIncludeAnalysis() {
-			return includeAnalysis;
-		}
-
-		public boolean isIncludeImages() {
-			return includeImages;
-		}
-
-		public List<DownloadQuery.DownloadType> getOutputs() {
-			return outputs;
-		}
-
+		public ExportSpec projectId(String v) { this.projectId = v; return this; }
+		public ExportSpec classId(String v) { this.classId = v; return this; }
+		public ExportSpec sessionId(String v) { this.sessionId = v; return this; }
+		public ExportSpec ids(List<String> v) { this.ids = v; return this; }
+		public ExportSpec classScope(List<String> v) { this.classScope = v; return this; }
+		public ExportSpec attemptNo(Integer v) { this.attemptNo = v; return this; }
+		public ExportSpec startTime(Date v) { this.startTime = v; return this; }
+		public ExportSpec endTime(Date v) { this.endTime = v; return this; }
+		public ExportSpec gradeStatus(String v) { this.gradeStatus = v; return this; }
+		public ExportSpec createByName(String v) { this.createByName = v; return this; }
+		public ExportSpec minScore(Double v) { this.minScore = v; return this; }
+		public ExportSpec maxScore(Double v) { this.maxScore = v; return this; }
+		public ExportSpec includeAnonymous(Boolean v) { this.includeAnonymous = v; return this; }
+		public ExportSpec includeAnalysis(boolean v) { this.includeAnalysis = v; return this; }
+		public ExportSpec includeImages(boolean v) { this.includeImages = v; return this; }
+		public ExportSpec outputs(List<DownloadQuery.DownloadType> v) { this.outputs = v; return this; }
+		public String getProjectId() { return projectId; }
+		public String getClassId() { return classId; }
+		public String getSessionId() { return sessionId; }
+		public List<String> getIds() { return ids; }
+		public List<String> getClassScope() { return classScope; }
+		public Integer getAttemptNo() { return attemptNo; }
+		public Date getStartTime() { return startTime; }
+		public Date getEndTime() { return endTime; }
+		public String getGradeStatus() { return gradeStatus; }
+		public String getCreateByName() { return createByName; }
+		public Double getMinScore() { return minScore; }
+		public Double getMaxScore() { return maxScore; }
+		public Boolean getIncludeAnonymous() { return includeAnonymous; }
+		public boolean isIncludeAnalysis() { return includeAnalysis; }
+		public boolean isIncludeImages() { return includeImages; }
+		public List<DownloadQuery.DownloadType> getOutputs() { return outputs; }
 	}
 
-
 	public static final class ExportJob {
-
 		private final String id;
-
 		private final ExportSpec spec;
-
 		private final String operatorId;
-
 		private final long createdAtMillis = System.currentTimeMillis();
-
 		private final List<String> failedNames = Collections.synchronizedList(new ArrayList<String>());
-
 		private volatile String status = STATUS_QUEUED;
-
 		private volatile int total;
-
 		private volatile int done;
-
 		private volatile int failed;
-
-
 		private volatile int filesWritten;
-
 		private volatile long bytes;
-
 		private volatile String error;
-
 		private volatile String message;
-
 		private volatile String fileName;
-
 		private volatile boolean canceled;
-
 		private volatile long finishedAt;
-
 		private volatile Future<?> future;
 
 		ExportJob(String id, ExportSpec spec) {
@@ -1434,137 +942,39 @@ public class AnswerPdfJobServiceImpl implements AnswerPdfJobService {
 			this.spec = spec;
 			this.operatorId = SecurityContextUtils.isAuthenticated() ? SecurityContextUtils.getUserId() : null;
 		}
-
-		/** 一份答卷（至少有一种格式成功）算一份；包内可见是为了单测能直接喂失败场景 */
-		void incDone() {
-			done = done + 1;
-		}
-
-		/** 批量补 done：名册一次覆盖全班答卷，写成功后把还没计入的份数补齐 */
-		void incDone(int count) {
-			if (count > 0) {
-				done = done + count;
-			}
-		}
-
-		/** 一个文件失败记一次；明细最多留 20 条，避免几万条把人名列表撑爆 */
+		void incDone() { done = done + 1; }
+		void incDone(int count) { if (count > 0) done = done + count; }
 		void incFailed(String name) {
 			failed = failed + 1;
-			if (failedNames.size() < 20 && StringUtils.hasText(name)) {
-				failedNames.add(name);
-			}
+			if (failedNames.size() < 20 && StringUtils.hasText(name)) failedNames.add(name);
 		}
-
-		/** 成功写出一个文件（份数不变）；包内可见同上 */
-		void incWritten() {
-			filesWritten = filesWritten + 1;
-		}
-
-		public int getFilesWritten() {
-			return filesWritten;
-		}
-
-		private void touchFinished() {
-			finishedAt = System.currentTimeMillis();
-		}
-
-		public String getId() {
-			return id;
-		}
-
-		public ExportSpec getSpec() {
-			return spec;
-		}
-
-		public String getOperatorId() {
-			return operatorId;
-		}
-
-		public long getCreatedAtMillis() {
-			return createdAtMillis;
-		}
-
-		public List<String> getFailedNames() {
-			return failedNames;
-		}
-
-		public String getStatus() {
-			return status;
-		}
-
-		private void setStatus(String status) {
-			this.status = status;
-		}
-
-		public int getTotal() {
-			return total;
-		}
-
-		/** 包内可见：单测要造一个「已知份数」的任务来验证名册补 done */
-		void setTotal(int total) {
-			this.total = total;
-		}
-
-		public int getDone() {
-			return done;
-		}
-
-		public int getFailed() {
-			return failed;
-		}
-
-		public long getBytes() {
-			return bytes;
-		}
-
-		private void setBytes(long bytes) {
-			this.bytes = bytes;
-		}
-
-		public String getError() {
-			return error;
-		}
-
-		private void setError(String error) {
-			this.error = error;
-		}
-
-		public String getMessage() {
-			return message;
-		}
-
-		private void setMessage(String message) {
-			this.message = message;
-		}
-
-		public String getFileName() {
-			return fileName;
-		}
-
-		private void setFileName(String fileName) {
-			this.fileName = fileName;
-		}
-
-		public boolean isCanceled() {
-			return canceled;
-		}
-
-		private void setCanceled(boolean canceled) {
-			this.canceled = canceled;
-		}
-
-		public long getFinishedAt() {
-			return finishedAt;
-		}
-
-		private Future<?> getFuture() {
-			return future;
-		}
-
-		private void setFuture(Future<?> future) {
-			this.future = future;
-		}
-
+		void incWritten() { filesWritten = filesWritten + 1; }
+		public int getFilesWritten() { return filesWritten; }
+		private void touchFinished() { finishedAt = System.currentTimeMillis(); }
+		public String getId() { return id; }
+		public ExportSpec getSpec() { return spec; }
+		public String getOperatorId() { return operatorId; }
+		public long getCreatedAtMillis() { return createdAtMillis; }
+		public List<String> getFailedNames() { return failedNames; }
+		public String getStatus() { return status; }
+		private void setStatus(String status) { this.status = status; }
+		public int getTotal() { return total; }
+		void setTotal(int total) { this.total = total; }
+		public int getDone() { return done; }
+		public int getFailed() { return failed; }
+		public long getBytes() { return bytes; }
+		private void setBytes(long bytes) { this.bytes = bytes; }
+		public String getError() { return error; }
+		private void setError(String error) { this.error = error; }
+		public String getMessage() { return message; }
+		private void setMessage(String message) { this.message = message; }
+		public String getFileName() { return fileName; }
+		private void setFileName(String fileName) { this.fileName = fileName; }
+		public boolean isCanceled() { return canceled; }
+		private void setCanceled(boolean canceled) { this.canceled = canceled; }
+		public long getFinishedAt() { return finishedAt; }
+		private Future<?> getFuture() { return future; }
+		private void setFuture(Future<?> future) { this.future = future; }
 	}
 
 }

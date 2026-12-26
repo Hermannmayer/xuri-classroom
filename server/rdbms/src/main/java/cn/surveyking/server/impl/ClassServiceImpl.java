@@ -388,68 +388,22 @@ public class ClassServiceImpl implements ClassService {
 		return changed;
 	}
 
-	/** 班级停用/启用后同步成员账号：没有其他在册班级的学员一并停用，反过来在有班可读时恢复 */
 	private void cascadeMemberStatus(String classId, boolean disabled) {
-		List<String> userIds = memberIdsOfClass(classId);
-		if (userIds.isEmpty()) {
-			return;
-		}
-		for (String userId : userIds) {
-			User user = userMapper.selectById(userId);
-			if (user == null || !"student".equals(user.getUserType())) {
-				continue;
-			}
-			boolean hasOtherActive = hasActiveClassExcluding(userId, classId);
-			if (disabled) {
-				if (hasOtherActive || Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
-					continue;
-				}
-				applyUserStatus(user, AppConsts.USER_STATUS.DISABLED);
-			}
-			else if (Objects.equals(user.getStatus(), AppConsts.USER_STATUS.DISABLED)) {
-				applyUserStatus(user, AppConsts.USER_STATUS.VALID);
-			}
-		}
+		ClassMemberOperationHelper.cascadeMemberStatus(classId, disabled, userMapper, userDeptMapper, deptMapper,
+				accountMapper);
 	}
 
-	/** 该班的成员 id：主班（t_user.dept_id）与兼报班（t_user_dept）都算 */
 	private List<String> memberIdsOfClass(String classId) {
-		List<String> ids = new ArrayList<>();
-		userMapper.selectList(Wrappers.<User>lambdaQuery().eq(User::getDeptId, classId).eq(User::getUserType, "student"))
-				.forEach(user -> ids.add(user.getId()));
-		userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getDeptId, classId))
-				.forEach(bind -> ids.add(bind.getUserId()));
-		return ids.stream().filter(StringUtils::hasText).distinct().collect(Collectors.toList());
+		return ClassMemberOperationHelper.memberIdsOfClass(classId, userMapper, userDeptMapper);
 	}
 
-	/** 除本班外还有没有在读的教学班；已停用或有效期已过的班不算 */
 	private boolean hasActiveClassExcluding(String userId, String excludeClassId) {
-		User user = userMapper.selectById(userId);
-		Set<String> classIds = new LinkedHashSet<>();
-		if (user != null && StringUtils.hasText(user.getDeptId()) && !excludeClassId.equals(user.getDeptId())) {
-			classIds.add(user.getDeptId());
-		}
-		userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId)).forEach(bind -> {
-			if (StringUtils.hasText(bind.getDeptId()) && !excludeClassId.equals(bind.getDeptId())) {
-				classIds.add(bind.getDeptId());
-			}
-		});
-		if (classIds.isEmpty()) {
-			return false;
-		}
-		Date now = new Date();
-		return deptMapper.selectCount(Wrappers.<Dept>lambdaQuery().in(Dept::getId, classIds)
-				.eq(Dept::getDeptType, Dept.TYPE_CLASS).eq(Dept::getClassKind, Dept.CLASS_KIND_TEACHING)
-				.and(w -> w.isNull(Dept::getStatus).or().ne(Dept::getStatus, Dept.STATUS_DISABLED))
-				.and(w -> w.isNull(Dept::getValidTo).or().ge(Dept::getValidTo, now))) > 0;
+		return ClassMemberOperationHelper.hasActiveClassExcluding(userId, excludeClassId, userMapper, userDeptMapper,
+				deptMapper);
 	}
 
-	/** 账号与登录凭证一起改状态，避免只改一半导致还能登录 */
 	private void applyUserStatus(User user, int status) {
-		user.setStatus(status);
-		userMapper.updateById(user);
-		accountMapper.update(null, Wrappers.<Account>lambdaUpdate().eq(Account::getUserId, user.getId())
-				.eq(Account::getAuthType, AppConsts.AUTH_TYPE.PWD.name()).set(Account::getStatus, status));
+		ClassMemberOperationHelper.applyUserStatus(user, status, userMapper, accountMapper);
 	}
 
 	@Override
@@ -784,61 +738,14 @@ public class ClassServiceImpl implements ClassService {
 
 	@Override
 	public void updateClassMember(ClassMemberUpdateRequest request) {
-		if (request == null || !StringUtils.hasText(request.getDeptId()) || !StringUtils.hasText(request.getId())) {
-			throw new ValidationException("缺少班级或学员 id");
-		}
-		assertClassManage(request.getDeptId());
-		assertTeachingClass(request.getDeptId());
-		User user = userMapper.selectById(request.getId());
-		if (user == null || !"student".equals(user.getUserType())) {
-			throw new ValidationException("只能编辑学员账号");
-		}
-		if (!isMemberOfClass(user, request.getDeptId())) {
-			throw new AccessDeniedException("这个学员不在当前班级");
-		}
-
-		if (!Objects.equals(user.getDeptId(), request.getDeptId())) {
-			throw new AccessDeniedException("这个学员的主班不在当前班，只能到主班编辑资料");
-		}
-		if (!StringUtils.hasText(request.getName())) {
-			throw new ValidationException("请填写学员姓名");
-		}
-
-		String phone = request.getPhone() == null ? null : request.getPhone().trim();
-		if (!StringUtils.hasText(phone)) {
-			throw new ValidationException("请填写手机号");
-		}
-		if (!ClassStudentService.PHONE_PATTERN.matcher(phone).matches()) {
-			throw new ValidationException("手机号格式不正确");
-		}
-		UserRequest update = new UserRequest();
-		update.setId(user.getId());
-		update.setName(request.getName().trim());
-		update.setPhone(phone);
-		update.setEmail(request.getEmail());
-		update.setStatus(request.getStatus());
-		update.setPassword(request.getPassword());
-		userService.updateClassStudent(update);
+		ClassMemberOperationHelper.updateClassMember(request, userMapper, userService, this::assertClassManage,
+				this::assertTeachingClass, this::isMemberOfClass);
 	}
 
 	@Override
 	public void deleteClassMember(String deptId, String userId) {
-		if (!StringUtils.hasText(deptId) || !StringUtils.hasText(userId)) {
-			throw new ValidationException("缺少班级或学员 id");
-		}
-		assertClassManage(deptId);
-		assertTeachingClass(deptId);
-		User user = userMapper.selectById(userId);
-		if (user == null || !"student".equals(user.getUserType())) {
-			throw new ValidationException("只能删除学员账号");
-		}
-		if (!isMemberOfClass(user, deptId)) {
-			throw new AccessDeniedException("这个学员不在当前班级");
-		}
-
-		if (!Objects.equals(user.getDeptId(), deptId)) {
-			throw new ValidationException("这个学员的主班不在当前班，只能移出本班，不能删除账号");
-		}
+		ClassMemberOperationHelper.assertMemberInPrimaryClass(deptId, userId, userMapper, this::assertClassManage,
+				this::assertTeachingClass, this::isMemberOfClass, "删除", "这个学员的主班不在当前班，只能移出本班，不能删除账号");
 		userService.deleteClassStudent(userId);
 	}
 
@@ -860,245 +767,36 @@ public class ClassServiceImpl implements ClassService {
 	}
 
 
-	/** 给成员行补齐「主班 / 兼报班 / 已加入几个班 / 能否调班」，列表与待审核共用 */
 	private void fillClassAssignments(List<ClassMemberView> views) {
-		if (CollectionUtils.isEmpty(views)) {
-			return;
-		}
-		List<String> userIds = views.stream().map(ClassMemberView::getId).filter(StringUtils::hasText).distinct()
-				.collect(Collectors.toList());
-		Map<String, User> users = userMapper.selectBatchIds(userIds).stream().filter(Objects::nonNull)
-				.collect(Collectors.toMap(User::getId, user -> user, (a, b) -> a));
-		Map<String, List<String>> extrasByUser = userDeptMapper
-				.selectList(Wrappers.<UserDept>lambdaQuery().in(UserDept::getUserId, userIds)).stream()
-				.filter(binding -> StringUtils.hasText(binding.getUserId()) && StringUtils.hasText(binding.getDeptId()))
-				.collect(Collectors.groupingBy(UserDept::getUserId,
-						Collectors.mapping(UserDept::getDeptId, Collectors.toList())));
-		Set<String> deptIds = new LinkedHashSet<>();
-		users.values().forEach(user -> {
-			if (StringUtils.hasText(user.getDeptId())) {
-				deptIds.add(user.getDeptId());
-			}
-		});
-		extrasByUser.values().forEach(deptIds::addAll);
-		Map<String, Dept> depts = deptIds.isEmpty() ? Collections.emptyMap()
-				: deptMapper.selectBatchIds(deptIds).stream().filter(Objects::nonNull)
-						.collect(Collectors.toMap(Dept::getId, dept -> dept, (a, b) -> a));
-		boolean assignPermission = SecurityContextUtils.isAdmin()
-				|| SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_MEMBER_ASSIGN.getCode());
-		for (ClassMemberView view : views) {
-			User user = users.get(view.getId());
-			String primaryId = user == null ? null : user.getDeptId();
-			List<String> extras = extrasByUser.getOrDefault(view.getId(), Collections.emptyList()).stream()
-					.filter(deptId -> !Objects.equals(deptId, primaryId)).distinct().collect(Collectors.toList());
-			view.setPrimaryDeptId(primaryId);
-			view.setPrimaryDeptName(primaryId == null || depts.get(primaryId) == null ? null
-					: depts.get(primaryId).getName());
-			view.setExtraDeptIds(extras);
-			view.setExtraDeptNames(extras.stream()
-					.map(deptId -> depts.get(deptId) == null ? deptId : depts.get(deptId).getName())
-					.collect(Collectors.toList()));
-			view.setPrimary(Objects.equals(view.getDeptId(), primaryId));
-			view.setClassCount((StringUtils.hasText(primaryId) ? 1 : 0) + extras.size());
-			Dept primaryDept = primaryId == null ? null : depts.get(primaryId);
-			boolean manageable = primaryDept != null ? canManageDept(primaryDept)
-					: (SecurityContextUtils.isAdmin()
-							|| SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_GRANT.getCode()));
-			view.setCanAssign(assignPermission && manageable);
-		}
+		ClassMemberOperationHelper.fillClassAssignments(views, userMapper, userDeptMapper, deptMapper,
+				this::canManageDept);
 	}
-
 
 	@Override
 	@CacheEvict(cacheNames = "userCache", key = "#userId")
 	public void removeExtraClassMember(String deptId, String userId) {
-		if (!StringUtils.hasText(deptId) || !StringUtils.hasText(userId)) {
-			throw new ValidationException("缺少班级或学员 id");
-		}
-		assertClassManage(deptId);
-		assertTeachingClass(deptId);
-		User user = userMapper.selectById(userId);
-		if (user == null || !"student".equals(user.getUserType())) {
-			throw new ValidationException("只能操作学员账号");
-		}
-		if (Objects.equals(user.getDeptId(), deptId)) {
-			throw new ValidationException("这是学员的主班，不能移出；请先调整主班或删除账号");
-		}
-		List<UserDept> activeBindings = userDeptMapper
-				.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, userId));
-		List<String> remainingDeptIds = activeBindings.stream().map(UserDept::getDeptId)
-				.filter(StringUtils::hasText).filter(id -> !Objects.equals(id, deptId)).distinct()
-				.collect(Collectors.toList());
-		if (remainingDeptIds.size() == activeBindings.stream().map(UserDept::getDeptId)
-				.filter(StringUtils::hasText).distinct().count()) {
-			throw new ValidationException("这个学员不在当前班级");
-		}
-		userDeptMapper.deleteByUserId(userId);
-		for (String keepDeptId : remainingDeptIds) {
-			UserDept keep = new UserDept();
-			keep.setUserId(userId);
-			keep.setDeptId(keepDeptId);
-			userDeptMapper.insert(keep);
-		}
+		ClassMemberOperationHelper.removeExtraClassMember(deptId, userId, userMapper, userDeptMapper,
+				this::assertClassManage, this::assertTeachingClass);
 	}
 
 	@Override
 	public List<ClassMemberView> listMemberCandidates(String targetDeptId, String sourceDeptId, String keyword) {
-		if (!StringUtils.hasText(targetDeptId) || !StringUtils.hasText(sourceDeptId)) {
-			throw new ValidationException("请选择来源班级");
-		}
-		if (Objects.equals(targetDeptId, sourceDeptId)) {
-			return Collections.emptyList();
-		}
-		assertClassManage(targetDeptId);
-		assertTeachingClass(targetDeptId);
-		assertClassVisible(sourceDeptId);
-		assertTeachingClass(sourceDeptId);
-		Set<String> targetUserIds = listClassMembers(targetDeptId).stream().map(ClassMemberView::getId)
-				.filter(StringUtils::hasText).collect(Collectors.toSet());
-		String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
-		return listClassMembers(sourceDeptId).stream()
-				.filter(member -> member.getStatus() != null && member.getStatus() == AppConsts.USER_STATUS.VALID)
-				.filter(member -> !targetUserIds.contains(member.getId()))
-				.filter(member -> kw.isEmpty()
-						|| (member.getName() != null && member.getName().toLowerCase(Locale.ROOT).contains(kw))
-						|| (member.getPhone() != null && member.getPhone().contains(kw))
-						|| (member.getUsername() != null && member.getUsername().contains(kw)))
-				.limit(200).collect(Collectors.toList());
+		return ClassMemberOperationHelper.listMemberCandidates(targetDeptId, sourceDeptId, keyword,
+				this::assertClassManage, this::assertClassVisible, this::assertTeachingClass, this::listClassMembers);
 	}
 
 	@Override
 	@CacheEvict(cacheNames = "userCache", allEntries = true)
 	public AddExistingStudentsResult addExistingStudents(AddExistingStudentsRequest request) {
-		if (request == null || !StringUtils.hasText(request.getDeptId())
-				|| !StringUtils.hasText(request.getSourceDeptId())) {
-			throw new ValidationException("缺少目标班级或来源班级");
-		}
-		assertClassManage(request.getDeptId());
-		assertTeachingClass(request.getDeptId());
-		assertClassVisible(request.getSourceDeptId());
-		assertTeachingClass(request.getSourceDeptId());
-		AddExistingStudentsResult result = new AddExistingStudentsResult();
-		if (CollectionUtils.isEmpty(request.getUserIds())) {
-			return result;
-		}
-		for (String userId : request.getUserIds().stream().filter(StringUtils::hasText).distinct()
-				.collect(Collectors.toList())) {
-			User user = userMapper.selectById(userId);
-			AddExistingStudentsResult.Skip skip = new AddExistingStudentsResult.Skip();
-			skip.setUserId(userId);
-			skip.setName(user == null ? null : user.getName());
-			if (user == null || !"student".equals(user.getUserType())) {
-				skip.setReason("学员不存在");
-				result.getSkipped().add(skip);
-				continue;
-			}
-			if (!Objects.equals(user.getStatus(), AppConsts.USER_STATUS.VALID)) {
-				skip.setReason("账号还在待审核或已停用");
-				result.getSkipped().add(skip);
-				continue;
-			}
-			if (!isMemberOfClass(user, request.getSourceDeptId())) {
-				skip.setReason("不在来源班级");
-				result.getSkipped().add(skip);
-				continue;
-			}
-			if (isMemberOfClass(user, request.getDeptId())) {
-				skip.setReason("已经在当前班级");
-				result.getSkipped().add(skip);
-				continue;
-			}
-			long extraCount = userDeptMapper.selectCount(Wrappers.<UserDept>lambdaQuery()
-					.eq(UserDept::getUserId, user.getId()).isNotNull(UserDept::getDeptId)
-					.ne(StringUtils.hasText(user.getDeptId()), UserDept::getDeptId, user.getDeptId()));
-			long classCount = (StringUtils.hasText(user.getDeptId()) ? 1 : 0) + extraCount;
-			if (classCount >= 3) {
-				skip.setReason("已加入 3 个班，达到上限");
-				result.getSkipped().add(skip);
-				continue;
-			}
-			try {
-				UserDept binding = new UserDept();
-				binding.setUserId(user.getId());
-				binding.setDeptId(request.getDeptId());
-				userDeptMapper.insert(binding);
-				result.setAdded(result.getAdded() + 1);
-			}
-			catch (org.springframework.dao.DuplicateKeyException ex) {
-				// 可能是历史软删记录占用了 uk_user_dept，物理重建该学员的附加班记录
-				List<String> existingDeptIds = userDeptMapper
-						.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, user.getId())).stream()
-						.map(UserDept::getDeptId).filter(StringUtils::hasText).distinct()
-						.collect(Collectors.toList());
-				if (existingDeptIds.contains(request.getDeptId())) {
-					skip.setReason("已经在当前班级");
-					result.getSkipped().add(skip);
-				}
-				else {
-					userDeptMapper.deleteByUserId(user.getId());
-					for (String keepDeptId : existingDeptIds) {
-						UserDept keep = new UserDept();
-						keep.setUserId(user.getId());
-						keep.setDeptId(keepDeptId);
-						userDeptMapper.insert(keep);
-					}
-					UserDept revived = new UserDept();
-					revived.setUserId(user.getId());
-					revived.setDeptId(request.getDeptId());
-					userDeptMapper.insert(revived);
-					result.setAdded(result.getAdded() + 1);
-				}
-			}
-		}
-		return result;
+		return ClassMemberOperationHelper.addExistingStudents(request, userMapper, userDeptMapper,
+				this::assertClassManage, this::assertClassVisible, this::assertTeachingClass, this::isMemberOfClass);
 	}
 
 	@Override
 	@CacheEvict(cacheNames = "userCache", key = "#request.userId")
 	public void assignStudentClasses(StudentClassAssignRequest request) {
-		if (request == null || !StringUtils.hasText(request.getUserId())
-				|| !StringUtils.hasText(request.getPrimaryDeptId())) {
-			throw new ValidationException("请选择学员和主班");
-		}
-		User user = userMapper.selectById(request.getUserId());
-		if (user == null || !"student".equals(user.getUserType())) {
-			throw new ValidationException("只能调整学员账号");
-		}
-		Dept primary = assertTeachingClass(request.getPrimaryDeptId().trim());
-		List<String> extras = request.getExtraDeptIds() == null ? Collections.emptyList()
-				: request.getExtraDeptIds().stream().filter(StringUtils::hasText).map(String::trim)
-						.filter(deptId -> !Objects.equals(deptId, primary.getId())).distinct()
-						.collect(Collectors.toList());
-		if (extras.size() > 2) {
-			throw new ValidationException("兼报班最多 2 个，加上主班一共最多 3 个班");
-		}
-		for (String deptId : extras) {
-			assertTeachingClass(deptId);
-		}
-		boolean seeAll = SecurityContextUtils.isAdmin()
-				|| SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_GRANT.getCode());
-		if (!seeAll) {
-
-			assertClassManage(primary.getId());
-			if (StringUtils.hasText(user.getDeptId())) {
-				assertClassManage(user.getDeptId());
-			}
-			for (String deptId : extras) {
-				assertClassManage(deptId);
-			}
-			for (String oldExtra : userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery()
-					.eq(UserDept::getUserId, user.getId())).stream().map(UserDept::getDeptId).filter(StringUtils::hasText)
-					.collect(Collectors.toList())) {
-				if (!extras.contains(oldExtra) && !Objects.equals(oldExtra, user.getDeptId())) {
-					assertClassManage(oldExtra);
-				}
-			}
-		}
-		User update = new User();
-		update.setId(user.getId());
-		update.setDeptId(primary.getId());
-		userMapper.updateById(update);
-		userDeptMembershipService.saveUserDepts(user.getId(), primary.getId(), extras);
+		ClassMemberOperationHelper.assignStudentClasses(request, userMapper, userDeptMapper,
+				userDeptMembershipService, this::assertTeachingClass, this::assertClassManage);
 	}
 
 	private boolean isMemberOfClass(User user, String deptId) {
@@ -1115,171 +813,34 @@ public class ClassServiceImpl implements ClassService {
 	// ---------------------------------------------------------------- 可见性
 
 	private Set<String> visibleDeptIds(List<Dept> depts, Map<String, Dept> byId) {
-		String currentUserId = SecurityContextUtils.getUserId();
-		boolean seeAll = SecurityContextUtils.isAdmin()
-				|| SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_GRANT.getCode());
-		if (seeAll) {
-			return depts.stream().map(Dept::getId).filter(StringUtils::hasText).collect(Collectors.toCollection(LinkedHashSet::new));
-		}
-		Set<String> roots = new LinkedHashSet<>();
-		for (Dept dept : depts) {
-			if (Objects.equals(currentUserId, dept.getCreateBy()) || Objects.equals(currentUserId, dept.getManagerId())) {
-				roots.add(dept.getId());
-			}
-		}
-		classPartnerMapper.selectList(Wrappers.<ClassPartner>lambdaQuery().eq(ClassPartner::getUserId, currentUserId))
-				.forEach(partner -> {
-					if (StringUtils.hasText(partner.getDeptId()) && byId.containsKey(partner.getDeptId())) {
-						roots.add(partner.getDeptId());
-					}
-				});
-		if (roots.isEmpty()) {
-			return Collections.emptySet();
-		}
-		return expandDescendants(roots, depts);
+		return ClassTreeHelper.visibleDeptIds(depts, byId, classPartnerMapper);
 	}
 
-	/** 当前用户能「管理」的班级：自己创建/负责的班 + 被授了 access_level=2 的班，并向下覆盖所有下级班 */
 	private Set<String> manageableDeptIds(List<Dept> depts, Map<String, Dept> byId) {
-		if (SecurityContextUtils.isAdmin() || SecurityContextUtils.hasAuthority(PermissionEnum.CLASS_GRANT.getCode())) {
-			return depts.stream().map(Dept::getId).filter(StringUtils::hasText)
-					.collect(Collectors.toCollection(LinkedHashSet::new));
-		}
-		String currentUserId = SecurityContextUtils.getUserId();
-		if (!StringUtils.hasText(currentUserId)) {
-			return Collections.emptySet();
-		}
-		Set<String> roots = new LinkedHashSet<>();
-		for (Dept dept : depts) {
-			if (Objects.equals(currentUserId, dept.getCreateBy()) || Objects.equals(currentUserId, dept.getManagerId())) {
-				roots.add(dept.getId());
-			}
-		}
-		classPartnerMapper
-				.selectList(Wrappers.<ClassPartner>lambdaQuery().eq(ClassPartner::getUserId, currentUserId)
-						.eq(ClassPartner::getAccessLevel, ACCESS_MANAGE))
-				.forEach(partner -> {
-					if (StringUtils.hasText(partner.getDeptId()) && byId.containsKey(partner.getDeptId())) {
-						roots.add(partner.getDeptId());
-					}
-				});
-		if (roots.isEmpty()) {
-			return Collections.emptySet();
-		}
-		return expandDescendants(roots, depts);
+		return ClassTreeHelper.manageableDeptIds(depts, byId, classPartnerMapper);
 	}
 
-	/** 从 roots 出发沿 parent_id 向下展开（授权/负责一个班包含它的全部下级班） */
-	private Set<String> expandDescendants(Set<String> roots, List<Dept> depts) {
-		Map<String, List<Dept>> childMap = depts.stream()
-				.filter(d -> StringUtils.hasText(d.getParentId()))
-				.collect(Collectors.groupingBy(Dept::getParentId));
-		Set<String> result = new LinkedHashSet<>(roots);
-		Deque<String> queue = new ArrayDeque<>(roots);
-		while (!queue.isEmpty()) {
-			String parent = queue.poll();
-			for (Dept child : childMap.getOrDefault(parent, Collections.emptyList())) {
-				if (result.add(child.getId())) {
-					queue.add(child.getId());
-				}
-			}
-		}
-		return result;
-	}
-
-	/** 补上祖先节点，保证被授权的班在树里有路径可显示 */
 	private Set<String> withAncestors(Set<String> visible, Map<String, Dept> byId) {
-		Set<String> include = new LinkedHashSet<>(visible);
-		for (String id : visible) {
-			Dept current = byId.get(id);
-			int depth = 0;
-			while (current != null && StringUtils.hasText(current.getParentId())
-					&& !ROOT_DEPT_PARENT_ID.equals(current.getParentId()) && depth++ < 64) {
-				String parentId = current.getParentId();
-				if (!byId.containsKey(parentId) || !include.add(parentId)) {
-					break;
-				}
-				current = byId.get(parentId);
-			}
-		}
-		return include;
+		return ClassTreeHelper.withAncestors(visible, byId);
 	}
 
 	private ClassNodeView toNode(Dept dept, Map<String, List<Dept>> childMap, Set<String> include,
 			Set<String> visible, Set<String> manageable, Map<String, Long> counts, Map<String, String> managerNames,
 			Map<String, List<String>> roleIdsByDept) {
-		ClassNodeView view = new ClassNodeView();
-		view.setId(dept.getId());
-		view.setName(dept.getName());
-		view.setParentId(dept.getParentId());
-		view.setManagerId(dept.getManagerId());
-		view.setMemberCount(counts.getOrDefault(dept.getId(), 0L));
-		view.setAccessible(visible.contains(dept.getId()));
-		view.setManageable(manageable.contains(dept.getId()));
-		view.setRoleIds(roleIdsByDept.getOrDefault(dept.getId(), Collections.emptyList()));
-		view.setClassKind(classKindOf(dept));
-		view.setStatus(dept.getStatus());
-		view.setAllowRegister(Boolean.TRUE.equals(dept.getAllowRegister()));
-		view.setValidFrom(dept.getValidFrom());
-		view.setValidTo(dept.getValidTo());
-		if (StringUtils.hasText(dept.getManagerId())) {
-			view.setManagerName(managerNames.computeIfAbsent(dept.getManagerId(), userId -> {
-				User user = userMapper.selectById(userId);
-				return user == null ? null : user.getName();
-			}));
-		}
-		view.setChildren(childMap.getOrDefault(dept.getId(), Collections.emptyList()).stream()
-				.filter(child -> include.contains(child.getId()))
-				.map(child -> toNode(child, childMap, include, visible, manageable, counts, managerNames, roleIdsByDept))
-				.collect(Collectors.toList()));
-		return view;
+		return ClassTreeHelper.toNode(dept, childMap, include, visible, manageable, counts, managerNames,
+				roleIdsByDept, userMapper);
 	}
 
-	/** 一次取出本页所有组的角色绑定，避免每个节点查一次 */
 	private Map<String, List<String>> loadDeptRoleIds(Set<String> deptIds) {
-		if (deptIds.isEmpty()) {
-			return Collections.emptyMap();
-		}
-		return deptRoleMapper.selectList(Wrappers.<DeptRole>lambdaQuery().in(DeptRole::getDeptId, deptIds)).stream()
-				.filter(role -> StringUtils.hasText(role.getDeptId()) && StringUtils.hasText(role.getRoleId()))
-				.collect(Collectors.groupingBy(DeptRole::getDeptId,
-						Collectors.mapping(DeptRole::getRoleId, Collectors.toList())));
+		return ClassTreeHelper.loadDeptRoleIds(deptIds, deptRoleMapper);
 	}
 
 	private List<ClassNodeView> filterByKeyword(List<ClassNodeView> nodes, String keyword) {
-		List<ClassNodeView> result = new ArrayList<>();
-		for (ClassNodeView node : nodes) {
-			List<ClassNodeView> children = filterByKeyword(
-					node.getChildren() == null ? Collections.emptyList() : node.getChildren(), keyword);
-			boolean hit = node.getName() != null && node.getName().contains(keyword);
-			if (hit || !children.isEmpty()) {
-				node.setChildren(children);
-				result.add(node);
-			}
-		}
-		return result;
+		return ClassTreeHelper.filterByKeyword(nodes, keyword);
 	}
 
 	private Map<String, Long> countMembers(Set<String> deptIds) {
-		Map<String, Long> counts = new HashMap<>();
-		if (deptIds.isEmpty()) {
-			return counts;
-		}
-		userMapper.selectList(Wrappers.<User>lambdaQuery().select(User::getDeptId)
-				.eq(User::getUserType, "student").in(User::getDeptId, deptIds))
-				.forEach(user -> counts.merge(user.getDeptId(), 1L, Long::sum));
-		List<UserDept> extras = userDeptMapper.selectList(Wrappers.<UserDept>lambdaQuery()
-				.in(UserDept::getDeptId, deptIds));
-		if (!extras.isEmpty()) {
-			Set<String> extraUserIds = extras.stream().map(UserDept::getUserId).filter(StringUtils::hasText)
-					.collect(Collectors.toSet());
-			Map<String, String> userTypes = extraUserIds.isEmpty() ? Collections.emptyMap()
-					: userMapper.selectBatchIds(extraUserIds).stream().filter(Objects::nonNull)
-							.collect(Collectors.toMap(User::getId, User::getUserType, (a, b) -> a));
-			extras.stream().filter(userDept -> "student".equals(userTypes.get(userDept.getUserId())))
-					.forEach(userDept -> counts.merge(userDept.getDeptId(), 1L, Long::sum));
-		}
-		return counts;
+		return ClassTreeHelper.countMembers(deptIds, userMapper, userDeptMapper);
 	}
 
 	/** 判断当前用户能否看这个班：自己创建/负责、被授权（含授权在祖先班）、或管理员/class:grant；返回 班级实体，供调用方复用 */
