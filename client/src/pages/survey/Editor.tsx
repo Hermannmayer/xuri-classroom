@@ -1,29 +1,9 @@
 import { appMessage as message, appModal } from '../../utils/antdFeedback';
 import { copyText } from '../../utils/clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Checkbox, Dropdown, Input, InputNumber, Modal, Radio, Segmented, Space, Spin, Switch, Tabs, Tooltip } from 'antd';
-import {
-  ArrowLeftOutlined,
-  AuditOutlined,
-  BgColorsOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  DownOutlined,
-  EditOutlined,
-  EyeOutlined,
-  ImportOutlined,
-  MoreOutlined,
-  PrinterOutlined,
-  RedoOutlined,
-  RobotOutlined,
-  SaveOutlined,
-  ThunderboltOutlined,
-  UndoOutlined,
-  UpOutlined,
-  DownloadOutlined,
-} from '@ant-design/icons';
-import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Button, Spin, Switch } from 'antd';
+import { ThunderboltOutlined } from '@ant-design/icons';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileHeaderBack, useMobileHeaderTitle } from '../../navigation/mobileNav';
 import { get, post, updateProject } from '../../api';
@@ -31,33 +11,27 @@ import type { Project, ProjectSetting } from '../../schema/project';
 import { DATA_TYPES, type QuestionType, type SurveySchema } from '../../schema/types';
 import { flattenSchema } from '../../schema/flatten';
 import { collectVisibilityNodes, evaluateHierarchyVisible } from '../../schema/rules/visibility';
-import SchemaRenderer from '../../renderer/SchemaRenderer';
 import type { AnswerValue } from '../../renderer/types';
-import PhonePreview, { DEVICE_H, DEVICE_W } from '../../designer/PhonePreview';
-import { GROUP_LABEL, QUESTION_META, createQuestion, createQuestionFromMeta, createSurvey, newId, normalizeSchema, type QuestionMeta } from '../../designer/defaults';
+import { createQuestion, createQuestionFromMeta, createSurvey, newId, normalizeSchema, type QuestionMeta } from '../../designer/defaults';
 import type { RuleCopySource } from '../../designer/AttributePanel';
-import { cloneNode, findNode, findParent, insertNode, moveBefore, moveNode, removeNode, reorderChildren, updateNode } from '../../designer/tree';
+import { cloneNode, findNode, findParent, insertNode, moveNode, removeNode, updateNode } from '../../designer/tree';
 import { useHistoryState } from '../../designer/useHistory';
-import ImportWizard, { type ImportSubmitPayload } from '../../features/import/ImportWizard';
-import BankPickModal from './BankPickModal';
-import AiPaperCheckDrawer from './ai/AiPaperCheckDrawer';
-import AiPaperModal from './ai/AiPaperModal';
-import ProjectExportModal, { type ProjectExportTarget } from '../../features/project/ProjectExportModal';
-import AiRewriteDrawer from './ai/AiRewriteDrawer';
+import type { ImportSubmitPayload } from '../../features/import/ImportWizard';
+import type { ProjectExportTarget } from '../../features/project/ProjectExportModal';
 import { can, loadAuthorities } from '../../auth/permissions';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 import type { ImportFormat } from '../../api/import';
-import { collectScoreGroups, OutlineList, PALETTE_TYPES } from './editor/OutlinePanel';
-import QuestionPropsPanel from './editor/QuestionPropsPanel';
-import EditorDiagnostics from './editor/EditorDiagnostics';
-import BatchVisibilityModal from './editor/BatchVisibilityModal';
-import EditorThemeDrawer from './editor/EditorThemeDrawer';
+import { collectScoreGroups } from './editor/OutlinePanel';
+import { EditorToolbar } from './EditorToolbar';
+import { EditorLeftPalette, EditorRightPropsPanel } from './EditorLeftRightPanels';
+import { EditorCanvasCard } from './EditorCanvasCard';
+import { EditorOverlays } from './EditorOverlays';
+import { useEditorLeaveGuard } from './useEditorLeaveGuard';
 
 const CONTAINER: Set<QuestionType> = new Set(['Survey', 'QuestionSet', 'Pagination']);
 
 export default function SurveyEditor() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const leaveToRef = useRef<() => void>(() => undefined);
   useMobileHeaderBack(isMobile ? () => leaveToRef.current() : null);
@@ -729,114 +703,22 @@ export default function SurveyEditor() {
   }, [canAi, searchParams, selectedId, survey, dirty, clearAiParam]);
 
 
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      const key = event.key.toLowerCase();
-      if (key === 's') {
-        event.preventDefault();
-        void save();
-        return;
-      }
-      const active = document.activeElement as HTMLElement | null;
-      const typing =
-        active &&
-        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
-      if (typing) return;
-      if (key === 'z' && !event.shiftKey && canUndo) {
-        event.preventDefault();
-        undo();
-      } else if ((key === 'y' || (key === 'z' && event.shiftKey)) && canRedo) {
-        event.preventDefault();
-        redo();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canUndo, canRedo, undo, redo, save]);
-
-  const goBack = () => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx;
-    if (typeof idx === 'number' && idx > 0) navigate(-1);
-    else navigate(setting.mode === 'survey' ? '/survey/list' : '/teaching/exam', { replace: true });
-  };
-
-  /** 离开编辑器前先把未保存内容写库；打印页读的是服务端数据，也必须先保存 */
-  const leaveTo = async (target?: string) => {
-    const action = () => {
-      skipBlockRef.current = true;
-      if (target) navigate(target);
-      else goBack();
-      window.setTimeout(() => {
-        skipBlockRef.current = false;
-      }, 0);
-    };
-    if (!dirty) {
-      action();
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateProject({ id, name, survey: normalizeSchema(survey), setting });
-      baselineRef.current = JSON.stringify({ name, survey });
-      message.success('已自动保存');
-      action();
-    } catch (e) {
-      message.error('保存失败，已留在当前页：' + (e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const blocker = useBlocker(() => dirty && !skipBlockRef.current);
-  leaveToRef.current = () => void leaveTo();
-
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    appModal.confirm({
-      title: '有未保存的修改',
-      content: '离开前是否保存当前问卷/试卷的改动？',
-      okText: '保存并离开',
-      cancelText: '留在此页',
-      footer: (_, { OkBtn, CancelBtn }) => (
-        <Space>
-          <CancelBtn />
-          <Button
-            danger
-            onClick={() => {
-              Modal.destroyAll();
-              blocker.proceed();
-            }}
-          >
-            放弃修改
-          </Button>
-          <OkBtn />
-        </Space>
-      ),
-      onCancel: () => blocker.reset(),
-      onOk: async () => {
-        try {
-          await updateProject({ id, name, survey: normalizeSchema(survey), setting });
-          baselineRef.current = JSON.stringify({ name, survey });
-          message.success('已保存');
-          blocker.proceed();
-        } catch (e) {
-          message.error('保存失败：' + (e as Error).message);
-          blocker.reset();
-        }
-      },
-    });
-  }, [blocker, id, name, survey, setting]);
+  const { leaveTo } = useEditorLeaveGuard({
+    id,
+    name,
+    survey,
+    setting,
+    dirty,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    save,
+    setSaving,
+    baselineRef,
+    skipBlockRef,
+    leaveToRef,
+  });
 
   /** 导入落地：新题组追加到末尾，或并入现有题组；一次 setSurvey = 一个撤销步 */
   const handleImportSubmit = async ({ preview, destination }: ImportSubmitPayload) => {
@@ -886,11 +768,7 @@ export default function SurveyEditor() {
     );
   }
 
-  const grouped = ['choice', 'input', 'common', 'structure'] as const;
-
   return (
-
-
     <div
       style={
         isMobile
@@ -898,232 +776,41 @@ export default function SurveyEditor() {
           : { display: 'flex', flexDirection: 'column', gap: 12, height: 'calc(100dvh - 88px)', minHeight: 0 }
       }
     >
-      {isMobile ? (
-        <>
-          <div
-            className="sk-editor-toolbar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              border: '1px solid var(--bp-line)',
-              background: 'var(--bp-toolbar)',
-              padding: '6px 8px',
-            }}
-          >
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              variant="borderless"
-              style={{ flex: 1, minWidth: 60, fontWeight: 600 }}
-              placeholder="问卷/考试名称"
-            />
-            {dirty && (
-              <span className="bp-tag" style={{ borderColor: 'var(--bp-orange)', color: 'var(--bp-orange)', fontSize: 10 }}>
-                未保存
-              </span>
-            )}
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  { key: 'preview', icon: <EyeOutlined />, label: '预览答题页' },
-                  { key: 'undo', icon: <UndoOutlined />, label: '撤销', disabled: !canUndo },
-                  { key: 'redo', icon: <RedoOutlined />, label: '重做', disabled: !canRedo },
-                  { type: 'divider' },
-                  { key: 'publish', label: setting.status === 1 ? '暂停发布' : setting.mode === 'survey' ? '发布问卷' : '发布考试' },
-                  { key: 'setting', label: '项目设置' },
-                  { key: 'report', label: '统计报表' },
-                  { key: 'share', label: '复制分享链接' },
-                  { type: 'divider' },
-                  { key: 'bank', label: '从题库抽题' },
-                  { key: 'theme', icon: <BgColorsOutlined />, label: '主题设置' },
-                  { key: 'json', icon: <CodeOutlined />, label: '查看/编辑 JSON' },
-                  { key: 'print', icon: <PrinterOutlined />, label: '试卷打印' },
-                  { key: 'export', icon: <DownloadOutlined />, label: '导出文件' },
-                ],
-                onClick: ({ key }) => {
-                  if (key === 'preview') void openAnswerPreview();
-                  else if (key === 'undo') undo();
-                  else if (key === 'redo') redo();
-                  else if (key === 'publish') publish();
-                  else if (key === 'setting') void leaveTo('/survey/' + id);
-                  else if (key === 'report') void leaveTo('/survey/' + id + '/report');
-                  else if (key === 'share') void share();
-                  else if (key === 'bank') setBankOpen(true);
-                  else if (key === 'theme') {
-                    setThemeText({
-                      backgroundImage: survey.attribute?.backgroundImage ?? '',
-                      headerImage: survey.attribute?.headerImage ?? '',
-                    });
-                    setThemeOpen(true);
-                  } else if (key === 'json') {
-                    setJsonText(JSON.stringify(survey, null, 2));
-                    setJsonOpen(true);
-                  } else if (key === 'print') void leaveTo('/survey/' + id + '/print');
-                  else if (key === 'export') setExportTarget({ id, name, mode: setting.mode === 'survey' ? 'survey' : 'exam' });
-                },
-              }}
-            >
-              <Button size="small" icon={<MoreOutlined />} aria-label="更多操作" />
-            </Dropdown>
-            <Button size="small" type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
-              保存
-            </Button>
-          </div>
-          <Segmented
-            block
-            value={mobilePane}
-            onChange={(v) => setMobilePane(v as 'canvas' | 'palette' | 'props')}
-            options={[
-              { value: 'canvas', label: '画布' },
-              { value: 'palette', label: '题型 / 大纲' },
-              { value: 'props', label: '题目属性' },
-            ]}
-          />
-        </>
-      ) : (
-      <div
-        className="sk-editor-toolbar"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-
-          flexWrap: 'wrap',
-          rowGap: 8,
-          gap: 12,
-          border: '1px solid var(--bp-line)',
-          background: 'var(--bp-toolbar)',
-          padding: '8px 12px',
-        }}
-      >
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => void leaveTo()} />
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          variant="borderless"
-          style={{ width: 240, fontWeight: 600, letterSpacing: '0.04em' }}
-          placeholder="问卷/考试名称"
-        />
-        <span className="bp-tag">{setting.status === 1 ? '已发布' : '草稿'}</span>
-        {dirty && (
-          <span className="bp-tag" style={{ borderColor: 'var(--bp-orange)', color: 'var(--bp-orange)' }}>
-            未保存
-          </span>
-        )}
-        <Space size={2} style={{ marginLeft: 8 }}>
-          <Button size="small" type="text" style={{ background: 'var(--bp-selected-bg)', color: 'var(--bp-selected-text)' }}>
-            编辑
-          </Button>
-          <Button size="small" type="text" onClick={() => void leaveTo('/survey/' + id)}>
-            设置
-          </Button>
-          <Button size="small" type="text" onClick={() => void leaveTo('/survey/' + id + '/report')}>
-            统计
-          </Button>
-          <Button size="small" type="text" onClick={() => void share()}>
-            分享
-          </Button>
-        </Space>
-        <div style={{ flex: 1 }} />
-        <Tooltip title="撤销 (Ctrl+Z)">
-          <Button icon={<UndoOutlined />} disabled={!canUndo} onClick={undo} />
-        </Tooltip>
-        <Tooltip title="重做 (Ctrl+Y)">
-          <Button icon={<RedoOutlined />} disabled={!canRedo} onClick={redo} />
-        </Tooltip>
-        <EditorDiagnostics
-          survey={survey}
-          scoringEnabled={scoringEnabled}
-          onSelect={(nodeId) => {
-            setSelectedId(nodeId);
-            setRightTab('question');
-          }}
-        />
-        <Button icon={<EyeOutlined />} onClick={() => void openAnswerPreview()}>
-          预览
-        </Button>
-
-        {canAi && (
-          <>
-            <Button icon={<RobotOutlined />} onClick={() => setAiOpen(true)}>
-              AI 组卷
-            </Button>
-
-            <Tooltip title="试卷质检：查重复题、缺分值、缺答案、难度分布与考点覆盖">
-              <Button icon={<AuditOutlined />} onClick={openAiCheck}>
-                AI 质检
-              </Button>
-            </Tooltip>
-          </>
-        )}
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'bank', label: '从题库抽题' },
-              { key: 'whole-word', label: '整份试卷（Word）' },
-              { key: 'text', label: '批量导入题目（文本）' },
-              { key: 'excel', label: '批量导入题目（Excel）' },
-              { key: 'word', label: '批量导入题目（Word）' },
-              { key: 'json', label: '从 JSON 导入试卷（保留大题）' },
-              { key: 'ai', label: 'AI 智能导入（Word/PDF/Excel/图片）' },
-            ],
-            onClick: ({ key }) => {
-              if (key === 'bank') setBankOpen(true);
-              else if (key === 'ai') openImport(false, ['ai']);
-              else if (key === 'whole-word') openImport(true, ['word']);
-              else if (key === 'text') openImport(false, ['text']);
-              else if (key === 'excel') openImport(false, ['excel']);
-              else if (key === 'word') openImport(false, ['word']);
-              else if (key === 'json') openImport(true, ['json']);
-            },
-          }}
-        >
-          <Button icon={<ImportOutlined />}>
-            导入 <DownOutlined />
-          </Button>
-        </Dropdown>
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'theme', icon: <BgColorsOutlined />, label: '主题设置' },
-              { key: 'json', icon: <CodeOutlined />, label: '查看/编辑 JSON' },
-              { key: 'print', icon: <PrinterOutlined />, label: '试卷打印' },
-              { key: 'export', icon: <DownloadOutlined />, label: '导出文件' },
-            ],
-            onClick: ({ key }) => {
-              if (key === 'theme') {
-                setThemeText({
-                  backgroundImage: survey.attribute?.backgroundImage ?? '',
-                  headerImage: survey.attribute?.headerImage ?? '',
-                });
-                setThemeOpen(true);
-              } else if (key === 'json') {
-                setJsonText(JSON.stringify(survey, null, 2));
-                setJsonOpen(true);
-              } else if (key === 'print') {
-                void leaveTo('/survey/' + id + '/print');
-              } else if (key === 'export') {
-                setExportTarget({ id, name, mode: setting.mode === 'survey' ? 'survey' : 'exam' });
-              }
-            },
-          }}
-        >
-          <Button icon={<MoreOutlined />}>更多</Button>
-        </Dropdown>
-        <Button type="primary" ghost loading={publishing} onClick={publish}>
-          {setting.status === 1 ? '已发布' : setting.mode === 'survey' ? '发布问卷' : '发布考试'}
-        </Button>
-        <Tooltip title="保存 (Ctrl+S)">
-          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
-            保存
-          </Button>
-        </Tooltip>
-      </div>
-      )}
-
+      <EditorToolbar
+        id={id}
+        isMobile={isMobile}
+        name={name}
+        setName={setName}
+        setting={setting}
+        dirty={dirty}
+        saving={saving}
+        publishing={publishing}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        canAi={canAi}
+        scoringEnabled={scoringEnabled}
+        survey={survey}
+        mobilePane={mobilePane}
+        setMobilePane={setMobilePane}
+        undo={undo}
+        redo={redo}
+        save={save}
+        publish={publish}
+        share={share}
+        leaveTo={leaveTo}
+        openAnswerPreview={openAnswerPreview}
+        openAiCheck={openAiCheck}
+        openImport={openImport}
+        setAiOpen={setAiOpen}
+        setBankOpen={setBankOpen}
+        setSelectedId={setSelectedId}
+        setRightTab={setRightTab}
+        setThemeText={setThemeText}
+        setThemeOpen={setThemeOpen}
+        setJsonText={setJsonText}
+        setJsonOpen={setJsonOpen}
+        setExportTarget={setExportTarget}
+      />
 
       {!isMobile && canAi && aiChip && aiTarget && (
         <Button
@@ -1150,712 +837,150 @@ export default function SurveyEditor() {
       )}
 
       <div className="sk-designer" style={{ display: 'flex', gap: 12, flex: 1, minHeight: 0 }}>
-
         {(!isMobile || mobilePane === 'palette') && (
-        <div
-          style={
-            isMobile
-              ? {
-                  width: '100%',
-                  border: '1px solid var(--bp-line)',
-                  background: 'var(--bp-panel-strong)',
-                  padding: 10,
-                }
-              : {
-                  width: 220,
-                  flex: '0 0 220px',
-                  border: '1px solid var(--bp-line)',
-                  background: 'var(--bp-panel-strong)',
-                  overflow: 'auto',
-                  padding: 10,
-                }
-          }
-        >
-          <Tabs
-            size="small"
-            activeKey={leftTab}
-            onChange={(key) => setLeftTab(key as 'palette' | 'outline' | 'theme')}
-            items={[
-              {
-                key: 'palette',
-                label: '题目',
-                children: (
-                  <div>
-                    {grouped.map((group) => (
-                      <div key={group} style={{ marginBottom: 10 }}>
-                        <div style={{ fontSize: 10, color: 'var(--bp-hint)', margin: '4px 0' }}>
-                          {GROUP_LABEL[group]}
-                        </div>
-                        <Space wrap size={4}>
-                          {QUESTION_META.filter((m) => m.group === group).map((m) => (
-                            <Tooltip key={m.key ?? m.type} title={m.hint} placement="right" mouseEnterDelay={0.35}>
-                              <Button
-                                size="small"
-                                draggable
-                                onDragStart={(e) => {
-                                  dragTypeRef.current = m.type;
-                                  dragMetaRef.current = m;
-                                  e.dataTransfer.effectAllowed = 'copy';
-                                  try {
-                                    e.dataTransfer.setData('text/plain', m.type);
-                                  } catch {
-                                    /* 某些浏览器限制 setData，忽略 */
-                                  }
-                                }}
-                                onDragEnd={() => {
-                                  dragTypeRef.current = undefined;
-                                  dragMetaRef.current = undefined;
-                                }}
-                                onClick={() => addQuestion(m)}
-                              >
-                                {m.label}
-                              </Button>
-                            </Tooltip>
-                          ))}
-                        </Space>
-                      </div>
-                    ))}
-                  </div>
-                ),
-              },
-              {
-                key: 'outline',
-                label: '大纲',
-                children: (
-                  <OutlineList
-                    root={survey}
-                    selectedId={selectedId}
-                    onSelect={setSelectedId}
-                    onRemove={handleRemove}
-                    onMove={handleMove}
-                    onReorder={(parentId, from, to) => setSurvey(reorderChildren(survey, parentId, from, to))}
-                    onOpenBatchVisibility={() => setBatchVisibleOpen(true)}
-                  />
-                ),
-              },
-              {
-                key: 'theme',
-                label: '主题',
-                children: (
-                  <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', lineHeight: 1.9 }}>
-                    <div>背景图：{survey.attribute?.backgroundImage ? '已设置' : '未设置'}</div>
-                    <div>页眉图：{survey.attribute?.headerImage ? '已设置' : '未设置'}</div>
-                    {survey.attribute?.headerImage && (
-                      <img
-                        src={survey.attribute.headerImage}
-                        alt="页眉"
-                        style={{ width: '100%', maxHeight: 80, objectFit: 'cover', marginTop: 8, border: '1px solid var(--bp-line)' }}
-                      />
-                    )}
-                    <Button
-                      block
-                      style={{ marginTop: 10 }}
-                      onClick={() => {
-                        setThemeText({
-                          backgroundImage: survey.attribute?.backgroundImage ?? '',
-                          headerImage: survey.attribute?.headerImage ?? '',
-                        });
-                        setThemeOpen(true);
-                      }}
-                    >
-                      打开主题设置
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
+          <EditorLeftPalette
+            isMobile={isMobile}
+            leftTab={leftTab}
+            setLeftTab={setLeftTab}
+            survey={survey}
+            setSurvey={setSurvey}
+            selectedId={selectedId}
+            setSelectedId={setSelectedId}
+            dragTypeRef={dragTypeRef}
+            dragMetaRef={dragMetaRef}
+            addQuestion={addQuestion}
+            handleRemove={handleRemove}
+            handleMove={handleMove}
+            setBatchVisibleOpen={setBatchVisibleOpen}
+            setThemeText={setThemeText}
+            setThemeOpen={setThemeOpen}
           />
-        </div>
         )}
 
         {(!isMobile || mobilePane === 'canvas') && (
-        <Card
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: isMobile ? 'visible' : 'auto',
-            border: '1px solid var(--bp-line)',
-            background: 'var(--bp-panel-soft)',
-          }}
-          styles={{ body: { padding: isMobile ? 12 : 20 } }}
-        >
-          {selectedId && selected && (
-            <div
-              style={{
-                maxWidth: 760,
-                marginBottom: 12,
-                padding: '6px 10px',
-                border: '1px solid var(--bp-line)',
-                background: 'var(--bp-panel-strong)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: 12, color: 'var(--bp-text-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 320 }}>
-                已选中：{selected.title || selected.type}
-              </span>
-              <Space size={4} wrap>
-                {isMobile && (
-                  <Button
-                    size="small"
-                    type="primary"
-                    ghost
-                    icon={<EditOutlined />}
-                    onClick={() => {
-                      setRightTab('question');
-                      setMobilePane('props');
-                    }}
-                  >
-                    属性
-                  </Button>
-                )}
-                <Button size="small" icon={<UpOutlined />} onClick={() => handleContextAction('up', selectedId)}>
-                  上移
-                </Button>
-                <Button size="small" icon={<DownOutlined />} onClick={() => handleContextAction('down', selectedId)}>
-                  下移
-                </Button>
-                <Button size="small" icon={<CopyOutlined />} onClick={() => handleContextAction('copy', selectedId)}>
-                  复制
-                </Button>
-                <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleContextAction('delete', selectedId)}>
-                  删除
-                </Button>
-              </Space>
-            </div>
-          )}
-          <div
-            ref={canvasRef}
-            className="sk-canvas"
-            style={{ maxWidth: 760 }}
-            onMouseDown={(e) => {
-
-              const el = (e.target as HTMLElement).closest('[data-qid]');
-              setSelectedId(el ? el.getAttribute('data-qid') ?? undefined : undefined);
-            }}
-            onClick={(e) => {
-              if (dragFromRef.current) return;
-              const el = (e.target as HTMLElement).closest('[data-qid]');
-              if (el) setSelectedId(el.getAttribute('data-qid') ?? undefined);
-            }}
-            onContextMenu={(e) => {
-
-              if (window.matchMedia('(max-width: 767.98px)').matches) return;
-              const el = (e.target as HTMLElement).closest('[data-qid]');
-              if (!el) return;
-              e.preventDefault();
-              const id = el.getAttribute('data-qid');
-              if (id) setContextMenu({ id, x: e.clientX, y: e.clientY });
-            }}
-            onDragStart={(e) => {
-              const el = (e.target as HTMLElement).closest('[data-qid]');
-              if (!el) return;
-              dragTypeRef.current = undefined;
-              dragFromRef.current = el.getAttribute('data-qid') ?? undefined;
-              e.dataTransfer.effectAllowed = 'move';
-              try {
-                e.dataTransfer.setData('text/plain', dragFromRef.current ?? '');
-              } catch {
-                /* 某些浏览器限制 setData，忽略 */
-              }
-            }}
-            onDragOver={(e) => {
-              if (
-                dragFromRef.current ||
-                dragTypeRef.current ||
-                e.dataTransfer.types.includes('text/plain')
-              ) {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = dragFromRef.current ? 'move' : 'copy';
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              let raw = '';
-              try {
-                raw = e.dataTransfer.getData('text/plain');
-              } catch {
-                /* 忽略受限浏览器的 getData */
-              }
-              const droppedMeta = dragMetaRef.current;
-              const droppedType =
-                dragTypeRef.current ??
-                (PALETTE_TYPES.has(raw as QuestionType) ? (raw as QuestionType) : undefined);
-              const toEl = (e.target as HTMLElement).closest('[data-qid]');
-              const to = toEl?.getAttribute('data-qid');
-              const from = dragFromRef.current;
-              dragFromRef.current = undefined;
-              dragTypeRef.current = undefined;
-              dragMetaRef.current = undefined;
-
-              if (droppedType) {
-                const node = droppedMeta ? createQuestionFromMeta(droppedMeta) : createQuestion(droppedType);
-                if (to) {
-                  const parent = findParent(survey, to);
-                  const index = parent?.children?.findIndex((child) => child.id === to) ?? -1;
-                  setSurvey(
-                    index >= 0
-                      ? insertNode(survey, parent?.id, node, index + 1)
-                      : insertNode(survey, undefined, node),
-                  );
-                } else {
-
-                  setSurvey(insertNode(survey, undefined, node));
-                }
-                setSelectedId(node.id);
-                return;
-              }
-
-              if (to && from && from !== to) setSurvey(moveBefore(survey, from, to));
-            }}
-            onDragEnd={() => {
-
-              window.setTimeout(() => {
-                dragFromRef.current = undefined;
-                dragTypeRef.current = undefined;
-              }, 0);
-            }}
-          >
-            {survey.children?.length ? (
-              <SchemaRenderer
-                schema={survey}
-                values={values}
-                onChange={(qId, v) => setValues((prev) => ({ ...prev, [qId]: v }))}
-                mode={preview ? 'preview' : 'edit'}
-                displays={preview ? displays : undefined}
-              />
-            ) : (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--bp-text-soft)', fontSize: 12 }}>
-                <div style={{ fontSize: 14, marginBottom: 6 }}>还没有题目</div>
-                <div style={{ marginBottom: 14 }}>可以手动添加，也可以把现成的题目文本导进来</div>
-                <Space>
-                  <Button type="primary" icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>
-                    导入题目（文本）
-                  </Button>
-                  <span>或从左侧题型面板点击添加</span>
-                </Space>
-              </div>
-            )}
-          </div>
-        </Card>
+          <EditorCanvasCard
+            isMobile={isMobile}
+            canvasRef={canvasRef}
+            survey={survey}
+            setSurvey={setSurvey}
+            values={values}
+            setValues={setValues}
+            preview={preview}
+            displays={displays}
+            selectedId={selectedId}
+            selected={selected}
+            setSelectedId={setSelectedId}
+            setRightTab={setRightTab}
+            setMobilePane={setMobilePane}
+            setContextMenu={setContextMenu}
+            setImportOpen={setImportOpen}
+            handleContextAction={handleContextAction}
+            dragFromRef={dragFromRef}
+            dragTypeRef={dragTypeRef}
+            dragMetaRef={dragMetaRef}
+          />
         )}
 
         {(!isMobile || mobilePane === 'props') && (
-        <div
-          style={
-            isMobile
-              ? {
-                  width: '100%',
-                  border: '1px solid var(--bp-line)',
-                  background: 'var(--bp-panel-strong)',
-                  padding: 12,
-                }
-              : {
-                  width: 340,
-                  flex: '0 0 340px',
-                  border: '1px solid var(--bp-line)',
-                  background: 'var(--bp-panel-strong)',
-                  overflow: 'auto',
-                  padding: 12,
-                }
-          }
-        >
-          <Tabs
-            size="small"
-            activeKey={rightTab}
-            onChange={(key) => setRightTab(key as 'quick' | 'question')}
-            items={[
-              {
-                key: 'quick',
-                label: '快捷',
-                children: (
-                  <div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        fontSize: 10,
-                        letterSpacing: '0.16em',
-                        color: 'var(--bp-text-soft)',
-                        marginBottom: 6,
-                      }}
-                    >
-                      <span>DEVICE / 手机</span>
-                      <span style={{ color: 'var(--bp-hint)' }}>
-                        {DEVICE_W}×{DEVICE_H}
-                      </span>
-                    </div>
-                    <PhonePreview
-                      schema={survey}
-                      values={values}
-                      onChange={(qId, v) => setValues((prev) => ({ ...prev, [qId]: v }))}
-                      displays={displays}
-                    />
-                    <hr className="bp-dim" style={{ margin: '14px 0 10px' }} />
-                    <div style={{ fontSize: 10, letterSpacing: '0.16em', color: 'var(--bp-text-soft)', marginBottom: 8 }}>
-                      显示与答题
-                    </div>
-                    {quickSwitch('显示题目序号', setting.answerSetting?.questionNumber ?? true, (value) =>
-                      patchAnswerSetting({ questionNumber: value }),
-                    )}
-                    {quickSwitch('显示进度条', setting.answerSetting?.progressBar, (value) =>
-                      patchAnswerSetting({ progressBar: value }),
-                    )}
-                    {quickSwitch('自动暂存', setting.answerSetting?.autoSave, (value) =>
-                      patchAnswerSetting({ autoSave: value }),
-                    )}
-                    {quickSwitch('一页一题', setting.answerSetting?.onePageOneQuestion, (value) =>
-                      patchAnswerSetting({ onePageOneQuestion: value }),
-                    )}
-                    {quickSwitch('显示答题卡', setting.answerSetting?.answerSheetVisible, (value) =>
-                      patchAnswerSetting({ answerSheetVisible: value }),
-                    )}
-                    <div style={{ fontSize: 10, letterSpacing: '0.16em', color: 'var(--bp-text-soft)', margin: '10px 0 8px' }}>
-                      访问与权限
-                    </div>
-                    {quickSwitch('需要登录', setting.answerSetting?.loginRequired, (value) =>
-                      patchAnswerSetting({ loginRequired: value }),
-                    )}
-                    <Space orientation="vertical" style={{ width: '100%', marginTop: 10 }}>
-                      {scoringEnabled && (
-                        <Button block onClick={openScoreModal}>
-                          批量设置分值
-                        </Button>
-                      )}
-                      <Button block onClick={openRequireModal}>
-                        批量设置必填
-                      </Button>
-                      <Button block onClick={() => setBatchVisibleOpen(true)}>
-                        批量设置显隐
-                      </Button>
-                      <Button block onClick={() => void leaveTo('/survey/' + id)}>
-                        查看全部设置
-                      </Button>
-                      <Button block onClick={() => void leaveTo('/survey/' + id + '/print')}>
-                        试卷打印
-                      </Button>
-                    </Space>
-                  </div>
-                ),
-              },
-              {
-                key: 'question',
-                label: '题目',
-                children: (
-                  <QuestionPropsPanel
-                    projectId={id}
-                    selected={selected}
-                    canAi={canAi}
-                    aiBeforeSnapshot={Boolean(selected && aiBefore[selected.id])}
-                    scoringEnabled={scoringEnabled}
-                    candidateQuestions={candidateQuestions}
-                    followingQuestions={followingQuestions}
-                    flatQuestions={flatQuestions}
-                    visibleRuleSources={visibleRuleSources}
-                    onPatchNode={patchNode}
-                    onPatchAttribute={patchAttribute}
-                    onPatchFileIds={patchFileIds}
-                    onOpenAiRewrite={openAiRewrite}
-                    onRestoreAiBefore={restoreAiBefore}
-                  />
-                ),
-              },
-            ]}
+          <EditorRightPropsPanel
+            id={id}
+            isMobile={isMobile}
+            rightTab={rightTab}
+            setRightTab={setRightTab}
+            survey={survey}
+            values={values}
+            setValues={setValues}
+            displays={displays}
+            setting={setting}
+            scoringEnabled={scoringEnabled}
+            canAi={canAi}
+            selected={selected}
+            aiBefore={aiBefore}
+            candidateQuestions={candidateQuestions}
+            followingQuestions={followingQuestions}
+            flatQuestions={flatQuestions}
+            visibleRuleSources={visibleRuleSources}
+            quickSwitch={quickSwitch}
+            patchAnswerSetting={patchAnswerSetting}
+            openScoreModal={openScoreModal}
+            openRequireModal={openRequireModal}
+            setBatchVisibleOpen={setBatchVisibleOpen}
+            leaveTo={leaveTo}
+            onPatchNode={patchNode}
+            onPatchAttribute={patchAttribute}
+            onPatchFileIds={patchFileIds}
+            onOpenAiRewrite={openAiRewrite}
+            onRestoreAiBefore={restoreAiBefore}
           />
-        </div>
         )}
       </div>
 
 
-      <BatchVisibilityModal
-        open={batchVisibleOpen}
-        survey={survey}
-        flatQuestions={flatQuestions}
-        onClose={() => setBatchVisibleOpen(false)}
-        onApply={applyBatchVisibleRule}
-      />
-
-      <Modal
-        title="Schema JSON"
-        open={jsonOpen}
-        width={760}
-        okText="应用"
-        cancelText="取消"
-        onCancel={() => setJsonOpen(false)}
-        onOk={() => {
-          try {
-            const parsed = JSON.parse(jsonText) as SurveySchema;
-            if (!parsed || typeof parsed !== 'object' || !parsed.type) throw new Error('缺少 type 字段');
-            setSurvey(parsed);
-            setSelectedId(undefined);
-            setJsonOpen(false);
-            message.success('已应用，记得保存');
-          } catch (e) {
-            message.error(`JSON 不合法：${(e as Error).message}`);
-          }
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 8,
-            marginBottom: 8,
-          }}
-        >
-          <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-            直接编辑整棵树（危险操作）：改完点「应用」回到设计器，再点保存才会写库。
-          </span>
-          <Button
-            size="small"
-            onClick={() => {
-              const blob = new Blob([jsonText], { type: 'application/json' });
-              const url = URL.createObjectURL(blob);
-              const anchor = document.createElement('a');
-              anchor.href = url;
-              anchor.download = (name || '试卷') + '.json';
-              anchor.click();
-              URL.revokeObjectURL(url);
-            }}
-          >
-            下载 JSON
-          </Button>
-        </div>
-        <Input.TextArea
-          value={jsonText}
-          onChange={(e) => setJsonText(e.target.value)}
-          autoSize={{ minRows: 18, maxRows: 30 }}
-          style={{ fontFamily: 'var(--xuri-font-mono)', fontSize: 12 }}
-        />
-      </Modal>
-
-      <Modal
-        title="按题型批量设置分值"
-        open={scoreOpen}
-        onCancel={() => setScoreOpen(false)}
-        onOk={applyTypeScores}
-        okText="应用设置"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-          勾选题型后输入分值，应用后这些题型的全部题目会统一改分；未勾选的题型保持不变。
-        </div>
-        <Checkbox
-          checked={allScoreSelected}
-          indeterminate={!allScoreSelected && scoreGroups.some((group) => scoreSelected[group.type])}
-          onChange={(e) => {
-            const next: Record<string, boolean> = {};
-            for (const group of scoreGroups) next[group.type] = e.target.checked;
-            setScoreSelected(next);
-          }}
-          style={{ marginBottom: 10 }}
-        >
-          全选
-        </Checkbox>
-        {scoreGroups.map((group) => (
-          <div
-            key={group.type}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}
-          >
-            <Checkbox
-              checked={Boolean(scoreSelected[group.type])}
-              onChange={(e) => setScoreSelected({ ...scoreSelected, [group.type]: e.target.checked })}
-            >
-              {group.label}（{group.count} 题）
-            </Checkbox>
-            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-              当前分值：
-              {group.scores.size === 0
-                ? '未设置'
-                : group.scores.size === 1
-                  ? Array.from(group.scores)[0]
-                  : '混合'}
-            </span>
-          </div>
-        ))}
-        {!scoreGroups.length && (
-          <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10 }}>试卷里还没有题目</div>
-        )}
-        <div style={{ marginTop: 12 }}>
-          分值{' '}
-          <InputNumber min={0.5} step={0.5} value={scoreValue} onChange={(value) => setScoreValue(Number(value ?? 0))} />
-        </div>
-      </Modal>
-
-      <Modal
-        title="批量设置必填"
-        open={requireOpen}
-        onCancel={() => setRequireOpen(false)}
-        onOk={applyRequired}
-        okText="应用设置"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 12 }}>
-          勾选题型后统一设置必填状态；未勾选的题型保持不变。
-        </div>
-        <Checkbox
-          checked={scoreGroups.length > 0 && scoreGroups.every((group) => requireSelected[group.type])}
-          indeterminate={scoreGroups.some((group) => requireSelected[group.type]) && !scoreGroups.every((group) => requireSelected[group.type])}
-          onChange={(e) => {
-            const next: Record<string, boolean> = {};
-            for (const group of scoreGroups) next[group.type] = e.target.checked;
-            setRequireSelected(next);
-          }}
-          style={{ marginBottom: 10 }}
-        >
-          全选
-        </Checkbox>
-        {scoreGroups.map((group) => (
-          <div key={group.type} style={{ marginBottom: 8 }}>
-            <Checkbox
-              checked={Boolean(requireSelected[group.type])}
-              onChange={(e) => setRequireSelected({ ...requireSelected, [group.type]: e.target.checked })}
-            >
-              {group.label}（{group.count} 题）
-            </Checkbox>
-          </div>
-        ))}
-        <div style={{ marginTop: 14 }}>
-          <Radio.Group value={requireValue} onChange={(e) => setRequireValue(e.target.value)}>
-            <Radio value={true}>设为必填</Radio>
-            <Radio value={false}>设为非必填</Radio>
-          </Radio.Group>
-        </div>
-      </Modal>
-
-
-      {canAi && (
-        <AiPaperModal
-          open={aiOpen}
-          projectId={id}
-          onAdopt={handleAiAdopt}
-          onClose={() => {
-            setAiOpen(false);
-            clearAiParam();
-          }}
-        />
-      )}
-
-
-      {canAi && (
-        <AiPaperCheckDrawer
-          open={aiCheckOpen}
-          projectId={id}
-          onLocate={(questionId) => setSelectedId(questionId)}
-          questionNumberOf={(questionId) => questionNumberById.get(questionId)}
-          onClose={() => {
-            setAiCheckOpen(false);
-            clearAiParam();
-          }}
-        />
-      )}
-
-
-      {canAi && (
-        <AiRewriteDrawer
-          open={Boolean(aiRewriteId)}
-          projectId={id}
-          questionId={aiRewriteId}
-          title={aiRewriteId ? findNode(survey, aiRewriteId)?.title : undefined}
-          type={aiRewriteId ? findNode(survey, aiRewriteId)?.type : undefined}
-          onAdopt={handleAiRewriteAdopt}
-          onClose={() => {
-            setAiRewriteId(undefined);
-            clearAiParam();
-          }}
-        />
-      )}
-
-      <BankPickModal
-        open={bankOpen}
-        excludeIds={flattenSchema(survey)
-          .filter((node) => DATA_TYPES.has(node.type))
-          .map((node) => node.id)}
-        onClose={() => setBankOpen(false)}
-        onPick={handleBankPick}
-      />
-
-      <ImportWizard
-        open={importOpen}
-        target="paper"
-        formats={importFormats}
-        wholePaper={importWhole}
-        groups={importGroups}
-        onClose={() => setImportOpen(false)}
-        onSubmit={handleImportSubmit}
-      />
-
-      <ProjectExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
-
-
-      <EditorThemeDrawer
-        open={themeOpen}
-        onClose={() => setThemeOpen(false)}
+      <EditorOverlays
+        id={id}
+        name={name}
+        isMobile={isMobile}
+        canAi={canAi}
         survey={survey}
         setSurvey={setSurvey}
+        setSelectedId={setSelectedId}
+        flatQuestions={flatQuestions}
+        questionNumberById={questionNumberById}
+        batchVisibleOpen={batchVisibleOpen}
+        setBatchVisibleOpen={setBatchVisibleOpen}
+        applyBatchVisibleRule={applyBatchVisibleRule as never}
+        jsonOpen={jsonOpen}
+        setJsonOpen={setJsonOpen}
+        jsonText={jsonText}
+        setJsonText={setJsonText}
+        scoreOpen={scoreOpen}
+        setScoreOpen={setScoreOpen}
+        applyTypeScores={applyTypeScores}
+        allScoreSelected={allScoreSelected}
+        scoreGroups={scoreGroups}
+        scoreSelected={scoreSelected}
+        setScoreSelected={setScoreSelected}
+        scoreValue={scoreValue}
+        setScoreValue={setScoreValue}
+        requireOpen={requireOpen}
+        setRequireOpen={setRequireOpen}
+        applyRequired={applyRequired}
+        requireSelected={requireSelected}
+        setRequireSelected={setRequireSelected}
+        requireValue={requireValue}
+        setRequireValue={setRequireValue}
+        previewOpen={previewOpen}
+        setPreviewOpen={setPreviewOpen}
+        aiOpen={aiOpen}
+        setAiOpen={setAiOpen}
+        handleAiAdopt={handleAiAdopt as never}
+        aiCheckOpen={aiCheckOpen}
+        setAiCheckOpen={setAiCheckOpen}
+        aiRewriteId={aiRewriteId}
+        setAiRewriteId={setAiRewriteId}
+        handleAiRewriteAdopt={handleAiRewriteAdopt}
+        clearAiParam={clearAiParam}
+        bankOpen={bankOpen}
+        setBankOpen={setBankOpen}
+        handleBankPick={handleBankPick as never}
+        importOpen={importOpen}
+        setImportOpen={setImportOpen}
+        importFormats={importFormats}
+        importWhole={importWhole}
+        importGroups={importGroups}
+        handleImportSubmit={handleImportSubmit}
+        exportTarget={exportTarget}
+        setExportTarget={setExportTarget}
+        themeOpen={themeOpen}
+        setThemeOpen={setThemeOpen}
         themeText={themeText}
         setThemeText={setThemeText}
-        uploadThemeImage={uploadThemeImage}
-        flatQuestions={flatQuestions}
-        onSelectQuestion={setSelectedId}
+        uploadThemeImage={uploadThemeImage as never}
+        contextMenu={contextMenu}
+        setContextMenu={setContextMenu}
+        contextAiTarget={Boolean(contextAiTarget)}
+        handleContextAction={handleContextAction}
       />
-
-      <Modal
-        title="答题页预览"
-        open={previewOpen}
-        onCancel={() => setPreviewOpen(false)}
-        footer={null}
-        width="96%"
-        styles={{ body: { padding: 0, height: isMobile ? 'calc(100dvh - 180px)' : '85vh', overflow: 'hidden' } }}
-        destroyOnHidden
-      >
-        {previewOpen && (
-          <iframe
-            title="答题页预览"
-            src={'/s/' + id + '?preview=1'}
-            style={{ width: '100%', height: isMobile ? 'calc(100dvh - 180px)' : '85vh', border: 0, display: 'block' }}
-          />
-        )}
-      </Modal>
-
-      <Dropdown
-        open={Boolean(contextMenu)}
-        onOpenChange={(open) => {
-          if (!open) setContextMenu(null);
-        }}
-        trigger={[]}
-        menu={{
-          items: [
-            { key: 'edit', label: '编辑属性', icon: <EditOutlined /> },
-            { key: 'copy', label: '复制一份', icon: <CopyOutlined /> },
-            ...(contextAiTarget ? [{ key: 'ai', label: 'AI 优化题干', icon: <ThunderboltOutlined /> }] : []),
-            { type: 'divider' },
-            { key: 'up', label: '上移', icon: <UpOutlined /> },
-            { key: 'down', label: '下移', icon: <DownOutlined /> },
-            { type: 'divider' },
-            { key: 'delete', label: '删除', icon: <DeleteOutlined />, danger: true },
-          ],
-          onClick: ({ key }) => handleContextAction(key),
-        }}
-      >
-        <span
-          style={{
-            position: 'fixed',
-            left: contextMenu?.x ?? 0,
-            top: contextMenu?.y ?? 0,
-            width: 1,
-            height: 1,
-            pointerEvents: 'none',
-          }}
-        />
-      </Dropdown>
     </div>
   );
 }
