@@ -41,6 +41,10 @@ subprojects {
     apply plugin: 'io.spring.dependency-management'
     apply plugin: 'io.spring.javaformat'
 
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+
     if (name != 'api') {
         bootJar {
             enabled = false
