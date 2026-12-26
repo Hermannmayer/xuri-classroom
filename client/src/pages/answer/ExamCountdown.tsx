@@ -52,6 +52,8 @@ export default function ExamCountdown({
   const [minWaitMs, setMinWaitMs] = useState(0);
   const [passRemainMs, setPassRemainMs] = useState(0);
   const sessionTriggeredRef = useRef(false);
+  const examTriggeredRef = useRef(false);
+  const jitterTimerRef = useRef<number | null>(null);
 
   const onExamTimeoutRef = useRef(onExamTimeout);
   const onSessionTimeoutRef = useRef(onSessionTimeout);
@@ -62,6 +64,11 @@ export default function ExamCountdown({
 
   useEffect(() => {
     sessionTriggeredRef.current = false;
+    examTriggeredRef.current = false;
+    if (jitterTimerRef.current !== null) {
+      window.clearTimeout(jitterTimerRef.current);
+      jitterTimerRef.current = null;
+    }
     const end = sessionEndAt ? dayjs(sessionEndAt).valueOf() : NaN;
     const hasSessionEnd = Boolean(sessionEndAt && Number.isFinite(end));
     const hasExamEnd = typeof examEndTime === 'number' && Number.isFinite(examEndTime) && examEndTime > 0;
@@ -110,7 +117,12 @@ export default function ExamCountdown({
         if (sessionLeft <= 0 && !sessionTriggeredRef.current && !submittedRef.current) {
           sessionTriggeredRef.current = true;
           window.clearInterval(timer);
-          onSessionTimeoutRef.current();
+          jitterTimerRef.current = window.setTimeout(() => {
+            jitterTimerRef.current = null;
+            if (!submittedRef.current) {
+              onSessionTimeoutRef.current();
+            }
+          }, Math.floor(Math.random() * 2500));
           return;
         }
       }
@@ -119,8 +131,14 @@ export default function ExamCountdown({
         setRemainMs(left);
         if (left <= 0) {
           window.clearInterval(timer);
-          if (!submittedRef.current) {
-            onExamTimeoutRef.current();
+          if (!examTriggeredRef.current && !submittedRef.current) {
+            examTriggeredRef.current = true;
+            jitterTimerRef.current = window.setTimeout(() => {
+              jitterTimerRef.current = null;
+              if (!submittedRef.current) {
+                onExamTimeoutRef.current();
+              }
+            }, Math.floor(Math.random() * 2500));
           }
         }
       }
@@ -128,7 +146,13 @@ export default function ExamCountdown({
 
     const timer = window.setInterval(tick, 1000);
     tick();
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (jitterTimerRef.current !== null) {
+        window.clearTimeout(jitterTimerRef.current);
+        jitterTimerRef.current = null;
+      }
+    };
   }, [projectId, classToken, freshAttempt, startedAt, serverOffsetMs, maxSubmitMinutes, minSubmitMinutes, examEndTime, sessionEndAt, submittedRef]);
 
   useEffect(() => {

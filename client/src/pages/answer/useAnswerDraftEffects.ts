@@ -78,7 +78,7 @@ export function useAnswerDraftEffects(opts: {
       } catch {
         // 暂存失败不打扰用户，本地草稿仍然在
       }
-    }, 8000);
+    }, 8000 + Math.floor(Math.random() * 4000));
     tempSaveTimerRef.current = timer;
     return () => {
       window.clearTimeout(timer);
