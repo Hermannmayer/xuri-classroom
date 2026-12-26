@@ -206,165 +206,32 @@ public class ClassResourceService {
 
 	/** 学员视角：我所在班级分配给我的资源（考试/题库/文件），按班级与开放时间排序；未开始与已结束的也返回，由前端显示状态 */
 	public List<ClassResourceView> listForStudent(String resourceType) {
-		User student = loadStudent(SecurityContextUtils.getUserId());
-		if (student == null) {
-			return Collections.emptyList();
-		}
-		List<String> classIds = studentClassIds(student);
-		if (classIds.isEmpty()) {
-			return Collections.emptyList();
-		}
-		Map<String, Dept> classes = new LinkedHashMap<>();
-		for (Dept dept : deptMapper.selectBatchIds(classIds)) {
-			if (dept != null) {
-				classes.put(dept.getId(), dept);
-			}
-		}
-		if (classes.isEmpty()) {
-			return Collections.emptyList();
-		}
-		var wrapper = Wrappers.<ClassResource>lambdaQuery()
-				.in(ClassResource::getClassId, classes.keySet())
-				.eq(ClassResource::getStatus, 1);
-		String type = StringUtils.hasText(resourceType) ? normalizeResourceType(resourceType) : null;
-		if (type != null) {
-			wrapper.eq(ClassResource::getResourceType, type);
-		}
-		List<ClassResource> rows = classResourceMapper.selectList(wrapper);
-		if (rows.isEmpty()) {
-			return Collections.emptyList();
-		}
-		Map<String, User> assigners = loadUsers(rows.stream().map(ClassResource::getAssignedBy)
-				.filter(StringUtils::hasText).distinct().collect(Collectors.toList()));
-		Map<String, List<ClassResource>> grouped = new LinkedHashMap<>();
-		for (ClassResource row : rows) {
-			if (row == null || !StringUtils.hasText(row.getClassId())) {
-				continue;
-			}
-			grouped.computeIfAbsent(row.getClassId() + "|" + row.getResourceType(), key -> new ArrayList<>()).add(row);
-		}
-		List<ClassResourceView> result = new ArrayList<>();
-		for (Map.Entry<String, List<ClassResource>> entry : grouped.entrySet()) {
-			String[] parts = entry.getKey().split("\\|", 2);
-			Dept dept = classes.get(parts[0]);
-			if (dept == null) {
-				continue;
-			}
-			List<ClassResource> part = entry.getValue();
-			List<String> ids = part.stream().map(ClassResource::getResourceId).filter(StringUtils::hasText).distinct()
-					.collect(Collectors.toList());
-			if (ids.isEmpty()) {
-				continue;
-			}
-			if (RESOURCE_TYPE_REPO.equals(parts[1])) {
-				result.addAll(toRepoViews(parts[0], dept, part, ids, assigners));
-			}
-			else if (ClassResource.TYPE_FILE.equals(parts[1])) {
-				result.addAll(toFileViews(parts[0], dept, part, ids, assigners));
-			}
-			else {
-				result.addAll(toProjectViews(parts[0], dept, part, ids, assigners));
-			}
-		}
-		result.sort(Comparator.comparing((ClassResourceView view) -> StringUtils.hasText(view.getClassName()) ? view.getClassName() : "")
-				.thenComparing(view -> view.getStartAt() == null ? 0L : view.getStartAt().getTime()));
-		return result;
+		return ClassResourceViewHelper.listForStudent(resourceType, userMapper, userDeptMapper, deptMapper,
+				classResourceMapper, projectMapper, repoMapper, fileMapper, answerMapper, objectMapper,
+				this::normalizeResourceType);
 	}
 
-	/** project 面板：带项目全局窗口、本班答卷数与「全局停用」状态 */
 	private List<ClassResourceView> toProjectViews(String classId, Dept dept, List<ClassResource> resources,
 			List<String> resourceIds, Map<String, User> assigners) {
-		Map<String, Project> projects = loadProjects(resourceIds);
-		Map<String, AnswerStat> answerStats = loadClassAnswerStats(classId, resourceIds);
-		List<ClassResourceView> result = new ArrayList<>();
-		for (ClassResource resource : resources) {
-			if (resource == null) {
-				continue;
-			}
-			Project project = projects.get(resource.getResourceId());
-			ClassResourceView view = baseView(classId, dept, resource, assigners);
-			if (project != null) {
-				view.setResourceName(project.getName());
-				view.setResourceMode(project.getMode());
-			}
-			view.setGlobalStartAt(toDate(globalStart(project)));
-			view.setGlobalEndAt(toDate(globalEnd(project)));
-			AnswerStat stat = answerStats.get(resource.getResourceId());
-			view.setAnswerCount(stat == null ? 0L : stat.count);
-
-			view.setAvgScore(stat == null ? null : stat.average());
-			view.setEffectiveStatus(effectiveStatus(resource, project));
-			result.add(view);
-		}
-		return result;
+		return ClassResourceViewHelper.toProjectViews(classId, dept, resources, resourceIds, assigners, projectMapper,
+				answerMapper, objectMapper);
 	}
 
-	/** repo 面板：题库不产生答卷；全局开放期是班级窗口的硬上限，状态按「班级开关 + 全局 + 本班窗口」算 */
 	private List<ClassResourceView> toRepoViews(String classId, Dept dept, List<ClassResource> resources,
 			List<String> resourceIds, Map<String, User> assigners) {
-		Map<String, Repo> repos = loadRepos(resourceIds);
-		Map<String, AnswerStat> answerStats = loadRepoAnswerStats(classId, resourceIds);
-		List<ClassResourceView> result = new ArrayList<>();
-		for (ClassResource resource : resources) {
-			if (resource == null) {
-				continue;
-			}
-			Repo repo = repos.get(resource.getResourceId());
-			ClassResourceView view = baseView(classId, dept, resource, assigners);
-			if (repo != null) {
-				view.setResourceName(repo.getName());
-
-				view.setResourceMode(toProjectMode(repo.getMode()));
-			}
-
-			view.setGlobalStartAt(repo == null ? null : repo.getOpenStartAt());
-			view.setGlobalEndAt(repo == null ? null : repo.getOpenEndAt());
-			AnswerStat stat = answerStats.get(resource.getResourceId());
-			view.setAnswerCount(stat == null ? 0L : stat.count);
-			view.setAvgScore(stat == null ? null : stat.average());
-			view.setEffectiveStatus(effectiveStatusForRepo(resource, repo));
-			result.add(view);
-		}
-		return result;
+		return ClassResourceViewHelper.toRepoViews(classId, dept, resources, resourceIds, assigners, repoMapper,
+				answerMapper, objectMapper);
 	}
 
-	/** 资料面板：文件名 / 大小 / 类型；文件已被物理删除时保留这一行并标注 */
 	private List<ClassResourceView> toFileViews(String classId, Dept dept, List<ClassResource> resources,
 			List<String> resourceIds, Map<String, User> assigners) {
-		Map<String, File> files = loadFiles(resourceIds);
-		List<ClassResourceView> result = new ArrayList<>();
-		for (ClassResource resource : resources) {
-			if (resource == null) {
-				continue;
-			}
-			File file = files.get(resource.getResourceId());
-			ClassResourceView view = baseView(classId, dept, resource, assigners);
-			view.setResourceName(file == null ? "文件已删除" : file.getOriginalName());
-			view.setFileSize(file == null ? null : file.getFileSize());
-			view.setFileMimeType(file == null ? null : file.getMimeType());
-			result.add(view);
-		}
-		return result;
+		return ClassResourceViewHelper.toFileViews(classId, dept, resources, resourceIds, assigners, fileMapper,
+				objectMapper);
 	}
 
-	/** 三类资源共用的字段 */
 	private ClassResourceView baseView(String classId, Dept dept, ClassResource resource,
 			Map<String, User> assigners) {
-		ClassResourceView view = new ClassResourceView();
-		view.setId(resource.getId());
-		view.setClassId(classId);
-		view.setClassName(dept == null ? null : dept.getName());
-		view.setResourceType(resource.getResourceType());
-		view.setResourceId(resource.getResourceId());
-		view.setShareToken(resource.getShareToken());
-		view.setSettings(parseSettings(resource.getSettings()));
-		view.setStatus(resource.getStatus() == null ? 1 : resource.getStatus());
-		view.setStartAt(resource.getStartAt());
-		view.setEndAt(resource.getEndAt());
-		view.setAssignedBy(resource.getAssignedBy());
-		User assigner = assigners.get(resource.getAssignedBy());
-		view.setAssignedByName(assigner == null ? null : assigner.getName());
-		return view;
+		return ClassResourceViewHelper.baseView(classId, dept, resource, assigners, objectMapper);
 	}
 
 	/** 给班级分配资源：按 (class_id, resource_type, resource_id) upsert */
@@ -968,444 +835,134 @@ public class ClassResourceService {
 	}
 
 	private String emptySelectionMessage(String resourceType) {
-		if (RESOURCE_TYPE_REPO.equals(resourceType)) {
-			return "请选择要分配的题库";
-		}
-		if (ClassResource.TYPE_FILE.equals(resourceType)) {
-			return "请选择要分配的文件";
-		}
-		return "请选择要分配的考试";
+		return ClassResourceSupport.emptySelectionMessage(resourceType);
 	}
 
-	/** status 只落 0 / 1；不传取默认值 */
 	private int normalizeStatus(Integer status, int defaultValue) {
-		if (status == null) {
-			return defaultValue;
-		}
-		return status == 0 ? 0 : 1;
+		return ClassResourceSupport.normalizeStatus(status, defaultValue);
 	}
 
-	/** 班级窗口自身合法：开始不能晚于结束（project 的全局上限另由 assertAssignable 校验） */
 	private void assertWindowOrder(Date startAt, Date endAt) {
-		if (startAt != null && endAt != null && startAt.getTime() > endAt.getTime()) {
-			throw new ValidationException("班级开始时间不能晚于结束时间");
-		}
+		ClassResourceSupport.assertWindowOrder(startAt, endAt);
 	}
 
 	private void assertAssignable(Project project, Date startAt, Date endAt) {
-		if (project == null) {
-			throw new ValidationException("考试不存在，请刷新后重试");
-		}
-		if (ProjectModeEnum.folder.equals(project.getMode())) {
-			throw new ValidationException("文件夹不能分配给班级");
-		}
-		Long globalStartAt = globalStart(project);
-		Long globalEndAt = globalEnd(project);
-		assertWindowOrder(startAt, endAt);
-
-		if (startAt != null && globalStartAt != null && startAt.getTime() < globalStartAt) {
-			throw new ValidationException("班级开放时间必须在全局开放时间内");
-		}
-		if (endAt != null && globalEndAt != null && endAt.getTime() > globalEndAt) {
-			throw new ValidationException("班级开放时间必须在全局开放时间内");
-		}
+		ClassResourceSupport.assertAssignable(project, startAt, endAt);
 	}
 
-	/** 题库的班级窗口校验：题库全局开放期是硬上限 */
 	private void assertRepoAssignable(Repo repo, Date startAt, Date endAt) {
-		if (repo == null) {
-			throw new ValidationException("题库不存在，请刷新后重试");
-		}
-		assertWindowOrder(startAt, endAt);
-		Long globalStartAt = safeTime(repo.getOpenStartAt());
-		Long globalEndAt = safeTime(repo.getOpenEndAt());
-		if (startAt != null && globalStartAt != null && startAt.getTime() < globalStartAt) {
-			throw new ValidationException("题库开放时间必须在全局开放时间内");
-		}
-		if (endAt != null && globalEndAt != null && endAt.getTime() > globalEndAt) {
-			throw new ValidationException("题库开放时间必须在全局开放时间内");
-		}
+		ClassResourceSupport.assertRepoAssignable(repo, startAt, endAt);
 	}
 
-	/** 显式写窗口：null 表示继承全局，必须真的落 NULL（updateById 会跳过 null 字段） */
 	private void updateWindow(String id, Date startAt, Date endAt, Integer status) {
-		LambdaUpdateWrapper<ClassResource> wrapper = Wrappers.<ClassResource>lambdaUpdate()
-				.eq(ClassResource::getId, id).set(ClassResource::getStartAt, startAt)
-				.set(ClassResource::getEndAt, endAt);
-		if (status != null) {
-			wrapper.set(ClassResource::getStatus, status);
-		}
-		classResourceMapper.update(null, wrapper);
+		ClassResourceSupport.updateWindow(classResourceMapper, id, startAt, endAt, status);
 	}
 
 	private Map<String, Project> loadProjects(List<String> projectIds) {
-		if (CollectionUtils.isEmpty(projectIds)) {
-			return Collections.emptyMap();
-		}
-		return projectMapper.selectBatchIds(projectIds).stream().filter(Objects::nonNull)
-				.collect(Collectors.toMap(Project::getId, project -> project, (a, b) -> a));
+		return ClassResourceSupport.loadProjects(projectMapper, projectIds);
 	}
 
 	private Map<String, Repo> loadRepos(List<String> repoIds) {
-		if (CollectionUtils.isEmpty(repoIds)) {
-			return Collections.emptyMap();
-		}
-		return repoMapper.selectBatchIds(repoIds).stream().filter(Objects::nonNull)
-				.collect(Collectors.toMap(Repo::getId, repo -> repo, (a, b) -> a));
+		return ClassResourceSupport.loadRepos(repoMapper, repoIds);
 	}
 
 	private Map<String, File> loadFiles(List<String> fileIds) {
-		if (CollectionUtils.isEmpty(fileIds)) {
-			return Collections.emptyMap();
-		}
-		return fileMapper.selectBatchIds(fileIds).stream().filter(Objects::nonNull)
-				.collect(Collectors.toMap(File::getId, file -> file, (a, b) -> a));
+		return ClassResourceSupport.loadFiles(fileMapper, fileIds);
 	}
 
-	/** repo.mode 是自由字符串，转不进 ProjectModeEnum 就返回 null（前端按 resourceType 显示「题库」） */
 	private ProjectModeEnum toProjectMode(String mode) {
-		if (!StringUtils.hasText(mode)) {
-			return null;
-		}
-		try {
-			return ProjectModeEnum.valueOf(mode.trim().toLowerCase(Locale.ROOT));
-		}
-		catch (Exception e) {
-			return null;
-		}
+		return ClassResourceSupport.toProjectMode(mode);
 	}
 
 	private Map<String, User> loadUsers(List<String> userIds) {
-		if (CollectionUtils.isEmpty(userIds)) {
-			return Collections.emptyMap();
-		}
-		return userMapper.selectBatchIds(userIds).stream().filter(Objects::nonNull)
-				.collect(Collectors.toMap(User::getId, user -> user, (a, b) -> a));
+		return ClassResourceSupport.loadUsers(userMapper, userIds);
 	}
 
-	/** 本班每个项目的答卷数与平均分：一次查询把 project_id + exam_score 取回来在内存里聚合， 避免每个项目各查一次库 */
 	private Map<String, AnswerStat> loadClassAnswerStats(String classId, List<String> projectIds) {
 		Map<String, AnswerStat> stats = new HashMap<>();
-		if (CollectionUtils.isEmpty(projectIds)) {
-			return stats;
-		}
-		answerMapper
-				.selectList(Wrappers.<Answer>lambdaQuery().select(Answer::getProjectId, Answer::getExamScore)
-						.eq(Answer::getTempSave, 1)
-						.eq(Answer::getClassId, classId).in(Answer::getProjectId, projectIds))
-				.forEach(answer -> {
-					if (answer == null || !StringUtils.hasText(answer.getProjectId())) {
-						return;
-					}
-					AnswerStat stat = stats.computeIfAbsent(answer.getProjectId(), key -> new AnswerStat());
-					stat.count++;
-					if (answer.getExamScore() != null) {
-						stat.scoreSum += answer.getExamScore();
-						stat.scoredCount++;
-					}
-				});
+		ClassResourceSupport.loadClassAnswerStats(answerMapper, classId, projectIds).forEach((k, v) -> {
+			AnswerStat s = new AnswerStat();
+			s.count = v.count;
+			s.scoreSum = v.scoreSum;
+			s.scoredCount = v.scoredCount;
+			stats.put(k, s);
+		});
 		return stats;
 	}
 
-	/** 题库练习记录统计：project_id=exercise + repo_id + class_id + temp_save=1 */
 	private Map<String, AnswerStat> loadRepoAnswerStats(String classId, List<String> repoIds) {
 		Map<String, AnswerStat> stats = new HashMap<>();
-		if (CollectionUtils.isEmpty(repoIds)) {
-			return stats;
-		}
-		answerMapper
-				.selectList(Wrappers.<Answer>lambdaQuery().select(Answer::getRepoId, Answer::getExamScore)
-						.eq(Answer::getTempSave, 1).eq(Answer::getProjectId, ExerciseProjectTemplate.EXERCISE_PROJECT_ID)
-						.eq(Answer::getClassId, classId).in(Answer::getRepoId, repoIds))
-				.forEach(answer -> {
-					if (answer == null || !StringUtils.hasText(answer.getRepoId())) {
-						return;
-					}
-					AnswerStat stat = stats.computeIfAbsent(answer.getRepoId(), key -> new AnswerStat());
-					stat.count++;
-					if (answer.getExamScore() != null) {
-						stat.scoreSum += answer.getExamScore();
-						stat.scoredCount++;
-					}
-				});
+		ClassResourceSupport.loadRepoAnswerStats(answerMapper, classId, repoIds).forEach((k, v) -> {
+			AnswerStat s = new AnswerStat();
+			s.count = v.count;
+			s.scoreSum = v.scoreSum;
+			s.scoredCount = v.scoredCount;
+			stats.put(k, s);
+		});
 		return stats;
 	}
 
-
 	private static final class AnswerStat {
-
 		private long count;
-
 		private double scoreSum;
-
 		private long scoredCount;
-
-		/** 平均分：没有带分数的答卷就返回 null（问卷模式 / 未判分） */
-		private Double average() {
-			return scoredCount == 0 ? null : scoreSum / scoredCount;
-		}
-
+		private Double average() { return scoredCount == 0 ? null : scoreSum / scoredCount; }
 	}
 
 	private String effectiveStatus(ClassResource resource, Project project) {
-		if (resource == null || !Integer.valueOf(1).equals(resource.getStatus())) {
-			return STATUS_CLOSED;
-		}
-		if (project == null || !Integer.valueOf(1).equals(project.getStatus())) {
-			return STATUS_CLOSED;
-		}
-		Long start = safeTime(resource.getStartAt());
-		if (start == null) {
-			start = globalStart(project);
-		}
-		Long end = safeTime(resource.getEndAt());
-		if (end == null) {
-			end = globalEnd(project);
-		}
-		long now = System.currentTimeMillis();
-		if (start != null && now < start) {
-			return STATUS_NOT_STARTED;
-		}
-		if (end != null && now > end) {
-			return STATUS_ENDED;
-		}
-		return STATUS_OPEN;
+		return ClassResourceSupport.effectiveStatus(resource, project);
 	}
 
-	/** 这一行对学生的不可用原因；null 表示可以参加 */
 	private ErrorCode invalidReason(ClassResource row, Integer projectStatus, ProjectSetting setting) {
-		if (row == null) {
-			return ErrorCode.ProjectNotFound;
-		}
-		if (!Integer.valueOf(1).equals(row.getStatus())) {
-			return ErrorCode.SurveySuspend;
-		}
-		if (projectStatus == null || projectStatus != 1) {
-			return ErrorCode.SurveySuspend;
-		}
-		Long start = safeTime(row.getStartAt());
-		if (start == null) {
-			start = examStart(setting);
-		}
-		Long end = safeTime(row.getEndAt());
-		if (end == null) {
-			end = examEnd(setting);
-		}
-		long now = System.currentTimeMillis();
-		if (start != null && now < start) {
-			return ErrorCode.ExamUnStarted;
-		}
-		if (end != null && now > end) {
-			return ErrorCode.ExamFinished;
-		}
-		return null;
+		return ClassResourceSupport.invalidReason(row, projectStatus, setting);
 	}
 
-	/** 题库行的不可用原因：班级开关 + 题库全局开放期（硬上限）+ 本班窗口（为空继承全局） */
 	private ErrorCode invalidRepoReason(ClassResource row, Repo repo) {
-		if (row == null || repo == null) {
-			return ErrorCode.ProjectNotFound;
-		}
-		if (!Integer.valueOf(1).equals(row.getStatus())) {
-			return ErrorCode.SurveySuspend;
-		}
-		ClassResourceSetting settings = parseSettings(row.getSettings());
-		if (Boolean.FALSE.equals(settings.getPracticeEnabled())) {
-			return ErrorCode.SurveySuspend;
-		}
-		long now = System.currentTimeMillis();
-		Long globalStart = safeTime(repo.getOpenStartAt());
-		Long globalEnd = safeTime(repo.getOpenEndAt());
-
-		if (globalStart != null && now < globalStart) {
-			return ErrorCode.ExamUnStarted;
-		}
-		if (globalEnd != null && now > globalEnd) {
-			return ErrorCode.ExamFinished;
-		}
-		Long start = safeTime(row.getStartAt());
-		if (start == null) {
-			start = globalStart;
-		}
-		Long end = safeTime(row.getEndAt());
-		if (end == null) {
-			end = globalEnd;
-		}
-		if (start != null && now < start) {
-			return ErrorCode.ExamUnStarted;
-		}
-		if (end != null && now > end) {
-			return ErrorCode.ExamFinished;
-		}
-		return null;
+		return ClassResourceSupport.invalidRepoReason(row, repo, objectMapper);
 	}
 
-	/** 题库面板状态：班级开关 → 题库全局开放期（硬上限）→ 本班窗口（为空用全局） */
 	private String effectiveStatusForRepo(ClassResource resource, Repo repo) {
-		if (resource == null || !Integer.valueOf(1).equals(resource.getStatus())) {
-			return STATUS_CLOSED;
-		}
-		long now = System.currentTimeMillis();
-		Long globalStart = repo == null ? null : safeTime(repo.getOpenStartAt());
-		Long globalEnd = repo == null ? null : safeTime(repo.getOpenEndAt());
-		if (globalStart != null && now < globalStart) {
-			return STATUS_NOT_STARTED;
-		}
-		if (globalEnd != null && now > globalEnd) {
-			return STATUS_ENDED;
-		}
-		Long start = safeTime(resource.getStartAt());
-		if (start == null) {
-			start = globalStart;
-		}
-		Long end = safeTime(resource.getEndAt());
-		if (end == null) {
-			end = globalEnd;
-		}
-		if (start != null && now < start) {
-			return STATUS_NOT_STARTED;
-		}
-		if (end != null && now > end) {
-			return STATUS_ENDED;
-		}
-		return STATUS_OPEN;
+		return ClassResourceSupport.effectiveStatusForRepo(resource, repo);
 	}
 
 	private Long globalStart(Project project) {
-		try {
-			return examStart(project == null ? null : project.getSetting());
-		}
-		catch (Exception e) {
-			log.warn("读取项目全局开始时间失败 projectId={}", project == null ? null : project.getId(), e);
-			return null;
-		}
+		return ClassResourceSupport.globalStart(project);
 	}
 
 	private Long globalEnd(Project project) {
-		try {
-			return examEnd(project == null ? null : project.getSetting());
-		}
-		catch (Exception e) {
-			log.warn("读取项目全局结束时间失败 projectId={}", project == null ? null : project.getId(), e);
-			return null;
-		}
+		return ClassResourceSupport.globalEnd(project);
 	}
 
 	private Long examStart(ProjectSetting setting) {
-		try {
-			ProjectSetting.ExamSetting examSetting = setting == null ? null : setting.getExamSetting();
-			return examSetting == null ? null : examSetting.getStartTime();
-		}
-		catch (Exception e) {
-			log.warn("读取考试全局开始时间失败", e);
-			return null;
-		}
+		return ClassResourceSupport.examStart(setting);
 	}
 
 	private Long examEnd(ProjectSetting setting) {
-		try {
-			ProjectSetting.ExamSetting examSetting = setting == null ? null : setting.getExamSetting();
-			return examSetting == null ? null : examSetting.getEndTime();
-		}
-		catch (Exception e) {
-			log.warn("读取考试全局结束时间失败", e);
-			return null;
-		}
+		return ClassResourceSupport.examEnd(setting);
 	}
 
 	private Date toDate(Long millis) {
 		return millis == null ? null : new Date(millis);
 	}
 
-	/** 时间字段的空安全取值：Date 本身或 getTime 异常都按 null 处理 */
 	private Long safeTime(Date date) {
-		if (date == null) {
-			return null;
-		}
-		try {
-			return date.getTime();
-		}
-		catch (Exception e) {
-			log.warn("读取班级资源时间失败", e);
-			return null;
-		}
+		return ClassResourceSupport.safeTime(date);
 	}
 
 	private String trim(String value) {
 		return value == null ? null : value.trim();
 	}
 
-	/** 登录用户若是 student 返回该用户；匿名 / staff / 管理员返回 null（他们对班级分配免疫） */
 	private User loadStudent(String userId) {
-		if (!StringUtils.hasText(userId) || AppConsts.ANONYMOUS_USER_ID.equals(userId)) {
-			return null;
-		}
-		User user = userMapper.selectById(userId);
-		if (user == null || !"student".equals(user.getUserType())) {
-			return null;
-		}
-		return user;
+		return ClassResourceSupport.loadStudent(userMapper, userId);
 	}
 
-	/** 学员所属有效班级：主组在前（主班优先），附加组按绑定时间在后，去重并排除已停用/未生效/已过期的班级 */
 	private List<String> studentClassIds(User student) {
-		Set<String> classIds = new LinkedHashSet<>();
-		if (student == null) {
-			return new ArrayList<>(classIds);
-		}
-		if (StringUtils.hasText(student.getDeptId())) {
-			classIds.add(student.getDeptId().trim());
-		}
-		List<UserDept> extraBindings = userDeptMapper
-				.selectList(Wrappers.<UserDept>lambdaQuery().eq(UserDept::getUserId, student.getId())
-						.orderByAsc(UserDept::getCreateAt));
-		for (UserDept binding : extraBindings) {
-			if (binding != null && StringUtils.hasText(binding.getDeptId())) {
-				classIds.add(binding.getDeptId().trim());
-			}
-		}
-		if (classIds.isEmpty()) {
-			return new ArrayList<>();
-		}
-		Map<String, Dept> deptMap = deptMapper.selectBatchIds(classIds).stream()
-				.filter(d -> d != null && StringUtils.hasText(d.getId()))
-				.collect(Collectors.toMap(Dept::getId, d -> d, (a, b) -> a));
-		Date now = new Date();
-		List<String> activeClassIds = new ArrayList<>();
-		for (String classId : classIds) {
-			Dept dept = deptMap.get(classId);
-			if (dept == null || Dept.STATUS_DISABLED.equals(dept.getStatus())) {
-				continue;
-			}
-			if (dept.getValidFrom() != null && now.before(dept.getValidFrom())) {
-				continue;
-			}
-			if (dept.getValidTo() != null && now.after(dept.getValidTo())) {
-				continue;
-			}
-			activeClassIds.add(classId);
-		}
-		return activeClassIds;
+		return ClassResourceSupport.studentClassIds(userDeptMapper, deptMapper, student);
 	}
 
-	/** 学生班级上、某个资源的全部分配行（主班在前；含 status=0 的行，用来区分「关闭」与「未分配」） */
 	private List<ClassResource> loadAssignments(String resourceType, String resourceId, List<String> classIds) {
-		if (!StringUtils.hasText(resourceId) || CollectionUtils.isEmpty(classIds)) {
-			return new ArrayList<>();
-		}
-		List<ClassResource> rows = classResourceMapper
-				.selectList(Wrappers.<ClassResource>lambdaQuery()
-						.eq(ClassResource::getResourceType, resourceType)
-						.eq(ClassResource::getResourceId, resourceId).in(ClassResource::getClassId, classIds));
-		if (rows.size() > 1) {
-			Map<String, Integer> order = new HashMap<>();
-			for (int index = 0; index < classIds.size(); index++) {
-				order.put(classIds.get(index), index);
-			}
-			rows.sort(Comparator.comparingInt((ClassResource row) -> order.getOrDefault(row.getClassId(),
-					Integer.MAX_VALUE)));
-		}
-		return rows;
+		return ClassResourceSupport.loadAssignments(classResourceMapper, resourceType, resourceId, classIds);
 	}
 
 }

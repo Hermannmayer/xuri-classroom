@@ -132,42 +132,9 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 			+ " WHERE cr.resource_id = t_repo.id AND cr.resource_type = 'repo' AND cr.is_deleted = 0"
 			+ " AND cr.class_id IN (" + UserDeptScopeService.DEPT_SCOPE_SQL + "))";
 
-	/** 题库列表排序：只接受白名单字段，避免前端传任意列造成 SQL 注入式排序 */
 	private void applyRepoOrder(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Repo> wrapper,
 			RepoQuery query) {
-		boolean desc = Boolean.TRUE.equals(query.getSortDesc());
-		String sortBy = query.getSortBy() == null ? "" : query.getSortBy();
-		switch (sortBy) {
-			case "name":
-
-
-				wrapper.last("ORDER BY CONVERT(name USING gbk) " + (desc ? "DESC" : "ASC"));
-				break;
-			case "category":
-
-				wrapper.last("ORDER BY CONVERT(COALESCE(category, '') USING gbk) " + (desc ? "DESC" : "ASC"));
-				break;
-			case "mode":
-
-				wrapper.last("ORDER BY mode " + (desc ? "DESC" : "ASC"));
-				break;
-			case "tag":
-
-
-				wrapper.last("ORDER BY COALESCE(tag, '') " + (desc ? "DESC" : "ASC"));
-				break;
-			case "total":
-
-				wrapper.last("ORDER BY (SELECT COUNT(*) FROM t_template tt WHERE tt.repo_id = t_repo.id AND tt.is_deleted = 0) "
-						+ (desc ? "DESC" : "ASC"));
-				break;
-			case "updateAt":
-				wrapper.orderBy(true, !desc, Repo::getUpdateAt);
-				break;
-			default:
-				wrapper.orderBy(true, !desc, Repo::getCreateAt);
-				break;
-		}
+		RepoQueryHelper.applyRepoOrder(wrapper, query);
 	}
 
 	@Override
@@ -197,273 +164,37 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		return result;
 	}
 
-	/** 批量回填题库创建人名称：列表一次查全，避免逐行查库；查不到的名字保持为空 */
 	private void fillCreatorNames(List<RepoView> views) {
-		if (CollectionUtils.isEmpty(views)) {
-			return;
-		}
-		List<String> userIds = views.stream().map(RepoView::getCreateBy)
-				.filter(org.springframework.util.StringUtils::hasText).distinct().collect(Collectors.toList());
-		if (userIds.isEmpty()) {
-			return;
-		}
-		Map<String, String> names = userMapper.selectBatchIds(userIds).stream()
-				.collect(Collectors.toMap(User::getId, user -> user.getName() == null ? "" : user.getName(),
-						(left, right) -> left));
-		views.forEach(view -> view.setCreateByName(names.get(view.getCreateBy())));
+		RepoQueryHelper.fillCreatorNames(views, userMapper);
 	}
 
-	/** 题库可见性（listRepo 与 listRepoCategories 共用） */
 	private void applyRepoVisibility(
 			com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Repo> wrapper, String currentUserId,
 			boolean memberOnly) {
-		if (SecurityContextUtils.isAdmin()) {
-			return;
-		}
-
-		User current = userMapper.selectById(currentUserId);
-		if (current != null && "student".equals(current.getUserType())) {
-			Set<String> extRepoIds = classResourceService.listStudentExtensionRepoIds(currentUserId);
-			if (extRepoIds != null && !extRepoIds.isEmpty()) {
-				wrapper.and(w -> w.apply(CLASS_REPO_ASSIGN_SQL, currentUserId).or().in(Repo::getId, extRepoIds));
-			}
-			else {
-				wrapper.apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
-			}
-			return;
-		}
-		wrapper.and(x -> {
-			if (memberOnly) {
-
-				x.eq(Repo::getCreateBy, currentUserId).or().eq(Repo::getShared, true).or().apply(
-						"EXISTS (SELECT 1 FROM t_repo_partner rp WHERE rp.repo_id = t_repo.id AND (rp.user_id = {0} OR (rp.dept_id IS NOT NULL AND rp.dept_id IN ("
-								+ UserDeptScopeService.DEPT_SCOPE_SQL + "))))",
-						currentUserId)
-
-						.or().apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
-			}
-			else {
-				x.eq(Repo::getCreateBy, currentUserId).or(y -> y.eq(Repo::getShared, true)).or().apply(
-						"EXISTS (SELECT 1 FROM t_repo_partner rp WHERE rp.repo_id = t_repo.id AND (rp.user_id = {0} OR (rp.dept_id IS NOT NULL AND rp.dept_id IN ("
-								+ UserDeptScopeService.DEPT_SCOPE_SQL + "))))",
-						currentUserId)
-
-						.or().apply(CLASS_REPO_ASSIGN_SQL, currentUserId);
-			}
-		});
+		RepoQueryHelper.applyRepoVisibility(wrapper, currentUserId, memberOnly, userMapper, classResourceService);
 	}
 
-	/** 题库分类/文件夹列表：目录登记表 + t_repo 现有 category 的 distinct 值，扁平返回 */
 	@Override
 	public List<RepoCategoryView> listRepoCategories() {
 		String currentUserId = SecurityContextUtils.getUserId();
-
 		com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Repo> repoWrapper = Wrappers
 				.<Repo>lambdaQuery().select(Repo::getId, Repo::getCategory);
 		applyRepoVisibility(repoWrapper, currentUserId, false);
-		Map<String, Integer> repoCounts = new LinkedHashMap<>();
-		for (Repo repo : list(repoWrapper)) {
-			if (repo == null) {
-				continue;
-			}
-			repoCounts.merge(normalizeCategoryPath(repo.getCategory()), 1, Integer::sum);
-		}
-
-
-		Map<String, RepoCategory> registryByPath = new LinkedHashMap<>();
-		for (RepoCategory category : repoCategoryMapper.selectList(Wrappers.<RepoCategory>lambdaQuery())) {
-			if (category == null || !StringUtils.hasText(category.getPath())) {
-				continue;
-			}
-			registryByPath.put(normalizeCategoryPath(category.getPath()), category);
-		}
-
-
-		Set<String> paths = new LinkedHashSet<>(registryByPath.keySet());
-		for (String path : repoCounts.keySet()) {
-			if (StringUtils.hasText(path)) {
-				paths.add(path);
-			}
-		}
-		Map<String, RepoCategoryView> nodes = new LinkedHashMap<>();
-		for (String path : paths) {
-			String[] segments = path.split(CATEGORY_PATH_SEPARATOR);
-			StringBuilder current = new StringBuilder();
-			for (int i = 0; i < segments.length; i++) {
-				if (i > 0) {
-					current.append(CATEGORY_PATH_SEPARATOR);
-				}
-				current.append(segments[i]);
-				String nodePath = current.toString();
-				if (nodes.containsKey(nodePath)) {
-					continue;
-				}
-				RepoCategoryView view = new RepoCategoryView();
-				view.setName(segments[i]);
-				view.setPath(nodePath);
-				int index = nodePath.lastIndexOf(CATEGORY_PATH_SEPARATOR);
-				view.setParentPath(index < 0 ? null : nodePath.substring(0, index));
-				view.setCount(0);
-				nodes.put(nodePath, view);
-			}
-		}
-
-		registryByPath.forEach((path, category) -> {
-			RepoCategoryView view = nodes.get(path);
-			if (view == null) {
-				return;
-			}
-			view.setId(category.getId());
-			view.setName(category.getName());
-			view.setParentId(category.getParentId());
-		});
-
-
-		repoCounts.forEach((path, count) -> {
-			if (!StringUtils.hasText(path)) {
-				return;
-			}
-			String cursor = path;
-			while (StringUtils.hasText(cursor)) {
-				RepoCategoryView view = nodes.get(cursor);
-				if (view != null) {
-					view.setCount((view.getCount() == null ? 0 : view.getCount()) + count);
-				}
-				int index = cursor.lastIndexOf(CATEGORY_PATH_SEPARATOR);
-				cursor = index < 0 ? null : cursor.substring(0, index);
-			}
-		});
-
-
-		Integer uncategorized = repoCounts.get("");
-		if (uncategorized != null && uncategorized > 0) {
-			RepoCategoryView view = new RepoCategoryView();
-			view.setName(UNCATEGORIZED_NAME);
-			view.setPath("");
-			view.setCount(uncategorized);
-			nodes.put("", view);
-		}
-
-
-		Map<String, List<RepoCategoryView>> children = new LinkedHashMap<>();
-		List<RepoCategoryView> roots = new ArrayList<>();
-		for (RepoCategoryView view : nodes.values()) {
-			String parentPath = view.getParentPath();
-			if (StringUtils.hasText(parentPath) && nodes.containsKey(parentPath)) {
-				children.computeIfAbsent(parentPath, key -> new ArrayList<>()).add(view);
-			}
-			else {
-				roots.add(view);
-			}
-		}
-		Comparator<RepoCategoryView> byName = Comparator.comparing(RepoCategoryView::getName,
-				Comparator.nullsLast(String::compareTo));
-		roots.sort(byName);
-		children.values().forEach(list -> list.sort(byName));
-		List<RepoCategoryView> result = new ArrayList<>();
-		LinkedList<RepoCategoryView> queue = new LinkedList<>(roots);
-		while (!queue.isEmpty()) {
-			RepoCategoryView view = queue.removeFirst();
-			result.add(view);
-			List<RepoCategoryView> sub = children.get(view.getPath());
-			if (sub != null) {
-				queue.addAll(0, sub);
-			}
-		}
-		return result;
+		return RepoQueryHelper.listRepoCategories(currentUserId, list(repoWrapper), repoCategoryMapper,
+				this::normalizeCategoryPath, CATEGORY_PATH_SEPARATOR, UNCATEGORIZED_NAME);
 	}
 
 	@Override
 	public void createRepoCategory(RepoCategoryRequest request) {
-		if (request == null || !StringUtils.hasText(request.getName())) {
-			throw new ValidationException("分类名不能为空");
-		}
-		String name = request.getName().trim();
-		if (name.contains(CATEGORY_PATH_SEPARATOR)) {
-			throw new ValidationException("分类名不能包含 /");
-		}
-
-		RepoCategory parent = null;
-		if (StringUtils.hasText(request.getParentId())) {
-			parent = repoCategoryMapper.selectById(request.getParentId());
-			if (parent == null) {
-				throw new ValidationException("上级分类不存在，请刷新后重试");
-			}
-		}
-		String parentPath = parent != null ? normalizeCategoryPath(parent.getPath())
-				: normalizeCategoryPath(request.getParentPath());
-		String path = StringUtils.hasText(parentPath) ? parentPath + CATEGORY_PATH_SEPARATOR + name : name;
-		if (path.length() > 255) {
-			throw new ValidationException("分类层级过深");
-		}
-		Long exists = repoCategoryMapper
-				.selectCount(Wrappers.<RepoCategory>lambdaQuery().eq(RepoCategory::getPath, path));
-		if (exists != null && exists > 0) {
-			throw new ValidationException("分类已存在");
-		}
-		RepoCategory category = new RepoCategory();
-		category.setName(name);
-		category.setParentId(parent == null ? null : parent.getId());
-		category.setPath(path);
-		try {
-			repoCategoryMapper.insert(category);
-		}
-		catch (DuplicateKeyException e) {
-
-			throw new ValidationException("分类已存在");
-		}
+		RepoQueryHelper.createRepoCategory(request, repoCategoryMapper, this::normalizeCategoryPath,
+				CATEGORY_PATH_SEPARATOR);
 	}
 
-	/** 分类改名：登记表与题库归属的 path 前缀在同一个事务里一起换，子分类跟着换前缀 */
 	@Override
 	public void renameRepoCategory(RepoCategoryRequest request) {
-		String oldPath = normalizeCategoryPath(request == null ? null : request.getPath());
-		if (!StringUtils.hasText(oldPath)) {
-			throw new ValidationException("分类不能为空");
-		}
-		if (request.getName() == null || !StringUtils.hasText(request.getName().trim())) {
-			throw new ValidationException("分类名不能为空");
-		}
-		String name = request.getName().trim();
-		if (name.contains(CATEGORY_PATH_SEPARATOR)) {
-			throw new ValidationException("分类名不能包含 /");
-		}
-		if (name.length() > MAX_CATEGORY_NAME_LENGTH) {
-			throw new ValidationException("分类名最多 " + MAX_CATEGORY_NAME_LENGTH + " 个字符");
-		}
-		int index = oldPath.lastIndexOf(CATEGORY_PATH_SEPARATOR);
-		String newPath = index < 0 ? name : oldPath.substring(0, index + 1) + name;
-		if (newPath.length() > MAX_CATEGORY_PATH_LENGTH) {
-			throw new ValidationException("分类层级过深");
-		}
-		RepoMapper repoMapper = getBaseMapper();
-		if (repoCategoryMapper.countSubtree(oldPath) == 0 && repoMapper.countReposInCategory(oldPath) == 0) {
-			throw new ValidationException("分类不存在，请刷新后重试");
-		}
-		if (newPath.equals(oldPath)) {
-			return;
-		}
-		if (repoCategoryMapper.countSubtree(newPath) > 0 || repoMapper.countReposInCategory(newPath) > 0) {
-			throw new ValidationException("分类已存在");
-		}
-		if (SecurityContextUtils.isAdmin()) {
-			Integer longest = repoMapper.selectMaxRepoCategoryLength(oldPath);
-			if (longest != null && longest - oldPath.length() + newPath.length() > MAX_REPO_CATEGORY_LENGTH) {
-				throw new ValidationException(
-						"改名后分类下题库的路径会超过 " + MAX_REPO_CATEGORY_LENGTH + " 个字符，请换个短一点的名字");
-			}
-			try {
-				repoCategoryMapper.updateSubtreePath(oldPath, newPath);
-				repoMapper.updateCategoryPrefix(oldPath, newPath);
-			}
-			catch (DuplicateKeyException e) {
-				throw new ValidationException("分类已存在");
-			}
-			repoCategoryMapper.update(null, Wrappers.<RepoCategory>lambdaUpdate()
-					.eq(RepoCategory::getPath, newPath).set(RepoCategory::getName, name));
-			return;
-		}
-		mutateCategorySubtreeScoped(oldPath, newPath, name, null, false);
+		RepoQueryHelper.renameRepoCategory(request, repoCategoryMapper, getBaseMapper(), this::normalizeCategoryPath,
+				CATEGORY_PATH_SEPARATOR, MAX_CATEGORY_NAME_LENGTH, MAX_CATEGORY_PATH_LENGTH, MAX_REPO_CATEGORY_LENGTH,
+				(oldPath, newPath, name) -> mutateCategorySubtreeScoped(oldPath, newPath, name, null, false));
 	}
 
 	/** 移动分类：整棵子树换前缀、题库归属同事务跟换，并拒绝移到自身或自己的子分类下 */
@@ -1013,509 +744,81 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 	 * @return 待入库的题目模板
 	 */
 	private List<TemplateRequest> parseWordToTemplate(MultipartFile file, String repoId) {
-		ImportPreview preview = new WordQuestionParser(file).parse();
-		Map<String, String> urls = new HashMap<>();
-		if (preview.getAttachments() != null) {
-			preview.getAttachments().forEach((token, data) -> {
-				String url = QuestionImageUploader.uploadPreviewUrl(fileService, data);
-				if (url != null) {
-					urls.put(token, url);
-				}
-			});
-		}
-		List<TemplateRequest> templates = new ArrayList<>();
-		int serial = maxSerialNo(repoId);
-		for (SurveySchema schema : preview.getFlat()) {
-			resolveImageTokens(schema, urls);
-			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
-					.mode(ProjectModeEnum.exam).name(SchemaHelper.trimHtmlTag(schema.getTitle()))
-					.chapter(schema.getChapter()).difficulty(schema.getDifficulty()).template(schema).build());
-		}
-		if (templates.isEmpty()) {
-			throw new ErrorCodeException(ErrorCode.FileParseError, "未识别到题目，请检查 Word 模板格式");
-		}
-		return templates;
+		return RepoImportParseHelper.parseWordToTemplate(file, repoId, fileService, templateService);
 	}
 
 	private void resolveImageTokens(SurveySchema node, Map<String, String> urls) {
-		if (node == null) {
-			return;
-		}
-		String title = node.getTitle();
-		if (title != null && title.contains("[[IMG:")) {
-			for (Map.Entry<String, String> entry : urls.entrySet()) {
-				title = title.replace(entry.getKey(), QuestionImageUploader.imgHtml(entry.getValue()));
-			}
-			boolean hasImage = title.contains("<img");
-			title = title.replaceAll("\\s*\\[\\[IMG:\\d+\\]\\]", "").trim();
-			node.setTitle(title);
-			if (hasImage) {
-				if (node.getAttribute() == null) {
-					node.setAttribute(new SurveySchema.Attribute());
-				}
-				node.getAttribute().setRichTitle(true);
-			}
-		}
-		if (node.getChildren() != null) {
-			node.getChildren().forEach(child -> resolveImageTokens(child, urls));
-		}
-		if (node.getDataSource() != null && node.getChildren() != null) {
-			for (SurveySchema.DataSource dataSource : node.getDataSource()) {
-				node.getChildren().stream()
-						.filter(child -> dataSource != null && dataSource.getValue() != null
-								&& dataSource.getValue().equals(child.getId()))
-						.findFirst().ifPresent(child -> dataSource.setLabel(child.getTitle()));
-			}
-		}
+		RepoImportParseHelper.resolveImageTokens(node, urls);
 	}
 
-	/**
-	 * 题库内现有题目的最大数字序号，导入新题从其后追加，避免按序号匹配覆写旧题
-	 * @param repoId 题库ID
-	 * @return 最大序号，没有题目时为 0
-	 */
 	private int maxSerialNo(String repoId) {
-		if (!StringUtils.hasText(repoId)) {
-			return 0;
-		}
-		return templateService
-				.list(Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId).select(Template::getSerialNo))
-				.stream().map(Template::getSerialNo).filter(s -> s != null && s.matches("\\d{1,9}"))
-				.mapToInt(Integer::parseInt).max().orElse(0);
+		return RepoImportParseHelper.maxSerialNo(repoId, templateService);
 	}
 
-	/** 文本导入：把解析结果转成题库模板条目（序号接在库内最大序号之后，不覆写旧题） */
 	private List<TemplateRequest> parseTextToTemplate(String text, String repoId) {
-		if (!StringUtils.hasText(text)) {
-			throw new ErrorCodeException(ErrorCode.FileParseError, "请提供要导入的题目文本");
-		}
-		ImportPreview preview = new TextQuestionParser(text).parse();
-		List<TemplateRequest> templates = new ArrayList<>();
-		int serial = maxSerialNo(repoId);
-		for (SurveySchema schema : preview.getFlat()) {
-			templates.add(TemplateRequest.builder().serialNo(String.valueOf(++serial))
-					.mode(ProjectModeEnum.exam).name(SchemaHelper.trimHtmlTag(schema.getTitle()))
-					.chapter(schema.getChapter()).difficulty(schema.getDifficulty()).template(schema).build());
-		}
-		if (templates.isEmpty()) {
-			throw new ErrorCodeException(ErrorCode.FileParseError, "未识别到题目，请检查文本格式");
-		}
-		return templates;
+		return RepoImportParseHelper.parseTextToTemplate(text, repoId, templateService);
 	}
 
-	@SneakyThrows
 	private List<TemplateRequest> parseExcelToTemplate(MultipartFile file) {
-		ExcelImportSecurity.validateFile(file);
-		ExcelRowImages rowImages = readExcelImages(file);
-		RepoTemplateExcelParseHelper helper = new RepoTemplateExcelParseHelper(file, rowImages);
-		List<TemplateRequest> templates = helper.parse();
-		attachExcelRowImages(rowImages, templates);
-		for (RepoTemplateExcelParseHelper.ParseWarning warning : helper.getWarnings()) {
-			log.warn("题库导入提示：{}", warning.getMessage());
-		}
-		return templates;
-	}
-
-	private ExcelRowImages readExcelImages(MultipartFile file) {
-		try {
-			ExcelRowImages rowImages = ExcelRowImages.read(file.getBytes());
-			for (ExcelRowImages.Warning warning : rowImages.getWarnings()) {
-				log.warn("题库导入提示：{}", warning.getMessage());
-			}
-			return rowImages;
-		}
-		catch (Exception e) {
-			log.warn("题库导入：读取 Excel 内嵌图片失败，已按无图片导入：{}", e.getMessage());
-			return ExcelRowImages.empty();
-		}
-	}
-
-	/** 题库导入也吃 Excel 内嵌图片：按选项列挂到选项，其余按行挂到题干 */
-	private void attachExcelRowImages(ExcelRowImages rowImages, List<TemplateRequest> templates) {
-		int attached = QuestionImageUploader.attachRowImages(fileService, templates, rowImages);
-		if (attached > 0) {
-			log.info("题库导入：已把 {} 张 Excel 内嵌图片挂到选项/题干", attached);
-		}
+		return RepoImportParseHelper.parseExcelToTemplate(file, fileService);
 	}
 
 	@Override
 	public PaginationResponse<UserBookView> listUserBook(UserBookQuery query) {
-		Page<UserBook> page = userBookService.pageByQuery(query,
-				Wrappers.<UserBook>lambdaQuery().like(query.getName() != null, UserBook::getName, query.getName())
-						.eq(query.getType() != null, UserBook::getType, query.getType())
-						.ge(query.getStartDate() != null, UserBook::getCreateAt, query.getStartDate())
-						.le(query.getEndDate() != null, UserBook::getCreateAt, query.getEndDate())
-
-						.ge(query.getWrongTimesMin() != null, UserBook::getWrongTimes, query.getWrongTimesMin())
-
-						.eq(query.getStatus() != null, UserBook::getStatus, query.getStatus())
-
-						.eq(isNotBlank(query.getProjectId()), UserBook::getProjectId, query.getProjectId())
-						.eq(isNotBlank(query.getRepoId()), UserBook::getRepoId, query.getRepoId())
-						.eq(UserBook::getCreateBy, SecurityContextUtils.getUserId()));
-		List<UserBook> records = page.getRecords();
-		List<UserBookView> views = userBookViewMapper.toView(records);
-		fillAvailability(views, records);
-		return new PaginationResponse<>(page.getTotal(), views);
+		return RepoUserBookHelper.listUserBook(query, userBookService, userBookViewMapper, templateService,
+				projectMapper);
 	}
 
-	/** 递归在试卷结构中查找指定 id 的题目节点（保留富文本与解析） */
 	private SurveySchema findQuestionInSurvey(SurveySchema root, String questionId) {
-		if (root == null || !StringUtils.hasText(questionId)) {
-			return null;
-		}
-		if (questionId.equals(root.getId()) && root.getType() != null
-				&& SurveySchema.QuestionType.dataType().contains(root.getType())) {
-			return root;
-		}
-		if (root.getChildren() != null) {
-			for (SurveySchema child : root.getChildren()) {
-				SurveySchema found = findQuestionInSurvey(child, questionId);
-				if (found != null) {
-					return found;
-				}
-			}
-		}
-		return null;
+		return RepoUserBookHelper.findQuestionInSurvey(root, questionId);
 	}
 
-	/** 直接查库取来源试卷结构，避免在事务内调用 @Transactional 代理抛异常污染外层事务 */
 	private SurveySchema findProjectSurveyQuietly(String projectId) {
-		if (!StringUtils.hasText(projectId)) {
-			return null;
-		}
-		if (ExerciseProjectTemplate.EXERCISE_PROJECT_ID.equals(projectId)) {
-			ProjectView exercise = ExerciseProjectTemplate.getExerciseTemplate();
-			return exercise != null ? exercise.getSurvey() : null;
-		}
-		Project project = projectMapper.selectById(projectId);
-		return project != null ? project.getSurvey() : null;
+		return RepoUserBookHelper.findProjectSurveyQuietly(projectId, projectMapper);
 	}
 
 	private SurveySchema resolveBookQuestionSchema(UserBook userBook) {
-		if (StringUtils.hasText(userBook.getTemplateId())) {
-			Template template = templateService.findReadableTemplate(userBook.getTemplateId());
-			if (template != null && template.getTemplate() != null) {
-				SurveySchema schema = template.getTemplate().deepCopy();
-				schema.setId(template.getId());
-				return schema;
-			}
-		}
-		if (userBook.getQuestionSnapshot() != null) {
-			SurveySchema snap = userBook.getQuestionSnapshot().deepCopy();
-			if (!StringUtils.hasText(snap.getId()) && StringUtils.hasText(userBook.getTemplateId())) {
-				snap.setId(userBook.getTemplateId());
-			}
-			return snap;
-		}
-		if (StringUtils.hasText(userBook.getProjectId()) && StringUtils.hasText(userBook.getTemplateId())) {
-			SurveySchema projectSurvey = findProjectSurveyQuietly(userBook.getProjectId());
-			if (projectSurvey != null) {
-				SurveySchema fromProject = findQuestionInSurvey(projectSurvey, userBook.getTemplateId());
-				if (fromProject != null) {
-					return fromProject.deepCopy();
-				}
-			}
-		}
-		return null;
+		return RepoUserBookHelper.resolveBookQuestionSchema(userBook, templateService, projectMapper);
 	}
 
-	/** 给每条记录标出「这道题还能不能打开」：依次检查题库、题目快照与来源试卷 */
 	private void fillAvailability(List<UserBookView> views, List<UserBook> records) {
-		if (CollectionUtils.isEmpty(views)) {
-			return;
-		}
-		Map<String, UserBook> recordById = new HashMap<>();
-		if (records != null) {
-			for (UserBook record : records) {
-				if (record.getId() != null) {
-					recordById.put(record.getId(), record);
-				}
-			}
-		}
-		Map<String, String> reasonCache = new HashMap<>();
-		Map<String, SurveySchema> projectSurveyCache = new HashMap<>();
-		for (UserBookView view : views) {
-			String templateId = view.getTemplateId();
-			String cacheKey = templateId == null ? "" : templateId;
-			String reason = reasonCache.computeIfAbsent(cacheKey,
-					key -> templateService.unreadableReason(key.isEmpty() ? null : key));
-			if (reason == null) {
-				view.setAvailable(true);
-				view.setUnavailableReason(null);
-				continue;
-			}
-			UserBook record = recordById.get(view.getId());
-			if (record != null && record.getQuestionSnapshot() != null) {
-				view.setAvailable(true);
-				view.setUnavailableReason(null);
-				continue;
-			}
-			if (StringUtils.hasText(view.getProjectId()) && StringUtils.hasText(templateId)) {
-				SurveySchema survey = projectSurveyCache.computeIfAbsent(view.getProjectId(),
-						this::findProjectSurveyQuietly);
-				if (findQuestionInSurvey(survey, templateId) != null) {
-					view.setAvailable(true);
-					view.setUnavailableReason(null);
-					continue;
-				}
-			}
-			view.setAvailable(false);
-			view.setUnavailableReason(reason);
-		}
+		RepoUserBookHelper.fillAvailability(views, records, templateService, projectMapper);
 	}
 
 	@Override
 	public SurveySchema getUserBookQuestion(String id, Boolean withAnswer) {
-		UserBook userBook = userBookService.getOne(Wrappers.<UserBook>lambdaQuery().eq(UserBook::getId, id)
-				.eq(UserBook::getCreateBy, SecurityContextUtils.getUserId()));
-		if (userBook == null) {
-			throw new AccessDeniedException("笔记不存在或无权查看");
-		}
-		SurveySchema schema = resolveBookQuestionSchema(userBook);
-		if (schema == null) {
-			throw new ValidationException("这道题现在打不开：原题已从题库与来源试卷中移除，可在错题本列表中清理该条记录。");
-		}
-		if (!Boolean.TRUE.equals(withAnswer)) {
-			SchemaHelper.ignoreAttributes(schema, "examCorrectAnswer", "examScore", "examMatchRule", "examAnalysis");
-		}
-		return schema;
+		return RepoUserBookHelper.getUserBookQuestion(id, withAnswer, userBookService, templateService, projectMapper);
 	}
 
 	@Override
 	public void createUserBook(UserBookRequest request) {
-		UserBook userBook = userBookViewMapper.fromRequest(request);
-		if (UserBookServiceImpl.BOOK_TYPE_FAVORITE.equals(request.getType())) {
-			assertFavoriteAllowed(request.getProjectId());
-			fillFavoriteMeta(userBook, request);
-		}
-		userBookService.save(userBook);
+		RepoUserBookHelper.createUserBook(request, userBookService, userBookViewMapper, projectService, templateService,
+				answerService);
 	}
 
 	@Override
 	public List<String> listFavoriteTemplateIds() {
-		return userBookService
-				.list(Wrappers.<UserBook>lambdaQuery().eq(UserBook::getCreateBy, SecurityContextUtils.getUserId())
-						.eq(UserBook::getType, UserBookServiceImpl.BOOK_TYPE_FAVORITE).select(UserBook::getTemplateId))
-				.stream().map(UserBook::getTemplateId).filter(StringUtils::hasText).distinct()
-				.collect(Collectors.toList());
+		return RepoUserBookHelper.listFavoriteTemplateIds(userBookService);
 	}
 
 	@Override
 	public boolean toggleFavorite(UserBookRequest request) {
-		if (!StringUtils.hasText(request.getTemplateId())) {
-			throw new ValidationException("缺少题目 id");
-		}
-		assertFavoriteAllowed(request.getProjectId());
-		String userId = SecurityContextUtils.getUserId();
-		LambdaQueryWrapper<UserBook> query = Wrappers.<UserBook>lambdaQuery()
-				.eq(UserBook::getTemplateId, request.getTemplateId())
-				.eq(UserBook::getType, UserBookServiceImpl.BOOK_TYPE_FAVORITE).eq(UserBook::getCreateBy, userId);
-		if (StringUtils.hasText(request.getProjectId())) {
-			query.eq(UserBook::getProjectId, request.getProjectId());
-		}
-		else {
-			query.isNull(UserBook::getProjectId);
-		}
-		UserBook existing = userBookService.getOne(query.last("LIMIT 1"));
-		if (existing != null) {
-			userBookService.removeById(existing.getId());
-			return false;
-		}
-		UserBook favorite = new UserBook();
-		favorite.setTemplateId(request.getTemplateId());
-		favorite.setType(UserBookServiceImpl.BOOK_TYPE_FAVORITE);
-		favorite.setProjectId(StringUtils.hasText(request.getProjectId()) ? request.getProjectId() : null);
-		fillFavoriteMeta(favorite, request);
-		userBookService.save(favorite);
-		return true;
+		return RepoUserBookHelper.toggleFavorite(request, userBookService, projectService, templateService,
+				answerService);
 	}
 
 	private void assertFavoriteAllowed(String projectId) {
-		if (!StringUtils.hasText(projectId)) {
-			return;
-		}
-		ProjectView project = projectService.getProject(projectId);
-		if (project != null && project.getSetting() != null && project.getSetting().getExamSetting() != null
-				&& Boolean.FALSE.equals(project.getSetting().getExamSetting().getFavoriteEnabled())) {
-			throw new ValidationException("本场考试已禁止收藏题目");
-		}
+		RepoUserBookHelper.assertFavoriteAllowed(projectId, projectService);
 	}
 
 	private void fillFavoriteMeta(UserBook userBook, UserBookRequest request) {
-		String name = request.getName();
-		String repoId = request.getRepoId();
-		if (StringUtils.hasText(request.getTemplateId())) {
-			Template template = templateService.findReadableTemplate(request.getTemplateId());
-			if (template != null) {
-				name = StringUtils.hasText(template.getName()) ? template.getName() : name;
-				repoId = template.getRepoId();
-				if (template.getTemplate() != null) {
-					SurveySchema snap = template.getTemplate().deepCopy();
-					snap.setId(template.getId());
-					userBook.setQuestionSnapshot(snap);
-				}
-			}
-			else if (StringUtils.hasText(request.getProjectId())) {
-				// 校验用户是否有权读取该项目：管理员/项目管理者，或本人已有该项目的作答记录
-				String pid = request.getProjectId();
-				String uid = SecurityContextUtils.getUserId();
-				boolean allowedProject = SecurityContextUtils.isAdmin()
-						|| SecurityContextUtils.hasAuthority("project:update")
-						|| (StringUtils.hasText(uid) && answerService.count(Wrappers.<cn.surveyking.server.domain.model.Answer>lambdaQuery()
-								.eq(cn.surveyking.server.domain.model.Answer::getProjectId, pid)
-								.eq(cn.surveyking.server.domain.model.Answer::getCreateBy, uid)) > 0);
-				if (!allowedProject) {
-					throw new AccessDeniedException("无权收藏该项目的题目");
-				}
-				ProjectView proj = projectService.getProject(pid);
-				if (proj != null && proj.getSurvey() != null) {
-					SurveySchema fromProject = findQuestionInSurvey(proj.getSurvey(), request.getTemplateId());
-					if (fromProject != null) {
-						SurveySchema snap = fromProject.deepCopy();
-						if (!SecurityContextUtils.isAdmin()
-								&& !SecurityContextUtils.hasAuthority("project:update")) {
-							SchemaHelper.ignoreAttributes(snap, "examCorrectAnswer", "examAnalysis");
-						}
-						userBook.setQuestionSnapshot(snap);
-					}
-				}
-			}
-		}
-		userBook.setName(StringUtils.hasText(name) ? name : "题目 " + request.getTemplateId());
-		userBook.setRepoId(repoId);
+		RepoUserBookHelper.fillFavoriteMeta(userBook, request, templateService, answerService, projectService);
 	}
 
 	@Override
 	public UserBookView updateUserBook(UserBookRequest request) {
-		UserBookView result = new UserBookView();
-		UserBook userBook = userBookViewMapper.fromRequest(request);
-		boolean noteProvided = request.getNote() != null;
-		String normalizedNote = noteProvided ? request.getNote().trim() : null;
-		userBook.setNote(normalizedNote);
-		UserBook existingUserBook = null;
-		if (userBook.getId() != null) {
-			assertOwnedUserBook(userBook.getId());
-			existingUserBook = userBookService.getById(userBook.getId());
-		}
-		else if (StringUtils.hasText(request.getTemplateId())) {
-			List<UserBook> userBooks = userBookService
-					.list(Wrappers.<UserBook>lambdaQuery().eq(UserBook::getTemplateId, request.getTemplateId())
-							.eq(UserBook::getCreateBy, SecurityContextUtils.getUserId())
-							.orderByDesc(UserBook::getUpdateAt).orderByDesc(UserBook::getCreateAt));
-			existingUserBook = selectUserBookForUpdate(userBooks, request);
-			if (existingUserBook != null) {
-				userBook.setId(existingUserBook.getId());
-			}
-		}
-		if (noteProvided && !StringUtils.hasText(normalizedNote) && request.getAnswer() == null
-				&& request.getPracticeCorrect() == null) {
-			clearUserBookNote(existingUserBook);
-			return result;
-		}
-		if (request.getPracticeCorrect() != null && existingUserBook != null) {
-			if (Boolean.TRUE.equals(request.getPracticeCorrect())) {
-				int nextCorrect = Optional.ofNullable(existingUserBook.getCorrectTimes()).orElse(0) + 1;
-				userBook.setCorrectTimes(nextCorrect);
-				result.setCorrectTimes(nextCorrect);
-				if (nextCorrect >= 2 && request.getStatus() == null) {
-					userBook.setStatus(1);
-					result.setStatus(1);
-				}
-			}
-			else {
-				int nextWrong = Optional.ofNullable(existingUserBook.getWrongTimes()).orElse(0) + 1;
-				userBook.setWrongTimes(nextWrong);
-				userBook.setCorrectTimes(0);
-				result.setWrongTimes(nextWrong);
-				result.setCorrectTimes(0);
-				if (Objects.equals(existingUserBook.getStatus(), 1) && request.getStatus() == null) {
-					userBook.setStatus(0);
-					result.setStatus(0);
-				}
-			}
-		}
-		else if (request.getAnswer() != null) {
-			Template template = templateService.getReadableTemplate(request.getTemplateId());
-			userBook.setRepoId(template.getRepoId());
-			userBook.setName(template.getName());
-			userBook.setType(BOOK_TYPE_WRONG);
-
-			SurveySchema schema = template.getTemplate();
-			if (schema == null) {
-				throw new ValidationException("题目内容缺失");
-			}
-			SurveySchema.Attribute attribute = schema.getAttribute();
-			if (attribute == null) {
-				attribute = SurveySchema.Attribute.builder().build();
-				schema.setAttribute(attribute);
-			}
-			attribute.setExamScore(5.0);
-			schema.setId(template.getId());
-			AnswerScoreEvaluator answerScoreEvaluator = new AnswerScoreEvaluator(schema,
-					request.getAnswer());
-			Double qScore = answerScoreEvaluator.eval();
-			UserInfo userInfo = SecurityContextUtils.getUser();
-			int baseCorrect = existingUserBook == null ? 0
-					: Optional.ofNullable(existingUserBook.getCorrectTimes()).orElse(0);
-			int baseWrong = existingUserBook == null ? 0
-					: Optional.ofNullable(existingUserBook.getWrongTimes()).orElse(0);
-			int threshold = userInfo == null ? 0 : Optional.ofNullable(userInfo.getCorrectTimes()).orElse(0);
-
-			if (qScore != null && qScore > 0) {
-				int nextCorrect = baseCorrect + 1;
-				userBook.setCorrectTimes(nextCorrect);
-				result.setCorrectTimes(nextCorrect);
-				if (threshold > 0 && nextCorrect >= threshold) {
-					userBook.setWrongTimes(0);
-					result.setWrongTimes(0);
-				}
-			}
-			else {
-				int nextWrong = baseWrong + 1;
-				userBook.setWrongTimes(nextWrong);
-				userBook.setCorrectTimes(0);
-				result.setWrongTimes(nextWrong);
-				result.setCorrectTimes(0);
-			}
-
-			result.setQscore(qScore);
-
-			if (request.getAnswerId() != null) {
-				Answer answer = answerService.getOne(Wrappers.<Answer>lambdaQuery()
-						.select(Answer::getId, Answer::getRepoId, Answer::getTempAnswer, Answer::getExamInfo)
-						.eq(Answer::getId, request.getAnswerId())
-						.eq(Answer::getCreateBy, SecurityContextUtils.getUserId()));
-				if (answer == null || !Objects.equals(answer.getRepoId(), template.getRepoId())) {
-					throw new AccessDeniedException("无权修改该答卷的练习记录");
-				}
-				LinkedHashMap tempAnswer = Optional.ofNullable(answer.getTempAnswer()).orElse(new LinkedHashMap());
-				tempAnswer.putAll(request.getAnswer());
-				answer.setTempAnswer(tempAnswer);
-				AnswerExamInfo examInfo = Optional.ofNullable(answer.getExamInfo()).orElse(new AnswerExamInfo());
-				LinkedHashMap<String, Double> questionScore = Optional.ofNullable(examInfo.getQuestionScore())
-						.orElse(new LinkedHashMap<>());
-				examInfo.setQuestionScore(questionScore);
-				questionScore.put(request.getTemplateId(), qScore);
-				answer.setExamInfo(examInfo);
-				answerService.updateById(answer);
-			}
-		}
-		else if (noteProvided && existingUserBook == null) {
-			Template template = templateService.getReadableTemplate(request.getTemplateId());
-			userBook.setRepoId(template.getRepoId());
-			userBook.setName(template.getName());
-			userBook.setType(BOOK_TYPE_WRONG);
-		}
-		if (userBook.getId() != null) {
-			userBookService.updateById(userBook);
-		}
-		else {
-			userBookService.save(userBook);
-		}
-
-		return result;
-
+		return RepoUserBookHelper.updateUserBook(request, userBookService, userBookViewMapper, templateService,
+				answerService, this::assertOwnedUserBook, this::selectUserBookForUpdate, this::clearUserBookNote);
 	}
 
 	private UserBook selectUserBookForUpdate(List<UserBook> userBooks, UserBookRequest request) {
@@ -1602,108 +905,26 @@ public class RepoServiceImpl extends BaseService<RepoMapper, Repo> implements Re
 		response.getOutputStream().write(content);
 	}
 
-	/** 导出题库的全部题目为 xlsx 字节（只拼内容，不碰 HTTP 响应）；返回 xlsx 字节。 */
 	byte[] exportRepoQuestionsBytes(RepoRequest request) {
-		assertReadableRepo(request.getId());
-
-		List<Template> questions = templateService.list(Wrappers.<Template>lambdaQuery()
-				.eq(Template::getRepoId, request.getId())
-				.in(Template::getQuestionType, RepoQuestionExcelExporter.EXPORTABLE_TYPES)
-				.orderByAsc(Template::getQuestionType, Template::getCreateAt));
-		if (CollectionUtils.isEmpty(questions)) {
-
-			throw new ValidationException("题库里没有可导出的题目");
-		}
-		return RepoQuestionExcelExporter.export(questions);
+		return RepoAccessSupport.exportRepoQuestionsBytes(request, templateService, this::assertReadableRepo);
 	}
 
 	private void assertTemplatesBelongToRepo(String repoId, Collection<String> templateIds) {
-		List<String> normalizedIds = normalizeTemplateIds(templateIds);
-		if (normalizedIds.isEmpty()) {
-			return;
-		}
-		long matchedCount = templateService.count(
-				Wrappers.<Template>lambdaQuery().eq(Template::getRepoId, repoId).in(Template::getId, normalizedIds));
-		if (matchedCount != normalizedIds.size()) {
-			throw new AccessDeniedException("模板不存在或不属于当前题库");
-		}
+		RepoAccessSupport.assertTemplatesBelongToRepo(repoId, templateIds, templateService);
 	}
 
 	private List<String> normalizeTemplateIds(Collection<String> templateIds) {
-		if (CollectionUtils.isEmpty(templateIds)) {
-			return Collections.emptyList();
-		}
-		if (templateIds.stream().anyMatch(id -> !StringUtils.hasText(id))) {
-			throw new AccessDeniedException("模板不存在或不属于当前题库");
-		}
-		return templateIds.stream().distinct().collect(Collectors.toList());
+		return RepoAccessSupport.normalizeTemplateIds(templateIds);
 	}
 
 	private void assertManageRepo(String repoId) {
-		Repo repo = getRepoOrThrow(repoId);
-
-		if (SecurityContextUtils.isAdmin()) {
-			return;
-		}
-		String userId = SecurityContextUtils.getUserId();
-		User current = userMapper.selectById(userId);
-		if (current != null && "student".equals(current.getUserType())) {
-			throw new AccessDeniedException("学员没有题库管理权限");
-		}
-		if (Objects.equals(repo.getCreateBy(), userId)) {
-			return;
-		}
-
-		java.util.Set<String> deptScope = userDeptScopeService.resolveDeptScope(userId);
-		boolean canEdit = repoPartnerMapper
-				.selectList(Wrappers.<RepoPartner>lambdaQuery().eq(RepoPartner::getRepoId, repoId).and(w -> {
-					w.eq(RepoPartner::getUserId, userId);
-					if (!deptScope.isEmpty()) {
-						w.or().isNotNull(RepoPartner::getDeptId).in(RepoPartner::getDeptId, deptScope);
-					}
-				}))
-				.stream().anyMatch(partner -> (partner.getAccessLevel() == null ? 2 : partner.getAccessLevel()) >= 2);
-		if (!canEdit) {
-			throw new AccessDeniedException("无权限管理该题库");
-		}
+		RepoAccessSupport.assertManageRepo(repoId, this::getRepoOrThrow, userMapper, userDeptScopeService,
+				repoPartnerMapper);
 	}
 
 	private void assertReadableRepo(String repoId) {
-		Repo repo = getRepoOrThrow(repoId);
-		String userId = SecurityContextUtils.getUserId();
-
-		User current = userMapper.selectById(userId);
-		if (current != null && "student".equals(current.getUserType())) {
-			if (classResourceService.canStudentReadRepo(repoId)) {
-				return;
-			}
-			throw new AccessDeniedException("无权限访问该题库");
-		}
-
-
-
-		if (SecurityContextUtils.isAdmin() || Objects.equals(repo.getCreateBy(), userId)
-				|| Boolean.TRUE.equals(repo.getShared())) {
-			return;
-		}
-
-
-		if (classResourceService.canStudentReadRepo(repoId)) {
-			return;
-		}
-
-		Set<String> deptScope = userDeptScopeService.resolveDeptScope(userId);
-		long authorized = repoPartnerMapper.selectCount(Wrappers.<RepoPartner>lambdaQuery()
-				.eq(RepoPartner::getRepoId, repoId).and(w -> {
-					w.eq(RepoPartner::getUserId, userId);
-					if (!deptScope.isEmpty()) {
-						w.or(q -> q.isNotNull(RepoPartner::getDeptId).in(RepoPartner::getDeptId, deptScope));
-					}
-				}));
-		if (authorized > 0) {
-			return;
-		}
-		throw new AccessDeniedException("无权限访问该题库");
+		RepoAccessSupport.assertReadableRepo(repoId, this::getRepoOrThrow, userMapper, classResourceService,
+				userDeptScopeService, repoPartnerMapper);
 	}
 
 	private Repo getRepoOrThrow(String repoId) {
