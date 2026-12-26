@@ -14,6 +14,21 @@
 
 <!-- version list -->
 
+## v2.12.13 (2026-12-26)
+
+### 重构
+
+- **oss-server**: 将 `FileServiceImpl`、`RepoServiceImpl`、`ClassResourceService`、`ClassServiceImpl`、`AiRepoAuditServiceImpl`、`OAuthServiceImpl`、`AnswerServiceImpl` 等核心类按薄门面拆分为独立协作者，全部非豁免类压至 `< 1000` 行 (`b9c306f3`, `d4b73780`, `d4651232`)
+- **client**: 将 `Classes`、`Editor`、`PublicAnswer`、`ProjectListView`、`FileManager`、`Repo List`、`Repo Questions` 7 个高频大页面按薄门面拆分为独立视图与 Hook，全部压至 `< 1000` 行 (`f2d7ced5`, `5d53c793`)
+
+### 性能
+
+- **answer**: 服务端自动暂存增加 8–12s 随机抖动，考试与场次倒计时归零自动交卷增加 0–2.5s 随机退避，削平同场考试瞬时惊群尖峰 (`278ce7d2`)
+
+### 工程与构建
+
+- **pwa,build**: 补充 PWA manifest 并锁定 Gradle 依赖 (`3557fa63`)
+
 ## v2.12.12 (2026-12-25)
 
 ### 新功能
