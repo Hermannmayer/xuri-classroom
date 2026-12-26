@@ -219,25 +219,12 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		return view;
 	}
 
-	/** 人：学员 / 老师 / 管理员互斥，合计就是三者之和 */
 	private void fillUsers(DashboardOverviewView.Users users) {
-		long admins = safeCount("users.admin",
-				() -> userMapper.selectCount(new QueryWrapper<User>().apply(ADMIN_USER_SQL)));
-		long students = safeCount("users.student", () -> userMapper
-				.selectCount(new QueryWrapper<User>().eq("user_type", "student").apply("NOT (" + ADMIN_USER_SQL + ")")));
-		long teachers = safeCount("users.teacher", () -> userMapper
-				.selectCount(new QueryWrapper<User>().eq("user_type", "staff").apply("NOT (" + ADMIN_USER_SQL + ")")));
-		users.setAdmin(admins);
-		users.setStudent(students);
-		users.setTeacher(teachers);
-		users.setTotal(admins + students + teachers);
-
-
-		users.setActive7d(safeCount("users.active7d", () -> {
-			List<Map<String, Object>> rows = answerMapper.selectMaps(formalAnswers()
-					.select("COUNT(DISTINCT create_by) AS cnt").isNotNull("create_by").ge("create_at", daysAgo(RECENT_DAYS)));
-			return asLong(firstRow(rows).get("cnt"));
-		}));
+		long admins = safeCount("users.admin", () -> userMapper.selectCount(new QueryWrapper<User>().apply(ADMIN_USER_SQL)));
+		long students = safeCount("users.student", () -> userMapper.selectCount(new QueryWrapper<User>().eq("user_type", "student").apply("NOT (" + ADMIN_USER_SQL + ")")));
+		long teachers = safeCount("users.teacher", () -> userMapper.selectCount(new QueryWrapper<User>().eq("user_type", "staff").apply("NOT (" + ADMIN_USER_SQL + ")")));
+		users.setAdmin(admins); users.setStudent(students); users.setTeacher(teachers); users.setTotal(admins + students + teachers);
+		users.setActive7d(safeCount("users.active7d", () -> asLong(firstRow(answerMapper.selectMaps(formalAnswers().select("COUNT(DISTINCT create_by) AS cnt").isNotNull("create_by").ge("create_at", daysAgo(RECENT_DAYS)))).get("cnt"))));
 	}
 
 	/** 项目：一次 group by (mode, status) 拿到全部计数，再单独解析「进行中」 */
@@ -465,53 +452,11 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 	}
 
 	private Double extractPassScoreFromSetting(String settingJson) {
-		if (!StringUtils.hasText(settingJson)) {
-			return null;
-		}
-		try {
-			JsonNode root = objectMapper.readTree(settingJson);
-			JsonNode examSetting = root.path("examSetting");
-			JsonNode passNode = examSetting.path("passScore");
-			if (passNode.isNumber() && passNode.asDouble() > 0) {
-				return passNode.asDouble();
-			}
-		}
-		catch (Exception ignored) {
-		}
-		return null;
+		return DashboardStatsSupport.extractPassScoreFromSetting(objectMapper, settingJson);
 	}
 
 	private Double extractTotalScoreFromSurvey(String surveyJson) {
-		if (!StringUtils.hasText(surveyJson)) {
-			return null;
-		}
-		try {
-			JsonNode root = objectMapper.readTree(surveyJson);
-			double sum = sumExamScores(root);
-			return sum > 0 ? sum : null;
-		}
-		catch (Exception ignored) {
-			return null;
-		}
-	}
-
-	private double sumExamScores(JsonNode node) {
-		if (node == null || node.isMissingNode() || node.isNull()) {
-			return 0D;
-		}
-		double total = 0D;
-		JsonNode attr = node.path("attribute");
-		JsonNode scoreNode = attr.path("examScore");
-		if (scoreNode.isNumber() && scoreNode.asDouble() > 0) {
-			total += scoreNode.asDouble();
-		}
-		JsonNode children = node.path("children");
-		if (children.isArray()) {
-			for (JsonNode child : children) {
-				total += sumExamScores(child);
-			}
-		}
-		return total;
+		return DashboardStatsSupport.extractTotalScoreFromSurvey(objectMapper, surveyJson);
 	}
 
 	/** AI 用量：近 7 天的调用次数与 token（失败/被拦下的也计入，token 已经花掉了） */
@@ -957,7 +902,6 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 
 
 
-	/** 单个子统计的失败兜底：任何 RuntimeException 都只让这一块变成默认值，其余块照常返回 */
 	private <T> T safe(String block, Supplier<T> supplier, T fallback) {
 		try {
 			T value = supplier.get();
@@ -974,182 +918,80 @@ public class DashboardStatsServiceImpl implements DashboardStatsService {
 		return value == null ? 0L : value;
 	}
 
-	/** 正式交卷的公共条件：temp_save=1 且不是练习记录（练习的 project_id 是伪项目 exercise） */
 	private QueryWrapper<Answer> formalAnswers() {
 		return new QueryWrapper<Answer>().eq("temp_save", FORMAL).ne("project_id", EXERCISE_PROJECT_ID);
 	}
 
 	private static Map<String, Object> firstRow(List<Map<String, Object>> rows) {
-		if (rows == null || rows.isEmpty() || rows.get(0) == null) {
-			return Collections.emptyMap();
-		}
-		return rows.get(0);
+		return DashboardStatsSupport.firstRow(rows);
 	}
 
-	/** 窗口天数：小于 1 按默认 14，超过上限按 90（前端传 365 也不会把响应撑爆） */
 	private static int normalizeDays(int days) {
-		if (days < 1) {
-			return DEFAULT_DAYS;
-		}
-		return Math.min(days, MAX_DAYS);
+		return DashboardStatsSupport.normalizeDays(days);
 	}
 
 	private static Date daysAgo(int days) {
-		return new Date(System.currentTimeMillis() - days * 24L * 3600L * 1000L);
+		return DashboardStatsSupport.daysAgo(days);
 	}
 
 	private static Date startOfToday() {
-		return Date.from(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant());
+		return DashboardStatsSupport.startOfToday();
 	}
 
-	/** 考试时间窗是否包含此刻；两端为空表示不限 */
 	private static boolean isOpen(Long start, Long end, long now) {
-		return (start == null || now >= start) && (end == null || now <= end);
+		return DashboardStatsSupport.isOpen(start, end, now);
 	}
 
-	/** 解析 setting JSON 里的 examSetting.startTime/endTime（epoch 毫秒）；解析不了按「不限时间」 */
 	private Long[] examWindow(String settingJson) {
-		Long[] window = new Long[] { null, null };
-		if (!StringUtils.hasText(settingJson)) {
-			return window;
-		}
-		try {
-			JsonNode root = objectMapper.readTree(settingJson);
-			JsonNode examSetting = root == null ? null : root.get("examSetting");
-			if (examSetting == null || examSetting.isNull()) {
-				return window;
-			}
-			window[0] = epochMillis(examSetting.get("startTime"));
-			window[1] = epochMillis(examSetting.get("endTime"));
-		}
-		catch (RuntimeException e) {
-
-			log.warn("解析项目设置的考试时间窗失败，按不限时间处理", e);
-		}
-		return window;
-	}
-
-	private static Long epochMillis(JsonNode node) {
-		return node == null || node.isNull() || !node.isNumber() ? null : node.asLong();
+		return DashboardStatsSupport.examWindow(objectMapper, settingJson);
 	}
 
 	private static long asLong(Object value) {
-		if (value == null) {
-			return 0L;
-		}
-		if (value instanceof Number number) {
-			return number.longValue();
-		}
-		if (value instanceof Boolean flag) {
-			return flag ? 1L : 0L;
-		}
-		try {
-			return Long.parseLong(String.valueOf(value).trim());
-		}
-		catch (NumberFormatException e) {
-			return 0L;
-		}
+		return DashboardStatsSupport.asLong(value);
 	}
 
 	private static Integer asInteger(Object value) {
-		if (value == null) {
-			return null;
-		}
-		if (value instanceof Number number) {
-			return number.intValue();
-		}
-		try {
-			return Integer.valueOf(String.valueOf(value).trim());
-		}
-		catch (NumberFormatException e) {
-			return null;
-		}
+		return DashboardStatsSupport.asInteger(value);
 	}
 
 	private static Double asDouble(Object value) {
-		if (value == null) {
-			return null;
-		}
-		if (value instanceof Number number) {
-			return number.doubleValue();
-		}
-		try {
-			return Double.valueOf(String.valueOf(value).trim());
-		}
-		catch (NumberFormatException e) {
-			return null;
-		}
+		return DashboardStatsSupport.asDouble(value);
 	}
 
 	private static String asString(Object value) {
-		return value == null ? null : String.valueOf(value);
+		return DashboardStatsSupport.asString(value);
 	}
 
-	/** DATE(create_at) 的取值归一成 yyyy-MM-dd：驱动可能给 java.sql.Date / LocalDate / Timestamp / 字符串 */
 	private static String dayKey(Object value) {
-		if (value == null) {
-			return null;
-		}
-		String text = String.valueOf(value).trim();
-		return text.length() < 10 ? null : text.substring(0, 10);
+		return DashboardStatsSupport.dayKey(value);
 	}
 
-	/** 库里的时间字段归一成 Date：驱动可能给 Timestamp / LocalDateTime / 字符串 */
 	private static Date toDate(Object value) {
-		if (value == null) {
-			return null;
-		}
-		if (value instanceof Date date) {
-			return date;
-		}
-		if (value instanceof java.time.LocalDateTime dateTime) {
-			return Date.from(dateTime.atZone(ZoneId.systemDefault()).toInstant());
-		}
-		if (value instanceof java.time.LocalDate date) {
-			return Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant());
-		}
-		if (value instanceof java.time.Instant instant) {
-			return Date.from(instant);
-		}
-		if (value instanceof Number number) {
-			return new Date(number.longValue());
-		}
-		return null;
+		return DashboardStatsSupport.toDate(value);
 	}
 
 	private static Long toMillis(Object value) {
-		Date date = toDate(value);
-		return date == null ? null : date.getTime();
+		return DashboardStatsSupport.toMillis(value);
 	}
 
 	private static Double roundOrNull(Double value) {
-		return value == null ? null : round1(value);
+		return DashboardStatsSupport.roundOrNull(value);
 	}
 
-	/** 保留 1 位小数：首页显示用，避免 73.33333333 这种数字 */
 	private static double round1(double value) {
-		return Math.round(value * 10D) / 10D;
+		return DashboardStatsSupport.round1(value);
 	}
 
 
 	private static final class ProjectBrief {
-
 		private String id;
-
 		private String name;
-
 		private Integer status;
-
 		private Date createAt;
-
 		private long answerCount;
-
 		private Double avgScore;
-
 		private long pendingGrading;
-
 		private Date lastAnswerAt;
-
 	}
 
 }

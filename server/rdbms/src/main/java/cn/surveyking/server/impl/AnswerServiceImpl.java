@@ -822,53 +822,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		return answerItemMapper.countSyncedAnswers(projectId) >= total;
 	}
 
-	/** 按答卷 id 批量取明细（500 一批），把 answer 重建回视图；投影是派生数据，真源仍是 answer JSON */
 	private void fillAnswersFromProjection(List<AnswerView> views) {
-		if (views == null || views.isEmpty()) {
-			return;
-		}
-		List<String> answerIds = views.stream()
-			.map(AnswerView::getId)
-			.filter(Objects::nonNull)
-			.collect(Collectors.toList());
-		Map<String, List<AnswerItem>> itemsByAnswer = new HashMap<>();
-		for (int from = 0; from < answerIds.size(); from += 500) {
-			List<String> chunk = answerIds.subList(from, Math.min(from + 500, answerIds.size()));
-			for (AnswerItem item : answerItemMapper.selectByAnswerIds(chunk)) {
-				itemsByAnswer.computeIfAbsent(item.getAnswerId(), key -> new ArrayList<>()).add(item);
-			}
-		}
-		views.forEach(view -> view.setAnswer(
-				answerItemAnswerRebuilder.rebuild(itemsByAnswer.getOrDefault(view.getId(), Collections.emptyList()))));
+		AnswerImportAndProjectionHelper.fillAnswersFromProjection(answerItemMapper, answerItemAnswerRebuilder, views);
 	}
 
-	/** 导出复用列表筛选：从当前 HTTP 请求透传 tempSave / aiReview 条件，避免导出结果与列表口径不一致 */
 	private void applyExportHttpFilters(AnswerQuery answerQuery) {
-		if ("ai".equalsIgnoreCase(answerQuery.getGradeStatus())) {
-			answerQuery.setAiReview(Boolean.TRUE);
-			answerQuery.setGradeStatus(null);
-		}
-		HttpServletRequest httpRequest = null;
-		try {
-			httpRequest = ContextHelper.getCurrentHttpRequest();
-		}
-		catch (Exception ignored) {
-		}
-		if (httpRequest == null) {
-			return;
-		}
-		String tempSaveParam = httpRequest.getParameter("tempSave");
-		if (StringUtils.hasText(tempSaveParam)) {
-			try {
-				answerQuery.setTempSave(Integer.valueOf(tempSaveParam.trim()));
-			}
-			catch (NumberFormatException ignored) {
-			}
-		}
-		String aiReviewParam = httpRequest.getParameter("aiReview");
-		if ("true".equalsIgnoreCase(aiReviewParam == null ? null : aiReviewParam.trim())) {
-			answerQuery.setAiReview(Boolean.TRUE);
-		}
+		AnswerImportAndProjectionHelper.applyExportHttpFilters(answerQuery);
 	}
 
 	@Override
@@ -918,20 +877,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		runAfterCommit(() -> fileService.deleteByAnswers(ids));
 	}
 
-	/** 事务提交后再执行（无事务时立即执行） */
 	private static void runAfterCommit(Runnable action) {
-		if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-			org.springframework.transaction.support.TransactionSynchronizationManager
-				.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
-					@Override
-					public void afterCommit() {
-						action.run();
-					}
-				});
-		}
-		else {
-			action.run();
-		}
+		AnswerImportAndProjectionHelper.runAfterCommit(action);
 	}
 
 	private void runPostSubmit(Runnable action) {
@@ -967,29 +914,12 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		return answerUploadParser.upload(request, this::saveImportedAnswers);
 	}
 
-	/** Excel 导入的答卷落库前补齐「交卷语义」 */
 	private void saveImportedAnswers(List<Answer> answers) {
 		if (answers == null || answers.isEmpty()) {
 			return;
 		}
 		Map<String, Project> projectCache = new HashMap<>();
-		for (Answer answer : answers) {
-			if (answer.getTempSave() == null) {
-				answer.setTempSave(1);
-			}
-			Project project = answer.getProjectId() == null ? null
-					: projectCache.computeIfAbsent(answer.getProjectId(), projectMapper::selectById);
-			if (project == null || project.getSurvey() == null) {
-				continue;
-			}
-			if (importedScoringEnabled(project) && answer.getAnswer() != null) {
-				AnswerScoreEvaluator evaluator = new AnswerScoreEvaluator(project.getSurvey(), answer.getAnswer());
-				answer.setExamScore(evaluator.eval());
-				AnswerExamInfo examInfo = new AnswerExamInfo();
-				examInfo.setQuestionScore(evaluator.getQuestionScore());
-				answer.setExamInfo(examInfo);
-			}
-		}
+		AnswerImportAndProjectionHelper.prepareImportedAnswers(projectMapper, answers, projectCache);
 		saveBatch(answers);
 		for (Answer answer : answers) {
 			Project project = answer.getProjectId() == null ? null : projectCache.get(answer.getProjectId());
@@ -1000,11 +930,8 @@ public class AnswerServiceImpl extends ServiceImpl<AnswerMapper, Answer> impleme
 		}
 	}
 
-	/** 导入时的计分开关：与 AnswerScoringService 同一口径（显式配置优先，未配置时考试默认计分） */
 	private static boolean importedScoringEnabled(Project project) {
-		Boolean flag = project.getSetting() == null || project.getSetting().getExamSetting() == null ? null
-				: project.getSetting().getExamSetting().getScoringEnabled();
-		return flag != null ? flag : ProjectModeEnum.exam.equals(project.getMode());
+		return AnswerImportAndProjectionHelper.importedScoringEnabled(project);
 	}
 
 	@Override

@@ -628,217 +628,46 @@ public class OAuthServiceImpl implements OAuthService {
 		}
 	}
 
+	private OAuthIdentity toIdentity(OAuthExchangeHelper.ExchangedIdentity ex) {
+		return new OAuthIdentity(ex.authType(), ex.account(), ex.fallbackAccount(), ex.openId(), ex.nickname(),
+				ex.avatarUrl(), ex.email());
+	}
+
 	private OAuthIdentity exchangeWecom(OAuthSetting setting, String code) {
-		OAuthSetting.WecomClient client = setting.getWecom();
-		URI tokenUri = UriComponentsBuilder.fromUriString(WECOM_TOKEN_URL)
-				.queryParam("corpid", client.getCorpId())
-				.queryParam("corpsecret", client.getSecret())
-				.build().encode().toUri();
-		Map<String, Object> token = requestJson(tokenUri, HttpMethod.GET, null, null, "wecom");
-		String errcode = stringValue(token, "errcode");
-		if (errcode != null && !"0".equals(errcode)) {
-			throw new OAuthFlowException("provider_error");
+		try {
+			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeWecom(setting, code));
 		}
-		String accessToken = stringValue(token, "access_token");
-		if (!StringUtils.isNotBlank(accessToken)) {
-			throw new OAuthFlowException("provider_error");
+		catch (OAuthExchangeHelper.ExchangeException e) {
+			throw new OAuthFlowException(e.error);
 		}
-		URI userUri = UriComponentsBuilder.fromUriString(WECOM_USERINFO_URL)
-				.queryParam("access_token", accessToken)
-				.queryParam("code", code)
-				.build().encode().toUri();
-		Map<String, Object> userInfo = requestJson(userUri, HttpMethod.GET, null, null, "wecom");
-		String userErrcode = stringValue(userInfo, "errcode");
-		if (userErrcode != null && !"0".equals(userErrcode)) {
-			throw new OAuthFlowException("provider_error");
-		}
-		String userId = stringValue(userInfo, "userid");
-		if (!StringUtils.isNotBlank(userId)) {
-			userId = stringValue(userInfo, "UserId");
-		}
-		String openId = stringValue(userInfo, "openid");
-		if (!StringUtils.isNotBlank(openId)) {
-			openId = stringValue(userInfo, "OpenId");
-		}
-		if (!StringUtils.isNotBlank(userId) && !StringUtils.isNotBlank(openId)) {
-			throw new OAuthFlowException("invalid_identity");
-		}
-		String nickname = null;
-		String avatar = null;
-		String email = null;
-		if (StringUtils.isNotBlank(userId)) {
-			try {
-				URI detailUri = UriComponentsBuilder.fromUriString(WECOM_USER_DETAIL_URL)
-						.queryParam("access_token", accessToken)
-						.queryParam("userid", userId)
-						.build().encode().toUri();
-				Map<String, Object> detail = requestJson(detailUri, HttpMethod.GET, null, null, "wecom-detail");
-				if ("0".equals(stringValue(detail, "errcode"))) {
-					nickname = stringValue(detail, "name");
-					avatar = stringValue(detail, "avatar");
-					email = stringValue(detail, "email");
-				}
-			}
-			catch (OAuthFlowException ignored) {
-			}
-		}
-		String accountKey = client.getCorpId() + ":" + (StringUtils.isNotBlank(userId) ? "u:" + userId : "o:" + openId);
-		return new OAuthIdentity(AppConsts.AUTH_TYPE.WECOM.name(), accountKey, null, openId, nickname, avatar, email);
 	}
 
 	private OAuthIdentity exchangeDingtalk(OAuthSetting setting, String code) {
-		OAuthSetting.AppClient client = setting.getDingtalk();
-		Map<String, Object> body = new java.util.LinkedHashMap<>();
-		body.put("clientId", client.getAppId());
-		body.put("clientSecret", client.getAppSecret());
-		body.put("code", code);
-		body.put("grantType", "authorization_code");
-		HttpHeaders tokenHeaders = new HttpHeaders();
-		tokenHeaders.setContentType(MediaType.APPLICATION_JSON);
-		Map<String, Object> token = requestJson(URI.create(DINGTALK_TOKEN_URL), HttpMethod.POST, body, tokenHeaders, "dingtalk");
-		String accessToken = stringValue(token, "accessToken");
-		if (!StringUtils.isNotBlank(accessToken)) {
-			throw new OAuthFlowException("provider_error");
+		try {
+			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeDingtalk(setting, code));
 		}
-		HttpHeaders infoHeaders = new HttpHeaders();
-		infoHeaders.set("x-acs-dingtalk-access-token", accessToken);
-		Map<String, Object> info = requestJson(URI.create(DINGTALK_USERINFO_URL), HttpMethod.GET, null, infoHeaders, "dingtalk");
-		String unionId = stringValue(info, "unionId");
-		String openId = stringValue(info, "openId");
-		if (!StringUtils.isNotBlank(unionId) && !StringUtils.isNotBlank(openId)) {
-			throw new OAuthFlowException("invalid_identity");
+		catch (OAuthExchangeHelper.ExchangeException e) {
+			throw new OAuthFlowException(e.error);
 		}
-		String accountKey = StringUtils.isNotBlank(unionId) ? "unionid:" + unionId : "openid:" + client.getAppId() + ":" + openId;
-		return new OAuthIdentity(AppConsts.AUTH_TYPE.DINGTALK.name(), accountKey, null, openId,
-				stringValue(info, "nick"), stringValue(info, "avatarUrl"), stringValue(info, "email"));
 	}
 
 	private OAuthIdentity exchangeQq(OAuthSetting setting, String code) {
-		OAuthSetting.AppClient client = setting.getQq();
-		URI tokenUri = UriComponentsBuilder.fromUriString(QQ_TOKEN_URL)
-				.queryParam("grant_type", "authorization_code")
-				.queryParam("client_id", client.getAppId())
-				.queryParam("client_secret", client.getAppSecret())
-				.queryParam("code", code)
-				.queryParam("redirect_uri", callbackUrl(setting, "qq"))
-				.queryParam("fmt", "json")
-				.build().encode().toUri();
-		Map<String, Object> token = requestQqJson(tokenUri, "qq");
-		String accessToken = stringValue(token, "access_token");
-		if (!StringUtils.isNotBlank(accessToken)) {
-			throw new OAuthFlowException("provider_error");
+		try {
+			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeQq(setting, code,
+					callbackUrl(setting, "qq")));
 		}
-		URI openIdUri = UriComponentsBuilder.fromUriString(QQ_OPENID_URL)
-				.queryParam("access_token", accessToken)
-				.queryParam("unionid", "1")
-				.queryParam("fmt", "json")
-				.build().encode().toUri();
-		Map<String, Object> openIdResp = requestQqJson(openIdUri, "qq");
-		String openId = stringValue(openIdResp, "openid");
-		String unionId = stringValue(openIdResp, "unionid");
-		if (!StringUtils.isNotBlank(unionId) && !StringUtils.isNotBlank(openId)) {
-			throw new OAuthFlowException("invalid_identity");
+		catch (OAuthExchangeHelper.ExchangeException e) {
+			throw new OAuthFlowException(e.error);
 		}
-		String nickname = null;
-		String avatar = null;
-		if (StringUtils.isNotBlank(openId)) {
-			try {
-				URI infoUri = UriComponentsBuilder.fromUriString(QQ_USERINFO_URL)
-						.queryParam("access_token", accessToken)
-						.queryParam("oauth_consumer_key", client.getAppId())
-						.queryParam("openid", openId)
-						.build().encode().toUri();
-				Map<String, Object> info = requestQqJson(infoUri, "qq-info");
-				if ("0".equals(stringValue(info, "ret"))) {
-					nickname = stringValue(info, "nickname");
-					avatar = StringUtils.defaultIfBlank(stringValue(info, "figureurl_qq_2"), stringValue(info, "figureurl_qq_1"));
-				}
-			}
-			catch (OAuthFlowException ignored) {
-			}
-		}
-		String accountKey = StringUtils.isNotBlank(unionId) ? "unionid:" + unionId : "openid:" + client.getAppId() + ":" + openId;
-		return new OAuthIdentity(AppConsts.AUTH_TYPE.QQ.name(), accountKey, null, openId, nickname, avatar, null);
 	}
 
 	private OAuthIdentity exchangeFeishu(OAuthSetting setting, String code) {
-		OAuthSetting.AppClient client = setting.getFeishu();
-		Map<String, Object> appReq = new java.util.LinkedHashMap<>();
-		appReq.put("app_id", client.getAppId());
-		appReq.put("app_secret", client.getAppSecret());
-		HttpHeaders jsonHeaders = new HttpHeaders();
-		jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
-		Map<String, Object> appResp = requestJson(URI.create(FEISHU_APP_TOKEN_URL), HttpMethod.POST, appReq, jsonHeaders, "feishu");
-		String appAccessToken = stringValue(appResp, "app_access_token");
-		if (!StringUtils.isNotBlank(appAccessToken)) {
-			throw new OAuthFlowException("provider_error");
-		}
-		Map<String, Object> tokenReq = new java.util.LinkedHashMap<>();
-		tokenReq.put("grant_type", "authorization_code");
-		tokenReq.put("code", code);
-		HttpHeaders bearerHeaders = new HttpHeaders();
-		bearerHeaders.setContentType(MediaType.APPLICATION_JSON);
-		bearerHeaders.setBearerAuth(appAccessToken);
-		Map<String, Object> tokenResp = requestJson(URI.create(FEISHU_USER_TOKEN_URL), HttpMethod.POST, tokenReq, bearerHeaders, "feishu");
-		Map<String, Object> tokenData = mapValue(tokenResp, "data");
-		String userAccessToken = stringValue(tokenData, "access_token");
-		if (!StringUtils.isNotBlank(userAccessToken)) {
-			throw new OAuthFlowException("provider_error");
-		}
-		HttpHeaders userHeaders = new HttpHeaders();
-		userHeaders.setBearerAuth(userAccessToken);
-		Map<String, Object> infoResp = requestJson(URI.create(FEISHU_USERINFO_URL), HttpMethod.GET, null, userHeaders, "feishu");
-		Map<String, Object> info = mapValue(infoResp, "data");
-		String unionId = stringValue(info, "union_id");
-		String openId = stringValue(info, "open_id");
-		if (!StringUtils.isNotBlank(unionId) && !StringUtils.isNotBlank(openId)) {
-			throw new OAuthFlowException("invalid_identity");
-		}
-		String accountKey = StringUtils.isNotBlank(unionId) ? "unionid:" + unionId : "openid:" + client.getAppId() + ":" + openId;
-		return new OAuthIdentity(AppConsts.AUTH_TYPE.FEISHU.name(), accountKey, null, openId,
-				stringValue(info, "name"), stringValue(info, "avatar_url"), stringValue(info, "email"));
-	}
-
-	private Map<String, Object> requestJson(URI uri, HttpMethod method, Object body, HttpHeaders headers, String tag) {
 		try {
-			HttpEntity<?> entity = body != null || headers != null ? new HttpEntity<>(body, headers) : HttpEntity.EMPTY;
-			String resp = restTemplate.exchange(uri, method, entity, String.class).getBody();
-			if (!StringUtils.isNotBlank(resp)) {
-				throw new OAuthFlowException("provider_error");
-			}
-			return objectMapper.readValue(resp, JSON_MAP_TYPE);
+			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeFeishu(setting, code));
 		}
-		catch (RestClientException | JacksonException ex) {
-			LOGGER.warn("OAuth request failed, provider={}, exception={}", tag, ex.getClass().getSimpleName());
-			throw new OAuthFlowException("provider_error");
+		catch (OAuthExchangeHelper.ExchangeException e) {
+			throw new OAuthFlowException(e.error);
 		}
-	}
-
-	private Map<String, Object> requestQqJson(URI uri, String tag) {
-		try {
-			String resp = restTemplate.exchange(uri, HttpMethod.GET, HttpEntity.EMPTY, String.class).getBody();
-			if (!StringUtils.isNotBlank(resp)) {
-				throw new OAuthFlowException("provider_error");
-			}
-			String trimmed = resp.trim();
-			if (trimmed.startsWith("callback(") && trimmed.endsWith(");")) {
-				trimmed = trimmed.substring("callback(".length(), trimmed.length() - 2).trim();
-			}
-			else if (trimmed.startsWith("callback(") && trimmed.endsWith(")")) {
-				trimmed = trimmed.substring("callback(".length(), trimmed.length() - 1).trim();
-			}
-			return objectMapper.readValue(trimmed, JSON_MAP_TYPE);
-		}
-		catch (RestClientException | JacksonException ex) {
-			LOGGER.warn("QQ OAuth request failed, tag={}, exception={}", tag, ex.getClass().getSimpleName());
-			throw new OAuthFlowException("provider_error");
-		}
-	}
-
-	@SuppressWarnings("unchecked")
-	private Map<String, Object> mapValue(Map<String, Object> values, String key) {
-		Object value = values == null ? null : values.get(key);
-		return value instanceof Map<?, ?> ? (Map<String, Object>) value : Collections.emptyMap();
 	}
 
 	private OAuthIdentity exchangeWechat(OAuthSetting setting, String channel, String code,
@@ -993,50 +822,7 @@ public class OAuthServiceImpl implements OAuthService {
 	}
 
 	private void ensureChannelEnabled(OAuthSetting setting, String channel) {
-		if (setting == null || !StringUtils.isNotBlank(setting.getPublicBaseUrl())) {
-			throw new ValidationException("第三方登录未配置");
-		}
-		switch (channel) {
-			case "wechat-web":
-			case "wechat-official": {
-				OAuthSetting.WechatClient client = "wechat-web".equals(channel) ? setting.getWechatWeb()
-						: setting.getWechatOfficial();
-				if (client == null || !Boolean.TRUE.equals(client.getEnabled())
-						|| !StringUtils.isNotBlank(client.getAppId())
-						|| !StringUtils.isNotBlank(client.getAppSecret())) {
-					throw new ValidationException("微信登录未配置");
-				}
-				return;
-			}
-			case "wecom": {
-				OAuthSetting.WecomClient client = setting.getWecom();
-				if (client == null || !Boolean.TRUE.equals(client.getEnabled())
-						|| !StringUtils.isNotBlank(client.getCorpId())
-						|| !StringUtils.isNotBlank(client.getAgentId())
-						|| !StringUtils.isNotBlank(client.getSecret())) {
-					throw new ValidationException("企业微信登录未配置");
-				}
-				return;
-			}
-			case "dingtalk":
-				ensureAppEnabled(setting.getDingtalk(), "钉钉登录未配置");
-				return;
-			case "qq":
-				ensureAppEnabled(setting.getQq(), "QQ 登录未配置");
-				return;
-			case "feishu":
-				ensureAppEnabled(setting.getFeishu(), "飞书登录未配置");
-				return;
-			default:
-				throw new ValidationException("不支持的第三方登录方式");
-		}
-	}
-
-	private void ensureAppEnabled(OAuthSetting.AppClient client, String message) {
-		if (client == null || !Boolean.TRUE.equals(client.getEnabled()) || !StringUtils.isNotBlank(client.getAppId())
-				|| !StringUtils.isNotBlank(client.getAppSecret())) {
-			throw new ValidationException(message);
-		}
+		OAuthFlowSupport.ensureChannelEnabled(setting, channel);
 	}
 
 	private OAuthCallbackResult failure(OAuthFlowTransaction transaction, String error) {
@@ -1058,8 +844,7 @@ public class OAuthServiceImpl implements OAuthService {
 	}
 
 	private String loginErrorRedirect(String error, String redirect) {
-		return UriComponentsBuilder.fromPath("/user/login").queryParam("oauthError", error)
-				.queryParam("redirect", safeRedirect(redirect, "/")).build().encode().toUriString();
+		return OAuthFlowSupport.loginErrorRedirect(error, redirect);
 	}
 
 	private String callbackUrl(OAuthSetting setting, String channel) {
@@ -1067,17 +852,7 @@ public class OAuthServiceImpl implements OAuthService {
 	}
 
 	private String safeRedirect(String redirect, String fallback) {
-		if (!StringUtils.isNotBlank(redirect) || !redirect.startsWith("/") || redirect.startsWith("//")
-				|| redirect.indexOf('\\') >= 0 || redirect.indexOf('\r') >= 0 || redirect.indexOf('\n') >= 0) {
-			return fallback;
-		}
-		try {
-			URI uri = URI.create(redirect);
-			return uri.isAbsolute() || uri.getHost() != null ? fallback : redirect;
-		}
-		catch (IllegalArgumentException ex) {
-			return fallback;
-		}
+		return OAuthFlowSupport.safeRedirect(redirect, fallback);
 	}
 
 	private Cache flowCache() {
@@ -1089,32 +864,19 @@ public class OAuthServiceImpl implements OAuthService {
 	}
 
 	private String randomToken() {
-		byte[] bytes = new byte[32];
-		secureRandom.nextBytes(bytes);
-		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+		return OAuthFlowSupport.randomToken(secureRandom);
 	}
 
 	private String sha256(String value) {
-		try {
-			return Base64.getUrlEncoder().withoutPadding().encodeToString(
-					MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.US_ASCII)));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is unavailable", ex);
-		}
+		return OAuthFlowSupport.sha256(value);
 	}
 
 	private boolean constantTimeEquals(String expected, String actual) {
-		if (expected == null || actual == null) {
-			return false;
-		}
-		return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-				actual.getBytes(StandardCharsets.UTF_8));
+		return OAuthFlowSupport.constantTimeEquals(expected, actual);
 	}
 
 	private String stringValue(Map<String, Object> values, String key) {
-		Object value = values == null ? null : values.get(key);
-		return value == null ? null : String.valueOf(value);
+		return OAuthFlowSupport.stringValue(values, key);
 	}
 
 	private Map<String, Object> getWechatJson(URI uri) throws JacksonException {
@@ -1123,31 +885,19 @@ public class OAuthServiceImpl implements OAuthService {
 	}
 
 	private String wechatProviderError(String providerCode) {
-		if (!StringUtils.isNotBlank(providerCode) || !providerCode.matches("\\d+")) {
-			return "provider_error";
-		}
-		return "wechat_error_" + providerCode;
+		return OAuthFlowSupport.wechatProviderError(providerCode);
 	}
 
 	private String extractWechatAppId(String account) {
-		if (account == null || !account.startsWith("openid:")) {
-			return null;
-		}
-		int separator = account.indexOf(':', "openid:".length());
-		return separator > 0 ? account.substring("openid:".length(), separator) : null;
+		return OAuthFlowSupport.extractWechatAppId(account);
 	}
 
 	private boolean isWechat(String userAgent) {
-		return StringUtils.defaultString(userAgent).toLowerCase(Locale.ROOT).contains("micromessenger");
+		return OAuthFlowSupport.isWechat(userAgent);
 	}
 
 	private String urlEncode(String value) {
-		try {
-			return URLEncoder.encode(StringUtils.defaultString(value), "UTF-8");
-		}
-		catch (Exception ex) {
-			throw new IllegalStateException("UTF-8 is unavailable", ex);
-		}
+		return OAuthFlowSupport.urlEncode(value);
 	}
 
 	private static final class OAuthFlowTransaction {
