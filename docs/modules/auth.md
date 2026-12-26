@@ -57,8 +57,8 @@ tables:
 tests:
   - client:npm run check
   - scripts/dev/smoke-api.py
-last_verified: 2026-12-10
-verified_against: b535541116aa14d430d00a031af1d4ba549a1df6
+last_verified: 2026-12-26
+verified_against: e8fdaf3e2f16dc9e179019a8063912f0316dd431
 ---
 
 # 登录与账号
@@ -120,6 +120,9 @@ verified_against: b535541116aa14d430d00a031af1d4ba549a1df6
 
 - 后端 `OAuthApi` + `OAuthServiceImpl`；前端 `pages/user` 增加回调入口。
 - 不要把第三方 secret 写进文档或前端。
+- 企业微信走 `auth/getuserinfo`，飞书走 `authen/v1/oidc/access_token`；企微/飞书应用 Token 按凭证哈希缓存、提前 5 分钟过期，遇到 40014/42001（企微）或 99991663/99991664（飞书）时清缓存重试一次。
+- 钉钉回调同时接受 `code` 与 `authCode`；系统设置的保存前检查会对已启用的企微/飞书做真实凭证探活。
+- 微信内置浏览器只显示公众号登录，其他浏览器只显示开放平台扫码登录。
 
 ## 权限与数据范围
 
@@ -165,4 +168,3 @@ python scripts/dev/smoke-api.py --skip-write
 - [登录与会话流程](../flows/login-auth.md)
 - [权限与角色](./permissions.md)
 - [本地开发环境](../start/dev-setup.md)
-

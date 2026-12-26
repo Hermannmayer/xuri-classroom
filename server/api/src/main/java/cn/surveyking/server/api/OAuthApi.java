@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,12 +75,16 @@ public class OAuthApi {
 	}
 
 	@GetMapping("/public/oauth/callback/{channel}")
-	public ResponseEntity<Void> callback(@PathVariable String channel, @RequestParam(required = false) String code,
-			@RequestParam(required = false) String state, @RequestParam(required = false, name = "error") String error,
+	public ResponseEntity<Void> callback(@PathVariable String channel,
+			@RequestParam(required = false) String code,
+			@RequestParam(required = false) String authCode,
+			@RequestParam(required = false) String state,
+			@RequestParam(required = false, name = "error") String error,
 			HttpServletRequest request) {
+		String effectiveCode = StringUtils.hasText(code) ? code : authCode;
 		Cookie cookie = WebUtils.getCookie(request, FLOW_COOKIE);
 		String currentUserId = SecurityContextUtils.isAuthenticated() ? SecurityContextUtils.getUserId() : null;
-		OAuthCallbackResult result = oauthService.handleCallback(channel, code, state, error,
+		OAuthCallbackResult result = oauthService.handleCallback(channel, effectiveCode, state, error,
 				cookie == null ? null : cookie.getValue(), currentUserId);
 		ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.FOUND)
 				.location(URI.create(result.getRedirectUrl()))

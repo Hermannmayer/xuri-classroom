@@ -6,6 +6,7 @@ import cn.surveyking.server.domain.dto.OAuthBindingView;
 import cn.surveyking.server.domain.dto.OAuthCallbackResult;
 import cn.surveyking.server.domain.dto.OAuthRegistrationView;
 import cn.surveyking.server.domain.dto.OAuthSetting;
+import cn.surveyking.server.domain.dto.OAuthSettingRequest;
 import cn.surveyking.server.domain.dto.OAuthStartResponse;
 import cn.surveyking.server.domain.dto.ProjectSetting;
 import cn.surveyking.server.domain.dto.ProjectView;
@@ -98,33 +99,11 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private static final String WECOM_OAUTH_URL = "https://open.weixin.qq.com/connect/oauth2/authorize";
 
-	private static final String WECOM_TOKEN_URL = "https://qyapi.weixin.qq.com/cgi-bin/gettoken";
-
-	private static final String WECOM_USERINFO_URL = "https://qyapi.weixin.qq.com/cgi-bin/auth/getuserinfo";
-
-	private static final String WECOM_USER_DETAIL_URL = "https://qyapi.weixin.qq.com/cgi-bin/user/get";
-
 	private static final String DINGTALK_AUTHORIZATION_URL = "https://login.dingtalk.com/oauth2/auth";
-
-	private static final String DINGTALK_TOKEN_URL = "https://api.dingtalk.com/v1.0/oauth2/userAccessToken";
-
-	private static final String DINGTALK_USERINFO_URL = "https://api.dingtalk.com/v1.0/contact/users/me";
 
 	private static final String QQ_AUTHORIZATION_URL = "https://graph.qq.com/oauth2.0/authorize";
 
-	private static final String QQ_TOKEN_URL = "https://graph.qq.com/oauth2.0/token";
-
-	private static final String QQ_OPENID_URL = "https://graph.qq.com/oauth2.0/me";
-
-	private static final String QQ_USERINFO_URL = "https://graph.qq.com/user/get_user_info";
-
 	private static final String FEISHU_AUTHORIZATION_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
-
-	private static final String FEISHU_APP_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/app_access_token/internal";
-
-	private static final String FEISHU_USER_TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v1/oidc/access_token";
-
-	private static final String FEISHU_USERINFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info";
 
 	private static final String MODE_REDIRECT = "redirect";
 
@@ -150,6 +129,8 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private final ObjectMapper objectMapper;
 
+	private final OAuthExchangeHelper exchangeHelper;
+
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	public OAuthServiceImpl(SystemService systemService, AccountMapper accountMapper, UserMapper userMapper,
@@ -169,6 +150,7 @@ public class OAuthServiceImpl implements OAuthService {
 		requestFactory.setConnectTimeout(Duration.ofSeconds(5));
 		requestFactory.setReadTimeout(Duration.ofSeconds(10));
 		this.restTemplate = restTemplateBuilder.requestFactory(() -> requestFactory).build();
+		this.exchangeHelper = new OAuthExchangeHelper(this.restTemplate, this.objectMapper);
 	}
 
 	@Override
@@ -433,6 +415,50 @@ public class OAuthServiceImpl implements OAuthService {
 		}
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public List<String> probeCredentials(OAuthSettingRequest request) {
+		List<String> issues = new ArrayList<>();
+		OAuthSetting stored = systemService.getSystemOAuthSetting();
+
+		OAuthSettingRequest.WecomClient wecomReq = request == null ? null : request.getWecom();
+		OAuthSetting.WecomClient wecomStored = stored == null ? null : stored.getWecom();
+		boolean wecomEnabled = wecomReq != null && wecomReq.getEnabled() != null ? wecomReq.getEnabled()
+				: (wecomStored != null && Boolean.TRUE.equals(wecomStored.getEnabled()));
+		if (wecomEnabled) {
+			String corpId = wecomReq != null && StringUtils.isNotBlank(wecomReq.getCorpId()) ? wecomReq.getCorpId().trim()
+					: (wecomStored == null ? null : wecomStored.getCorpId());
+			String secret = wecomReq != null && StringUtils.isNotBlank(wecomReq.getSecret()) ? wecomReq.getSecret().trim()
+					: (wecomReq != null && Boolean.TRUE.equals(wecomReq.getClearSecret()) ? null
+							: (wecomStored == null ? null : wecomStored.getSecret()));
+			if (StringUtils.isNotBlank(corpId) && StringUtils.isNotBlank(secret)) {
+				String err = this.exchangeHelper.probeWecomCredentials(corpId, secret);
+				if (StringUtils.isNotBlank(err)) {
+					issues.add("企业微信凭证连通性失败：" + err);
+				}
+			}
+		}
+
+		OAuthSettingRequest.AppClient feishuReq = request == null ? null : request.getFeishu();
+		OAuthSetting.AppClient feishuStored = stored == null ? null : stored.getFeishu();
+		boolean feishuEnabled = feishuReq != null && feishuReq.getEnabled() != null ? feishuReq.getEnabled()
+				: (feishuStored != null && Boolean.TRUE.equals(feishuStored.getEnabled()));
+		if (feishuEnabled) {
+			String appId = feishuReq != null && StringUtils.isNotBlank(feishuReq.getAppId()) ? feishuReq.getAppId().trim()
+					: (feishuStored == null ? null : feishuStored.getAppId());
+			String appSecret = feishuReq != null && StringUtils.isNotBlank(feishuReq.getAppSecret()) ? feishuReq.getAppSecret().trim()
+					: (feishuReq != null && Boolean.TRUE.equals(feishuReq.getClearSecret()) ? null
+							: (feishuStored == null ? null : feishuStored.getAppSecret()));
+			if (StringUtils.isNotBlank(appId) && StringUtils.isNotBlank(appSecret)) {
+				String err = this.exchangeHelper.probeFeishuCredentials(appId, appSecret);
+				if (StringUtils.isNotBlank(err)) {
+					issues.add("飞书凭证连通性失败：" + err);
+				}
+			}
+		}
+		return issues;
+	}
+
 	private void bindIdentity(String userId, OAuthIdentity identity) {
 		Account existing = selectIdentityAccount(identity.authType, identity.account);
 		Account fallback = identity.fallbackAccount == null ? null
@@ -635,7 +661,7 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private OAuthIdentity exchangeWecom(OAuthSetting setting, String code) {
 		try {
-			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeWecom(setting, code));
+			return toIdentity(this.exchangeHelper.exchangeWecom(setting, code));
 		}
 		catch (OAuthExchangeHelper.ExchangeException e) {
 			throw new OAuthFlowException(e.error);
@@ -644,7 +670,7 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private OAuthIdentity exchangeDingtalk(OAuthSetting setting, String code) {
 		try {
-			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeDingtalk(setting, code));
+			return toIdentity(this.exchangeHelper.exchangeDingtalk(setting, code));
 		}
 		catch (OAuthExchangeHelper.ExchangeException e) {
 			throw new OAuthFlowException(e.error);
@@ -653,7 +679,7 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private OAuthIdentity exchangeQq(OAuthSetting setting, String code) {
 		try {
-			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeQq(setting, code,
+			return toIdentity(this.exchangeHelper.exchangeQq(setting, code,
 					callbackUrl(setting, "qq")));
 		}
 		catch (OAuthExchangeHelper.ExchangeException e) {
@@ -663,7 +689,7 @@ public class OAuthServiceImpl implements OAuthService {
 
 	private OAuthIdentity exchangeFeishu(OAuthSetting setting, String code) {
 		try {
-			return toIdentity(new OAuthExchangeHelper(restTemplate, objectMapper).exchangeFeishu(setting, code));
+			return toIdentity(this.exchangeHelper.exchangeFeishu(setting, code));
 		}
 		catch (OAuthExchangeHelper.ExchangeException e) {
 			throw new OAuthFlowException(e.error);

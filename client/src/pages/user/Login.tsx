@@ -53,10 +53,11 @@ export default function Login() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  const isWechatBrowser = typeof navigator !== 'undefined' && /micromessenger/i.test(navigator.userAgent);
   const availableOAuth = OAUTH_PROVIDERS.filter((item) => {
     const p = system?.oauthProviders;
     if (!p) return false;
-    if (item.key === 'wechat') return Boolean(p.wechatWeb || p.wechatOfficial);
+    if (item.key === 'wechat') return isWechatBrowser ? Boolean(p.wechatOfficial) : Boolean(p.wechatWeb);
     return Boolean(p[item.key]);
   });
 

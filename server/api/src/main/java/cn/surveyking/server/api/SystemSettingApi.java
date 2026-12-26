@@ -4,6 +4,7 @@ import cn.surveyking.server.ai.core.AiGateway;
 import cn.surveyking.server.core.uitls.OutboundUrlGuard;
 import cn.surveyking.server.domain.dto.*;
 import cn.surveyking.server.service.AiUsageService;
+import cn.surveyking.server.service.OAuthService;
 import cn.surveyking.server.service.SystemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,6 +29,8 @@ public class SystemSettingApi {
 	private final AiGateway aiGateway;
 
 	private final SystemUpdateApi systemUpdateApi;
+
+	private final OAuthService oauthService;
 
 	/** 返回当前系统信息 */
 	@GetMapping
@@ -143,10 +146,14 @@ public class SystemSettingApi {
 			}
 		}
 
+		if (issues.isEmpty()) {
+			issues.addAll(oauthService.probeCredentials(request));
+		}
+
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("ok", issues.isEmpty());
 		result.put("issues", issues);
-		result.put("message", issues.isEmpty() ? "回调地址与已启用渠道凭证校验通过" : String.join("；", issues));
+		result.put("message", issues.isEmpty() ? "回调地址与已启用渠道凭证校验通过（企微/飞书已通过实时探活）" : String.join("；", issues));
 		return result;
 	}
 
