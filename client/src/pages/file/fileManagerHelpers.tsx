@@ -202,3 +202,13 @@ export const ORIGIN_TAGS: Record<string, { text: string; color: string }> = {
 export const FILE_SCOPES = ['mine', 'admin'] as const;
 export type FileScope = (typeof FILE_SCOPES)[number];
 export const DEFAULT_FILE_SCOPE: FileScope = 'mine';
+
+export function isOrphanFolder(folder: FileFolderItem): boolean {
+  if (folder.ownerType === 'biz') {
+    return Boolean(folder.bizId);
+  }
+  if (folder.ownerType !== 'system') {
+    return false;
+  }
+  return /（[A-Za-z0-9_-]{2,32}）\s*$/.test(folder.name || '');
+}

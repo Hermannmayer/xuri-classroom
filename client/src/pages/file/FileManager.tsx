@@ -2,30 +2,17 @@ import { appMessage as message, appModal } from '../../utils/antdFeedback';
 // 文件管理页：左侧目录树 + 右侧文件列表/网格，含下级文件夹入口、面包屑、框选、出处 / 引用查看、上传、建目录、批量移动 / 删除、分享与回收站入口
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Breadcrumb, Button, Card, Checkbox, DatePicker, Drawer, Empty, Input, InputNumber, Modal, Pagination, Popconfirm, Popover, Select, Space, Spin, Switch, Table, Tag, Upload } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Button, Card, Checkbox, Empty, Pagination, Spin, Table } from 'antd';
 import {
   DeleteOutlined,
-  DownloadOutlined,
-  EditOutlined,
-  FilterOutlined,
-  FolderAddOutlined,
-  FolderOutlined,
   ReloadOutlined,
-  UploadOutlined,
 } from '@ant-design/icons';
 import LinkAction from '../../components/LinkAction';
-import LeftRail, { RailSection } from '../../components/LeftRail';
 import {
-  GridCell,
-  GridCellActions,
-  GridCellMeta,
-  GridCellTitle,
   ListGrid,
   MarqueeOverlay,
   useMarqueeSelection,
   useViewMode,
-  ViewToggle,
 } from '../../components/ListGrid';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import ExtensionSlot from '../../extensions/ExtensionSlot';
@@ -35,38 +22,30 @@ import {
   createFolder,
   deleteFiles,
   deleteFolder,
-  downloadFileByUrl,
   downloadFilesZip,
-  fileUrl,
   listFilePage,
   listFolders,
   moveFiles,
-  thumbUrl,
   updateFolder,
 } from '../../api/file';
 import { useUploadQueue } from '../../contexts/UploadQueueContext';
 import type { FileFolderItem, FileItem, FilePageParams } from '../../api/file';
 import { TABLE_COMPONENTS } from '../../components/DataTable';
-import FolderTree, { GROUP_BUSINESS_KEY, GROUP_MANAGED_KEY } from '../../components/FolderTree';
+import { GROUP_BUSINESS_KEY, GROUP_MANAGED_KEY } from '../../components/FolderTree';
 import { naturalCompareZh } from '../../utils/naturalSort';
-import StoragePolicyPanel from '../../features/storage/StoragePolicyPanel';
-import FilePreview from '../../features/file/FilePreview';
-import RefDrawer from './RefDrawer';
-import ShareModal from './ShareModal';
-import TrashPanel from './TrashPanel';
+import { FileManagerModals } from './FileManagerModals';
+import { buildFileManagerTableColumns } from './FileManagerTable';
+import { FileManagerToolbar } from './FileManagerToolbar';
 import {
-  CARD_MEDIA_HEIGHT,
-  DASH,
+  FileFilterPopoverContent,
+  FileManagerSidebar,
+  renderFileFolderCard,
+  renderFileItemCard,
+} from './FileManagerSidebarAndCards';
+import {
   DEFAULT_FILE_SCOPE,
-  FileCardMedia,
-  fileKind,
-  FileRowIcon,
-  FILTER_KIND_OPTIONS,
-  formatAnswerAt,
-  formatSize,
-  ORIGIN_TAGS,
+  isOrphanFolder,
   ROOT_PARENT_ID,
-  TITLE_MIN_HEIGHT,
   UNNAMED_FOLDER,
   type FileScope,
   type FilterKindGroup,
@@ -140,20 +119,6 @@ export default function FileManager() {
 
   /** 管理员可清理孤儿目录：入口在这里放行，最终以后端校验为准 */
   const canManageOrphan = canManageStorage;
-
-  /**
-   * 前端粗判孤儿目录：biz 目录带 biz_id 但业务对象已删（接口没回 bizId 时保守当作「在用」），
-   * 系统目录名字末尾带短码。真正能不能删由后端 requireOwn 再判一次。
-   */
-  const isOrphanFolder = (folder: FileFolderItem) => {
-    if (folder.ownerType === 'biz') {
-      return Boolean(folder.bizId);
-    }
-    if (folder.ownerType !== 'system') {
-      return false;
-    }
-    return /（[A-Za-z0-9_-]{2,32}）\s*$/.test(folder.name || '');
-  };
   const canShare = can(authorities, PERMISSION_CODES.fileShare);
   const canDelete = can(authorities, PERMISSION_CODES.fileDelete);
   const canRestore = can(authorities, PERMISSION_CODES.fileRestore);
@@ -659,148 +624,20 @@ export default function FileManager() {
 
   const childFolderCount = (id: string) => folders.filter((folder) => folder.parentId === id).length;
 
-  /** 列表列：文件夹行与文件行共用同一套列，文件夹行只有名称、类型与操作有内容 */
-  const tableColumns: ColumnsType<ListRow> = [
-    {
-      title: '',
-      key: 'icon',
-      width: 44,
-      align: 'center',
-      onCell: () => ({ style: { paddingLeft: 6, paddingRight: 6 } }),
-      render: (_: unknown, row: ListRow) =>
-        row.kind === 'folder' ? (
-          <FolderOutlined style={{ fontSize: 16, color: 'var(--bp-blue)' }} />
-        ) : (
-          <FileRowIcon file={row.file} />
-        ),
-    },
-    {
-      title: '名称',
-      key: 'name',
-      ellipsis: true,
-      render: (_: unknown, row: ListRow) =>
-        row.kind === 'folder' ? (
-          <LinkAction title="进入目录" onClick={() => selectFolder(row.folder.id)}>
-            {row.folder.name || UNNAMED_FOLDER}
-          </LinkAction>
-        ) : (
-          <LinkAction onClick={() => setPreviewFile(row.file)}>{row.file.originalName || '(未命名)'}</LinkAction>
-        ),
-    },
-    {
-      title: '大小',
-      key: 'size',
-      width: 100,
-      render: (_: unknown, row: ListRow) => (row.kind === 'folder' ? DASH : formatSize(row.file.fileSize)),
-    },
-    {
-      title: '类型',
-      key: 'type',
-      width: 100,
-      render: (_: unknown, row: ListRow) => {
-        if (row.kind === 'folder') return <Tag color="blue">文件夹</Tag>;
-        const kind = fileKind(row.file);
-        return <Tag color={kind.color}>{kind.label}</Tag>;
-      },
-    },
-    {
-      title: '出处',
-      key: 'origin',
-      width: 120,
-      render: (_: unknown, row: ListRow) => {
-        if (row.kind === 'folder') return DASH;
-        const value = row.file.origin;
-        if (!value) return '—';
-        const tag = ORIGIN_TAGS[value];
-        return tag ? <Tag color={tag.color}>{tag.text}</Tag> : <Tag>{value}</Tag>;
-      },
-    },
-    {
-      title: '答卷',
-      key: 'answerOwner',
-      width: 150,
-      render: (_: unknown, row: ListRow) => {
-        if (row.kind === 'folder') return DASH;
-        const file = row.file;
-        if (!file.answererName) return '—';
-        const time = formatAnswerAt(file.answerCreateAt);
-        return (
-          <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.35 }}>
-            <span>{file.answererName}</span>
-            {time && <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{time}</span>}
-          </span>
-        );
-      },
-    },
-    {
-      title: '引用',
-      key: 'refCount',
-      width: 90,
-      render: (_: unknown, row: ListRow) => {
-        if (row.kind === 'folder') return DASH;
-        const count = Number(row.file.refCount) || 0;
-        if (count <= 0) return <span style={{ color: 'var(--bp-text-soft)' }}>无引用</span>;
-        return (
-          <LinkAction title="查看被引用位置" onClick={() => setRefFile(row.file)}>
-            {count}
-          </LinkAction>
-        );
-      },
-    },
-    {
-      title: '创建时间',
-      key: 'createAt',
-      width: 180,
-      render: (_: unknown, row: ListRow) => (row.kind === 'folder' ? DASH : row.file.createAt || '—'),
-    },
-    {
-      title: '操作',
-      key: 'ops',
-      width: 200,
-      render: (_: unknown, row: ListRow) => (
-        <Space size={12} wrap>
-          {row.kind === 'folder' ? (
-            <>
-              <LinkAction onClick={() => selectFolder(row.folder.id)}>打开</LinkAction>
-              {canFolder && isFolderEditable(row.folder) && (
-                <>
-                  <LinkAction onClick={() => openRenameFolder(row.folder)}>重命名</LinkAction>
-                  <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(row.folder)}>
-                    删除
-                  </LinkAction>
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              <LinkAction
-                onClick={() =>
-                  void downloadFileByUrl(fileUrl(row.file.id), row.file.originalName || 'download').catch((e: Error) =>
-                    message.error(e.message),
-                  )
-                }
-              >
-                下载
-              </LinkAction>
-              {canShare && <LinkAction onClick={() => setShareId(row.file.id)}>分享</LinkAction>}
-              {canFolder && <LinkAction onClick={() => openMove([row.file.id])}>移动</LinkAction>}
-              {canDelete && (
-                <Popconfirm
-                  title="移入回收站？"
-                  description="删除后可在回收站还原。"
-                  okText="删除"
-                  cancelText="取消"
-                  onConfirm={() => void removeFiles([row.file.id])}
-                >
-                  <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-                </Popconfirm>
-              )}
-            </>
-          )}
-        </Space>
-      ),
-    },
-  ];
+  const tableColumns = buildFileManagerTableColumns({
+    selectFolder,
+    setPreviewFile,
+    setRefFile,
+    canFolder,
+    isFolderEditable,
+    openRenameFolder,
+    confirmDeleteFolder,
+    canShare,
+    setShareId,
+    openMove,
+    canDelete,
+    removeFiles,
+  });
 
   /** 可批量操作的目录：与行内「删除」同一判定（孤儿目录才放行） */
   const toggleFolderSelected = (folderId: string, next: boolean) => {
@@ -827,161 +664,34 @@ export default function FileManager() {
     }
   };
 
-  /** 文件夹卡片：整卡点击进入下一层，可批量操作的目录带复选框 */
-  const folderCard = (folder: FileFolderItem) => {
-    // 系统抽屉与业务归档目录默认不给手动增删改；但管理员可以清理「孤儿目录」
-    // （业务对象已删除的归档目录、或认不出考试/题库的自动目录），后端会二次校验。
-    const manage =
-      canFolder &&
-      (folder.ownerType !== 'system' && folder.ownerType !== 'biz' ? true : canManageOrphan && isOrphanFolder(folder));
-    return (
-      <GridCell
-        key={'folder:' + folder.id}
-        title={folder.name || UNNAMED_FOLDER}
-        selectable={manage}
-        selected={selectedFolderIds.includes(folder.id)}
-        onSelectChange={(next) => toggleFolderSelected(folder.id, next)}
-        onClick={() => selectFolder(folder.id)}
-        compact
-      >
-        {folder.coverFileId ? (
-          <div
-            style={{
-              height: CARD_MEDIA_HEIGHT,
-              margin: '-10px -10px 0',
-              borderBottom: '1px solid var(--bp-line-soft)',
-              background: 'var(--bp-panel-soft)',
-              overflow: 'hidden',
-            }}
-          >
-            <img
-              src={thumbUrl(folder.coverFileId)}
-              alt={folder.name || ''}
-              decoding="async"
-              onError={(event) => {
-                event.currentTarget.style.display = 'none';
-              }}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
-          </div>
-        ) : null}
-        <GridCellTitle title={folder.name}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <FolderOutlined style={{ color: 'var(--bp-blue)' }} />
-            {folder.name || UNNAMED_FOLDER}
-          </span>
-        </GridCellTitle>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'nowrap', fontSize: 11 }}>
-          <Tag color="blue" style={{ marginInlineEnd: 0 }}>文件夹</Tag>
-          <span style={{ color: 'var(--bp-text-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {childFolderCount(folder.id)} 个子目录
-          </span>
-        </div>
-        <GridCellActions>
-          <span
-            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12, flexWrap: 'wrap' }}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <LinkAction onClick={() => selectFolder(folder.id)}>打开</LinkAction>
-            {manage && (
-              <>
-                <LinkAction onClick={() => openRenameFolder(folder)}>重命名</LinkAction>
-                <LinkAction style={{ color: 'var(--bp-orange)' }} onClick={() => confirmDeleteFolder(folder)}>
-                  删除
-                </LinkAction>
-              </>
-            )}
-          </span>
-        </GridCellActions>
-      </GridCell>
-    );
-  };
+  const folderCard = (folder: FileFolderItem) =>
+    renderFileFolderCard({
+      folder,
+      canFolder,
+      canManageOrphan,
+      selectedFolderIds,
+      toggleFolderSelected,
+      selectFolder,
+      childFolderCount,
+      openRenameFolder,
+      confirmDeleteFolder,
+    });
 
-  /** 文件卡片：点开预览，左上角复选框与框选写入同一份 selectedIds */
-  const fileCard = (row: FileItem) => {
-    const kind = fileKind(row);
-    const origin = row.origin ? ORIGIN_TAGS[row.origin] : undefined;
-    const refCount = Number(row.refCount) || 0;
-    return (
-      <GridCell
-        key={row.id}
-        marqueeId={row.id}
-        title={row.originalName}
-        selectable={canBatch}
-        selected={selectedIds.includes(row.id)}
-        onSelectChange={(next) => toggleFileSelected(row.id, next)}
-        onClick={() => setPreviewFile(row)}
-        compact
-      >
-        <FileCardMedia file={row} />
-        <div style={{ minHeight: TITLE_MIN_HEIGHT }}>
-          <GridCellTitle title={row.originalName}>{row.originalName || '(未命名)'}</GridCellTitle>
-        </div>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
-          <Tag color={kind.color} style={{ marginInlineEnd: 0 }}>
-            {kind.label}
-          </Tag>
-          {origin ? (
-            <span
-              title={origin.text}
-              style={{
-                fontSize: 11,
-                color: 'var(--bp-text-soft)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                minWidth: 0,
-              }}
-            >
-              {origin.text}
-            </span>
-          ) : row.origin ? (
-            <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{row.origin}</span>
-          ) : null}
-        </div>
-        <GridCellMeta
-          inline
-          items={[
-            { label: '', value: formatSize(row.fileSize) },
-            { label: '', value: refCount > 0 ? '引用 ' + refCount : '未引用' },
-          ]}
-        />
-        <GridCellActions>
-          <span
-            style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', fontSize: 12, flexWrap: 'wrap' }}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <LinkAction onClick={() => setPreviewFile(row)}>打开</LinkAction>
-            <LinkAction
-              onClick={() =>
-                void downloadFileByUrl(fileUrl(row.id), row.originalName || 'download').catch((e: Error) =>
-                  message.error(e.message),
-                )
-              }
-            >
-              下载
-            </LinkAction>
-            {canShare && <LinkAction onClick={() => setShareId(row.id)}>分享</LinkAction>}
-            {canFolder && <LinkAction onClick={() => openMove([row.id])}>移动</LinkAction>}
-            <LinkAction onClick={() => setRefFile(row)}>引用</LinkAction>
-            {canDelete && (
-              <Popconfirm
-                title="移入回收站？"
-                description="删除后可在回收站还原。"
-                okText="删除"
-                cancelText="取消"
-                onConfirm={() => void removeFiles([row.id])}
-              >
-                <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-              </Popconfirm>
-            )}
-          </span>
-        </GridCellActions>
-      </GridCell>
-    );
-  };
+  const fileCard = (row: FileItem) =>
+    renderFileItemCard({
+      row,
+      canBatch,
+      canShare,
+      canFolder,
+      canDelete,
+      selectedIds,
+      toggleFileSelected,
+      setPreviewFile,
+      setShareId,
+      openMove,
+      setRefFile,
+      removeFiles,
+    });
 
   const resetFilter = () => {
     setFilterKinds([]);
@@ -992,62 +702,19 @@ export default function FileManager() {
   };
 
   const filterContent = (
-    <div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div>
-        <div style={{ fontSize: 12, marginBottom: 6 }}>类型</div>
-        <Checkbox.Group<FilterKindGroup>
-          value={filterKinds}
-          onChange={(values) => {
-            setFilterKinds(values as FilterKindGroup[]);
-            setPage(1);
-          }}
-          options={FILTER_KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-        />
-      </div>
-      <div>
-        <div style={{ fontSize: 12, marginBottom: 6 }}>大小（MB）</div>
-        <Space size={6} wrap>
-          <InputNumber
-            min={0}
-            step={1}
-            placeholder="最小"
-            value={sizeMinMb}
-            onChange={(value) => setSizeMinMb(typeof value === 'number' ? value : null)}
-            style={{ width: 110 }}
-          />
-          <span style={{ color: 'var(--bp-text-soft)' }}>—</span>
-          <InputNumber
-            min={0}
-            step={1}
-            placeholder="最大"
-            value={sizeMaxMb}
-            onChange={(value) => setSizeMaxMb(typeof value === 'number' ? value : null)}
-            style={{ width: 110 }}
-          />
-        </Space>
-      </div>
-      <div>
-        <div style={{ fontSize: 12, marginBottom: 6 }}>创建时间</div>
-        <DatePicker.RangePicker
-          allowClear
-          allowEmpty={[true, true]}
-          format="YYYY-MM-DD"
-          placeholder={['起始日期', '截止日期']}
-          style={{ width: '100%' }}
-          value={filterTime}
-          onChange={(dates) => setFilterTime((dates ?? null) as FilterTimeRange)}
-        />
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', lineHeight: 1.5 }}>
-        类型筛选跨页生效；大小 / 时间仅过滤当前页，翻页后请重新确认结果。
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <LinkAction onClick={resetFilter}>重置</LinkAction>
-        <Button size="small" type="primary" onClick={() => setFilterOpen(false)}>
-          完成
-        </Button>
-      </div>
-    </div>
+    <FileFilterPopoverContent
+      filterKinds={filterKinds}
+      setFilterKinds={setFilterKinds}
+      setPage={setPage}
+      sizeMinMb={sizeMinMb}
+      setSizeMinMb={setSizeMinMb}
+      sizeMaxMb={sizeMaxMb}
+      setSizeMaxMb={setSizeMaxMb}
+      filterTime={filterTime}
+      setFilterTime={setFilterTime}
+      resetFilter={resetFilter}
+      setFilterOpen={setFilterOpen}
+    />
   );
 
   return (
@@ -1090,118 +757,29 @@ export default function FileManager() {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
-        {isMobile ? (
-          <div style={{ width: '100%' }}>
-            <Button
-              size="small"
-              block
-              onClick={() => setMobileTreeOpen((prev) => !prev)}
-              style={{ marginBottom: mobileTreeOpen ? 8 : 0 }}
-            >
-              {mobileTreeOpen ? '收起目录树' : '展开目录树'}
-            </Button>
-            {mobileTreeOpen && (
-              <LeftRail mobile={isMobile}>
-                <RailSection title="目录">
-                  <FolderTree
-                    folders={folders}
-                    selectedId={folderId}
-                    selectedGroupKey={activeGroup === 'business' ? GROUP_BUSINESS_KEY : activeGroup === 'managed' ? GROUP_MANAGED_KEY : undefined}
-                    loading={folderLoading}
-                    canManage={canManageFolder}
-                    showManagedFolders={canManageStorage && showManagedFolders}
-                    onSelect={(id) => {
-                      selectFolder(id);
-                      setMobileTreeOpen(false);
-                    }}
-                    onCreateChild={openCreateFolder}
-                    onRename={openRenameFolder}
-                    onDelete={confirmDeleteFolder}
-                    onGroupSelect={(gk) => {
-                      selectGroup(gk);
-                      setMobileTreeOpen(false);
-                    }}
-                  />
-                  {canManageStorage && (
-                    <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--bp-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                      <span>显示系统托管资源</span>
-                      <Switch
-                        size="small"
-                        checked={showManagedFolders}
-                        onChange={(checked) => {
-                          setShowManagedFolders(checked);
-                          if (!checked && activeGroup === 'managed') {
-                            selectFolder(personalRootId);
-                          }
-                        }}
-                      />
-                    </div>
-                  )}
-                </RailSection>
-                <ExtensionSlot
-                  name="file.rail.extra"
-                  slotProps={{
-                    folders,
-                    selectedId: folderId,
-                    onSelect: (id?: string) => {
-                      selectFolder(id);
-                      setMobileTreeOpen(false);
-                    },
-                    onRefresh: () => {
-                      void loadFolderList();
-                      void loadFiles();
-                    },
-                  }}
-                />
-              </LeftRail>
-            )}
-          </div>
-        ) : (
-          <LeftRail mobile={false} storageKey="file-manager">
-            <RailSection title="目录">
-              <FolderTree
-                folders={folders}
-                selectedId={folderId}
-                selectedGroupKey={activeGroup === 'business' ? GROUP_BUSINESS_KEY : activeGroup === 'managed' ? GROUP_MANAGED_KEY : undefined}
-                loading={folderLoading}
-                canManage={canManageFolder}
-                showManagedFolders={canManageStorage && showManagedFolders}
-                onSelect={selectFolder}
-                onCreateChild={openCreateFolder}
-                onRename={openRenameFolder}
-                onDelete={confirmDeleteFolder}
-                onGroupSelect={selectGroup}
-              />
-              {canManageStorage && (
-                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--bp-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--bp-text-soft)' }}>
-                  <span>显示系统托管资源</span>
-                  <Switch
-                    size="small"
-                    checked={showManagedFolders}
-                    onChange={(checked) => {
-                      setShowManagedFolders(checked);
-                      if (!checked && activeGroup === 'managed') {
-                        selectFolder(personalRootId);
-                      }
-                    }}
-                  />
-                </div>
-              )}
-            </RailSection>
-            <ExtensionSlot
-              name="file.rail.extra"
-              slotProps={{
-                folders,
-                selectedId: folderId,
-                onSelect: selectFolder,
-                onRefresh: () => {
-                  void loadFolderList();
-                  void loadFiles();
-                },
-              }}
-            />
-          </LeftRail>
-        )}
+        <FileManagerSidebar
+          isMobile={isMobile}
+          mobileTreeOpen={mobileTreeOpen}
+          setMobileTreeOpen={setMobileTreeOpen}
+          folders={folders}
+          folderId={folderId}
+          activeGroup={activeGroup ?? undefined}
+          folderLoading={folderLoading}
+          canManageFolder={canManageFolder}
+          canManageStorage={canManageStorage}
+          showManagedFolders={showManagedFolders}
+          setShowManagedFolders={setShowManagedFolders}
+          personalRootId={personalRootId}
+          selectFolder={selectFolder}
+          selectGroup={selectGroup}
+          openCreateFolder={openCreateFolder}
+          openRenameFolder={openRenameFolder}
+          confirmDeleteFolder={confirmDeleteFolder}
+          onRefresh={() => {
+            void loadFolderList();
+            void loadFiles();
+          }}
+        />
 
         <div
           style={{ flex: '1 1 520px', minWidth: 0, maxWidth: '100%' }}
@@ -1232,185 +810,49 @@ export default function FileManager() {
               background: 'var(--bp-panel)',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                flexWrap: 'wrap',
-                marginBottom: 10,
-                minWidth: 0,
-                fontSize: 12,
+            <FileManagerToolbar
+              isMobile={isMobile}
+              crumbItems={crumbItems}
+              folders={folders}
+              folderId={folderId}
+              canManageStorage={canManageStorage}
+              canUpload={canUpload}
+              canFolder={canFolder}
+              canEditSelectedFolder={canEditSelectedFolder}
+              canDelete={canDelete}
+              selectedIds={selectedIds}
+              setSelectedIds={setSelectedIds}
+              selectedFolderIds={selectedFolderIds}
+              activeCount={activeCount}
+              processingCount={processingCount}
+              failedCount={failedCount}
+              setDrawerOpen={setDrawerOpen}
+              folderInputRef={folderInputRef}
+              enqueueUploadEntries={enqueueUploadEntries}
+              openCreateFolder={openCreateFolder}
+              renameSelectedFolder={renameSelectedFolder}
+              openMove={openMove}
+              removeSelection={removeSelection}
+              deleting={deleting}
+              zipping={zipping}
+              downloadSelected={downloadSelected}
+              filterOpen={filterOpen}
+              setFilterOpen={setFilterOpen}
+              filterActive={filterActive}
+              filterContent={filterContent}
+              sortPreset={sortPreset}
+              setSortPreset={setSortPreset}
+              setPage={setPage}
+              showManagedFolders={showManagedFolders}
+              setKeyword={setKeyword}
+              viewMode={viewMode}
+              setViewMode={setViewMode}
+              selectFolder={selectFolder}
+              onRefresh={() => {
+                void loadFolderList();
+                void loadFiles();
               }}
-            >
-              <Breadcrumb items={crumbItems} style={{ fontSize: 12 }} />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              <ExtensionSlot
-                name="file.toolbar.actions"
-                slotProps={{
-                  currentFolder: folders.find((f) => f.id === folderId) || null,
-                  canManageStorage,
-                  onRefresh: () => {
-                    void loadFolderList();
-                    void loadFiles();
-                  },
-                  onSelectFolder: selectFolder,
-                }}
-              />
-              {canUpload && folders.find((f) => f.id === folderId)?.bizType !== 'oss_mount' && (
-                <>
-                  <Upload
-                    multiple
-                    showUploadList={false}
-                    beforeUpload={(file) => {
-                      void enqueueUploadEntries([{ file: file as unknown as File }]);
-                      return false;
-                    }}
-                  >
-                    <Button type="primary" icon={<UploadOutlined />}>
-                      上传
-                    </Button>
-                  </Upload>
-                  {(activeCount > 0 || processingCount > 0 || failedCount > 0) && (
-                    <Button size="small" onClick={() => setDrawerOpen(true)}>
-                      传输中心 ({activeCount + processingCount}{failedCount > 0 ? ` · ${failedCount} 失败` : ''})
-                    </Button>
-                  )}
-                  <input
-                    ref={(el) => {
-                      folderInputRef.current = el;
-                      if (el) {
-                        el.setAttribute('webkitdirectory', '');
-                        el.setAttribute('directory', '');
-                      }
-                    }}
-                    type="file"
-                    multiple
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      if (!files.length) return;
-                      const entries = files.map((file) => {
-                        const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
-                        const slash = rel.lastIndexOf('/');
-                        const relDir = slash > 0 ? rel.slice(0, slash) : undefined;
-                        return { file, relDir };
-                      });
-                      void enqueueUploadEntries(entries);
-                    }}
-                  />
-                  <Button
-                    icon={<FolderAddOutlined />}
-                    onClick={() => folderInputRef.current?.click()}
-                  >
-                    上传文件夹
-                  </Button>
-                </>
-              )}
-              {canFolder && (
-                <Button icon={<FolderAddOutlined />} onClick={() => openCreateFolder(folderId)}>
-                  新建文件夹
-                </Button>
-              )}
-              {canEditSelectedFolder && (
-                <Button
-                  icon={<EditOutlined />}
-                  disabled={!folderId}
-                  title={folderId ? '重命名当前目录' : '先在左侧选中目录'}
-                  onClick={renameSelectedFolder}
-                >
-                  重命名
-                </Button>
-              )}
-              {canFolder && (
-                <Button disabled={selectedIds.length === 0} onClick={() => openMove(selectedIds)}>
-                  移动到
-                </Button>
-              )}
-              {canDelete && (
-                <Popconfirm
-                  title={
-                    '删除选中的 ' +
-                    (selectedIds.length + selectedFolderIds.length) +
-                    ' 项？' +
-                    (selectedFolderIds.length > 0 ? '（含 ' + selectedFolderIds.length + ' 个文件夹）' : '')
-                  }
-                  description="删除后可在回收站还原。"
-                  okText="删除"
-                  cancelText="取消"
-                  disabled={selectedIds.length + selectedFolderIds.length === 0}
-                  onConfirm={() => void removeSelection()}
-                >
-                  <Button
-                    danger
-                    icon={<DeleteOutlined />}
-                    disabled={selectedIds.length + selectedFolderIds.length === 0}
-                    loading={deleting}
-                  >
-                    删除
-                  </Button>
-                </Popconfirm>
-              )}
-              {selectedIds.length > 0 && (
-                <Button icon={<DownloadOutlined />} loading={zipping} onClick={() => void downloadSelected()}>
-                  打包下载
-                </Button>
-              )}
-              {selectedIds.length > 0 && (
-                <Button type="text" size="small" onClick={() => setSelectedIds([])}>
-                  取消选择
-                </Button>
-              )}
-              <div style={{ flex: 1 }} />
-              {selectedIds.length > 0 && (
-                <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>已选 {selectedIds.length} 个</span>
-              )}
-              <Popover
-                open={filterOpen}
-                onOpenChange={setFilterOpen}
-                trigger="click"
-                placement="bottomRight"
-                title="筛选当前页"
-                content={filterContent}
-              >
-                <Button icon={<FilterOutlined />} type={filterActive ? 'primary' : 'default'}>
-                  筛选
-                </Button>
-              </Popover>
-              <Select
-                value={sortPreset}
-                style={{ width: 132 }}
-                options={[
-                  { label: '名称自然序 ↑', value: 'name_asc' },
-                  { label: '名称自然序 ↓', value: 'name_desc' },
-                  { label: '最新上传', value: 'time_desc' },
-                  { label: '最早上传', value: 'time_asc' },
-                  { label: '大小 ↓', value: 'size_desc' },
-                  { label: '大小 ↑', value: 'size_asc' },
-                ]}
-                onChange={(next) => {
-                  setSortPreset(next);
-                  setPage(1);
-                  try {
-                    window.localStorage.setItem('xuri_file_manager_sort', next);
-                  } catch {
-                    // 忽略存储异常
-                  }
-                }}
-              />
-              <Input.Search
-                allowClear
-                placeholder={showManagedFolders ? '搜索全站文件名' : '全局搜索（排除托管资源）'}
-                style={{ width: isMobile ? '100%' : 220 }}
-                onSearch={(value) => {
-                  setKeyword(value.trim());
-                  setPage(1);
-                }}
-              />
-              <ViewToggle value={viewMode} onChange={setViewMode} />
-            </div>
+            />
 
             {filterActive && (
               <div
@@ -1526,88 +968,22 @@ export default function FileManager() {
         </div>
       </div>
 
-      <Modal
-        title={folderForm?.mode === 'rename' ? '重命名目录' : '新建文件夹'}
-        open={Boolean(folderForm)}
-        onCancel={() => setFolderForm(undefined)}
-        onOk={() => void submitFolder()}
-        confirmLoading={savingFolder}
-        okText={folderForm?.mode === 'rename' ? '保存' : '创建'}
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
-          {folderForm?.mode === 'rename' ? '重命名不影响目录里的文件' : '上级目录：' + folderParentName}
-        </div>
-        <Input
-          value={folderName}
-          onChange={(e) => setFolderName(e.target.value)}
-          placeholder="目录名称"
-          maxLength={64}
-          onPressEnter={() => void submitFolder()}
-        />
-      </Modal>
-
-      <Modal
-        title="移动到目录"
-        open={moveOpen}
-        onCancel={() => setMoveOpen(false)}
-        onOk={() => void submitMove()}
-        confirmLoading={moving}
-        okText="移动"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 8 }}>
-          已选 {moveIds.length} 个文件；选「根目录」表示移出所有目录。
-        </div>
-        <FolderTree
-          folders={folders}
-          selectedId={moveTarget}
-          onSelect={(next) => setMoveTarget(next)}
-          rootTitle="根目录（移出所有目录）"
-          maxHeight={300}
-        />
-      </Modal>
-
-      <TrashPanel
-        open={trashOpen}
-        onClose={() => setTrashOpen(false)}
-        onChanged={() => {
-          void loadFolderList();
-          void loadFiles();
-        }}
-        folders={folders}
+      <FileManagerModals
+        isMobile={isMobile} folders={folders}
+        folderForm={folderForm} setFolderForm={setFolderForm}
+        folderName={folderName} setFolderName={setFolderName}
+        folderParentName={folderParentName} savingFolder={savingFolder} submitFolder={submitFolder}
+        moveOpen={moveOpen} setMoveOpen={setMoveOpen}
+        moveIds={moveIds} moveTarget={moveTarget} setMoveTarget={setMoveTarget}
+        moving={moving} submitMove={submitMove}
+        trashOpen={trashOpen} setTrashOpen={setTrashOpen}
+        onRefresh={() => { void loadFolderList(); void loadFiles(); }}
+        shareId={shareId} setShareId={setShareId}
+        refFile={refFile} setRefFile={setRefFile}
+        previewFile={previewFile} setPreviewFile={setPreviewFile}
+        storageOpen={storageOpen} setStorageOpen={setStorageOpen}
+        navigate={navigate}
       />
-      <ShareModal open={Boolean(shareId)} fileId={shareId} onClose={() => setShareId(undefined)} />
-      <RefDrawer
-        open={Boolean(refFile)}
-        fileId={refFile?.id}
-        fileName={refFile?.originalName}
-        onClose={() => setRefFile(undefined)}
-      />
-      <FilePreview open={Boolean(previewFile)} file={previewFile} onClose={() => setPreviewFile(undefined)} />
-      <Drawer
-        open={storageOpen}
-        onClose={() => setStorageOpen(false)}
-        size={isMobile ? '100%' : 720}
-        title="存储与上传限制"
-        extra={
-          <Button
-            size="small"
-            type="link"
-            onClick={() => {
-              setStorageOpen(false);
-              navigate('/system/setting?tab=storage');
-            }}
-          >
-            去系统设置统一配置
-          </Button>
-        }
-        destroyOnHidden
-      >
-        <StoragePolicyPanel defaultTab="usage" />
-      </Drawer>
     </div>
   );
 }

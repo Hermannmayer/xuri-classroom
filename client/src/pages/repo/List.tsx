@@ -2,38 +2,29 @@ import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { CSSProperties } from 'react';
-import { AutoComplete, Breadcrumb, Button, Checkbox, DatePicker, Drawer, Empty, Form, Input, InputNumber, Modal, Pagination, Popconfirm, Segmented, Select, Space, Spin, Table, Tag } from 'antd';
-import { DatabaseOutlined, DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TagsOutlined, TeamOutlined } from '@ant-design/icons';
+import { Breadcrumb, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space } from 'antd';
+import { DeleteOutlined, ExportOutlined, FolderOutlined, PlusOutlined, TagsOutlined, TeamOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import LeftRail from '../../components/LeftRail';
 import LinkAction from '../../components/LinkAction';
 import {
-  GridCell,
-  GridCellActions,
-  GridCellMeta,
-  GridCellTitle,
-  ListGrid,
-  MarqueeOverlay,
   ViewToggle,
   useMarqueeSelection,
   useViewMode,
 } from '../../components/ListGrid';
 import MobileBatchBar from '../../components/MobileBatchBar';
-import TableScrollRegion from '../../components/TableScrollRegion';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
-import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
-import GrantModal from './GrantModal';
+import { RepoListModals } from './RepoListModals';
+import { RepoListViews } from './RepoListViews';
 import RepoCategoryTree, {
   categoryCrumbs,
   childCategoriesOf,
   type RepoCategory,
 } from './RepoCategoryTree';
-import BatchRepoCategoryModal from './BatchRepoCategoryModal';
-import RepoExportModal, { type RepoExportTarget } from './RepoExportModal';
-import RepoTagPanel from './RepoTagPanel';
+import { type RepoExportTarget } from './RepoExportModal';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
 
 
@@ -57,11 +48,6 @@ interface RepoView {
   createAt?: string;
   updateAt?: string;
 }
-
-const MODE_LABEL: Record<string, string> = {
-  exam: '考试',
-  survey: '问卷',
-};
 
 const PRACTICE_TYPE_LABEL: Record<string, string> = {
   Radio: '单选',
@@ -89,11 +75,6 @@ const CRUMB_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
   verticalAlign: 'bottom',
 };
-
-
-
-
-const NOWRAP: CSSProperties = { whiteSpace: 'nowrap' };
 
 /** 题库开放窗口状态：未配置开放窗口时视为不限 */
 function openStateOf(row: RepoView): string {
@@ -788,734 +769,87 @@ export default function RepoList() {
               ))}
             </div>
           )}
-      {isMobile ? (
-        <>
-          <Spin spinning={loading}>
-            {displayRows.length ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {displayRows.map((row) => (
-                  <div
-                    key={row.id}
-                    className="bp-card"
-                    style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {(canGrant || canUpdate) && (
-                        <Checkbox
-                          checked={selectedIds.includes(row.id)}
-                          onChange={(e) =>
-                            setSelectedIds((prev) =>
-                              e.target.checked ? [...prev, row.id] : prev.filter((id) => id !== row.id),
-                            )
-                          }
-                        />
-                      )}
-                      {canOpen ? (
-                        <LinkAction
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            fontSize: 14,
-                          }}
-                          onClick={() => openRepo(row)}
-                        >
-                          {row.name || '(未命名题库)'}
-                        </LinkAction>
-                      ) : (
-                        <span
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            fontSize: 14,
-                          }}
-                        >
-                          {row.name || '(未命名题库)'}
-                        </span>
-                      )}
-                      <Tag color={row.mode === 'exam' ? 'orange' : 'blue'}>
-                        {row.mode ? MODE_LABEL[row.mode] ?? row.mode : '—'}
-                      </Tag>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontSize: 12,
-                        color: 'var(--bp-text-soft)',
-                      }}
-                    >
-                      <span>{row.category || '未分类'}</span>
-                      <span>{row.total ?? 0} 题</span>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {canOpen && (
-                        <Button
-                          style={{
-                            flex: 1,
-                            minWidth: 96,
-                            height: 38,
-                            paddingInline: 0,
-                            whiteSpace: 'nowrap',
-                          }}
-                          onClick={() => openRepo(row)}
-                        >
-                          题目
-                        </Button>
-                      )}
-                      {canExport && (
-                        <Button
-                          style={{
-                            flex: 1,
-                            minWidth: 96,
-                            height: 38,
-                            paddingInline: 0,
-                            whiteSpace: 'nowrap',
-                          }}
-                          onClick={() => setExportTarget({ id: row.id, name: row.name, total: row.total })}
-                        >
-                          导出
-                        </Button>
-                      )}
-                      {canGrant && (
-                        <Button
-                          style={{
-                            flex: 1,
-                            minWidth: 96,
-                            height: 38,
-                            paddingInline: 0,
-                            whiteSpace: 'nowrap',
-                          }}
-                          onClick={() => setGranting(row)}
-                        >
-                          授权
-                        </Button>
-                      )}
-                      {canUpdate && (
-                        <Button
-                          style={{
-                            flex: 1,
-                            minWidth: 96,
-                            height: 38,
-                            paddingInline: 0,
-                            whiteSpace: 'nowrap',
-                          }}
-                          onClick={() => openRename(row)}
-                        >
-                          编辑
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Popconfirm
-                          title={`删除「${row.name || '未命名题库'}」？`}
-                          description="题库里的题目会一起删除，且不可恢复。"
-                          okText="删除"
-                          cancelText="取消"
-                          onConfirm={() => remove(row)}
-                        >
-                          <Button
-                            danger
-                            style={{
-                              flex: 1,
-                              minWidth: 96,
-                              height: 38,
-                              paddingInline: 0,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            删除
-                          </Button>
-                        </Popconfirm>
-                      )}
-                    </div>
-
-                    {canPractice && (
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <Button
-                          type="primary"
-                          style={{ flex: '1 1 100px', height: 38, paddingInline: 0, whiteSpace: 'nowrap' }}
-                          onClick={() => navigate('/repo/' + row.id + '/practice')}
-                        >
-                          开始练习
-                        </Button>
-                        <Button
-                          style={{ flex: '1 1 100px', height: 38, paddingInline: 0, whiteSpace: 'nowrap' }}
-                          onClick={() => openRandom(row)}
-                        >
-                          随机练习
-                        </Button>
-                        {hasPracticeProgress(row.id) && (
-                          <Button
-                            style={{ flex: '1 1 100px', height: 38, paddingInline: 0, whiteSpace: 'nowrap' }}
-                            onClick={() => startPractice(row, 'resume')}
-                          >
-                            继续练习
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              emptyNode
-            )}
-          </Spin>
-          {rows.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                marginTop: 12,
-              }}
-            >
-              <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {total} 个题库</span>
-              {total > pageSize && (
-                <Pagination
-                  simple
-                  current={page}
-                  pageSize={pageSize}
-                  total={total}
-                  onChange={(p, s) => {
-                    setPage(p);
-                    setPageSize(s);
-                  }}
-                />
-              )}
-            </div>
-          )}
-        </>
-      ) : viewMode === 'grid' ? (
-        <Spin spinning={loading}>
-          {rows.length ? (
-            <>
-              {selectable && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                  <Checkbox
-                    checked={pageAllSelected}
-                    indeterminate={!pageAllSelected && selectedIds.length > 0}
-                    onChange={() => togglePageSelection()}
-                  >
-                    {pageAllSelected ? '取消全选' : '全选本页'}
-                  </Checkbox>
-                  <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                    已选 {selectedIds.length} / 本页 {rows.length}
-                  </span>
-                </div>
-              )}
-              <ListGrid containerRef={gridRef}>
-                {displayRows.map((row) => (
-                  <GridCell
-                    key={row.id}
-                    marqueeId={row.id}
-                    title={row.name}
-                    selected={selectedIds.includes(row.id)}
-                    selectable={selectable}
-                    onSelectChange={(next) => toggleRowSelection(row.id, next)}
-                    onClick={canOpen ? () => openRepo(row) : undefined}
-                  >
-                    <GridCellTitle title={row.name}>{row.name || '(未命名题库)'}</GridCellTitle>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      <Tag color={row.mode === 'exam' ? 'orange' : 'blue'}>
-                        {row.mode ? MODE_LABEL[row.mode] ?? row.mode : '—'}
-                      </Tag>
-                      {row.isPractice && <Tag>练习库</Tag>}
-                      {row.shared && <Tag>共享</Tag>}
-                    </div>
-                    <GridCellMeta
-                      items={[
-                        { label: '题量', value: `${row.total ?? 0} 题` },
-                        { label: '分类', value: row.category || '未分类' },
-                        { label: '归属', value: row.createByName || '—' },
-                        { label: '状态', value: openStateOf(row) },
-                        { label: '更新时间', value: formatAt(row.updateAt || row.createAt) },
-                      ]}
-                    />
-                    <GridCellActions>
-                      <span
-                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, width: '100%', fontSize: 12 }}
-                        onClick={(event) => event.stopPropagation()}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
-                        {canOpen && (
-                          <LinkAction style={NOWRAP} onClick={() => openRepo(row)}>
-                            题目
-                          </LinkAction>
-                        )}
-                        {canReport && (
-                          <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/report')}>
-                            统计
-                          </LinkAction>
-                        )}
-                        {canExport && (
-                          <LinkAction
-                            style={NOWRAP}
-                            onClick={() => setExportTarget({ id: row.id, name: row.name, total: row.total })}
-                          >
-                            导出
-                          </LinkAction>
-                        )}
-                        {canPractice && (
-                          <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/practice')}>
-                            开始练习
-                          </LinkAction>
-                        )}
-                        {canPractice && (
-                          <LinkAction style={NOWRAP} onClick={() => openRandom(row)}>
-                            随机练习
-                          </LinkAction>
-                        )}
-                        {canPractice && hasPracticeProgress(row.id) && (
-                          <LinkAction style={NOWRAP} onClick={() => startPractice(row, 'resume')}>
-                            继续练习
-                          </LinkAction>
-                        )}
-                        {canGrant && (
-                          <LinkAction style={NOWRAP} onClick={() => setGranting(row)}>
-                            授权
-                          </LinkAction>
-                        )}
-                        {canUpdate && (
-                          <LinkAction style={NOWRAP} onClick={() => openRename(row)}>
-                            编辑
-                          </LinkAction>
-                        )}
-                        {canDelete && (
-                          <Popconfirm
-                            title={`删除「${row.name || '未命名题库'}」？`}
-                            description="题库里的题目会一起删除，且不可恢复。"
-                            okText="删除"
-                            cancelText="取消"
-                            onConfirm={() => remove(row)}
-                          >
-                            <LinkAction style={{ ...NOWRAP, color: 'var(--bp-orange)' }}>删除</LinkAction>
-                          </Popconfirm>
-                        )}
-                      </span>
-                    </GridCellActions>
-                  </GridCell>
-                ))}
-                <MarqueeOverlay rect={marqueeRect} />
-              </ListGrid>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  marginTop: 12,
-                }}
-              >
-                <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>共 {total} 个题库</span>
-                <Pagination
-                  simple
-                  current={page}
-                  pageSize={pageSize}
-                  total={total}
-                  onChange={(p, s) => {
-                    setPage(p);
-                    setPageSize(s);
-                  }}
-                />
-              </div>
-            </>
-          ) : (
-            emptyNode
-          )}
-        </Spin>
-      ) : (
-      <TableScrollRegion label="题库列表（可横向滚动）">
-      <Table<RepoView>
-        rowKey="id"
-        rowSelection={
-          canGrant || canUpdate
-            ? { selectedRowKeys: selectedIds, onChange: (keys) => setSelectedIds(keys as string[]) }
-            : undefined
-        }
-        onChange={(_pagination, _filters, sorter, extra) => {
-          if (extra?.action !== 'sort') return;
-          const single = Array.isArray(sorter) ? sorter[0] : sorter;
-          const key = single && (single.field || single.columnKey) ? String(single.field ?? single.columnKey) : '';
-          if (!single || !single.order || !key) {
-            setSortKey(undefined);
-            setSortDesc(false);
-          } else {
-            setSortKey(key);
-            setSortDesc(single.order === 'descend');
-          }
-          setPage(1);
-        }}
-        size="middle"
-        components={TABLE_COMPONENTS}
+      <RepoListViews
+        isMobile={isMobile}
+        viewMode={viewMode}
         loading={loading}
-        dataSource={rows}
-        scroll={{ x: scrollX }}
-        locale={{ emptyText: emptyNode }}
-        pagination={pager(page, pageSize, total, setPage, setPageSize, (n) => `共 ${n} 个题库`)}
-        columns={[
-          {
-            title: '名称',
-            dataIndex: 'name',
-            sorter: true,
-            sortOrder: sortOrderOf('name'),
-            render: (_: unknown, row) => (
-              <div>
-                <Space size={6}>
-                  <DatabaseOutlined style={{ color: 'var(--bp-text-soft)' }} />
-                  {canOpen ? (
-                    <LinkAction onClick={() => openRepo(row)}>{row.name || '(未命名题库)'}</LinkAction>
-                  ) : (
-                    <span>{row.name || '(未命名题库)'}</span>
-                  )}
-                </Space>
-                {row.description && (
-                  <div style={{ fontSize: 11, color: 'var(--bp-text-soft)', marginTop: 2 }}>
-                    {row.description}
-                  </div>
-                )}
-              </div>
-            ),
-          },
-          {
-            title: '分类',
-            dataIndex: 'category',
-            width: 140,
-            sorter: true,
-            sortOrder: sortOrderOf('category'),
-            render: (v) => v || '—',
-          },
-          {
-            title: '类型',
-            dataIndex: 'mode',
-            width: 170,
-            sorter: true,
-            sortOrder: sortOrderOf('mode'),
-            render: (mode, row) => (
-              <Space size={4} wrap>
-                <Tag color={mode === 'exam' ? 'orange' : 'blue'}>
-                  {mode ? MODE_LABEL[mode] ?? mode : '—'}
-                </Tag>
-                {row.isPractice && <Tag>练习库</Tag>}
-                {row.shared && <Tag>共享</Tag>}
-              </Space>
-            ),
-          },
-          {
-            title: '题量',
-            dataIndex: 'total',
-            width: 90,
-            sorter: true,
-            sortOrder: sortOrderOf('total'),
-            render: (v) => `${v ?? 0} 题`,
-          },
-          {
-            title: '标签',
-            dataIndex: 'tag',
-            width: 180,
-            sorter: true,
-            sortOrder: sortOrderOf('tag'),
-            render: (_: unknown, row) =>
-              row.tag?.length ? (
-                <Space size={4} wrap>
-                  {row.tag.map((t) => (
-                    <Tag key={t}>{t}</Tag>
-                  ))}
-                </Space>
-              ) : (
-                '—'
-              ),
-          },
-          ...(canOpen || canPractice || canExport || canGrant || canUpdate || canDelete
-            ? [
-                {
-                  title: '操作',
-
-                  width: actionWidth,
-                  render: (_: unknown, row: RepoView) => (
-                    <Space size={4}>
-                      {canOpen && (
-                        <LinkAction style={NOWRAP} onClick={() => openRepo(row)}>
-                          题目
-                        </LinkAction>
-                      )}
-                      {canReport && (
-                        <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/report')}>
-                          统计
-                        </LinkAction>
-                      )}
-                      {canExport && (
-                        <LinkAction
-                          style={NOWRAP}
-                          onClick={() => setExportTarget({ id: row.id, name: row.name, total: row.total })}
-                        >
-                          导出
-                        </LinkAction>
-                      )}
-                      {canPractice && (
-                        <LinkAction style={NOWRAP} onClick={() => navigate('/repo/' + row.id + '/practice')}>
-                          开始练习
-                        </LinkAction>
-                      )}
-                      {canPractice && (
-                        <LinkAction style={NOWRAP} onClick={() => openRandom(row)}>
-                          随机练习
-                        </LinkAction>
-                      )}
-                      {canPractice && hasPracticeProgress(row.id) && (
-                        <LinkAction style={NOWRAP} onClick={() => startPractice(row, 'resume')}>
-                          继续练习
-                        </LinkAction>
-                      )}
-                      {canGrant && (
-                        <LinkAction style={NOWRAP} onClick={() => setGranting(row)}>
-                          授权
-                        </LinkAction>
-                      )}
-                      {canUpdate && (
-                        <LinkAction style={NOWRAP} onClick={() => openRename(row)}>
-                          编辑
-                        </LinkAction>
-                      )}
-                      {canDelete && (
-                        <Popconfirm
-                          title={`删除「${row.name || '未命名题库'}」？`}
-                          description="题库里的题目会一起删除，且不可恢复。"
-                          okText="删除"
-                          cancelText="取消"
-                          onConfirm={() => remove(row)}
-                        >
-                          <LinkAction style={{ ...NOWRAP, color: 'var(--bp-orange)' }}>删除</LinkAction>
-                        </Popconfirm>
-                      )}
-                    </Space>
-                  ),
-                },
-              ]
-            : []),
-        ]}
+        rows={rows}
+        displayRows={displayRows}
+        emptyNode={emptyNode}
+        selectable={selectable}
+        pageAllSelected={pageAllSelected}
+        selectedIds={selectedIds}
+        setSelectedIds={setSelectedIds}
+        togglePageSelection={togglePageSelection}
+        toggleRowSelection={toggleRowSelection}
+        gridRef={gridRef}
+        marqueeRect={marqueeRect}
+        canOpen={canOpen}
+        canReport={canReport}
+        canExport={canExport}
+        canPractice={canPractice}
+        canGrant={canGrant}
+        canUpdate={canUpdate}
+        canDelete={canDelete}
+        openRepo={openRepo}
+        navigate={navigate}
+        setExportTarget={setExportTarget}
+        openRandom={openRandom}
+        hasPracticeProgress={hasPracticeProgress}
+        startPractice={startPractice}
+        setGranting={setGranting}
+        openRename={openRename}
+        remove={remove}
+        openStateOf={openStateOf}
+        formatAt={formatAt}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        setPage={setPage}
+        setPageSize={setPageSize}
+        scrollX={scrollX}
+        actionWidth={actionWidth}
+        sortOrderOf={sortOrderOf}
+        setSortKey={setSortKey}
+        setSortDesc={setSortDesc}
       />
-      </TableScrollRegion>
-      )}
         </div>
       </div>
 
-      <Modal
-        title={`随机练习${randomRepo?.name ? `：${randomRepo.name}` : ''}`}
-        open={Boolean(randomRepo)}
-        onCancel={() => setRandomRepo(null)}
-        onOk={submitRandom}
-        okText="开始随机练习"
-        cancelText="取消"
-        width={520}
-        destroyOnHidden
-      >
-        {(() => {
-          const availableTypes = getAvailableRandomTypes(randomRepo);
-          const repoTotal = Number(randomRepo?.total ?? 0);
-          const presets = [10, 20, 50, 100].filter((n) => repoTotal <= 0 || n < repoTotal);
-          return (
-            <>
-              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)', marginBottom: 10 }}>
-                仅展示本题库实际包含的题型；可点快捷题量一键分配，也可手动填写各题型数量（0 表示不抽）。
-              </div>
-              {availableTypes.length > 0 && (
-                <Space size={6} wrap style={{ marginBottom: 12 }}>
-                  <span style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>快捷填充：</span>
-                  {presets.map((n) => (
-                    <Button key={n} size="small" onClick={() => applyRandomPreset(n)}>
-                      {n} 题
-                    </Button>
-                  ))}
-                  {repoTotal > 0 && (
-                    <Button size="small" onClick={() => applyRandomPreset(repoTotal)}>
-                      全部（{repoTotal} 题）
-                    </Button>
-                  )}
-                </Space>
-              )}
-              {availableTypes.length === 0 ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该题库暂无可练习的题目" />
-              ) : (
-                <Form
-                  form={randomForm}
-                  layout="vertical"
-                  preserve={false}
-                >
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                    {availableTypes.map((item) => (
-                      <Form.Item
-                        key={item.type}
-                        name={item.type}
-                        label={item.total > 0 ? `${item.label}（共 ${item.total} 题）` : item.label}
-                      >
-                        <InputNumber
-                          min={0}
-                          max={item.total > 0 ? item.total : undefined}
-                          precision={0}
-                          style={{ width: '100%' }}
-                          placeholder="0"
-                        />
-                      </Form.Item>
-                    ))}
-                  </div>
-                </Form>
-              )}
-            </>
-          );
-        })()}
-      </Modal>
-
-      <Modal
-        title="新建题库"
-        open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={submitCreate}
-        confirmLoading={creating}
-        okText="创建"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={createForm} layout="vertical" preserve={false}>
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, whitespace: true, message: '请填写题库名称' }]}
-          >
-            <Input placeholder="例如：安全生产题库" maxLength={120} />
-          </Form.Item>
-          <Form.Item
-            name="category"
-            label="分类"
-            rules={[{ required: true, whitespace: true, message: '请填写题库分类' }]}
-            extra="后端要求分类必填；可从左侧分类树选择，也可自由输入"
-          >
-            <AutoComplete
-              allowClear
-              options={categoryOptions}
-              placeholder="例如：安全生产 / 安全生产/基础"
-            />
-          </Form.Item>
-          <Form.Item name="mode" label="类型">
-            <Segmented
-              options={[
-                { label: '考试', value: 'exam' },
-                { label: '问卷', value: 'survey' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item
-            name="window"
-            label="全局开放时间"
-            extra="班级窗口必须落在全局开放时间内；全局窗口是硬上限，班级老师只能收紧；留空=不限"
-          >
-            <DatePicker.RangePicker
-              showTime={{ format: 'HH:mm' }}
-              format="YYYY-MM-DD HH:mm"
-              allowEmpty={[true, true]}
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
-          <Form.Item name="description" label="描述">
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="选填" />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="编辑题库"
-        open={!!renaming}
-        onCancel={() => setRenaming(null)}
-        onOk={submitRename}
-        confirmLoading={renameSaving}
-        okText="确定"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={renameForm} layout="vertical" preserve={false}>
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, whitespace: true, message: '请填写名称' }]}
-          >
-            <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item name="category" label="分类" extra="可从左侧分类树选择，也可自由输入">
-            <AutoComplete
-              allowClear
-              options={categoryOptions}
-              placeholder="例如：保育员 / 养老护理员 / 育婴员"
-            />
-          </Form.Item>
-          <Form.Item name="tag" label="标签" extra="多个标签用英文逗号分隔">
-            <Input maxLength={200} placeholder="例如：三级,重点,2025" />
-          </Form.Item>
-          <Form.Item
-            name="window"
-            label="全局开放时间"
-            extra="班级窗口必须落在全局开放时间内；全局窗口是硬上限，班级老师只能收紧；留空=不限"
-          >
-            <DatePicker.RangePicker
-              showTime={{ format: 'HH:mm' }}
-              format="YYYY-MM-DD HH:mm"
-              allowEmpty={[true, true]}
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
-          <Form.Item name="description" label="描述">
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="选填" />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <GrantModal
-        repoIds={batchGrantIds}
-        open={batchGrantIds.length > 0}
-        onClose={() => setBatchGrantIds([])}
-        onChanged={() => {
-          setBatchGrantIds([]);
-          setSelectedIds([]);
-          void load();
-        }}
+      <RepoListModals
+        isMobile={isMobile}
+        randomRepo={randomRepo}
+        setRandomRepo={setRandomRepo}
+        submitRandom={submitRandom}
+        getAvailableRandomTypes={getAvailableRandomTypes}
+        applyRandomPreset={applyRandomPreset}
+        randomForm={randomForm}
+        createOpen={createOpen}
+        setCreateOpen={setCreateOpen}
+        submitCreate={submitCreate}
+        creating={creating}
+        createForm={createForm}
+        categoryOptions={categoryOptions}
+        renaming={renaming}
+        setRenaming={setRenaming}
+        submitRename={submitRename}
+        renameSaving={renameSaving}
+        renameForm={renameForm}
+        batchGrantIds={batchGrantIds}
+        setBatchGrantIds={setBatchGrantIds}
+        setSelectedIds={setSelectedIds}
+        granting={granting}
+        setGranting={setGranting}
+        moveOpen={moveOpen}
+        setMoveOpen={setMoveOpen}
+        selectedIds={selectedIds}
+        refreshTree={refreshTree}
+        onReload={() => void load()}
+        tagOpen={tagOpen}
+        setTagOpen={setTagOpen}
+        exportTarget={exportTarget}
+        setExportTarget={setExportTarget}
       />
-      <GrantModal
-        repoId={granting?.id}
-        repoName={granting?.name}
-        open={Boolean(granting)}
-        onClose={() => setGranting(null)}
-
-        onChanged={() => void load()}
-      />
-      <BatchRepoCategoryModal
-        open={moveOpen}
-        ids={selectedIds}
-        onCancel={() => setMoveOpen(false)}
-        onDone={() => {
-          setMoveOpen(false);
-          setSelectedIds([]);
-          refreshTree();
-          void load();
-        }}
-      />
-      <Drawer
-        open={tagOpen}
-        onClose={() => setTagOpen(false)}
-        width={isMobile ? '100%' : 720}
-        title="标签管理"
-        destroyOnHidden
-      >
-        <RepoTagPanel />
-      </Drawer>
-
-      <RepoExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
 
       {isMobile && (canGrant || canUpdate) && (
         <MobileBatchBar

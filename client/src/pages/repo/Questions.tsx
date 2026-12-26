@@ -1,33 +1,25 @@
 import { appMessage as message } from '../../utils/antdFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { Alert, Button, Checkbox, Dropdown, Empty, Form, Input, InputNumber, Modal, Pagination, Popconfirm, Select, Space, Spin, Table, Tag } from 'antd';
+import { Alert, Button, Dropdown, Empty, Form, Input, Popconfirm, Select, Space } from 'antd';
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
   DownOutlined,
   DownloadOutlined,
-  FontSizeOutlined,
-  PlusOutlined,
   SafetyCertificateOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import LinkAction from '../../components/LinkAction';
 import MobileBatchBar from '../../components/MobileBatchBar';
-import TableScrollRegion from '../../components/TableScrollRegion';
 import { download, get, getWithPagination, post } from '../../api';
 import { can, loadAuthorities } from '../../auth/permissions';
 import type { QuestionType, SurveySchema } from '../../schema/types';
-import { pager, TABLE_COMPONENTS } from '../../components/DataTable';
 import { PERMISSION_CODES } from '../../auth/permission-codes';
-import RepoExportModal, { type RepoExportTarget } from './RepoExportModal';
-import AiRepoAuditDrawer from './ai/AiRepoAuditDrawer';
-import ImportWizard from '../../features/import/ImportWizard';
-import { importRepoQuestions } from '../../api/import';
+import { type RepoExportTarget } from './RepoExportModal';
+import { RepoQuestionModals } from './RepoQuestionModals';
+import { RepoQuestionListView } from './RepoQuestionListView';
 import { ImportHelp } from '../../features/import/ImportHelp';
-import RichTextEditor from '../../components/RichTextEditor';
-import RichTextContent from '../../components/RichTextContent';
 import { optionPlainText } from '../../renderer/questions/answers';
 
 
@@ -873,203 +865,27 @@ export default function RepoQuestions() {
             <Button onClick={() => navigate('/repo/index')}>返回题库</Button>
           </Space>
         </div>
-      ) : isMobile ? (
-        <Spin spinning={loading}>
-          {rows.length ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {rows.map((row, index) => {
-                const tags = row.tag?.length ? row.tag : row.template?.tags;
-                const score = row.template?.attribute?.examScore;
-                return (
-                  <div key={row.id} className="bp-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {canDelete && (
-                        <Checkbox
-                          checked={selectedKeys.includes(row.id)}
-                          onChange={(e) =>
-                            setSelectedKeys((prev) =>
-                              e.target.checked ? [...prev, row.id] : prev.filter((id) => id !== row.id),
-                            )
-                          }
-                        />
-                      )}
-                      <span style={{ color: 'var(--bp-text-soft)', fontSize: 11, flex: '0 0 auto' }}>
-                        {(page - 1) * pageSize + index + 1}
-                      </span>
-                      <Tag color={TYPE_COLOR[row.questionType ?? ''] ?? 'default'} style={{ flex: '0 0 auto' }}>
-                        {TYPE_LABEL[row.questionType ?? ''] ?? row.questionType ?? '—'}
-                      </Tag>
-                      {row.difficulty || row.template?.difficulty ? (
-                        <Tag style={{ flex: '0 0 auto' }}>{row.difficulty || row.template?.difficulty}</Tag>
-                      ) : null}
-                      <div style={{ flex: 1 }} />
-                      {score != null && <span style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>{score} 分</span>}
-                    </div>
-                    <div style={{ fontSize: 14, lineHeight: 1.6, overflowWrap: 'anywhere' }}>
-                      {hasHtmlMarkup(row.template?.title) ? (
-                        <RichTextContent className="rich-text-content" html={row.template?.title} />
-                      ) : (
-                        row.template?.title || row.name || '(无题干)'
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                      <span>{row.chapter || row.template?.chapter || '未分章节'}</span>
-                      <span>{row.createAt || '—'}</span>
-                    </div>
-                    {(tags?.length || canEdit || canDelete) && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        {tags?.map((tag) => <Tag key={tag}>{tag}</Tag>)}
-                        <div style={{ flex: 1 }} />
-                        {canEdit && <Button size="small" onClick={() => setEditing(row)}>编辑</Button>}
-                        {canDelete && (
-                          <Popconfirm
-                            title="删除这道题？"
-                            description="删除后不可恢复。"
-                            okText="删除"
-                            cancelText="取消"
-                            onConfirm={() => removeOne(row)}
-                          >
-                            <Button size="small" danger>删除</Button>
-                          </Popconfirm>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasFilter ? '没有匹配的题目' : '题库还没有题目'} />
-          )}
-          {total > pageSize && (
-            <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
-              <Pagination current={page} pageSize={pageSize} total={total} onChange={setPage} />
-            </div>
-          )}
-        </Spin>
       ) : (
-      <TableScrollRegion label="题目列表（可横向滚动）">
-      <Table<TemplateView>
-        rowKey="id"
-        size="middle"
-        components={TABLE_COMPONENTS}
-        loading={loading}
-        dataSource={rows}
-        scroll={{ x: 900 }}
-        rowSelection={
-          canDelete
-            ? {
-                selectedRowKeys: selectedKeys,
-                onChange: (keys) => setSelectedKeys(keys.map(String)),
-              }
-            : undefined
-        }
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                hasFilter
-                  ? '没有匹配的题目'
-                  : canImport
-                    ? '题库还没有题目，点右上角「导入 Excel」批量添加'
-                    : '题库还没有题目'
-              }
-            />
-          ),
-        }}
-        pagination={pager(page, pageSize, total, setPage, setPageSize, (n) => `共 ${n} 道题`)}
-        columns={[
-          {
-            title: '序号',
-            width: 70,
-            render: (_: unknown, __, index) => (page - 1) * pageSize + index + 1,
-          },
-          {
-            title: '题型',
-            dataIndex: 'questionType',
-            width: 110,
-            render: (t) => <Tag color={TYPE_COLOR[t] ?? 'default'}>{TYPE_LABEL[t] ?? t ?? '—'}</Tag>,
-          },
-          {
-            title: '章节',
-            width: 150,
-            render: (_: unknown, row) => row.chapter || row.template?.chapter || '—',
-          },
-          {
-            title: '难度',
-            width: 80,
-            render: (_: unknown, row) => row.difficulty || row.template?.difficulty || '—',
-          },
-          {
-            title: '题干',
-            dataIndex: 'name',
-            render: (_: unknown, row) =>
-              hasHtmlMarkup(row.template?.title) ? (
-
-
-                <RichTextContent className="rich-text-content" html={row.template?.title} />
-              ) : (
-                <span style={{ whiteSpace: 'pre-wrap' }}>{row.template?.title || row.name || '(无题干)'}</span>
-              ),
-          },
-          {
-            title: '分值',
-            width: 90,
-            render: (_: unknown, row) => {
-              const score = row.template?.attribute?.examScore;
-              return score == null ? '—' : `${score} 分`;
-            },
-          },
-          {
-            title: '标签',
-            width: 180,
-            render: (_: unknown, row) => {
-              const tags = row.tag?.length ? row.tag : row.template?.tags;
-              return tags?.length ? (
-                <Space size={4} wrap>
-                  {tags.map((t) => (
-                    <Tag key={t}>{t}</Tag>
-                  ))}
-                </Space>
-              ) : (
-                '—'
-              );
-            },
-          },
-          {
-            title: '创建时间',
-            dataIndex: 'createAt',
-            width: 170,
-            render: (v) => v || '—',
-          },
-          ...(canEdit || canDelete
-            ? [
-                {
-                  title: '操作',
-                  width: 140,
-                  render: (_: unknown, row: TemplateView) => (
-                    <Space size={10}>
-                      {canEdit && <LinkAction onClick={() => setEditing(row)}>编辑</LinkAction>}
-                      {canDelete && (
-                        <Popconfirm
-                          title="删除这道题？"
-                          description="删除后不可恢复。"
-                          okText="删除"
-                          cancelText="取消"
-                          onConfirm={() => removeOne(row)}
-                        >
-                          <LinkAction style={{ color: 'var(--bp-orange)' }}>删除</LinkAction>
-                        </Popconfirm>
-                      )}
-                    </Space>
-                  ),
-                },
-              ]
-            : []),
-        ]}
-      />
-      </TableScrollRegion>
+        <RepoQuestionListView
+          isMobile={isMobile}
+          loading={loading}
+          rows={rows}
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          setPage={setPage}
+          setPageSize={setPageSize}
+          selectedKeys={selectedKeys}
+          setSelectedKeys={setSelectedKeys}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          canImport={canImport}
+          hasFilter={hasFilter}
+          typeLabel={TYPE_LABEL}
+          typeColor={TYPE_COLOR}
+          setEditing={setEditing}
+          removeOne={removeOne}
+        />
       )}
 
       {isMobile && (
@@ -1116,294 +932,58 @@ export default function RepoQuestions() {
         />
       )}
 
-      <Modal
-        title={'批量设置（' + selectedKeys.length + ' 道题）'}
-        open={batchOpen}
-        onCancel={() => setBatchOpen(false)}
-        onOk={() => void applyBatchEdit()}
-        confirmLoading={batchSaving}
-        okText="应用"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form layout="vertical" size="small">
-          <Form.Item label="标签">
-            <Select
-              mode="tags"
-              allowClear
-              value={batchTags}
-              placeholder="输入标签后回车，可多个"
-              onChange={(value) => setBatchTags(value)}
-              options={tagOptions.map((tag) => ({ value: tag, label: tag }))}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Checkbox checked={batchAppendTag} onChange={(e) => setBatchAppendTag(e.target.checked)}>
-              追加到原标签（不勾选则用上面的标签覆盖）
-            </Checkbox>
-          </Form.Item>
-          <Form.Item label="难度">
-            <Select
-              allowClear
-              value={batchDifficulty}
-              placeholder="不修改"
-              onChange={(value) => setBatchDifficulty(value)}
-              options={[
-                { value: '易', label: '易' },
-                { value: '中', label: '中' },
-                { value: '难', label: '难' },
-                { value: '__clear__', label: '清空难度' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label="每题分值">
-            <InputNumber
-              min={0}
-              step={0.5}
-              style={{ width: '100%' }}
-              value={batchScore ?? undefined}
-              placeholder="不修改"
-              onChange={(value) => setBatchScore(value === null ? null : Number(value))}
-            />
-          </Form.Item>
-          <div style={{ fontSize: 11, color: 'var(--bp-text-soft)' }}>
-            不填的项保持原样；标签可以追加或覆盖。
-          </div>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="编辑题目"
-        open={!!editing}
-        width="min(720px, 94vw)"
-        onCancel={() => setEditing(null)}
-        onOk={saveEdit}
-        confirmLoading={saving}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-        styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}
-      >
-        <Form form={editForm} layout="vertical" size="small" preserve={false}>
-          <Form.Item
-            name="title"
-            label="题干"
-            rules={[{ required: true, whitespace: true, message: '请输入题干' }]}
-          >
-            <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} placeholder="请输入题干" />
-          </Form.Item>
-
-          {isChoice && (
-            <Form.Item label={isJudge ? '选项（正确/错误）' : '选项（最多 8 个）'}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {options.map((opt, index) => (
-                  <div key={opt.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ width: 18, color: 'var(--bp-text-soft)' }}>
-                      {String.fromCharCode(65 + index)}
-                    </span>
-                    {hasHtmlMarkup(opt.text) ? (
-                      <div className="option-rich-preview">
-                        <RichTextContent html={opt.text} />
-                      </div>
-                    ) : (
-                      <Input
-                        value={opt.text}
-                        placeholder={`选项 ${String.fromCharCode(65 + index)}`}
-                        onChange={(e) => changeOption(opt.id, e.target.value)}
-                      />
-                    )}
-                    <Button
-                      type="text"
-                      icon={<FontSizeOutlined />}
-                      title="富文本 / 图片"
-                      onClick={() => {
-                        setEditingOption(opt);
-                        setOptionDraft(opt.text);
-                      }}
-                    />
-                    {!isJudge && (
-                      <Button
-                        type="text"
-                        danger
-                        icon={<DeleteOutlined />}
-                        disabled={options.length <= 1}
-                        onClick={() => removeOption(opt.id)}
-                      />
-                    )}
-                  </div>
-                ))}
-                {!isJudge && (
-                  <Button icon={<PlusOutlined />} disabled={options.length >= 8} onClick={addOption}>
-                    添加选项
-                  </Button>
-                )}
-              </div>
-            </Form.Item>
-          )}
-
-          <Form.Item label={isMultipleBlank ? '正确答案（逐空填写）' : '正确答案'}>
-            {isChoice ? (
-              isMulti ? (
-                <Select
-                  mode="multiple"
-                  allowClear
-                  value={Array.isArray(correct) ? correct : []}
-                  placeholder="选择正确选项（可多选）"
-                  onChange={(v) => setCorrect(v)}
-                  options={options.map((opt, index) => ({
-                    value: opt.id,
-                    label: `${String.fromCharCode(65 + index)}. ${optionPlainText(opt.text)}`,
-                  }))}
-                />
-              ) : (
-                <Select
-                  allowClear
-                  value={typeof correct === 'string' && correct ? correct : undefined}
-                  placeholder={isJudge ? '选择正确/错误' : '选择正确选项'}
-                  onChange={(v) => setCorrect(v ?? '')}
-                  options={options.map((opt, index) => ({
-                    value: opt.id,
-                    label: isJudge
-                      ? optionPlainText(opt.text)
-                      : `${String.fromCharCode(65 + index)}. ${optionPlainText(opt.text)}`,
-                  }))}
-                />
-              )
-            ) : isMultipleBlank ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {blanks.map((value, index) => (
-                  <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ width: 48, flexShrink: 0, fontSize: 11, color: 'var(--bp-text-soft)' }}>
-                      空 {index + 1}
-                    </span>
-                    <Input
-                      value={value}
-                      placeholder={editChildren[index]?.title || `第 ${index + 1} 空的正确答案`}
-                      onChange={(e) =>
-                        setBlanks((prev) => prev.map((item, i) => (i === index ? e.target.value : item)))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <Input.TextArea
-                autoSize={{ minRows: 1, maxRows: 4 }}
-                value={typeof correct === 'string' ? correct : ''}
-                placeholder="填写正确答案"
-                onChange={(e) => setCorrect(e.target.value)}
-              />
-            )}
-          </Form.Item>
-
-          <Form.Item label="描述">
-            <RichTextEditor
-              value={editDescription}
-              onChange={setEditDescription}
-              placeholder="输入题目描述，可插入图片"
-              ownerType="repo"
-              ownerId={editing?.repoId ?? repoId}
-              questionId={editing?.id}
-            />
-          </Form.Item>
-
-          <Form.Item name="score" label="分值">
-            <InputNumber min={0} step={0.5} style={{ width: 160 }} placeholder="选填" />
-          </Form.Item>
-          <div style={{ display: 'flex', gap: 12 }}>
-            <Form.Item name="chapter" label="章节" style={{ flex: 1 }}>
-              <Input placeholder="例如：第一章 基础护理" />
-            </Form.Item>
-            <Form.Item name="difficulty" label="难度" style={{ width: 160 }}>
-              <Select
-                allowClear
-                placeholder="选填"
-                options={[
-                  { value: '易', label: '易' },
-                  { value: '中', label: '中' },
-                  { value: '难', label: '难' },
-                ]}
-              />
-            </Form.Item>
-          </div>
-          <Form.Item name="analysis" label="解析">
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} placeholder="选填" />
-          </Form.Item>
-          <Form.Item name="tags" label="标签">
-            <Select
-              mode="tags"
-              allowClear
-              placeholder="输入后回车添加标签"
-              options={tagOptions.map((t) => ({ value: t, label: t }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        open={Boolean(editingOption)}
-        title={`选项 ${editingOption ? String.fromCharCode(65 + options.findIndex((opt) => opt.id === editingOption.id)) : ''} 富文本`}
-        width={680}
-        okText="确定"
-        cancelText="取消"
-        destroyOnHidden
-        onOk={() => {
-          if (!editingOption) return;
-          const html = optionDraft.trim();
-          setOptions((prev) =>
-            prev.map((opt) =>
-              opt.id === editingOption.id ? { ...opt, text: html === '<p></p>' ? '' : html } : opt,
-            ),
-          );
-          setEditingOption(undefined);
-        }}
-        onCancel={() => setEditingOption(undefined)}
-      >
-        <RichTextEditor
-          value={optionDraft}
-          onChange={setOptionDraft}
-          minHeight={160}
-          placeholder="输入选项文字，可插入图片、公式和加粗"
-          ownerType="repo"
-          ownerId={repoId}
-          questionId={editing?.id}
-        />
-        <div style={{ marginTop: 8, fontSize: 11, color: 'var(--bp-text-soft)' }}>
-          支持在选项里插入图片；保存后按富文本渲染。
-        </div>
-      </Modal>
-
-      <AiRepoAuditDrawer
-        open={auditOpen}
+      <RepoQuestionModals
         repoId={repoId}
-        totalQuestions={total}
-        canApply={canApplyAiAudit}
-        onClose={closeAudit}
-        onApplied={() => void load()}
-      />
-
-      <RepoExportModal target={exportTarget} onClose={() => setExportTarget(null)} />
-
-      <ImportWizard
-        open={importOpen}
-        target="repo"
-        formats={['text', 'word', 'ai']}
         repoName={repoName}
-        onClose={() => setImportOpen(false)}
-        onSubmit={async ({ preview, format, sourceText, sourceFile }) => {
-          if (format === 'ai' || format === 'word') {
-            await importRepoQuestions({ repoId, questions: preview.flat });
-            message.success('已导入 ' + preview.flat.length + ' 题');
-            await load();
-            return;
-          }
-          const form = new FormData();
-          form.append('repoId', repoId);
-          form.append('kind', sourceFile ? 'word' : 'text');
-          if (sourceFile) form.append('file', sourceFile);
-          else form.append('text', sourceText ?? '');
-          await post<void>('/api/repo/import', form);
-          message.success('已导入 ' + preview.stats.total + ' 题');
+        total={total}
+        selectedKeys={selectedKeys}
+        batchOpen={batchOpen}
+        setBatchOpen={setBatchOpen}
+        applyBatchEdit={applyBatchEdit}
+        batchSaving={batchSaving}
+        batchTags={batchTags}
+        setBatchTags={setBatchTags}
+        batchAppendTag={batchAppendTag}
+        setBatchAppendTag={setBatchAppendTag}
+        batchDifficulty={batchDifficulty}
+        setBatchDifficulty={setBatchDifficulty}
+        batchScore={batchScore}
+        setBatchScore={setBatchScore}
+        tagOptions={tagOptions}
+        editing={editing}
+        setEditing={setEditing}
+        saveEdit={saveEdit}
+        saving={saving}
+        editForm={editForm}
+        isChoice={isChoice}
+        isJudge={isJudge}
+        isMulti={isMulti}
+        isMultipleBlank={isMultipleBlank}
+        options={options}
+        setOptions={setOptions}
+        changeOption={changeOption}
+        addOption={addOption}
+        removeOption={removeOption}
+        correct={correct}
+        setCorrect={setCorrect}
+        optionPlainText={optionPlainText}
+        blanks={blanks}
+        setBlanks={setBlanks}
+        editChildren={editChildren}
+        editDescription={editDescription}
+        setEditDescription={setEditDescription}
+        editingOption={editingOption}
+        setEditingOption={setEditingOption}
+        optionDraft={optionDraft}
+        setOptionDraft={setOptionDraft}
+        auditOpen={auditOpen}
+        canApplyAiAudit={canApplyAiAudit}
+        closeAudit={closeAudit}
+        exportTarget={exportTarget}
+        setExportTarget={setExportTarget}
+        importOpen={importOpen}
+        setImportOpen={setImportOpen}
+        onReload={async () => {
           await load();
         }}
       />
