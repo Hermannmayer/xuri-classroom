@@ -46,7 +46,9 @@ source_globs:
   - server/api/src/main/java/cn/surveyking/server/api/AnswerApi.java
   - server/api/src/main/java/cn/surveyking/server/api/AnswerGradeApi.java
   - server/api/src/main/java/cn/surveyking/server/api/AnswerExportApi.java
+  - server/api/src/main/java/cn/surveyking/server/api/PdfOverlayApi.java
   - server/api/src/main/java/cn/surveyking/server/api/ReportApi.java
+  - server/rdbms/src/main/java/cn/surveyking/server/impl/PdfOverlayServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerGradeServiceImpl.java
   - server/rdbms/src/main/java/cn/surveyking/server/service/AnswerGradeService.java
   - server/rdbms/src/main/java/cn/surveyking/server/domain/model/AnswerGrade.java
@@ -54,6 +56,7 @@ source_globs:
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerPdfJobServiceImpl.java
   - server/shared/src/main/java/cn/surveyking/server/service/AnswerPdfJobService.java
   - server/shared/src/main/java/cn/surveyking/server/core/export/AnswerPdfExporter.java
+  - server/shared/src/main/java/cn/surveyking/server/core/export/AnswerPdfOverlayExporter.java
   - server/rdbms/src/main/java/cn/surveyking/server/impl/FileOrphanCleanupService.java
   - server/shared/src/main/resources/fonts/**
   - server/rdbms/src/main/java/cn/surveyking/server/impl/AnswerServiceImpl.java
