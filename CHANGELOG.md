@@ -14,6 +14,16 @@
 
 <!-- version list -->
 
+## v2.12.14 (2026-12-28)
+
+### 新功能
+
+- **pdf-overlay**: 新增答卷 PDF 套打模板功能（`PdfOverlayApi`、`PdfOverlayServiceImpl`、`AnswerPdfOverlayExporter`、`PdfOverlayConfigModal`），支持在导出弹窗配置套打模板并在作答页联动支持
+
+### 修复
+
+- **oauth**: 加固企业微信/飞书/钉钉/QQ/微信公众号 OAuth token 交换与凭证探测逻辑，支持 app token 缓存及过期重试 (`98e5be50`)
+
 ## v2.12.13 (2026-12-26)
 
 ### 重构
