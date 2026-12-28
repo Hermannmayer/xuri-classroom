@@ -47,6 +47,9 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
   const [localTitle, setLocalTitle] = useState(selected?.title ?? '');
   const titleTimerRef = useRef<number | null>(null);
   const pendingTitleRef = useRef<{ id: string; commit: () => void } | null>(null);
+  const isComposingRef = useRef(false);
+  const prevSelectedIdRef = useRef<string | undefined>(selected?.id);
+  const lastCommittedTitleRef = useRef<string | null>(null);
 
   const flushPendingTitle = () => {
     if (titleTimerRef.current !== null) {
@@ -61,10 +64,25 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
   };
 
   useEffect(() => {
-    if (pendingTitleRef.current && pendingTitleRef.current.id !== selected?.id) {
-      flushPendingTitle();
+    const incomingTitle = selected?.title ?? '';
+    if (prevSelectedIdRef.current !== selected?.id) {
+      if (pendingTitleRef.current && pendingTitleRef.current.id !== selected?.id) {
+        flushPendingTitle();
+      }
+      prevSelectedIdRef.current = selected?.id;
+      lastCommittedTitleRef.current = null;
+      isComposingRef.current = false;
+      setLocalTitle(incomingTitle);
+      return;
     }
-    setLocalTitle(selected?.title ?? '');
+    if (isComposingRef.current) return;
+    if (pendingTitleRef.current && pendingTitleRef.current.id === selected?.id) return;
+    if (lastCommittedTitleRef.current !== null && incomingTitle === lastCommittedTitleRef.current) {
+      lastCommittedTitleRef.current = null;
+      return;
+    }
+    lastCommittedTitleRef.current = null;
+    setLocalTitle(incomingTitle);
   }, [selected?.id, selected?.title]);
 
   useEffect(() => {
@@ -73,13 +91,15 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
     };
   }, []);
 
-  const handleTitleChange = (nextTitle: string) => {
-    setLocalTitle(nextTitle);
+  const scheduleTitleCommit = (nextTitle: string) => {
     if (titleTimerRef.current !== null) {
       window.clearTimeout(titleTimerRef.current);
     }
     const targetId = selected?.id ?? '';
-    const commit = () => onPatchNode({ title: nextTitle });
+    const commit = () => {
+      lastCommittedTitleRef.current = nextTitle;
+      onPatchNode({ title: nextTitle });
+    };
     pendingTitleRef.current = { id: targetId, commit };
     titleTimerRef.current = window.setTimeout(() => {
       titleTimerRef.current = null;
@@ -88,7 +108,34 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
     }, 150);
   };
 
+  const handleTitleChange = (nextTitle: string, composing: boolean) => {
+    setLocalTitle(nextTitle);
+    if (composing || isComposingRef.current) {
+      if (titleTimerRef.current !== null) {
+        window.clearTimeout(titleTimerRef.current);
+        titleTimerRef.current = null;
+      }
+      return;
+    }
+    scheduleTitleCommit(nextTitle);
+  };
+
+  const handleCompositionStart = () => {
+    isComposingRef.current = true;
+    if (titleTimerRef.current !== null) {
+      window.clearTimeout(titleTimerRef.current);
+      titleTimerRef.current = null;
+    }
+  };
+
+  const handleCompositionEnd = (nextTitle: string) => {
+    isComposingRef.current = false;
+    setLocalTitle(nextTitle);
+    scheduleTitleCommit(nextTitle);
+  };
+
   const flushTitle = () => {
+    isComposingRef.current = false;
     flushPendingTitle();
   };
 
@@ -182,7 +229,9 @@ const QuestionPropsPanel = memo(function QuestionPropsPanel({
           ) : (
             <Input
               value={localTitle}
-              onChange={(e) => handleTitleChange(e.target.value)}
+              onChange={(e) => handleTitleChange(e.target.value, Boolean((e.nativeEvent as InputEvent)?.isComposing))}
+              onCompositionStart={handleCompositionStart}
+              onCompositionEnd={(e) => handleCompositionEnd(e.currentTarget.value)}
               onBlur={flushTitle}
               style={{ marginBottom: 10 }}
             />
