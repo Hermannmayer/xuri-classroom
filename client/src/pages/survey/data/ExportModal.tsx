@@ -4,6 +4,7 @@ import ExtensionSlot from '../../../extensions/ExtensionSlot';
 import { Alert, App, Button, Checkbox, Input, Modal, Progress, Radio, Space, type InputRef } from 'antd';
 import {
   cancelAnswerPdfJob,
+  get,
   createAnswerPdfJob,
   download,
   downloadAnswerPdfJob,
@@ -12,6 +13,8 @@ import {
 } from '../../../api';
 import type { AnswerPdfJobRequest, AnswerPdfJobView } from '../../../api';
 import type { AnswerFilterParams } from './filters';
+import type { PdfOverlayTemplate, Project } from '../../../schema/project';
+import PdfOverlayConfigModal from './PdfOverlayConfigModal';
 
 type ExportScope = 'filtered' | 'selected';
 
@@ -124,6 +127,9 @@ export default function ExportModal({
   const [exporting, setExporting] = useState(false);
   const [job, setJob] = useState<AnswerPdfJobView | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
+  const [overlayTemplate, setOverlayTemplate] = useState<PdfOverlayTemplate | null>(null);
+  const [overlayModalOpen, setOverlayModalOpen] = useState(false);
+  const [overlayExporting, setOverlayExporting] = useState<'merged' | 'zip' | null>(null);
 
   const pollTimer = useRef<number | null>(null);
   const polling = useRef(false);
@@ -242,7 +248,14 @@ export default function ExportModal({
     setJob(null);
     setJobError(null);
     setExporting(false);
-  }, [open, selectedIds.length]);
+    setOverlayExporting(null);
+    void get<Project>('/api/project', { id: projectId })
+      .then((proj) => {
+        const tpl = proj?.setting?.pdfOverlayTemplate ?? null;
+        setOverlayTemplate(tpl && tpl.fileId ? tpl : null);
+      })
+      .catch(() => undefined);
+  }, [open, projectId, selectedIds.length]);
 
   /** 勾/取消一种异步产物 */
   const toggleFormat = (key: PdfOutput, checked: boolean) =>
@@ -356,6 +369,46 @@ export default function ExportModal({
     }
   };
 
+  const downloadPdfOverlay = async (mode: 'merged' | 'zip') => {
+    if (exporting || running || overlayExporting) return;
+    if (!overlayTemplate?.fileId) {
+      setOverlayModalOpen(true);
+      return;
+    }
+    const byIds = options.scope === 'selected' && hasSelection;
+    const ids = byIds ? selectedIds : undefined;
+    setJobError(null);
+    setOverlayExporting(mode);
+    passwordRef.current = password;
+    try {
+      const tokenRes = await issueToken('/api/answer/export/token');
+      const ext = mode === 'zip' ? 'zip' : 'pdf';
+      const suffix = mode === 'zip' ? '-套打按人拆分' : '-套打合并打印';
+      await download(
+        '/api/answer/pdf-overlay/download',
+        {
+          projectId,
+          mode,
+          ...(byIds ? {} : filters),
+          ids: ids ? ids.join(',') : undefined,
+          exportToken: tokenRes?.exportToken,
+        },
+        `${projectName || '答卷'}${suffix}.${ext}`,
+      );
+      message.success(mode === 'zip' ? '按人拆分套打 ZIP 已开始下载' : '合并套打 PDF 已开始下载');
+    } catch (e) {
+      const text = (e as Error).message || '套打导出失败';
+      if (text.includes('密码')) {
+        setJobError('导出密码不正确：系统已设置导出密码，请填写后再试；忘记可让管理员在「系统设置 → 内容与隐私」重置。');
+        passwordInputRef.current?.focus();
+        return;
+      }
+      setJobError(text);
+    } finally {
+      setOverlayExporting(null);
+    }
+  };
+
   const percent = job ? (job.progress ?? (job.total > 0 ? Math.round((job.done * 100) / job.total) : 0)) : 0;
   const filterHints = describeFilters(filters);
   const sessionScopeLabel = filters.sessionId
@@ -363,6 +416,7 @@ export default function ExportModal({
     : '全部场次';
 
   return (
+    <>
     <Modal
       title="导出答卷"
       open={open}
@@ -588,8 +642,70 @@ export default function ExportModal({
             每份答卷是逐份渲染的（几十份 × 几种格式要等一会儿），生成期间可以关掉弹窗取消。
           </div>
         )}
+        <div
+          style={{
+            padding: 12,
+            border: '1px solid var(--bp-border, #e5e7eb)',
+            borderRadius: 8,
+            background: 'var(--bp-surface-soft, #fafafa)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>PDF 底图套打（保留原文档格式）</span>
+            <Button
+              size="small"
+              type={overlayTemplate?.fileId ? 'default' : 'primary'}
+              disabled={running || !!overlayExporting}
+              onClick={() => setOverlayModalOpen(true)}
+            >
+              {overlayTemplate?.fileId ? '调整底图与字段框' : '配置 PDF 底图'}
+            </Button>
+          </div>
+          {overlayTemplate?.fileId ? (
+            <>
+              <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
+                已绑定底图：{overlayTemplate.fileName || '模板.pdf'}（{overlayTemplate.pageCount} 页，已定位{' '}
+                {overlayTemplate.fields?.length ?? 0} 个字段）
+              </div>
+              <Space size={8} wrap>
+                <Button
+                  size="small"
+                  type="primary"
+                  loading={overlayExporting === 'merged'}
+                  disabled={running || exporting || overlayExporting === 'zip'}
+                  onClick={() => void downloadPdfOverlay('merged')}
+                >
+                  合并导出打印 PDF
+                </Button>
+                <Button
+                  size="small"
+                  loading={overlayExporting === 'zip'}
+                  disabled={running || exporting || overlayExporting === 'merged'}
+                  onClick={() => void downloadPdfOverlay('zip')}
+                >
+                  按人拆分导出 ZIP
+                </Button>
+              </Space>
+            </>
+          ) : (
+            <div style={{ fontSize: 12, color: 'var(--bp-text-soft)' }}>
+              适用于《承诺书》《申请表》等需保留原件排版盖章的场景：上传 Word 导出的 PDF 底图，拖拽定位姓名/住址/多处手写签名即可原样套打。
+            </div>
+          )}
+        </div>
         <ExtensionSlot name="export.modal.extra" slotProps={{ projectId }} />
       </div>
     </Modal>
+    <PdfOverlayConfigModal
+      open={overlayModalOpen}
+      projectId={projectId}
+      projectName={projectName}
+      onClose={() => setOverlayModalOpen(false)}
+      onSaved={(tpl) => setOverlayTemplate(tpl && tpl.fileId ? tpl : null)}
+    />
+    </>
   );
 }

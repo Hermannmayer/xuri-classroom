@@ -80,6 +80,29 @@ export interface ExamSetting {
   favoriteEnabled?: boolean;
 }
 
+export interface PdfOverlayField {
+  id: string;
+  sourceType: 'QUESTION' | 'SYSTEM';
+  sourceKey: string;
+  label?: string;
+  pageIndex: number;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  fontSize?: number;
+  align?: 'LEFT' | 'CENTER' | 'RIGHT';
+}
+
+export interface PdfOverlayTemplate {
+  fileId: string;
+  fileName?: string;
+  pageCount: number;
+  showInSurveyHeader?: boolean;
+  fileNamePattern?: string;
+  fields: PdfOverlayField[];
+}
+
 export interface ProjectSetting {
 
   status?: number;
@@ -87,6 +110,7 @@ export interface ProjectSetting {
   answerSetting?: AnswerSetting;
   submittedSetting?: SubmittedSetting;
   examSetting?: ExamSetting;
+  pdfOverlayTemplate?: PdfOverlayTemplate | null;
 }
 
 

@@ -125,6 +125,7 @@ export default function PublicAnswer() {
   };
 
   const [answersOpen, setAnswersOpen] = useState(false);
+  const [overlayDocExpanded, setOverlayDocExpanded] = useState(true);
   const [nearBottom, setNearBottom] = useState(false);
   const [switchCount, setSwitchCount] = useState(0);
 
@@ -904,6 +905,83 @@ export default function PublicAnswer() {
               第 {currentIndex + 1} / {total} 题
             </div>
           )}
+
+          {project?.setting?.pdfOverlayTemplate?.fileId &&
+            project.setting.pdfOverlayTemplate.showInSurveyHeader !== false && (
+              <div
+                style={{
+                  marginBottom: 16,
+                  border: '1px solid var(--bp-border, #e5e7eb)',
+                  borderRadius: 10,
+                  background: 'var(--bp-surface, #fff)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                    background: 'var(--bp-surface-soft, #fafafa)',
+                    borderBottom: overlayDocExpanded ? '1px solid var(--bp-border, #e5e7eb)' : 'none',
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>
+                    请先阅读原件正文（{project.setting.pdfOverlayTemplate.fileName || '文档原件'}）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOverlayDocExpanded((v) => !v)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--bp-primary, #1677ff)',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      padding: 0,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {overlayDocExpanded ? '收起原件' : '展开原件'}
+                  </button>
+                </div>
+                {overlayDocExpanded && (
+                  <div
+                    style={{
+                      padding: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 10,
+                      background: '#f5f6f8',
+                    }}
+                  >
+                    {Array.from(
+                      { length: Math.max(1, project.setting.pdfOverlayTemplate.pageCount || 1) },
+                      (_, idx) => (
+                        <img
+                          key={idx}
+                          src={`/api/public/project/${encodeURIComponent(project.id)}/pdf-overlay/page/${idx}`}
+                          alt={`原件第 ${idx + 1} 页`}
+                          loading="lazy"
+                          style={{
+                            width: '100%',
+                            maxWidth: 720,
+                            height: 'auto',
+                            display: 'block',
+                            background: '#fff',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                            borderRadius: 4,
+                          }}
+                        />
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
           <AnswerCanvasArea
             project={project}
